@@ -42,7 +42,8 @@ const Game = {
     const cam = Pipeline.camera; cam.position.fromArray(TITLE_VIEW.pos); cam.rotation.order = 'YXZ'; cam.rotation.set(TITLE_VIEW.pitch, TITLE_VIEW.yaw, 0); cam.fov = 66;
     UI.showTitle(this);
   },
-  findSpawn(gen) {
+  findSpawn(gen, area) {
+    const as = area && window.Areas && Areas.spawnFor(gen, area); if (as) return as; // BX: spawn inside the chosen area
     for (let r = 0; r < 3000; r += 14) {
       const steps = Math.max(1, Math.floor((r * 6.28) / 26));
       for (let i = 0; i < steps; i++) {
@@ -76,6 +77,7 @@ const Game = {
     UI.showBusy('cutting terrain…');
     const px = saved ? saved.player.pos[0] : spawnXZ[0], pz = saved ? saved.player.pos[2] : spawnXZ[1];
     const near = Math.min(5, Q.viewDist);
+    Pipeline.camera.position.set(px, Math.max(Pipeline.camera.position.y, SEA + 20), pz); // BX: stream around the destination, not the old camera spot
     const startT = performance.now();
     for (;;) {
       this.world.update(px, pz, near, 0, 0); this.world.applyPending(60);
@@ -85,13 +87,14 @@ const Game = {
       await sleep(16);
     }
   },
-  async startNew(seedText, mode) {
+  async startNew(seedText, mode, session) {
     Audio.init();
     if (this.starting) return; this.starting = true;
     const seed = this.seedFrom(seedText);
     this.state = 'loading';
-    this.createWorld(seed);
-    const [sx, sz] = this.findSpawn(this.world.gen);
+    this.session = Object.assign({ area: 'heartlands', match: 'sandbox' }, session || {}); this.session.world = this.session.area === 'moon' ? 'moon' : 'earth'; // BX: area and match
+    this.createWorld(seed, this.session.world === 'moon' ? { world: 'moon' } : undefined); // BX
+    const [sx, sz] = this.findSpawn(this.world.gen, this.session.area); // BX
     await this.enterWorld([sx, sz]);
     this.mode = mode;
     const p = this.player = new Player();
@@ -113,7 +116,8 @@ const Game = {
     Audio.init();
     const d = this.readSave(); if (!d || this.starting) return; this.starting = true;
     this.state = 'loading';
-    this.createWorld(d.seed);
+    this.session = d.session || { area: 'heartlands', match: 'sandbox', world: 'earth' }; // BX: area and match
+    this.createWorld(d.seed, this.session.world === 'moon' ? { world: 'moon' } : undefined); // BX
     this.world.loadEdits(d.edits);
     await this.enterWorld(null, d);
     this.player = new Player(); this.player.load(d.player); this.mode = d.player.mode;
@@ -172,7 +176,7 @@ const Game = {
   save() {
     if (!this.player || !this.world || this.state === 'title' || DEMO) return;
     const data = {
-      v: 1, seed: this.world.seed, time: this.time, day: this.day, weather: this.weather.kind, stats: this.stats, player: this.player.serialize(), edits: this.world.serializeEdits(),
+      v: 1, session: this.session, seed: this.world.seed, time: this.time, day: this.day, weather: this.weather.kind, stats: this.stats, player: this.player.serialize(), edits: this.world.serializeEdits(),
       chests: [...this.chests].map(([k, c]) => [k, c.serialize()]),
       furnaces: [...this.furnaces].map(([k, f]) => { const inv = new Inventory(3); inv.slots = f.slots; return [k, { slots: inv.serialize(), burn: f.burn, burnMax: f.burnMax, progress: f.progress }]; }),
     };

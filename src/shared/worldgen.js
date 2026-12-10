@@ -21,6 +21,7 @@ class WorldGen {
     this.villageCache = new Map();
     this.colCache = new Map();
     this.areaInit(); // BX: region layer
+    if (this.features.world === 'moon') this.moonInit(); // BX: the Moon is its own world
   }
 
   // ---- raw column (no structures)
@@ -111,7 +112,7 @@ class WorldGen {
     o.cont = cont; o.temp = temp; o.hum = hum; o.mm = mm; o.desert = desert; o.mesa = mesa; o.swamp = swamp;
     o.lake = lake; o.river = river; o.valley = valley; o.rn = rn; o.village = 0;
     // BX: area landforms (plates, coasts, valleys, the dam basin)
-    o.area = null; o.aw = 0; o.urban = 0; o.wl = 0; o.flood = 0; o.beach = 0; o.island = 0; o.cliffK = 0;
+    o.area = null; o.aw = 0; o.urban = 0; o.wl = 0; o.flood = 0; o.beach = 0; o.island = 0; o.cliffK = 0; o.crater = 0;
     if (AP.a) this.areaShape(x, z, o, AP);
     o.h = clamp(o.h, 6, WORLD_H - 24);
     return o;
@@ -243,6 +244,7 @@ class WorldGen {
   surfaceFor(x, y, z, c, slope, talus) {
     const n1 = this.sD.n2(x / 26 + 5, z / 26 - 9), n2 = this.sD.n2(x / 7.3, z / 7.3);
     const bio = c.biome;
+    if (c.area && c.aw > 0.25) { const s = this.areaSurface(x, y, z, c, slope, talus, n1, n2); if (s) return s; } // BX: area ground
     if (y < SEA - 1) {
       if (bio === BIOME.SWAMP) return [B.mud, B.mud, 3];
       if (c.river > 0.2 || c.lake > 0.2) return n1 > 0.35 ? [B.clay, B.clay, 2] : n1 + n2 * 0.4 > -0.25 ? [B.gravel, B.gravel, 3] : [B.sand, B.sand, 3];
@@ -305,6 +307,7 @@ class WorldGen {
     const patch = this.sD.n2(x / 47 - 3, z / 47 + 8);
     const dry = sstep(0.15, 0.75, patch) * (1 - wet * 0.6);
     g = mix3(g, [150, 134, 66], dry * 0.55);
+    if (c.area) this.areaTints(c, g, f); // BX
     return [g, f];
   }
 
@@ -705,7 +708,9 @@ class WorldGen {
     for (const k of this.features.clearings || []) if ((tx - k.x) ** 2 + (tz - k.z) ** 2 < k.r * k.r) return null;
     const clearing = this.sD.n2(tx / 62 - 21, tz / 62 + 33);
     let kind = null;
-    switch (c.biome) {
+    const ak = c.area ? this.areaTree(c, r, r2, clearing, tx, tz) : undefined; // BX: palms, jungle, bare fields
+    if (ak !== undefined) kind = ak;
+    else switch (c.biome) {
       case BIOME.FOREST: if (r < (clearing < -0.22 ? 0.05 : 0.6)) kind = r2 < 0.07 ? 'bigoak' : r2 < 0.78 ? 'oak' : 'birch'; break;
       case BIOME.GROVE: if (r < (clearing < -0.15 ? 0.04 : 0.36)) kind = r2 < 0.55 ? 'blossom' : 'birch'; break;
       case BIOME.TAIGA: if (r < (clearing < -0.3 ? 0.06 : 0.56)) kind = 'pine'; break;
@@ -715,9 +720,9 @@ class WorldGen {
       case BIOME.DESERT: if (r < 0.035) kind = 'cactus'; break;
       case BIOME.BEACH: break;
     }
-    if (!kind && c.biome === BIOME.FOREST && r > 0.965) kind = 'fallen';
-    if (!kind && c.biome === BIOME.TAIGA && r > 0.98) kind = 'fallen';
-    if (!kind && (c.biome === BIOME.FOREST || c.biome === BIOME.MEADOW || c.biome === BIOME.MOUNTAIN || c.biome === BIOME.TAIGA || c.biome === BIOME.DESERT) && rand01(gx, 25, gz, seed) < (c.biome === BIOME.MOUNTAIN ? 0.07 : 0.012)) kind = 'boulder';
+    if (!kind && ak === undefined && c.biome === BIOME.FOREST && r > 0.965) kind = 'fallen';
+    if (!kind && ak === undefined && c.biome === BIOME.TAIGA && r > 0.98) kind = 'fallen';
+    if (!kind && ak === undefined && (c.biome === BIOME.FOREST || c.biome === BIOME.MEADOW || c.biome === BIOME.MOUNTAIN || c.biome === BIOME.TAIGA || c.biome === BIOME.DESERT) && rand01(gx, 25, gz, seed) < (c.biome === BIOME.MOUNTAIN ? 0.07 : 0.012)) kind = 'boulder';
     if (!kind) return null;
     const y = this.topSolid(tx, tz);
     if (y < SEA - (kind === 'cypress' ? 2 : kind === 'boulder' ? 3 : -0.5) || y > WORLD_H - 40) return null;
@@ -771,7 +776,7 @@ class WorldGen {
       put(cx, cy, cz, id | ((clamp(girth, 0, 3) | 8 | ((p & 15) << 4) | (((p >> 4) & 1) << 2)) << 8));
     };
     const trunk = (h, id) => { for (let k = 1; k <= h; k++) put(x, y + k, z, id, k < 3); };
-    if (t.kind === 'oak') {
+    if (this.growAreaTree(t, r, put, blob, trunk)) { /* BX: palms and jungle */ } else if (t.kind === 'oak') {
       const H = 5 + Math.floor(r() * 4);
       trunk(H, B.oak_log);
       const nb = 2 + Math.floor(r() * 3);

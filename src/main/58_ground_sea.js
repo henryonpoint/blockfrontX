@@ -12,98 +12,130 @@ function vGrip(id, ski) {
 }
 const SOFT_GROUND = /sand|snow|dirt|mud|grass|forest|gravel|clay|moss|scree/;
 
+// scratch vectors for the ground model (no allocation in the sub-step loop)
+const _gw = { up: V3(), fwd: V3(), right: V3(), down: V3(), mount: V3(), front: V3(), P: V3(), wf: V3(), ws: V3(), vp: V3(), f: V3(), app: V3(), t: V3() };
 VPhys.wheeled = {
   init(v) {
     const d = v.def;
     v.state.wheels = d.wheels.map((w) => ({ comp: d.susp * 0.4, prev: d.susp * 0.4, contact: false, spin: 0, steer: 0, pt: V3(), lastMark: null, id: 0, slip: 0 }));
     const n = d.wheels.length;
     d.kSpring = d.kSpring || (d.mass * 9.81 / (n * 0.4 * d.susp));
-    d.cDamp = d.cDamp || (2 * 0.45 * Math.sqrt(d.kSpring * d.mass / n));
+    d.cDamp = d.cDamp || (2 * (d.phys === 'tracked' ? 0.75 : 0.5) * Math.sqrt(d.kSpring * d.mass / n));
+    // each wheel's spring is sized for the weight it actually carries, so the hull sits level
+    const loads = vLoads(d.wheels, v.comL.z);
+    v.state.k = loads.map((f) => d.kSpring * f * n); v.state.c = loads.map((f) => d.cDamp * Math.sqrt(f * n));
+    d.nDrive = d.wheels.filter((w) => w.drive).length || 1;
+    let zs = 0, zn = 0; for (const w of d.wheels) if (w.steer) { zs += w.z; zn++; }
+    const zr = d.wheels.filter((w) => !w.steer).reduce((a, w) => a + w.z, 0) / Math.max(1, d.wheels.filter((w) => !w.steer).length);
+    d.wheelBase = d.wheelBase || Math.max(0.8, Math.abs(zr - (zn ? zs / zn : zr)) || 2);
   },
   controls(v, c) {
     v.ctl.throttle = c.fw; v.ctl.steer = c.st; v.ctl.brake = c.up; v.ctl.boost = c.boost;
   },
   step(v, h, world) {
-    const d = v.def, st = v.state, c = v.ctl;
-    const gs = VEH.gravityScale;
-    const up = v.up(_v1).clone(), fwd = v.fwd(_v2).clone(), right = v.right(_v3).clone();
+    const d = v.def, st = v.state, c = v.ctl, T = _gw;
+    const up = v.up(T.up), fwd = v.fwd(T.fwd), right = v.right(T.right), down = T.down.copy(up).negate();
     const speedF = v.vel.dot(fwd);
     const tracked = d.phys === 'tracked';
     const healthK = v.dead ? 0 : clamp(v.health / v.maxHealth / 0.3, 0.35, 1);
     // throttle, braking and reversing like a simple automatic gearbox
     let drive = 0, brake = c.brake ? 1 : 0;
-    if (c.throttle > 0) drive = c.throttle; else if (c.throttle < 0) { if (speedF > 1.2 && !tracked) brake = Math.max(brake, -c.throttle); else drive = c.throttle * 0.45; }
+    if (c.throttle > 0) { if (speedF < -1.2 && !tracked) brake = Math.max(brake, c.throttle); else drive = c.throttle; }
+    else if (c.throttle < 0) { if (speedF > 1.2 && !tracked) brake = Math.max(brake, -c.throttle); else drive = c.throttle * (d.reverse || 0.5); }
     if (v.dead) { drive = 0; brake = 1; }
     const vmax = d.vmax * (c.boost ? 1.12 : 1);
     const fade = Math.max(0, 1 - Math.pow(Math.abs(speedF) / vmax, 2));
     const engineF = d.power * drive * fade * healthK;
     v.throttleState = lerp(v.throttleState, Math.abs(drive), 1 - Math.exp(-h * 6));
     // steering: less lock at speed
-    const lock = d.steer * (1 / (1 + Math.abs(speedF) * (d.steerFade || 0.06)));
-    const nW = d.wheels.length;
-    const nDrive = d.wheels.filter((w) => w.drive).length || 1;
-    let contacts = 0, sideSpeed = [0, 0], sideN = [0, 0];
+    const lock = d.steer / (1 + Math.abs(speedF) * (d.steerFade !== undefined ? d.steerFade : 0.035));
+    const nW = d.wheels.length, extra = d.stepLook !== undefined ? d.stepLook : 0.55;
+    const gripK = d.grip || 1.25;
+    let rise = 0, dirS = Math.abs(speedF) > 0.3 ? Math.sign(speedF) : (drive ? Math.sign(drive) : 0), contacts = 0, gy = -1e9, sL = 0, nL = 0, sR = 0, nR = 0, steerSum = 0, steerN = 0;
     for (let i = 0; i < nW; i++) {
       const w = d.wheels[i], s = st.wheels[i];
       s.steer += (((w.steer || 0) * c.steer * lock) - s.steer) * (1 - Math.exp(-h * 8));
-      const len = d.susp + w.r;
-      const mount = v.toWorld(_v4.set(w.x, w.y + d.susp * 0.6, w.z)).clone();
-      const down = up.clone().negate();
-      const hit = vRay(world, mount, down, len);
-      s.prev = s.comp;
-      if (!hit) { s.comp = 0; s.contact = false; s.id = 0; continue; }
-      s.contact = true; contacts++;
-      s.comp = len - hit.t;
-      s.id = world.getId(hit.x, hit.y, hit.z);
-      const spring = d.kSpring * s.comp + d.cDamp * (s.comp - s.prev) / h;
-      const N = Math.max(0, spring) * (s.comp > d.susp * 0.97 ? 1.6 : 1);
-      const P = mount.clone().addScaledVector(down, hit.t);
-      s.pt.copy(P);
-      // wheel heading
+      if (w.steer) { steerSum += s.steer * Math.sign(w.steer); steerN++; }
+      // the ray starts above the axle so a wheel can find the top of a block it is climbing
+      const len = d.susp + w.r + extra;
+      const mount = v.toWorld(T.mount.set(w.x, w.y + d.susp * 0.6, w.z), T.mount).addScaledVector(up, extra);
       const a = -s.steer;
-      const wf = fwd.clone().multiplyScalar(Math.cos(a)).addScaledVector(right, -Math.sin(a));
-      const ws = right.clone().multiplyScalar(Math.cos(a)).addScaledVector(fwd, Math.sin(a));
-      const vp = v.pointVel(P, _v5).clone();
+      const wf = T.wf.copy(fwd).multiplyScalar(Math.cos(a)).addScaledVector(right, -Math.sin(a));
+      const ws = T.ws.copy(right).multiplyScalar(Math.cos(a)).addScaledVector(fwd, Math.sin(a));
+      let hit = vRay(world, mount, down, len), t = hit ? hit.t : 1e9;
+      // look a little ahead along the direction of travel: a step there lifts the wheel before its axle arrives
+      if (dirS) {
+        T.front.copy(mount).addScaledVector(wf, dirS * w.r * 0.75);
+        const hf = vRay(world, T.front, down, len);
+        if (hf && hf.t + w.r * 0.34 < t) { t = hf.t + w.r * 0.34; hit = hf; }
+      }
+      s.prev = s.comp;
+      if (!hit || t > len) { s.comp = 0; s.contact = false; s.id = 0; continue; }
+      s.contact = true; contacts++;
+      s.comp = len - t;
+      s.id = world.getId(hit.x, hit.y, hit.z);
+      // spring and damper, then a stiff bump stop once the travel is used up
+      const kS = st.k[i];
+      let N = kS * Math.min(s.comp, d.susp) + st.c[i] * clamp((s.comp - s.prev) / h, -6, 6);
+      if (s.comp > d.susp) {
+        N += Math.min(kS * 9 * (s.comp - d.susp), v.mass / nW * 9.81 * VEH.gravityScale);
+        // a leading wheel pressed up by a block: the hull climbs (see below) rather than pitching over the edge
+        if (dirS && (w.z - v.comL.z) * -dirS > 0 && s.comp - d.susp > rise) rise = s.comp - d.susp;
+      }
+      N = Math.max(0, N);
+      const P = T.P.copy(mount).addScaledVector(down, t);
+      s.pt.copy(P); if (P.y > gy) gy = P.y;
+      const vp = v.pointVel(P, T.vp);
       const vlat = vp.dot(ws), vlong = vp.dot(wf);
-      const grip = vGrip(s.id, w.ski) * (d.grip || 1);
+      const grip = vGrip(s.id, w.ski) * gripK;
       const muN = grip * N * (tracked ? 1.1 : 1.05);
       const share = v.mass / nW;
       let Fs = clamp(-vlat * share / h * 0.35, -muN, muN);
       let Fl = 0;
       if (tracked) {
-        const side = w.side < 0 ? 0 : 1;
         const sideThr = clamp(drive + c.steer * (w.side < 0 ? 1 : -1) * (Math.abs(drive) < 0.1 ? 0.9 : 0.55), -1, 1);
         Fl = d.power * sideThr * fade * healthK / nW;
-        sideSpeed[side] += vlong; sideN[side]++;
+        if (w.side < 0) { sL += vlong; nL++; } else { sR += vlong; nR++; }
         Fs *= Math.abs(c.steer) > 0.1 ? 0.45 : 1;
-      } else if (w.drive) Fl = engineF / nDrive;
+      } else if (w.drive) Fl = engineF / d.nDrive;
       if (brake) Fl += clamp(-vlong * share / h * 0.3, -muN * 0.9 * brake, muN * 0.9 * brake);
       Fl -= vlong * share * 0.02;   // rolling resistance
       // friction circle
       const tot = Math.hypot(Fl, Fs);
       if (tot > muN && tot > 0) { const k = muN / tot; Fl *= k; Fs *= k; s.slip = Math.min(1, s.slip + h * 6); } else s.slip = Math.max(0, s.slip - h * 3);
-      const app = P.clone().addScaledVector(up, w.r * (d.rollCentre || 0.7));
-      v.addForceAt(up.clone().multiplyScalar(N), P);
-      v.addForceAt(wf.clone().multiplyScalar(Fl).addScaledVector(ws, Fs), app);
+      const app = T.app.copy(P).addScaledVector(up, w.r * (d.rollCentre || 0.7));
+      v.addForceAt(T.f.copy(up).multiplyScalar(N), P);
+      // an off-centre driven wheel (a sidecar outfit) pushes through the centre line so it runs straight
+      if (d.centreDrive) { v.addForceAt(T.f.copy(wf).multiplyScalar(Fl), T.vp.copy(app).addScaledVector(right, v.comL.x - w.x)); v.addForceAt(T.f.copy(ws).multiplyScalar(Fs), app); }
+      else v.addForceAt(T.f.copy(wf).multiplyScalar(Fl).addScaledVector(ws, Fs), app);
       s.spin -= (vlong / w.r) * h;
-      if (!w.drive && !tracked && Math.abs(vlong) < 0.05) s.spin += 0;
     }
     v.onGround = contacts > 0;
+    if (contacts) { st.groundY = gy; st.groundAge = 0; } else st.groundAge = (st.groundAge || 0) + h;
+    if (rise > 0.03 && up.y > 0.75 && !v.dead) { v.pos.y += Math.min(rise, clamp(Math.abs(speedF) * 1.1, d.climbRate || 2.2, 6) * h); if (v.vel.y < 0) v.vel.y *= 0.5; }
+    const yawRate = v.angVel.dot(up);
     if (tracked) {
-      st.trackL = (st.trackL || 0) + (sideN[0] ? sideSpeed[0] / sideN[0] : 0) * h;
-      st.trackR = (st.trackR || 0) + (sideN[1] ? sideSpeed[1] / sideN[1] : 0) * h;
+      st.trackL = (st.trackL || 0) + (nL ? sL / nL : 0) * h;
+      st.trackR = (st.trackR || 0) + (nR ? sR / nR : 0) * h;
       // skid steering yaw: drive toward the commanded turn rate
       if (contacts > 2) {
-        const yawRate = v.angVel.dot(up);
-        const want = -c.steer * (d.turnRate || 0.7) * (speedF < -0.5 ? -1 : 1);
-        v.addTorque(up.clone().multiplyScalar((want - yawRate) * v.mass * (d.turnTorque || 5)));
+        const want = -c.steer * (d.turnRate || 0.7) * (speedF < -0.5 ? -1 : 1) * healthK;
+        v.addTorque(T.t.copy(up).multiplyScalar((want - yawRate) * v.mass * (d.turnTorque || 5)));
       }
+    } else if (contacts >= Math.min(3, nW) && Math.abs(speedF) > 0.5) {
+      // arcade yaw assist toward the turn the front wheels ask for (bicycle model), limited by grip
+      const want = -speedF * Math.tan(steerN ? steerSum / steerN : 0) / d.wheelBase;
+      const k = (d.yawAssist !== undefined ? d.yawAssist : 1.6) * Math.min(1, Math.abs(speedF) / 4);
+      v.addTorque(T.t.copy(up).multiplyScalar(clamp(want - yawRate, -2, 2) * k * v.mass / v.invI.y / v.mass));
     }
     // air drag
     const sp = v.vel.length();
-    v.addForce(v.vel.clone().multiplyScalar(-0.5 * 1.2 * (d.drag || 1.2) * sp));
-    // keep upright-ish (anti-roll bars, a low centre of mass)
-    if (d.antiRoll) { const tilt = up.clone().cross(VUP); v.addTorque(tilt.multiplyScalar(d.antiRoll * v.mass)); }
+    v.addForce(T.f.copy(v.vel).multiplyScalar(-0.5 * 1.2 * (d.drag || 1.2) * sp));
+    // keep upright-ish (anti-roll bars, a low centre of mass), with damping so it settles instead of rocking
+    if (d.antiRoll) {
+      v.addTorque(T.t.crossVectors(up, VUP).multiplyScalar(d.antiRoll * v.mass));
+      if (contacts) { const rr = v.angVel.dot(fwd), pr = v.angVel.dot(right); v.addTorque(T.t.copy(fwd).multiplyScalar(-rr * d.antiRoll * v.mass * 0.35)); v.addTorque(T.t.copy(right).multiplyScalar(-pr * d.antiRoll * v.mass * 0.2)); }
+    }
     // rpm for the sound: a four- or five-speed box
     const gears = d.gears || 4, sr = Math.abs(speedF) / d.vmax;
     const gi = Math.min(gears - 1, Math.floor(sr * gears * 0.999));
@@ -218,16 +250,27 @@ VPhys.boat = {
     v.throttleState = lerp(v.throttleState, Math.abs(thr), 1 - Math.exp(-h * 3));
     if (sternWet > 0.05 || hl.sub && v.submerged > 0.2) {
       const fh = fwd.clone(); if (!hl.sub) { fh.y = 0; fh.normalize(); }
-      const prop = v.toWorld(_v4.set(0, hl.sub ? 0.5 : 0.1, hl.len * 0.45)).clone();
+      const prop = v.toWorld(_v4.set(0, v.comL.y, hl.len * 0.45)).clone();
       v.addForceAt(fh.multiplyScalar(d.power * v.throttleState * Math.sign(thr || 1) * healthK), prop);
       // rudder: turns harder at speed, still bites a little at rest from prop wash
       const bite = (0.25 + Math.min(Math.abs(speedF), 14) * 0.12) * (speedF < -0.5 ? -1 : 1);
       v.addTorque(up.clone().multiplyScalar(-c.steer * d.turn * bite / v.invI.y));
-      if (d.bank) v.addTorque(fwd.clone().multiplyScalar(-c.steer * d.bank / v.invI.z * Math.min(1, Math.abs(speedF) / 10)));
+
       // hull resistance grows with the square of speed and sets the top speed
       const vh = v.vel.clone(); vh.y = 0; v.addForce(vh.multiplyScalar(-vh.length() * (d.power / (d.vmax * d.vmax)) * Math.min(1, v.submerged * 3)));
       // planing lift raises the hull at speed
-      if (d.plane) { const k = clamp((speedF - 4) / 14, 0, 1); v.addForceAt(V3(0, v.mass * g * d.plane * k * Math.min(1, v.submerged * 4), 0), v.toWorld(_v4.set(0, 0, -hl.len * 0.08))); }
+      // planing lift raises the hull at speed (through the centre of mass: trim is set below)
+      let trim = 0.015;
+      if (d.plane) { const k = clamp((speedF - 4) / 14, 0, 1); v.addForce(_v4.set(0, v.mass * g * d.plane * k * Math.min(1, v.submerged * 4), 0)); trim += 0.06 * k; }
+      // hull form keeps the bow at its running trim and the deck level (a stabiliser, so nothing stands on its stern)
+      if (!hl.sub && v.submerged > 0.05) {
+        _e.setFromQuaternion(v.quat, 'YXZ');
+        const kk = Math.min(1, v.submerged * 3);
+        const pr = v.angVel.dot(right);
+        v.addTorque(_v4.copy(right).multiplyScalar((((trim + c.throttle * 0.02) - _e.x) * 12 - pr * 4) * kk / v.invI.x));
+        const rr = v.angVel.dot(fwd);
+        v.addTorque(_v4.copy(fwd).multiplyScalar(((-_e.z - c.steer * (d.bank || 0) * Math.min(1, Math.abs(speedF) / 10) * 0.6) * -8 - rr * 3) * kk / v.invI.z));
+      }
     }
     if (hl.sub) {
       // depth keeping: trim the ballast toward the commanded depth and keep the boat level

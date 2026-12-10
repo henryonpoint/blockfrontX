@@ -6,9 +6,10 @@
 function vGear(v, h, world, gear, o = {}) {
   const st = v.state, d = v.def;
   gear = v.gearPts || gear;
-  if (!st.gearS || st.gearS.length !== gear.length) st.gearS = gear.map(() => ({ comp: 0, prev: 0, contact: false, pt: V3() }));
+  if (!st.gearS || st.gearS.length !== gear.length) st.gearS = gear.map(() => ({ comp: -1, prev: 0, contact: false, pt: V3() }));
   const n = gear.length, susp = d.gearSusp || 0.35;
-  const k = d.gearK || (v.mass * 9.81 * Math.max(VEH.gravityScale, 0.3) / (n * 0.35 * susp)), c = 2 * 0.6 * Math.sqrt(k * v.mass / n);
+  if (!st.gearLoad || st.gearLoad.length !== n || st.gearMass !== v.mass) { st.gearLoad = vLoads(gear, v.comL.z); st.gearMass = v.mass; }
+  const gk = v.mass * 9.81 * Math.max(VEH.gravityScale, 0.3) / (0.35 * susp);
   const up = v.up(_v1).clone(), fwd = v.fwd(_v2).clone(), right = v.right(_v3).clone(), down = up.clone().negate();
   let contacts = 0;
   for (let i = 0; i < n; i++) {
@@ -20,10 +21,14 @@ function vGear(v, h, world, gear, o = {}) {
     const hit = vRay(world, mount, down, len);
     if (!hit) { s.comp = 0; s.contact = false; continue; }
     s.contact = true; contacts++;
+    const first = s.comp < 0;
     s.comp = len - hit.t;
-    const N = Math.max(0, k * s.comp + c * (s.comp - s.prev) / h) * (s.comp > susp * 0.95 ? 2 : 1);
+    if (first) s.prev = s.comp;
+    const lf = st.gearLoad[i], k = gk * lf, c = 2 * 0.6 * Math.sqrt(k * v.mass * lf);
+    const N = Math.max(0, k * s.comp + c * clamp((s.comp - s.prev) / h, -8, 8)) * (s.comp > susp * 0.95 ? 2 : 1);
     const P = mount.addScaledVector(down, hit.t); s.pt.copy(P);
-    const a = g.steer ? (o.steer || 0) * (d.gearSteer || 0.6) : 0;
+    // a steerable wheel behind the centre of mass (a tail wheel) turns the other way to steer the same way
+    const a = g.steer ? (o.steer || 0) * (d.gearSteer || 0.6) * (g.z > v.comL.z ? -1 : 1) : 0;
     const wf = fwd.clone().multiplyScalar(Math.cos(a)).addScaledVector(right, Math.sin(a));
     const ws = right.clone().multiplyScalar(Math.cos(a)).addScaledVector(fwd, -Math.sin(a));
     const vp = v.pointVel(P, _v5).clone();
@@ -34,7 +39,9 @@ function vGear(v, h, world, gear, o = {}) {
     if (o.brake || o.skid) Fl = clamp(-vlong * share / h * 0.3, -mu * (o.skid ? 1 : 0.7), mu * (o.skid ? 1 : 0.7));
     v.addForceAt(up.clone().multiplyScalar(N), P);
     v.addForceAt(wf.multiplyScalar(Fl).addScaledVector(ws, Fs), P.clone().addScaledVector(up, 0.15));
-    if (N > v.mass * 9.81 * 3 && s.prev < s.comp && (s.comp - s.prev) / h > 6) VEH.hit(v, (s.comp - s.prev) / h * 3, P, 'landing');
+    // a hard landing hurts: only a real sink rate at the wheel counts (not the first touch after spawning)
+    const sink = -vp.dot(up);
+    if (sink > (d.gearTough || 6) && v.age > 0.5 && !(v.landCd > v.age)) v.landCd = v.age + 0.4, VEH.hit(v, (sink - (d.gearTough || 6)) * 12, P.clone(), 'landing');
   }
   return contacts;
 }
@@ -43,40 +50,65 @@ function vGroundHeight(world, p, max = 40) { const h = vRay(world, p, _v5.set(0,
 
 // ---------------------------------------------------------------- fixed-wing aircraft
 VPhys.plane = {
-  init(v) { const st = v.state; st.thr = 0; st.gear = 1; st.gearDown = true; st.flaps = 0; st.stall = 0; st.aoa = 0; st.agl = 0; st.prop = 0; },
+  init(v) {
+    const d = v.def;
+    // take-off speed from the wing: 15 percent over the flaps-down stall; controls reach full bite a little later
+    if (!d.vStall) { d.vStall = Math.sqrt(2 * d.mass * 9.81 / (1.225 * d.wingArea * (d.cl0 + d.cla * d.stall + 0.45))); d.vRotate = d.vRotate || d.vStall * 1.15; d.vRef = d.vRef || d.vRotate * 1.5; }
+    const st = v.state; st.thr = 0; st.gear = 1; st.gearDown = true; st.flaps = 1; st.flapUser = 0; st.stall = 0; st.aoa = 0; st.agl = 0; st.prop = 0; st.pullUp = 0; },
   onEnter(v) { if (v.onGround) v.state.thr = 0; },
   onKey(v, code) {
     const st = v.state;
-    if (code === 'KeyG') { if (!st.gearDown || st.agl > 3 || !v.onGround) { st.gearDown = !st.gearDown; UI.toast(st.gearDown ? 'Gear down' : 'Gear up', 1.2); } return true; }
-    if (code === 'KeyF') { st.flaps = st.flaps ? 0 : 1; UI.toast(st.flaps ? 'Flaps down' : 'Flaps up', 1.2); return true; }
+    if (code === 'KeyG') { if (!st.gearDown || (st.agl > 3 && !v.onGround)) { st.gearDown = !st.gearDown; UI.toast(st.gearDown ? 'Gear down' : 'Gear up', 1.2); } else UI.toast('Gear stays down on the ground', 1.2); return true; }
+    if (code === 'KeyF') { st.flapUser = st.flapUser ? 0 : 1; UI.toast(st.flapUser ? 'Flaps down' : 'Flaps automatic', 1.2); return true; }
     return false;
   },
-  controls(v, c, V) {
+  // c: the pilot's inputs (fw throttle, st rudder, zx roll, up brake, boost, aimDir where to fly)
+  controls(v, c, mode) {
     const st = v.state, d = v.def, ctl = v.ctl;
-    const dt = 1 / 60;
+    const dt = VEH.frameDt || 1 / 60;
     _q.copy(v.quat).invert();
-    const w = v.angVel.clone().applyQuaternion(_q);
-    if (V.flightMode === 'mouse') {
-      st.thr = clamp(st.thr + c.fw * dt * 0.7, 0, 1);
-      ctl.boost = c.boost;
-      const ld = c.aimDir.clone().applyQuaternion(_q);
-      const pitchErr = Math.atan2(ld.y, -ld.z), yawErr = Math.atan2(ld.x, -ld.z);
+    const w = _v4.copy(v.angVel).applyQuaternion(_q);
+    const vr = d.vRotate || 30;
+    ctl.boost = c.boost;
+    if (mode === 'direct') {
+      st.thr = clamp(c.fw, 0, 1); ctl.pitch = clamp(c.pitch, -1, 1); ctl.roll = clamp(c.roll, -1, 1); ctl.yaw = clamp(c.yaw || c.st, -1, 1);
+    } else if (mode !== 'classic') {
+      st.thr = mode === 'ai' ? clamp(c.fw, 0, 1) : clamp(st.thr + c.fw * dt * 0.6, 0, 1);
+      const ld = _v5.copy(c.aimDir).applyQuaternion(_q);
+      let pitchErr = Math.atan2(ld.y, -ld.z), yawErr = Math.atan2(ld.x, -ld.z);
       const off = Math.acos(clamp(-ld.z, -1, 1));
-      const upL = VUP.clone().applyQuaternion(_q);
+      const upL = _v1.copy(VUP).applyQuaternion(_q);
       const bank = Math.atan2(-upL.x, upL.y);
-      // roll so the target sits above the nose, or level the wings when it is close to it
-      const wAim = sstep(0.04, 0.3, off);
-      let aimRoll = Math.atan2(ld.x, Math.abs(ld.y) + 0.05);
-      if (ld.y < 0 && off < 1.2) aimRoll = clamp(aimRoll, -0.9, 0.9);
-      const rollErr = lerp(-bank, aimRoll, wAim);
-      ctl.roll = clamp(rollErr * 2.4 - (-w.z) * 0.45, -1, 1);
-      ctl.pitch = clamp(pitchErr * 4.5 - w.x * 0.7, -1, 1);
-      if (st.aoa > d.stall * 0.85 && ctl.pitch > 0) ctl.pitch *= 0.3;
-      ctl.yaw = clamp(yawErr * 2.2 - (-w.y) * 0.4, -1, 1) * (v.onGround ? 1 : 0.5);
-      if (c.st) ctl.roll = c.st;
-      if (v.onGround) { ctl.roll = clamp(-bank * 2, -1, 1); if (v.speed < (d.vRotate || 30) * 0.9) ctl.pitch = Math.min(ctl.pitch, 0); }
+      if (v.onGround) {
+        // on the runway the mouse steers the wheels; the nose comes up by itself once there is flying speed
+        ctl.yaw = clamp(yawErr * 3 - (-w.y) * 0.5 + c.st, -1, 1);
+        ctl.roll = clamp(-bank * 2 + (c.zx || 0), -1, 1);
+        const lift = v.speed > vr && (pitchErr > -0.05 || st.thr > 0.6);
+        st.rotate = lift ? 1 : 0;
+        ctl.pitch = lift ? clamp(0.12 * 4.5 + (pitchErr > 0 ? pitchErr * 2 : 0) - w.x * 0.7, -1, 1) : clamp(-w.x * 0.7 - 0.05, -1, 0.2);
+      } else {
+        // ground avoidance: look two seconds ahead and pull up (skipped when slow with the throttle back: landing)
+        const landing = st.thr < 0.35 && v.speed < vr * 1.8;
+        const ahead = st.agl + v.vel.y * 2.2;
+        st.pullUp = !landing && ahead < 7 && v.up(_v1).y > 0.2 ? Math.min(1, st.pullUp + dt * 4) : Math.max(0, st.pullUp - dt * 2);
+        if (st.pullUp > 0) { _e.setFromQuaternion(v.quat, 'YXZ'); pitchErr = lerp(pitchErr, 0.3 - _e.x, st.pullUp); yawErr *= 1 - st.pullUp; }
+        // roll so the target sits above the nose, or level the wings when it is close to it
+        const wAim = sstep(0.04, 0.3, off) * (1 - st.pullUp);
+        let aimRoll = Math.atan2(ld.x, Math.abs(ld.y) + 0.05);
+        if (ld.y < 0 && off < 1.2) aimRoll = clamp(aimRoll, -0.9, 0.9);
+        // bank limit so a long level turn holds its height (steeper only when the target is well above or below)
+        const bankMax = 1.15 + clamp(Math.abs(Math.atan2(c.aimDir.y, Math.hypot(c.aimDir.x, c.aimDir.z))) * 2, 0, 0.5) + (v.vel.y > 0 ? 0.15 : 0);
+        aimRoll = clamp(bank + aimRoll, -bankMax, bankMax) - bank;
+        const rollErr = lerp(-bank, aimRoll, wAim);
+        ctl.roll = clamp(rollErr * 2.4 - (-w.z) * 0.45, -1, 1);
+        ctl.pitch = clamp(pitchErr * 4.5 - w.x * 0.7, -1, 1);
+        // stall protection only near the edge: a slow plane pulled hard still stalls
+        if (st.aoa > d.stall * 0.9 && ctl.pitch > 0) ctl.pitch *= 0.4;
+        ctl.yaw = clamp(yawErr * 1.2 - (-w.y) * 0.4, -1, 1) * 0.5 + c.st * 0.8;
+        if (c.zx) ctl.roll = c.zx;
+      }
     } else {
-      st.thr = clamp(st.thr + ((c.boost ? 1 : 0) - (c.down ? 1 : 0)) * dt * 0.7, 0, 1);
+      st.thr = clamp(st.thr + ((c.boost ? 1 : 0) - (c.down ? 1 : 0)) * dt * 0.6, 0, 1);
       ctl.boost = st.thr > 0.98 && c.boost;
       ctl.pitch = -c.fw; ctl.roll = c.st; ctl.yaw = c.zx;
     }
@@ -91,6 +123,9 @@ VPhys.plane = {
     // ground clearance for ground effect (checked at a lower rate)
     st.aglT = (st.aglT || 0) - h; if (st.aglT <= 0) { st.aglT = 0.1; st.agl = vGroundHeight(world, v.pos.clone().add(V3(0, 0.5, 0)), 60) - 0.5; }
     st.gear += ((st.gearDown ? 1 : 0) - st.gear) * (1 - Math.exp(-h * 1.2));
+    // flaps run themselves: out for take-off and landing, in once there is speed (F holds them out)
+    const flapWant = st.flapUser || (st.gearDown && v.speed < (d.vRotate || 30) * 1.7) ? 1 : 0;
+    st.flaps += (flapWant - st.flaps) * (1 - Math.exp(-h * 0.8));
     let alpha = 0, beta = 0;
     if (V > 0.8) {
       const vN = v.vel.clone().multiplyScalar(1 / V);
@@ -133,6 +168,9 @@ VPhys.plane = {
       -c.roll * R[2] * auth - w.z * (0.8 + auth * 2.4),
     );
     if (st.stall) { acc.z += Math.sin(v.age * 7.3 + v.id) * 1.4; acc.x -= 0.6; }
+    // rotation on the runway: lift the nose to a take-off attitude briskly once there is flying speed
+    if (v.onGround && st.rotate && !v.dead) { _e.setFromQuaternion(v.quat, 'YXZ'); acc.x += clamp((0.2 - _e.x) * 8 - w.x * 3, -3, 3); }
+    if (!v.onGround) st.rotate = 0;
     v.angVel.addScaledVector(acc.applyQuaternion(v.quat), h);
     // landing gear (a belly slide when it is up)
     const contacts = vGear(v, h, world, d.gear, { retracted: st.gear < 0.9, steer: c.yaw, brake: c.brake, rolling: 0.012, mu: 0.85 });
@@ -174,18 +212,24 @@ VPhys.plane = {
 // ---------------------------------------------------------------- helicopters: easy on keyboard and mouse
 VPhys.heli = {
   init(v) { v.state.rotor = 0; v.state.rotA = 0; v.state.tailA = 0; },
-  controls(v, c) { const ctl = v.ctl; ctl.fw = c.fw; ctl.st = c.st; ctl.up = c.up; ctl.down = c.down; ctl.boost = c.boost; ctl.zx = c.zx; },
+  // Space climbs, Shift (or C) sinks, W S A D tilt, the mouse turns; with the stick let go it brakes to a hover
+  controls(v, c) { const ctl = v.ctl; ctl.fw = c.fw; ctl.st = c.st; ctl.up = c.up; ctl.down = Math.max(c.down, c.boost); ctl.boost = 0; ctl.zx = c.zx; },
   step(v, h, world) {
     const d = v.def, st = v.state, c = v.ctl;
     const live = !!v.driver && !v.dead;
-    st.rotor += ((live ? 1 : 0) - st.rotor) * (1 - Math.exp(-h * (live ? 0.45 : 0.15)));
+    st.rotor += ((live ? 1 : 0) - st.rotor) * (1 - Math.exp(-h * (live ? 0.6 : 0.15)));
     const up = v.up(_v1).clone();
     // attitude: tilt toward the stick, heading toward the view
     _e.setFromQuaternion(v.quat, 'YXZ');
     const yaw = _e.y, pitch = _e.x, roll = _e.z;
     const tilt = d.tilt || 0.38;
-    const wantPitch = -(c.fw || 0) * tilt * (c.boost ? 1.25 : 1), wantRoll = -(c.st || 0) * tilt * 0.85;
-    const wantYaw = v.driver === 'player' ? VEH.aim.yaw : yaw;
+    let wantPitch = -(c.fw || 0) * tilt, wantRoll = -(c.st || 0) * tilt * 0.85;
+    if (!v.onGround) {
+      const vf = v.vel.x * -Math.sin(yaw) + v.vel.z * -Math.cos(yaw), vr = v.vel.x * Math.cos(yaw) - v.vel.z * Math.sin(yaw);
+      if (Math.abs(c.fw || 0) < 0.1) wantPitch = clamp(vf * 0.035, -tilt * 0.8, tilt * 0.8);
+      if (Math.abs(c.st || 0) < 0.1) wantRoll = clamp(vr * 0.035, -tilt * 0.6, tilt * 0.6);
+    }
+    const wantYaw = c.aimYaw !== undefined ? c.aimYaw : yaw;
     const k = st.rotor * (v.onGround && st.rotor < 0.9 ? 0.2 : 1);
     const yawRate = clamp(wrapA(wantYaw - yaw) * 2.2, -1.6, 1.6);
     const target = V3((wantPitch - pitch) * 3.2, yawRate, (wantRoll - roll) * 3.2);
@@ -231,7 +275,7 @@ VPhys.heli = {
     }
     v.shakeEngine = v.driver === 'player' ? st.rotor * 0.35 : 0;
   },
-  hudInfo(v) { return 'W S A D tilt · mouse turns · Space up · C down' + (v.state.rotor < 0.95 && v.driver ? ' · rotor ' + Math.round(v.state.rotor * 100) + '%' : ''); },
+  hudInfo(v) { return 'W S A D tilt · mouse turns · Space up · Shift down' + (v.state.rotor < 0.95 && v.driver ? ' · rotor ' + Math.round(v.state.rotor * 100) + '%' : ''); },
 };
 
 // ---------------------------------------------------------------- multi-stage rocket
@@ -349,7 +393,9 @@ VPhys.rocket = {
     if (!st.orbit && v.pos.y > VEH.orbitAlt) {
       st.orbit = true;
       UI.toast('Orbit reached', 3);
-      if (VEH.onReachOrbit) VEH.onReachOrbit(v); else { st.capsuleT = 0; this._toCapsule(v); }
+      // the integrator may take over (fly to the Moon) by returning true; otherwise the capsule comes home
+      const taken = VEH.onReachOrbit ? VEH.onReachOrbit(v) : false;
+      if (!taken && !v.removed) { st.capsuleT = 0; this._toCapsule(v); }
     }
     const contacts = vGear(v, h, world, d.gear, { skid: true, mu: 1 });
     v.onGround = contacts > 0;
@@ -421,7 +467,7 @@ VPhys.lander = {
     const yaw = _e.y, pitch = _e.x, roll = _e.z;
     if (live) {
       const tilt = 0.32;
-      const wantYaw = v.driver === 'player' ? VEH.aim.yaw : yaw;
+      const wantYaw = c.aimYaw !== undefined ? c.aimYaw : yaw;
       const target = V3((-(c.fw || 0) * tilt - pitch) * 2.4, clamp(wrapA(wantYaw - yaw) * 1.5, -1, 1), (-(c.st || 0) * tilt - roll) * 2.4);
       const qy = _q.setFromAxisAngle(VUP, yaw);
       const wT = VUP.clone().multiplyScalar(target.y).add(V3(1, 0, 0).applyQuaternion(qy).multiplyScalar(target.x)).add(v.fwd(_v4).clone().multiplyScalar(-target.z));

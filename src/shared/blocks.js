@@ -35,6 +35,7 @@ const LAYER_DEFS = [
   ['packed_snow', 3, 2, 0.03, 0.3, 2, 0.2], ['rubble', 2, 2, 0.1, 0.25, 0, 0.5], ['container_red', 1, 3, 0.03, 0.35, 0, 0.0],
   ['container_blue', 1, 3, 0.03, 0.35, 0, 0.0], ['container_green', 1, 3, 0.03, 0.35, 0, 0.0], ['roof_tile', 1, 3, 0.05, 0.45, 0, 0.6],
   ['palm_bark', 1, 3, 0.06, 0.7, 0, 0.6],
+  ['steel_mat', 2, 3, 0.05, 0.25, 0, 0.1], ['red_granite', 3, 2, 0.05, 0.55, 0, 0.2], ['scorched', 2, 2, 0.04, 0.2, 0, 0.8], // BX: areas
   ['leaf_oak', 1, 3, 0, 0, 1, 0.2], ['leaf_birch', 1, 3, 0, 0, 1, 0.2], ['leaf_pine', 1, 3, 0, 0, 1, 0.2],
   ['leaf_blossom', 1, 3, 0, 0, 1, 0.2], ['leaf_willow', 1, 3, 0, 0, 1, 0.2],
   ['plant_grass', 1, 3, 0, 0, 1, 0.2], ['plant_fern', 1, 3, 0, 0, 1, 0.2], ['flower_red', 1, 3, 0, 0, 1, 0.2],
@@ -43,7 +44,7 @@ const LAYER_DEFS = [
   ['lily', 1, 3, 0, 0, 1, 0.0], ['mushroom_cap', 1, 3, 0, 0, 1, 0.3], ['mushroom_stem', 1, 3, 0, 0, 1, 0.5],
   ['glow_cap', 1, 3, 0, 0, 1, 0.1], ['crystal_azure', 1, 3, 0, 0, 4, 0.0], ['crystal_amber', 1, 3, 0, 0, 4, 0.0],
   ['seagrass', 1, 3, 0, 0, 1, 0.0], ['kelp', 1, 3, 0, 0, 1, 0.0], ['lava', 6, 1, 0, 0, 5, 0.0], ['charwood', 1, 3, 0, 0, 0, 0.3],
-  ['barbed_wire', 1, 3, 0, 0, 0, 0.0], ['leaf_palm', 1, 3, 0, 0, 1, 0.2], // BX: cut-outs
+  ['barbed_wire', 1, 3, 0, 0, 0, 0.0], ['leaf_palm', 1, 3, 0, 0, 1, 0.2], ['papyrus', 1, 3, 0, 0, 1, 0.2], // BX: cut-outs
 ];
 const LAYER = {};
 LAYER_DEFS.forEach((d, i) => { LAYER[d[0]] = i; });
@@ -193,6 +194,10 @@ defBlock('container_green', 'Cargo Container', { ...era, tex: 'container_green',
 defBlock('roof_tile', 'Clay Roof Tiles', { ...era, tex: 'roof_tile', hardness: 1.0, tier: 1 });
 logDef('palm_log', 'Palm Trunk', 'palm_bark', 'cypress_end');
 leafDef('palm_leaves', 'Palm Fronds', 'leaf_palm', 2);
+defBlock('steel_mat', 'Pierced Steel Planking', { ...era, tex: ['steel_mat', 'steel_mat', 'corrugated'], hardness: 2.4, tier: 1, sound: 'metal' });
+defBlock('red_granite', 'Rose Granite', { ...nat, tex: 'red_granite', hardness: 2.8, tier: 1 });
+defBlock('scorched', 'Scorched Earth', { ...nat, tex: 'scorched', hardness: 0.8, tool: 'shovel', sound: 'gravel', drop: 'dirt' });
+plantDef('papyrus', 'Papyrus', 'papyrus');
 
 const BLOCK_COUNT = BLOCKS.length;
 // fast lookup tables

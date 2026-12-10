@@ -356,6 +356,19 @@ function paintLayerBX(name, m, s) {
         m.splat(cx, cy, rad * 1.6, rad * 1.6, 0, (i, a, b) => { const d = Math.sqrt(a * a + b * b) * 1.6; if (d > 1.6) return; const bowl = d < 1 ? -(1 - d * d) * 0.12 : Math.max(0, 1 - (d - 1) / 0.6) * 0.035; m.h[i] += bowl * (rad * 18); m.mul(i, d < 1 ? 0.94 : 1.04); });
       }
       txPebbles(m, s + 4, 220, 0.003, 0.016, [[96, 94, 92], [120, 118, 114], [70, 70, 70], [150, 148, 142]], 0.5, 0.2, { dome: 0.16, rough: 0.9 });
+      // a trail of boot prints with ribbed treads pressed into the dust
+      const fr = mulberry32(s + 9);
+      const tx0 = fr(), ty0 = fr(), ta = fr() * 6.283;
+      for (let k = 0; k < 7; k++) {
+        const side = k & 1 ? 1 : -1, cx = tx0 + Math.cos(ta) * k * 0.085 - Math.sin(ta) * side * 0.022, cy = ty0 + Math.sin(ta) * k * 0.085 + Math.cos(ta) * side * 0.022;
+        m.splat(cx, cy, 0.034, 0.014, ta, (i, a, b) => {
+          const d = a * a + b * b;
+          if (d > 1) return;
+          const tread = Math.abs(Math.sin(a * 14)) > 0.55 ? 0.03 : 0;
+          m.h[i] = Math.min(m.h[i], 0.4 + tread + (1 - Math.sqrt(1 - d)) * 0.08);
+          m.mul(i, 0.9 + tread * 2);
+        });
+      }
       return [2.6, 1.4];
     }
     case 'lunar_rock': {
@@ -484,6 +497,76 @@ function paintLayerBX(name, m, s) {
         }
       }
       return [1.6, 0.4];
+    }
+    case 'steel_mat': {
+      // pierced steel planking: interlocking planks with rows of punched holes, pressed ribs, worn paint and rust
+      m.each((u, v, i) => {
+        const rows = 3, row = Math.floor(v * rows), fv = v * rows - row;
+        const off = (row % 2) * 0.5, uu = u * 2 + off, fu = uu - Math.floor(uu), pid = ihash(row, Math.floor(uu) & 1, s);
+        const big = pfbm(u, v, 4, 4, 4, s), fine = pnoise(u * 170, v * 170, 170, 170, s + 1);
+        const tone = 0.9 + idr(pid, 1) * 0.16;
+        m.col(i, [96 * tone, 102 * tone, 92 * tone], 0.92 + big * 0.16 + fine * 0.06);
+        let hh = 0.62;
+        const edge = Math.min(fv, 1 - fv);
+        if (edge < 0.06) { hh = 0.5 + edge * 1.5; m.mul(i, 0.85); }
+        if (fu < 0.012 || fu > 0.988) { hh = 0.48; m.mul(i, 0.7); }
+        // three rows of holes along each plank, with pressed rims
+        const hu = (fu * 5) % 1, hv = (fv - 0.5) / 0.3;
+        const d = Math.hypot(hu - 0.5, hv);
+        if (d < 0.4) {
+          if (d < 0.3) { m.col(i, [58, 50, 40], 0.7 + pnoise(u * 40, v * 40, 40, 40, s + 2) * 0.3); hh = 0.08; m.ro[i] = 0.98; m.me[i] = 0; m.h[i] = hh; return; }
+          hh += sstep(0.4, 0.3, d) * 0.08;
+        }
+        const rib = sstep(0.08, 0.0, Math.abs(Math.abs(hv) - 1.15));
+        hh += rib * 0.06;
+        const rust = sstep(0.25, 0.6, pfbm(u, v, 7, 7, 5, s + 3) + (1 - edge * 4) * 0.08);
+        m.mix(i, [112, 70, 44], rust * 0.8);
+        m.me[i] = 0.55 * (1 - rust); m.ro[i] = lerp(0.5, 0.88, rust) + fine * 0.04;
+        const sand = sstep(0.4, 0.75, pfbm(u, v, 5, 5, 4, s + 4)) * 0.35;
+        m.mix(i, [150, 134, 104], sand); m.ro[i] += sand * 0.3;
+        m.h[i] = hh + fine * 0.01;
+      });
+      return [2.4, 1.2];
+    }
+    case 'red_granite': {
+      txGranite(m, s, [[132, 68, 58], [196, 128, 108]], { grain: 1 });
+      m.each((u, v, i) => {
+        const mica = pworley(u, v, 110, 110, s + 9, 0.95);
+        if (idr(mica.id, 2) < 0.1 && mica.f1 < 0.3) { m.mix(i, [34, 30, 30], 0.75); m.ro[i] = 0.45; }
+        const fel = pworley(u, v, 46, 46, s + 10, 0.9);
+        if (idr(fel.id, 3) < 0.25 && fel.f1 < 0.35) m.mix(i, [214, 150, 128], sstep(0.35, 0.2, fel.f1) * 0.5);
+      });
+      txCracks(m, s + 11, 3, 0.012, 0.12, 0.3, 0.2);
+      return [2.8, 1.5];
+    }
+    case 'scorched': {
+      // blast-churned soil: charred clods, grey ash, splinters of charcoal and stones thrown up from below
+      txDirt(m, s, [[44, 38, 34], [78, 68, 58]]);
+      m.each((u, v, i) => {
+        const ash = sstep(0.15, 0.55, pfbm(u, v, 5, 5, 4, s + 3));
+        m.mix(i, [112, 108, 102], ash * 0.55); m.ro[i] = 0.97;
+        const burn = sstep(0.3, 0.7, pfbm(u, v, 9, 9, 3, s + 4));
+        m.mul(i, 1 - burn * 0.35);
+      });
+      txPebbles(m, s + 5, 90, 0.008, 0.04, [[110, 106, 98], [140, 132, 120], [26, 22, 20], [60, 52, 46]], 0.42, 0.18, { dome: 0.16, rough: 0.9 });
+      return [2.6, 1.4];
+    }
+    case 'papyrus': {
+      // tall triangular stems, each crowned with a burst of thread-fine rays
+      txClearCard(m, [110, 128, 60]);
+      const r = mulberry32(s);
+      for (let k = 0; k < 7; k++) {
+        const x = 0.14 + (k + r() * 0.7) / 7 * 0.72, top = 0.62 + r() * 0.3, lean = (r() - 0.5) * 0.08, br = 0.78 + r() * 0.35;
+        m.stroke([[x, 0], [x + lean * 0.5, top * 0.5], [x + lean, top]], 0.006, 0.0035, (i) => { m.col(i, [96 * br, 124 * br, 58 * br]); m.al[i] = 1; m.h[i] = 0.75; m.mk[i] = 0.2; }, false);
+        const n = 24;
+        for (let j = 0; j < n; j++) {
+          const a = 1.5708 + (j / (n - 1) - 0.5) * 2.9 + (r() - 0.5) * 0.12, len = 0.07 + r() * 0.06;
+          const ex = x + lean + Math.cos(a) * len, ey = top + Math.sin(a) * len * 0.8 - len * len * 2.2;
+          const g = 0.8 + r() * 0.4;
+          m.stroke([[x + lean, top], [ex, ey]], 0.0022, 0.001, (i) => { m.col(i, [140 * g, 156 * g, 70 * g]); m.al[i] = 1; m.h[i] = 0.8; m.mk[i] = 0.7; }, false);
+        }
+      }
+      return [2.0, 0.8];
     }
     case 'leaf_palm': {
       txClearCard(m, [92, 110, 52]);
