@@ -353,6 +353,8 @@ BX.register({
   init() {
     window.VEH = VEH;
     if (window.__ashlar) window.__ashlar.VEH = VEH;
+    // headless tests: BX.simulate steps vehicles too (normal play steps them once per frame from Game.tick)
+    if (!BX._vehSim) { const sim0 = BX.simulate.bind(BX); BX._vehSim = true; BX.simulate = (seconds) => { const n = Math.round(seconds / BX.STEP); for (let i = 0; i < n; i++) { sim0(BX.STEP); if (Game.world && VEH.list.length) VEH.update(BX.STEP, Game); } }; }
     addEventListener('keydown', (e) => {
       if (e.code === 'KeyH' && !e.repeat && UI.screen === 'vehicles') { e.preventDefault(); VEH.closeMenu(); }
     });

@@ -69,6 +69,18 @@ export default async ({ page, url, ready, run, check, logs }) => {
   ok('AI drives a jeep to a point', ai.jerr < 4, 'miss ' + ai.jerr + ' m');
   ok('AI flies a fighter in circles', ai.circles > 1 && ai.minY > 20, ai.circles + ' circles, lowest ' + ai.minY + ' m');
   ok('AI gunner aims and fires', ai.shots > 5, ai.shots + ' shots');
+  // the combat lane's soldier drivers (63c_aidrive.js) through VEH.enterAI and v.ai, stepped with BX.simulate
+  await home();
+  const ad = await run(`
+    if (!window.AIDrive) return { skip: true };
+    const P=window.__pad, T=A.THREE; window.__H.clear();
+    const v=VEH.spawn('tank',[P.bx+0.5,P.by+0.05,P.bz+30],0,{team:1}); BX.simulate(1);
+    const s={ dead:false, team:1, pos:new T.Vector3(P.bx+3,P.by,P.bz+30), vel:new T.Vector3(), yaw:0, mesh:{visible:true}, shadow:{visible:true}, die(){ this.dead=true; } };
+    const boarded=AIDrive.board(s, v); const br={ s, objective:new T.Vector3(P.bx+0.5,P.by,P.bz-60) };
+    const z0=v.pos.z; for (let i=0;i<30*8;i++){ AIDrive.drive(br, BX.STEP); BX.simulate(BX.STEP); }
+    const moved=+(z0-v.pos.z).toFixed(1); const seat=v.seats[0].occupant===s; AIDrive.leave(s);
+    return { boarded, seat, moved, freed: !v.seats[0].occupant };`);
+  if (!ad.skip) ok('soldier driver (63c) drives a tank with BX.simulate', ad.boarded && ad.seat && ad.moved > 10 && ad.freed, JSON.stringify(ad));
   await home();
   const net = await run(`
     const H=window.__H; H.clear(); G.player.yaw=0;
