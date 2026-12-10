@@ -123,6 +123,27 @@ Object.assign(WorldGen.prototype, {
         if (strip > 0) h = lerp(h, SEA + 19, strip);
         o.village = Math.max(o.village, Math.max(town, strip) > 0.3 ? 1 : u < bluffU - 8 ? 0.4 * k : 0);
         o.urban = Math.max(town, strip);
+        // sandbars off the beach, half drowned at this tide
+        if (u > 272 && u < 360) {
+          const bar = Math.max(0, 1 - Math.abs(u - 300 - Math.sin(v / 90) * 9) / 10) + Math.max(0, 1 - Math.abs(u - 336 - Math.sin(v / 70 + 2) * 7) / 8) * 0.8;
+          if (bar > 0) h = Math.max(h, lerp(h, SEA - 0.6 + this.sD.n2(x / 31, z / 31) * 1.1, bar * k));
+        }
+        // shell craters over the beach, the bluffs and the fields
+        o.crater = 0;
+        if (u > -330 && town < 0.5) {
+          const gu = Math.floor(u / 23), gv = Math.floor(v / 23);
+          for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+            const cu = gu + i, cv = gv + j, rr = rand01(cu, cv, 811, this.seed);
+            if (rr > (cu * 23 > 60 ? 0.55 : 0.3)) continue;
+            const pu = (cu + 0.2 + rand01(cu, cv, 812, this.seed) * 0.6) * 23, pv = (cv + 0.2 + rand01(cu, cv, 813, this.seed) * 0.6) * 23;
+            const R = 2.6 + rand01(cu, cv, 814, this.seed) * 3.6, d = Math.hypot(u - pu, v - pv) / R;
+            if (d > 1.6) continue;
+            if (pu > IC_STRIP.u0 - 8 && pu < IC_STRIP.u1 + 8 && pv > IC_STRIP.v0 && pv < IC_STRIP.v1) continue;
+            const depth = R * 0.42 * k;
+            if (d < 1) { h -= depth * (1 - d * d); o.crater = Math.max(o.crater, 1 - d * 0.6); }
+            else { h += depth * 0.3 * (1 - (d - 1) / 0.6); o.crater = Math.max(o.crater, 0.4 * (1 - (d - 1) / 0.6)); }
+          }
+        }
         break;
       }
       case 'atoll': {
@@ -166,7 +187,7 @@ Object.assign(WorldGen.prototype, {
         const west = sstep(-70, -130, du) * vw;
         h = lerp(h, Math.max(h * 0.25 + (SEA + 8) * 0.75, SEA + 6), west * sstep(560, 300, Math.abs(v)) * (1 - flood));
         const pyr = sstep(30, 0, rectDist(u, v, -250, -90, -150, 20)) * vw;
-        const tem = sstep(24, 0, rectDist(u, v, -95, -40, 95, 215)) * vw;
+        const tem = sstep(24, 0, rectDist(u, v, -132, -26, 108, 202)) * vw;
         const qua = sstep(50, 0, Math.hypot(u + 310, v - 120) - 60) * vw;
         if (pyr > 0) h = lerp(h, SEA + 8, pyr);
         if (tem > 0) h = lerp(h, SEA + 3, tem);
@@ -190,16 +211,16 @@ Object.assign(WorldGen.prototype, {
           if (prof < h) h = lerp(h, prof, along * w);
         } else if (u < -60) {
           // the reservoir basin behind the dam, closed upstream by a rising floor
-          const floor = SEA + 18 + Math.max(0, u + 130) * 0.55 + this.sD.n2(x / 29, z / 29) * 1.2;
+          const floor = SEA + 18 + Math.max(0, u + 130 + this.sD.n2(v / 31, 5.5) * 22) * 0.55 + this.sD.n2(x / 29, z / 29) * 1.2;
           const prof = floor + Math.max(0, dv - 46) * 1.25;
           const k = along * w;
           if (prof < h) h = lerp(h, prof, k);
           const WL = SEA + 44;
-          if (dv < 72 && k > 0.6) {
-            if (h < WL) o.wl = WL;
-            else if (dv > 50 && h < WL + 3) h = WL + 3;
-          }
-          if (dv >= 50 && dv < 90 && h < WL + 3 && k > 0.6) h = WL + 3;
+          // an organic shoreline: the banks wander, and rise as natural slopes rather than terraces
+          const dw = dv + this.sD.n2(u / 47, 3.7) * 11 + this.sD.n2(u / 13, 8.1) * 2.5 - Math.max(0, u + 120) * 0.25;
+          if (dw < 60 && k > 0.6 && h < WL) o.wl = WL;
+          if (dw >= 46 && dw < 95 && k > 0.6) { const bank = WL + 1 + (dw - 46) * 0.55 + this.sD.n2(x / 9, z / 9) * 1.2; if (h < bank) h = bank; }
+          if (o.wl && dw >= 46) o.wl = 0;
         }
         // the fortress peak: a crag lifted above the range with a level crown
         const fd = Math.hypot(u - 70, v + 40);
@@ -217,5 +238,170 @@ Object.assign(WorldGen.prototype, {
     }
     o.h = h;
     o.area = a.id; o.aw = w; o.au = u; o.av = v;
+  },
+});
+
+// ---------------------------------------------------------------- BX: area queries usable from the main thread through Game.world.gen
+Object.assign(WorldGen.prototype, {
+  areaDefs() { return AREAS; },
+  // which area a point belongs to: { id, name, era, w (0..1 strength), def }
+  areaInfo(x, z) {
+    if (this.isMoon) return { id: 'moon', name: AREA.moon.name, era: AREA.moon.era, w: 1, def: AREA.moon };
+    const r = areaAt(x, z, this.seed);
+    return { id: r.id, name: r.name, era: r.area.era, w: r.id === 'heartlands' ? 1 : r.w, def: r.area };
+  },
+  // a good open spot of ground inside an area (world x, z), or null to use ASHLAR's own search
+  areaSpawnSearch(id) {
+    let base = id === 'moon' ? [0, -30] : areaSpawn(id, this.seed);
+    if (!base) return null;
+    const ok = (x, z) => {
+      const c = this.col(x, z);
+      if (c.h < SEA + 1.5 || c.river > 0.05 || c.lake > 0.05 || (c.wl && c.h < c.wl + 1)) return false;
+      if (this.structTop(x, z)) return false;
+      const t = this.topSolid(x, z);
+      for (const [dx, dz] of [[4, 0], [-4, 0], [0, 4], [0, -4]]) {
+        if (Math.abs(this.topSolid(x + dx, z + dz) - t) > 1.5) return false;
+        if (this.structTop(x + dx, z + dz)) return false;
+      }
+      return true;
+    };
+    for (let r = 0; r < 260; r += 4) {
+      const steps = Math.max(1, Math.floor((r * 6.28) / 8));
+      for (let i = 0; i < steps; i++) {
+        const a = (i / steps) * 6.283 + r * 0.37;
+        const x = Math.round(base[0] + Math.cos(a) * r), z = Math.round(base[1] + Math.sin(a) * r);
+        if (ok(x, z)) return [x, z];
+      }
+    }
+    return base;
+  },
+});
+
+// ---------------------------------------------------------------- BX: area ground, colour and plants
+Object.assign(WorldGen.prototype, {
+  // surface stack for an area column, or null to fall back to ASHLAR's biome rules
+  areaSurface(x, y, z, c, slope, talus, n1, n2) {
+    const k = c.aw;
+    switch (c.area) {
+      case 'ironcoast': {
+        if (c.beach > 0.3 && y <= SEA + 5) {
+          if (slope >= 1.6) return [B.limestone, 0, 0];
+          return c.au < 168 + n2 * 4 ? [B.gravel, B.sand, 3] : n1 > 0.55 ? [B.gravel, B.sand, 2] : [B.sand, B.sand, 4];
+        }
+        if (y < SEA - 1) return n1 > 0.4 ? [B.gravel, B.sand, 2] : [B.sand, B.sand, 4];
+        if (slope >= 1.6 && y > SEA + 2) return n2 > 0.25 ? [B.stone, 0, 0] : [B.limestone, 0, 0];
+        if (c.crater > 0.15) return c.crater > 0.5 || n2 > 0.2 ? [B.scorched, B.dirt, 2] : [B.dirt, B.dirt, 3];
+        if (c.urban > 0.5 && Math.hypot(c.au - IC_TOWN[0], c.av - IC_TOWN[1]) < IC_TOWN_R) return [B.cobble, B.dirt, 2];
+        if (y > SEA + 2) return n1 < -0.6 ? [B.moss_block, B.dirt, 3] : [B.grass, B.dirt, 3];
+        return null;
+      }
+      case 'dynasty': {
+        if (y < SEA - 1) return c.river > 0.3 ? (n1 > 0.2 ? [B.mud, B.clay, 2] : [B.clay, B.clay, 2]) : [B.sand, B.sand, 3];
+        if (slope >= 1.75 || (c.mesa > 0.4 && slope >= 1.1)) return [this.strata(x, y, z, c), 0, 0];
+        if (c.flood > 0.55) {
+          if (y <= SEA + 1) return n1 > 0.1 ? [B.mud, B.mud, 3] : [B.grass, B.mud, 3];
+          return n1 + n2 * 0.4 > 1.0 ? [B.mud, B.dirt, 3] : [B.grass, B.dirt, 3];
+        }
+        if (c.flood > 0.2) return n1 + c.flood > 0.7 ? [B.grass, B.dirt, 2] : [B.sand, B.sandstone, 3];
+        if (talus) return [B.sand, B.sandstone, 2];
+        return n2 > 0.55 && n1 > 0.3 ? [B.pebbles === undefined ? B.sand : B.sand, B.pale_sandstone, 2] : [B.sand, B.sandstone, 5];
+      }
+      case 'atoll': {
+        if (y < SEA - 1) return n1 > 0.62 ? [B.gravel, B.sand, 2] : [B.sand, B.sand, 4];
+        if (c.urban > 0.5) return [B.concrete, B.sand, 2];
+        if (y <= SEA + 2.5 && slope < 1.6 && !(c.island > 0.97 && n1 > -0.25 && (c.au < -300 || c.av > 170 || c.av < -240))) return [B.sand, B.sand, 4];
+        if (slope >= 1.75) return [B.basalt, 0, 0];
+        return null;
+      }
+      case 'harbor': {
+        if (y < SEA - 1) return n1 > 0.3 ? [B.mud, B.gravel, 2] : [B.gravel, B.gravel, 3];
+        if (c.urban > 0.5) return n2 > 0.3 ? [B.asphalt, B.concrete, 2] : [B.concrete, B.dirt, 2];
+        return null;
+      }
+      case 'frostspire': {
+        if (slope >= 1.75) return n2 > 0.35 && slope < 2.6 ? [B.packed_snow, 0, 1] : [this.strata(x, y, z, c), 0, 0];
+        if (y < SEA - 1) return [B.gravel, B.gravel, 3];
+        return n1 + n2 * 0.5 > 0.5 ? [B.packed_snow, B.dirt, 2] : [B.snow, B.dirt, 2];
+      }
+    }
+    return null;
+  },
+  // grass and foliage colour by area (lush Normandy greens, tropical greens, bright flood fields)
+  areaTints(c, g, f) {
+    const w = sstep(0.25, 0.8, c.aw);
+    const mix = (a, b, t) => { a[0] += (b[0] - a[0]) * t; a[1] += (b[1] - a[1]) * t; a[2] += (b[2] - a[2]) * t; };
+    switch (c.area) {
+      case 'ironcoast': mix(g, [104, 128, 58], w * 0.7); mix(f, [80, 104, 46], w * 0.7); break;
+      case 'atoll': mix(g, [96, 140, 54], w * 0.8); mix(f, [70, 124, 44], w * 0.8); break;
+      case 'dynasty': mix(g, [96, 136, 46], w * c.flood); mix(f, [84, 122, 40], w * c.flood); break;
+    }
+  },
+  // which tree grows here: undefined keeps ASHLAR's choice, null means none
+  areaTree(c, r, r2, clearing, tx, tz) {
+    if (c.aw < 0.35) return undefined;
+    switch (c.area) {
+      case 'atoll': {
+        if (c.h < SEA + 0.6) return null;
+        if (c.au > -302 && c.au < -226 && c.av > -236 && c.av < 166) return r < 0.03 && c.au > -268 && c.au < -258 ? null : (c.au < -298 || c.au > -230) && r < 0.1 ? 'palm' : null;
+        if (c.h < SEA + 4 && !(c.island > 0.97)) return r < 0.13 ? 'palm' : null;
+        return r < (clearing < -0.25 ? 0.08 : 0.5) ? (r2 < 0.3 ? 'palm' : r2 < 0.85 ? 'jungle' : 'bigjungle') : null;
+      }
+      case 'dynasty': {
+        if (c.flood > 0.3 && c.h > SEA + 0.8) return r < 0.035 + c.flood * 0.03 ? 'datepalm' : null;
+        if (c.desert > 0.5) return r < 0.004 ? 'datepalm' : null;
+        return null;
+      }
+      case 'ironcoast': return c.cliffK > 0 || c.beach > 0 ? null : c.village > 0.3 ? null : r < 0.006 ? 'oak' : null;
+      case 'harbor': return c.urban > 0.3 ? null : undefined;
+      case 'frostspire': {
+        if (c.wl || c.h > SEA + 70) return null;
+        if (c.au < -280 && Math.abs(c.av - frostValleyV(c.au)) < 26) return null;
+        return undefined;
+      }
+    }
+    return undefined;
+  },
+  // palms and jungle trees (called from growTree for the area kinds)
+  growAreaTree(t, r, put, blob, trunk) {
+    const { x, y, z } = t;
+    if (t.kind === 'palm' || t.kind === 'datepalm') {
+      // a leaning, gently curving trunk with a crown of drooping fronds
+      const H = t.kind === 'palm' ? 7 + Math.floor(r() * 5) : 6 + Math.floor(r() * 4);
+      const a = r() * 6.283, lean = t.kind === 'palm' ? 0.18 + r() * 0.22 : 0.06 + r() * 0.08;
+      let px = x, pz = z;
+      for (let k = 1; k <= H; k++) {
+        const off = lean * k * k / H;
+        px = Math.round(x + Math.cos(a) * off); pz = Math.round(z + Math.sin(a) * off);
+        put(px, y + k, pz, B.palm_log, k < 3);
+      }
+      const cy = y + H + 1;
+      put(px, cy, pz, B.palm_leaves);
+      const nf = 7 + Math.floor(r() * 3);
+      for (let f = 0; f < nf; f++) {
+        const fa = (f / nf) * 6.283 + r() * 0.5, len = t.kind === 'palm' ? 4 + Math.floor(r() * 2) : 3 + Math.floor(r() * 2);
+        for (let s = 1; s <= len; s++) {
+          const fx = Math.round(px + Math.cos(fa) * s), fz = Math.round(pz + Math.sin(fa) * s);
+          const fy = cy + (s <= 1 ? 0 : -Math.floor((s - 1) * (s - 1) / 3));
+          put(fx, fy, fz, B.palm_leaves);
+          if (s === len && r() < 0.6) put(fx, fy - 1, fz, B.palm_leaves);
+        }
+      }
+      if (t.kind === 'datepalm') for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (r() < 0.5) put(px + dx, cy - 1, pz + dz, B.palm_leaves);
+      return true;
+    }
+    if (t.kind === 'jungle' || t.kind === 'bigjungle') {
+      const big = t.kind === 'bigjungle';
+      const H = big ? 13 + Math.floor(r() * 6) : 8 + Math.floor(r() * 5);
+      trunk(H, B.cypress_log);
+      if (big) for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const hh = 1 + Math.floor(r() * 3); for (let k = 0; k <= hh; k++) put(x + dx, y + k, z + dz, B.cypress_log); }
+      const tiers = big ? 3 : 2;
+      for (let k = 0; k < tiers; k++) {
+        const ty = y + H - k * 3, rad = (big ? 4.2 : 3.0) - k * 0.4 + r() * 0.6;
+        blob(x + Math.round((r() - 0.5) * 2), ty, z + Math.round((r() - 0.5) * 2), rad, 1.2, k === 0 ? B.oak_leaves : B.willow_leaves, 0.16);
+      }
+      blob(x, y + H + 1.2, z, big ? 3 : 2.1, 1.1, B.palm_leaves, 0.2);
+      return true;
+    }
+    return false;
   },
 });

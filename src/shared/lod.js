@@ -5,6 +5,15 @@ function lodSurface(gen, wx, wz, h, c, slope, colors, out) {
   const tinted = (layer, tint) => { const q = colors[layer] || [110, 110, 100]; return tint ? [clamp(q[0] * tint[0] / 128, 0, 255), clamp(q[1] * tint[1] / 128, 0, 255), clamp(q[2] * tint[2] / 128, 0, 255)] : [q[0], q[1], q[2]]; };
   const tints = gen.tintsFor(wx, wz, c);
   const n1 = gen.sD.n2(wx / 61 + 5, wz / 61 - 9), n2 = gen.sD.n2(wx / 23 - 3, wz / 23 + 7);
+  if (c.moon) { // BX: regolith plains, bare rock on crater walls, dark glassy fresh craters
+    const col = tinted(LAYER.regolith); let layer = LAYER.regolith;
+    const rock = sstep(0.9, 1.6, slope + n2 * 0.3);
+    if (rock > 0) { mix(col, tinted(LAYER.lunar_rock), rock); if (rock > 0.5) layer = LAYER.lunar_rock; }
+    if (c.fresh > 0.3) mix(col, tinted(LAYER.impact_glass), sstep(0.3, 0.7, c.fresh) * 0.6);
+    mix(col, [col[0] * 0.8, col[1] * 0.8, col[2] * 0.8], c.mare * 0.6);
+    out.col = col; out.layer = layer; out.mat = 0; out.tints = tints; out.snow = 0;
+    return out;
+  }
   let layer = LAYER.grass_top, mat = 0;
   const col = tinted(LAYER.grass_top, tints[0]);
   // meadow vegetation reads as the blade colour from far away
@@ -29,6 +38,10 @@ function lodSurface(gen, wx, wz, h, c, slope, colors, out) {
     mix(col, tinted(lay), rock); if (rock > 0.5) layer = lay;
   }
   if (c.mesa > 0.55 && desert > 0.5) { const id = gen.strata(Math.floor(wx), Math.floor(h - 1), Math.floor(wz), c); const lay = BLOCKS[id].layers[2]; mix(col, tinted(lay), 0.75); layer = lay; }
+  if (c.area && c.aw > 0.25) { // BX: the area's own ground (beach shingle, flood fields, desert sand, coral sand)
+    const st = gen.areaSurface(Math.floor(wx), Math.floor(h), Math.floor(wz), c, slope * 1.4, false, n1, n2);
+    if (st && st[0] !== B.grass) { const lay = BLOCKS[st[0]].layers[0]; mix(col, tinted(lay), sstep(0.25, 0.6, c.aw)); layer = lay; }
+  }
   const snowY = gen.snowLine(wx, wz, c);
   const snow = sstep(snowY - 5, snowY + 6, h + n2 * 4) * (1 - sstep(1.35, 2.5, slope + n1 * 0.3));
   if (snow > 0) { mix(col, tinted(LAYER.snow), snow); if (snow > 0.5) { layer = LAYER.snow; mat = 2; } }
@@ -46,7 +59,9 @@ function lodTree(gen, gx, gz, fine) {
   if (c.village > 0.25) return null;
   const cl = gen.sD.n2(tx / 62 - 21, tz / 62 + 33);
   let kind = null;
-  switch (c.biome) {
+  const ak = c.area ? gen.areaTree(c, r, r2, cl, tx, tz) : undefined; // BX
+  if (ak !== undefined) kind = ak;
+  else switch (c.biome) {
     case BIOME.FOREST: if (r < (cl < -0.3 ? 0.05 : 0.62)) kind = r2 < 0.07 ? 'bigoak' : r2 < 0.78 ? 'oak' : 'birch'; break;
     case BIOME.GROVE: if (r < (cl < -0.15 ? 0.04 : 0.36)) kind = r2 < 0.55 ? 'blossom' : 'birch'; break;
     case BIOME.TAIGA: if (r < (cl < -0.3 ? 0.06 : 0.56)) kind = 'pine'; break;
@@ -60,13 +75,16 @@ function lodTree(gen, gx, gz, fine) {
 
 function meshLOD(gen, tx, tz, size, cell, colors) {
   const N = Math.round(size / cell), M = 5, P = N + M * 2;
-  const hs = new Float32Array(P * P), colsL = new Array(P * P);
+  const hs = new Float32Array(P * P), colsL = new Array(P * P), stL = new Array(P * P);
   const x0 = tx * size, z0 = tz * size;
   for (let j = 0; j < P; j++) for (let i = 0; i < P; i++) {
     const x = x0 + (i - M) * cell + cell * 0.5, z = z0 + (j - M) * cell + cell * 0.5;
     const c = gen.column(Math.floor(x), Math.floor(z), {});
     colsL[j * P + i] = c;
     hs[j * P + i] = Math.floor(c.h) + 1;
+    // BX: set pieces rise above the terrain as blocks of their own material (city skylines, towers, the dam)
+    const st = gen.structTop(Math.floor(x), Math.floor(z));
+    if (st && st.h > hs[j * P + i]) { hs[j * P + i] = Math.floor(st.h); stL[j * P + i] = st; }
   }
   // per-cell surface description with smooth slopes
   const surf = new Array(P * P), snorm = new Float32Array(P * P * 3);
@@ -77,6 +95,7 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
     snorm[k * 3] = -gx * il; snorm[k * 3 + 1] = il; snorm[k * 3 + 2] = -gz * il;
     surf[k] = lodSurface(gen, x0 + (i - M + 0.5) * cell, z0 + (j - M + 0.5) * cell, hs[k] - 1, colsL[k], Math.hypot(gx, gz), colors, {});
     surf[k].slope = Math.hypot(gx, gz);
+    if (stL[k]) { const q = colors[stL[k].layer] || [130, 128, 124]; surf[k].col = [q[0], q[1], q[2]]; surf[k].layer = stL[k].layer; surf[k].mat = 0; surf[k].st = stL[k]; } // BX
     // baked horizon occlusion keeps gullies and cliff feet readable at a distance
     if (i >= M - 1 && j >= M - 1 && i <= N + M && j <= N + M) {
       let occ = 0;
@@ -108,18 +127,41 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
     const il = 1 / (Math.hypot(n[0], n[1], n[2]) || 1);
     return { c: [c[0] / w, c[1] / w, c[2] / w], n: [n[0] * il, n[1] * il, n[2] * il] };
   };
+  // BX: steep natural ground (cliffs, crags, crater walls) becomes a continuous sloped surface instead of
+  // cell-sized stair steps; flat ground keeps ASHLAR's blocky look
+  const sm = new Uint8Array(P * P);
+  for (let k = P; k < P * P - P; k++) if (surf[k] && !stL[k] && hs[k] > SEA + 2 && surf[k].slope > 1.1 && !(colsL[k].urban > 0.3)) sm[k] = 1;
+  const ch = (i, j) => { const b = j * P + i; return (Math.max(hs[b], SEA) + Math.max(hs[b - 1], SEA) + Math.max(hs[b - P], SEA) + Math.max(hs[b - P - 1], SEA)) * 0.25; };
   for (let j = M; j < N + M; j++) for (let i = M; i < N + M; i++) {
     const idx = j * P + i, c = colsL[idx];
     const x = (i - M) * cell, z = (j - M) * cell;
     const top = hs[idx];
-    if (top <= SEA) {
+    if (sm[idx]) {
+      const s = surf[idx];
+      const a = corner(i, j + 1), b = corner(i + 1, j + 1), d = corner(i + 1, j), e = corner(i, j);
+      const ya = ch(i, j + 1), yb = ch(i + 1, j + 1), yd = ch(i + 1, j), ye = ch(i, j);
+      quadL([[x, ya, z + cell], [x + cell, yb, z + cell], [x + cell, yd, z], [x, ye, z]], [a.n, b.n, d.n, e.n], [a.c, b.c, d.c, e.c], 0, s.layer);
+      const rockId = gen.strata(Math.floor(x0 + x + cell / 2), Math.floor(top - 6), Math.floor(z0 + z + cell / 2), c), rl = BLOCKS[rockId].layers[2], rc = colors[rl] || s.col;
+      const edges = [[idx + 1, [1, 0, 0], [x + cell, z + cell], [x + cell, z], yb, yd, i === N + M - 1], [idx - 1, [-1, 0, 0], [x, z], [x, z + cell], ye, ya, i === M],
+        [idx + P, [0, 0, 1], [x, z + cell], [x + cell, z + cell], ya, yb, j === N + M - 1], [idx - P, [0, 0, -1], [x + cell, z], [x, z], yd, ye, j === M]];
+      for (const [ni, n, p0, p1, y0, y1, edgeI] of edges) {
+        if (sm[ni] && !edgeI) continue;
+        let bot = Math.min(hs[ni] <= SEA ? SEA - 1 : hs[ni], y0, y1);
+        if (edgeI) bot = Math.min(bot, Math.min(y0, y1) - cell * 1.5);
+        if (bot >= Math.max(y0, y1) - 0.01) continue;
+        quadL([[p0[0], bot, p0[1]], [p1[0], bot, p1[1]], [p1[0], y1, p1[1]], [p0[0], y0, p0[1]]], [n], [rc], 0, rl);
+      }
+      continue;
+    }
+    const WLc = c.wl > SEA ? c.wl : SEA; // BX: raised lakes (the dam reservoir) show their water far away too
+    if (top <= WLc && !stL[idx]) {
       const frozen = c.temp < -0.3 && c.h > SEA - 5;
       if (frozen) {
         const yw = SEA + 0.875;
         quadL([[x, yw, z + cell], [x + cell, yw, z + cell], [x + cell, yw, z], [x, yw, z]], [[0, 1, 0]], [colors[LAYER.ice]], 2, LAYER.ice);
       } else {
         const ocean = clamp(sstep(0.0, -0.12, c.cont), 0, 1) * 255, depth = clamp(SEA - top + 1, 1, 32);
-        for (const [vx, vz] of [[x, z + cell], [x + cell, z + cell], [x + cell, z], [x, z]]) water.v(vx, SEA + 0.875, vz, 0, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 255, 127.5, 127.5, ocean, 0, depth, 0);
+        for (const [vx, vz] of [[x, z + cell], [x + cell, z + cell], [x + cell, z], [x, z]]) water.v(vx, WLc + 0.875, vz, 0, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 255, 127.5, 127.5, ocean, 0, depth, 0);
       }
       continue;
     }
@@ -131,6 +173,10 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
     const sn = [snorm[idx * 3], snorm[idx * 3 + 1], snorm[idx * 3 + 2]];
     for (const [ni, n] of nbs) {
       let low = hs[ni] <= SEA ? SEA - 1 : hs[ni];
+      if (sm[ni]) { // BX: meet the sloped neighbour's edge
+        const ea = n[0] === 1 ? [ch(i + 1, j), ch(i + 1, j + 1)] : n[0] === -1 ? [ch(i, j), ch(i, j + 1)] : n[2] === 1 ? [ch(i, j + 1), ch(i + 1, j + 1)] : [ch(i, j), ch(i + 1, j)];
+        low = Math.min(low, ea[0], ea[1]);
+      }
       const edgeI = (n[0] === 1 && i === N + M - 1) || (n[0] === -1 && i === M) || (n[2] === 1 && j === N + M - 1) || (n[2] === -1 && j === M);
       if (edgeI) low = Math.min(low, top - cell * 1.5);
       if (low >= top) continue;
@@ -141,7 +187,8 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
         const deep = top - (yt + yb) / 2;
         let color = s.col, layer = s.layer;
         const soft = tall <= cell * 1.25 || (s.slope < 1.25 && c.mesa < 0.4);
-        if (!soft && deep > 1.2) {
+        if (s.st) { layer = s.st.layer; color = colors[layer] || color; if (s.st.facade) { const band = Math.floor(yt / 4) & 1; color = [color[0] * (band ? 0.92 : 1.04), color[1] * (band ? 0.92 : 1.04), color[2] * (band ? 0.92 : 1.04)]; } } // BX: facades
+        else if (!soft && deep > 1.2) {
           const id = gen.strata(Math.floor(x0 + x + cell / 2), Math.floor((yt + yb) / 2), Math.floor(z0 + z + cell / 2), c);
           layer = BLOCKS[id].layers[2];
           color = colors[layer] || [120, 115, 105];
@@ -180,6 +227,12 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
     const tc = (layer, tn) => { const q = colors[layer] || [80, 100, 50]; const v = 0.82 + r() * 0.34; return tn ? [q[0] * tn[0] / 128 * v, q[1] * tn[1] / 128 * v, q[2] * tn[2] / 128 * v] : [q[0] * v, q[1] * v, q[2] * v]; };
     const a0 = r() * 3.14;
     if (t.kind === 'cactus') { const cc = colors[LAYER.cactus_side]; const h = 2.5 + r() * 2.5; for (let k = 0; k < 2; k++) card(lx, y + h / 2, lz, a0 + k * 1.57, 0.8, h, cc, LAYER.cactus_side, 0, 0.2); continue; }
+    if (t.kind === 'palm' || t.kind === 'datepalm') { // BX: palms
+      const H = t.kind === 'palm' ? 9 + r() * 4 : 7 + r() * 3, cc = tc(LAYER.leaf_palm, tint), bark = colors[LAYER.palm_bark];
+      card(lx, y + H / 2, lz, a0, 0.7, H, bark, LAYER.palm_bark, 0, 0.05);
+      for (let k = 0; k < (fine ? 4 : 2); k++) card(lx, y + H, lz, a0 + k * 0.8, 6.5, 2.2, cc, LAYER.leaf_palm, k & 1 ? 1.5 : 0.6, 0.9);
+      continue;
+    }
     if (t.kind === 'pine') {
       const H = 10 + Math.floor(r() * 8), cc = tc(LAYER.leaf_pine, null);
       const tiers = fine ? 4 : 2;
@@ -194,6 +247,8 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
       else if (t.kind === 'blossom') { H = 6.4; W = 7.2; VH = 3.6; layer = LAYER.leaf_blossom; tn = null; }
       else if (t.kind === 'bigoak') { H = 11.5; W = 9.5; VH = 6.2; }
       else if (t.kind === 'cypress') { H = 7.2; W = 7.6; VH = 4.0; layer = LAYER.leaf_willow; }
+      else if (t.kind === 'jungle') { H = 10; W = 7; VH = 4.2; } // BX
+      else if (t.kind === 'bigjungle') { H = 15; W = 9.5; VH = 5.5; }
       H += (r() - 0.5) * 1.6;
       const cc = tc(layer, tn);
       const n = fine ? 7 : 3;

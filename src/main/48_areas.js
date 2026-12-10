@@ -1,0 +1,230 @@
+// ================================================================ BX: areas at run time
+/*
+  Areas API (window.Areas, also window.__ashlar.Areas)
+    Areas.current()            id of the area the camera is in ('heartlands', 'harbor', 'ironcoast', 'atoll',
+                               'dynasty', 'frostspire', or 'moon' on the Moon world)
+    Areas.at(x, z)             { id, name, era, w, def } for a world position (w: 0..1 strength of the area there)
+    Areas.list()               the area table (AREA_DEFS with seeded centres): { id, name, era, x, z, radius, ... }
+    Areas.def(id)              one entry of that table
+    Areas.travel(id)           fast travel: to another area of the continent, or to and from the Moon (a new World
+                               built with the moon generator). Returns a promise that resolves true when you arrive.
+    Areas.spawnFor(gen, id)    open ground inside an area [x, z] (Game.findSpawn uses it)
+    Areas.gravity              1 on Earth, AREA.moon.gravity on the Moon (player, drops and falling blocks use it)
+    Areas.isMoon               true while the Moon world is loaded
+    Areas.onEnter(fn)          fn(id, prevId) whenever the camera enters a new area
+  Game.session = { area, match, world }  match: 'sandbox' | 'conquest' | 'tdm' | 'buildbattle'; world: 'earth' | 'moon'
+  Each area applies its weather default, fog density and colour grade smoothly as you cross its border.
+*/
+const AREA_BLURBS = {
+  heartlands: { era: 'Frontier', blurb: 'Forests, meadows, rivers and caves. Your homestead and the road to everywhere else.' },
+  harbor: { era: 'Modern', blurb: 'A coastal city of glass towers, an elevated highway, a canal and a container port.' },
+  ironcoast: { era: '1944', blurb: 'A long landing beach under bunkered bluffs, hedgerow farmland and a ruined old town.' },
+  atoll: { era: '1943', blurb: 'Lagoons and reefs, palm motus, a jungle ridge and a fortified island airstrip.' },
+  dynasty: { era: 'Ancient', blurb: 'A great river in the desert: a pyramid rising on its ramps, painted temples, a granite quarry.' },
+  frostspire: { era: 'Cold War', blurb: 'A snowbound pass, a great concrete dam, a cable car and a fortress on the peak.' },
+  moon: { era: 'Future', blurb: 'Selene Base under a black sky: domes, landing pads, a helium mine, and the Earth overhead.' },
+};
+
+const Areas = {
+  name: 'areas', order: 20,
+  gravity: 1, isMoon: false, travelling: false,
+  _cur: 'heartlands', _pending: null, _pendingT: 0, _enter: [], _look: { w: 0, id: 'heartlands', fog: 1, tint: [1, 1, 1], sat: 1, contrast: 1 }, _fogMul: 1, _bannerT: 0,
+
+  init() {
+    window.Areas = this;
+    if (window.__ashlar) window.__ashlar.Areas = this;
+    if (!Game.session) Game.session = { area: 'heartlands', match: 'sandbox', world: 'earth' };
+    // the lighting pass draws the Moon sky (uniforms added before its shader first compiles)
+    const lu = Pipeline.lightPass.u;
+    lu.uMoonSky = U.uMoonSky; lu.uEarthDir = U.uEarthDir;
+    // wrap ASHLAR's environment and weather so areas can tint them without touching their code
+    const self = this, env = Game.applyEnvironment, weather = Game.updateWeather;
+    Game.applyEnvironment = function (dt, snap) {
+      if (self._fogMul > 0) U.uFogDensity.value /= self._fogMul;
+      env.call(this, dt, snap);
+      self._afterEnvironment(dt, snap);
+    };
+    Game.updateWeather = function (dt) {
+      if (self.isMoon) { const w = this.weather; w.cover = 0; w.rain = 0; w.snow = 0; w.storm = 0; w.wet = 0; w.puddle = 0; w.snowCover = 0; w.wind = 0; return; }
+      weather.call(this, dt);
+    };
+    if (typeof Creatures !== 'undefined' && Creatures.trySpawn) { const ts = Creatures.trySpawn; Creatures.trySpawn = function (...a) { if (self.isMoon) return; return ts.apply(this, a); }; }
+    if (typeof VEH !== 'undefined') VEH.onReachOrbit = () => { this.travel(this.isMoon ? 'heartlands' : 'moon'); };
+    this._buildBanner();
+    this._titleView();
+  },
+  // the live title view looks across the great river at the pyramid in the evening light
+  _titleView() {
+    try {
+      const g = new WorldGen(TITLE_VIEW.seed, {});
+      const d = g.areaDefs().find((a) => a.id === 'dynasty');
+      const w = (u, v) => [d.x + u * d.dirX - v * d.dirZ, d.z + u * d.dirZ + v * d.dirX];
+      const [cx, cz] = w(96, 92), [tx, tz] = w(-140, -30);
+      const cy = Math.max(SEA + 2, g.column(cx, cz, {}).h) + 15;
+      const dx = tx - cx, dz = tz - cz;
+      TITLE_VIEW.pos = [cx, cy, cz];
+      TITLE_VIEW.yaw = Math.atan2(-dx, -dz);
+      TITLE_VIEW.pitch = Math.atan2(SEA + 26 - cy, Math.hypot(dx, dz));
+      TITLE_VIEW.time = 17.25;
+    } catch (e) { console.error('title view', e); }
+  },
+
+  // ---------------------------------------------------------------- queries
+  current() { return this._cur; },
+  at(x, z) {
+    const g = Game.world && Game.world.gen;
+    if (!g || !g.areaInfo) return { id: 'heartlands', name: 'The Heartlands', era: 'Frontier', w: 1, def: null };
+    return g.areaInfo(Math.floor(x), Math.floor(z));
+  },
+  list() { const g = Game.world && Game.world.gen; return g && g.areaDefs ? g.areaDefs() : []; },
+  def(id) { return this.list().find((a) => a.id === id) || null; },
+  blurb(id) { return AREA_BLURBS[id] || { era: '', blurb: '' }; },
+  spawnFor(gen, id) { return gen && gen.areaSpawnSearch ? gen.areaSpawnSearch(id) : null; },
+  onEnter(fn) { this._enter.push(fn); },
+
+  // ---------------------------------------------------------------- travel
+  async travel(id) {
+    const G = Game, p = G.player;
+    if (!p || !G.world || this.travelling || !AREA_BLURBS[id]) return false;
+    this.travelling = true;
+    try {
+      if (typeof VEH !== 'undefined' && VEH.seated) VEH.exit(true);
+      const toMoon = id === 'moon', fromMoon = !!G.world.gen.isMoon;
+      const name = (this.def(id) || { name: id }).name;
+      G.releaseMouse(); G.state = 'loading'; UI.showBusy('Travelling to ' + name);
+      await sleep(30);
+      if (toMoon !== fromMoon) {
+        const keep = p, seed = G.world.seed;
+        G.createWorld(seed, toMoon ? { world: 'moon' } : undefined);
+        G.player = keep;
+        this._syncWorld();
+      }
+      let s = id === 'heartlands' ? null : this.spawnFor(G.world.gen, id);
+      if (!s) s = G.findSpawn(G.world.gen);
+      await G.enterWorld(s);
+      p.pos.copy(G.safeStand(s[0], s[1])); p.vel.set(0, 0, 0);
+      if (toMoon !== fromMoon) p.spawn.copy(p.pos);
+      p.peakY = null;
+      G.session.area = id; G.session.world = toMoon ? 'moon' : 'earth';
+      if (toMoon && !fromMoon) G.time = 8.2;
+      Pipeline.dirtyHistory = true;
+      G.begin();
+      this._cur = ''; this._pending = null;
+      return true;
+    } catch (e) {
+      console.error('travel', e); window.__lastError = String(e.stack || e);
+      if (G.player) G.begin();
+      return false;
+    } finally { this.travelling = false; }
+  },
+
+  // ---------------------------------------------------------------- per frame
+  _syncWorld() {
+    if (Game.world !== this._world) { this._world = Game.world; this._cur = ''; this._pending = null; }
+    const moon = !!(Game.world && Game.world.gen && Game.world.gen.isMoon);
+    if (moon !== this.isMoon || Sky.moon !== moon) {
+      this.isMoon = moon;
+      Sky.setMoon(moon);
+      Pipeline.dirtyHistory = true;
+    }
+    const a = moon ? this.def('moon') : null;
+    this.gravity = moon ? (a && a.gravity) || 0.17 : 1;
+  },
+  update(dt) {
+    if (!Game.world) return;
+    this._syncWorld();
+    if (Game.state === 'title' || Game.state === 'loading') { this._banner(dt); return; }
+    const cam = Pipeline.camera.position;
+    const info = this.at(cam.x, cam.z);
+    const id = info.id;
+    // a new area counts once you have been inside it for a moment (no flicker on the border)
+    if (id !== this._cur) {
+      if (this._pending !== id) { this._pending = id; this._pendingT = 0; }
+      this._pendingT += dt;
+      if (this._pendingT > (this._cur ? 0.8 : 0)) this._entered(id, info);
+    } else this._pending = null;
+    // Harbor City at night: the rain comes in over the towers (wet streets under the lit windows)
+    const night = U.uNight.value;
+    if (this._cur === 'harbor' && night > 0.6 && !this._harborNight && !this.isMoon) {
+      this._harborNight = true;
+      if (Game.weather.kind === 'clear' || Game.weather.kind === 'cloudy') Game.setWeather(Math.random() < 0.3 ? 'storm' : 'rain', false);
+    } else if (night < 0.2) this._harborNight = false;
+    // ASHLAR's biome titles stay quiet inside the areas, which carry their own names
+    if (id !== 'heartlands' && window.UI) { UI.lastBiome = Game.biome; UI.biomePending = 0; }
+    this._banner(dt);
+  },
+  _entered(id, info) {
+    const prev = this._cur;
+    this._cur = id; this._pending = null;
+    if (Game.session) Game.session.area = id;
+    const def = info.def || this.def(id);
+    if (prev || id !== 'heartlands') this._showBanner(info.name, (AREA_BLURBS[id] || {}).era || info.era || '');
+    // each area brings its own weather
+    if (def && Game.player && !this.isMoon) {
+      const night = U.uNight.value > 0.5;
+      let wk = def.weather === 'snow' ? 'rain' : def.weather === 'none' ? 'clear' : def.weather;
+      if (id === 'harbor' && night) wk = 'rain';
+      if (id === 'dynasty') wk = 'clear';
+      if (WEATHER[wk] && Game.weather.kind !== wk && (prev || wk !== 'clear')) Game.setWeather(wk, !prev);
+    }
+    // arriving on the Moon, you look up at the Earth
+    if (id === 'moon' && !prev && Game.player) { const p = Game.player; p.yaw = p.camYaw = Math.atan2(-EARTH_DIR.x, -EARTH_DIR.z); p.pitch = p.camPitch = 0.22; }
+    for (const fn of this._enter) { try { fn(id, prev); } catch (e) { console.error(e); } }
+  },
+  // runs right after ASHLAR's applyEnvironment: area fog and grade on top of the hour and the weather
+  _afterEnvironment(dt, snap) {
+    const L = this._look, cam = Pipeline.camera.position;
+    const info = Game.world ? this.at(cam.x, cam.z) : null;
+    const def = info && info.def;
+    const tw = !info || info.id === 'heartlands' ? 0 : sstep(0.5, 0.9, info.w);
+    const k = snap ? 1 : 1 - Math.exp(-dt * 0.7);
+    // fade the old area's look out before the new one fades in
+    if (def && info.id !== L.id && tw > 0) { if (L.w < 0.02 || snap) L.id = info.id; }
+    const target = def && info.id === L.id ? tw : 0;
+    L.w = lerp(L.w, target, k);
+    const D = this.def(L.id);
+    const w = D ? L.w : 0;
+    const fog = D ? lerp(1, D.fog.density, w) : 1;
+    const tint = D ? D.grade.tint : [1, 1, 1];
+    const G = Pipeline.grade;
+    G.tint.set(G.tint.x * lerp(1, tint[0], w), G.tint.y * lerp(1, tint[1], w), G.tint.z * lerp(1, tint[2], w));
+    if (D) { G.sat *= lerp(1, D.grade.sat, w); G.contrast *= lerp(1, D.grade.contrast, w); }
+    // golden hour lingers over the Sun Dynasty; the heat shimmers in the haze
+    if (D && L.id === 'dynasty') { U.uHaze.value *= lerp(1, 1.5, w); }
+    if (D && L.id === 'frostspire') { G.expComp *= lerp(1, 0.94, w); }
+    U.uFogDensity.value *= fog;
+    this._fogMul = fog;
+    U.uCloudDensity.value = this.isMoon ? 0 : 1;
+    if (this.isMoon) {
+      // vacuum: no fog, no haze, no volumetric light, hard contrast
+      U.uFogDensity.value = 0; this._fogMul = 1; U.uHaze.value = 0; U.uCloudCover.value = 0;
+      const v = Pipeline.volPass.u;
+      v.uVolDensity.value = 0; v.uForestHaze.value = 0; v.uGlow.value = 0;
+      G.tint.set(1, 1, 1.01); G.sat = 0.92; G.contrast = 1.1; G.bloom = 0.03;
+      G.expComp = 1.0; G.lift.set(0.001, 0.0012, 0.0018);
+    }
+  },
+
+  // ---------------------------------------------------------------- the area name banner
+  _buildBanner() {
+    const p = this.bannerEl = BX.hud.panel('bx-area-banner');
+    p.style.cssText = 'position:absolute;left:50%;top:12%;transform:translateX(-50%);text-align:center;pointer-events:none;opacity:0;transition:none;color:#f4efe4;text-shadow:0 2px 18px rgba(0,0,0,.55),0 1px 3px rgba(0,0,0,.5);font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;';
+    this.bannerEra = el('div', null, p); this.bannerEra.style.cssText = 'font-size:14px;letter-spacing:.32em;text-transform:uppercase;opacity:.82;margin-bottom:8px;font-weight:500;';
+    this.bannerName = el('div', null, p); this.bannerName.style.cssText = 'font-size:44px;font-weight:300;letter-spacing:.04em;line-height:1.1;';
+    const rule = el('div', null, p); rule.style.cssText = 'width:120px;height:1px;margin:14px auto 0;background:linear-gradient(90deg,transparent,rgba(244,239,228,.8),transparent);';
+  },
+  _showBanner(name, era) {
+    if (!this.bannerEl) return;
+    this.bannerName.textContent = name; this.bannerEra.textContent = era;
+    this._bannerT = 5.2;
+  },
+  _banner(dt) {
+    if (!this.bannerEl) return;
+    this._bannerT = Math.max(0, this._bannerT - dt);
+    const t = this._bannerT, a = t <= 0 ? 0 : Math.min(1, (5.2 - t) / 0.9, t / 1.4);
+    const hide = Game.state !== 'playing' && Game.state !== 'screen';
+    this.bannerEl.style.opacity = hide ? 0 : a.toFixed(3);
+    this.bannerEl.style.transform = `translateX(-50%) translateY(${((1 - a) * -6).toFixed(1)}px)`;
+  },
+};
+BX.register(Areas);

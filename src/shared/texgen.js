@@ -748,16 +748,16 @@ function paintLayer(name, m, s) {
       m.each((u, v, i) => {
         const a = pfbm(u, v, 3, 5, 5, s), b = pfbm(u, v, 34, 80, 2, s + 1);
         const warp = pfbm(u, v, 3, 3, 3, s + 11) * 0.05;
-        m.col(i, [172, 166, 153], 1 + a * 0.2 + b * 0.1);
-        m.mix(i, [158, 136, 108], sstep(0.04, 0.3, pfbm(u, v + warp, 2, 7, 4, s + 2)) * 0.65);
-        m.mix(i, [112, 112, 104], sstep(0.12, 0.34, pfbm(u, v, 3, 3, 4, s + 12)) * 0.6);
+        m.col(i, [212, 208, 196], 1 + a * 0.16 + b * 0.08); // BX: brighter, chalkier bark (it read flat and grey)
+        m.mix(i, [176, 150, 118], sstep(0.04, 0.3, pfbm(u, v + warp, 2, 7, 4, s + 2)) * 0.45);
+        m.mix(i, [138, 136, 126], sstep(0.12, 0.34, pfbm(u, v, 3, 3, 4, s + 12)) * 0.42);
         const layers = pfbm(u, v + warp, 2, 13, 3, s + 3) * 3.4 + (v + warp) * 9;
         const f = layers - Math.floor(layers);
         const lip = sstep(0.86, 1.0, f), shade = sstep(0.14, 0.0, f);
         const saw = f < 0.82 ? f / 0.82 : 1 - smooth01((f - 0.82) / 0.18);
-        m.h[i] = 0.5 + saw * 0.085 + a * 0.08 + b * 0.025;
-        m.mul(i, 1 + lip * 0.035 - shade * 0.24);
-        m.ro[i] = 0.68;
+        m.h[i] = 0.5 + saw * 0.14 + a * 0.1 + b * 0.035 + lip * 0.03;
+        m.mul(i, 1 + lip * 0.06 - shade * 0.3);
+        m.ro[i] = 0.62 + shade * 0.2;
         const patchN = sstep(0.2, 0.33, pfbm(u + warp, v, 4, 3, 4, s + 6));
         if (patchN > 0) { const g = pfbm(u, v, 26, 38, 3, s + 7); m.mix(i, [46, 40, 33], patchN * (0.75 + g * 0.6)); m.h[i] -= patchN * 0.16 * (1 + g); m.ro[i] = 0.95; }
         const crack = sstep(0.05, 0.0, Math.abs(pnoise(u * 5 + warp * 24, v * 2, 5, 2, s + 8))) * sstep(0.0, 0.25, pfbm(u, v, 3, 2, 2, s + 9));

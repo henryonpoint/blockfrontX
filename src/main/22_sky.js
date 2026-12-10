@@ -88,6 +88,76 @@ float cloudShadowAt(vec3 wp, vec3 L){
 }
 `;
 
+// ---------------------------------------------------------------- BX: the sky seen from the Moon
+U.uMoonSky = { value: 0 }; U.uEarthDir = { value: null };
+const EARTH_DIR = V3(-0.3, 0.42, -0.86).normalize();
+U.uEarthDir.value = EARTH_DIR;
+const G_MOON_SKY = /* glsl */`
+uniform float uMoonSky;
+uniform vec3 uEarthDir;
+// the Earth as a lit sphere: oceans with a sun glint, continents, ice caps, drifting clouds, a blue limb,
+// a reddened terminator and city lights on the night side
+vec3 earthDisc(vec3 rd, out float cover){
+  cover = 0.0;
+  const float ER = 0.05;
+  vec3 E = uEarthDir;
+  if (dot(rd, E) < cos(ER * 1.2)) return vec3(0.0);
+  vec3 ex = normalize(cross(vec3(0.0, 1.0, 0.0), E)), ey = cross(E, ex);
+  vec2 p = vec2(dot(rd, ex), dot(rd, ey)) / sin(ER);
+  float r2 = dot(p, p), r = sqrt(r2);
+  vec3 S = uSunDir, col = vec3(0.0);
+  if (r2 < 1.0) {
+    float z = sqrt(1.0 - r2);
+    vec3 n = normalize(p.x * ex + p.y * ey - z * E);
+    float sp = uTime * 0.003 + 1.7, cs = cos(sp), sn = sin(sp);
+    vec3 q = vec3(n.x * cs - n.z * sn, n.y * 0.92 + n.z * 0.39, n.x * sn + n.z * cs);
+    q.z = q.z * 0.92 - n.y * 0.39;
+    q = normalize(q);
+    float lat = asin(clamp(q.y, -1.0, 1.0)), lon = atan(q.z, q.x);
+    vec2 uv = vec2(lon / 6.2831853 * 2.0, lat / 3.14159265 * 1.3);
+    float landN = textureLod(uNoiseTex, uv + vec2(0.13, 0.41), 0.0).b * 0.62 + textureLod(uNoiseTex, uv * 3.0 + 0.7, 0.0).a * 0.28 + textureLod(uNoiseTex, uv * 9.0 + 0.2, 0.0).b * 0.1;
+    float land = smoothstep(0.53, 0.565, landN);
+    float coast = smoothstep(0.5, 0.53, landN) * (1.0 - land);
+    float dry = smoothstep(0.42, 0.62, textureLod(uNoiseTex, uv * 2.0 + 0.3, 0.0).r) * smoothstep(0.75, 0.3, abs(lat));
+    float ice = smoothstep(1.08, 1.2, abs(lat) + (landN - 0.5) * 0.25);
+    vec3 alb = mix(vec3(0.012, 0.035, 0.1), vec3(0.03, 0.09, 0.14), coast);
+    alb = mix(alb, mix(vec3(0.05, 0.1, 0.035), vec3(0.34, 0.26, 0.15), dry), land);
+    alb = mix(alb, vec3(0.78, 0.8, 0.84), ice);
+    float cl = textureLod(uNoiseTex, uv * vec2(2.6, 2.1) + vec2(uTime * 0.0005, 0.0) + 0.21, 0.0).b * 0.6 + textureLod(uNoiseTex, uv * vec2(7.0, 6.0) + 0.5, 0.0).a * 0.4;
+    cl = smoothstep(0.48, 0.74, cl) * (0.8 + 0.2 * smoothstep(0.2, 0.9, abs(lat)));
+    vec3 surf = mix(alb, vec3(0.9, 0.91, 0.93), cl);
+    float ndl = dot(n, S);
+    float lit = smoothstep(-0.06, 0.12, ndl) * max(ndl + 0.04, 0.0);
+    vec3 term = mix(vec3(1.0, 0.5, 0.3), vec3(1.0), smoothstep(0.0, 0.28, ndl));
+    col = surf * lit * term * 4.6;
+    vec3 H = normalize(S - rd);
+    col += vec3(1.0, 0.94, 0.82) * pow(max(dot(n, H), 0.0), 90.0) * (1.0 - land) * (1.0 - cl) * step(0.0, ndl) * 9.0;
+    float night = smoothstep(0.04, -0.14, ndl);
+    float city = step(0.84, hash13(floor(q * 190.0))) * land * (1.0 - ice) * (1.0 - cl * 0.85) * (1.0 - dry * 0.7);
+    col += vec3(1.0, 0.6, 0.24) * city * night * 0.6;
+    col += vec3(0.22, 0.42, 1.0) * pow(1.0 - z, 2.6) * smoothstep(-0.25, 0.35, ndl) * 1.8;
+    cover = smoothstep(1.0, 0.96, r2);
+  }
+  if (r > 0.94 && r < 1.14) {
+    vec3 nl = normalize(p.x * ex + p.y * ey);
+    float halo = exp(-(r - 1.0) * (r - 1.0) / 0.0011);
+    col += vec3(0.28, 0.5, 1.0) * halo * smoothstep(-0.3, 0.45, dot(nl, S)) * 1.4;
+  }
+  return col;
+}
+vec3 moonSkyColor(vec3 rd){
+  float cover;
+  vec3 e = earthDisc(rd, cover);
+  float dayK = smoothstep(-0.05, 0.12, uSunDir.y);
+  vec3 col = starField(rd) * uStarGain * mix(1.4, 0.6, dayK);
+  float ang = acos(clamp(dot(rd, uSunDir), -1.0, 1.0));
+  const float SR = 0.0095;
+  if (ang < SR * 1.1) { float x = ang / SR; col = uSunDisc * (0.6 + 0.4 * sqrt(max(0.0, 1.0 - x * x))) * smoothstep(1.06, 0.94, x); }
+  col += uSunDisc * (exp(-ang * ang * 12000.0) * 0.02 + exp(-ang * 70.0) * 0.0004);
+  return col * (1.0 - cover) + e;
+}
+`;
+
 const Sky = {
   init() {
     const lin = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
@@ -132,9 +202,10 @@ const Sky = {
       }`, { uTrans: { value: this.transRT.texture } });
     this.skyPass = new FSPass(`${G_ATMOS}
       uniform sampler2D uTrans, uMS;
-      uniform vec3 uSunDir, uMoonDir, uMoonIllum; uniform float uSunIllum, uStorm, uAlt;
+      uniform vec3 uSunDir, uMoonDir, uMoonIllum; uniform float uSunIllum, uStorm, uAlt, uMoonWorld;
       layout(location=0) out vec4 o;
       void main(){
+        if (uMoonWorld > 0.5) { o = vec4(0.0, 0.0, 0.0, 1.0); return; } // BX: no atmosphere on the Moon
         float az = (vUv.x - 0.5) * 6.2831853;
         float vv = vUv.y*2.0 - 1.0; float lat = sign(vv) * vv*vv * 1.5707963;
         vec3 dir = vec3(cos(lat)*cos(az), sin(lat), cos(lat)*sin(az));
@@ -162,7 +233,7 @@ const Sky = {
         float g = dot(L, vec3(0.2126,0.7152,0.0722));
         L = mix(L, vec3(g*0.92, g*0.98, g*1.06) * mix(0.62, 0.34, smoothstep(0.0, 0.6, dir.y)), uStorm);
         o = vec4(L, 1.0);
-      }`, { uTrans: { value: this.transRT.texture }, uMS: { value: this.msRT.texture }, uSunDir: U.uSunDir, uMoonDir: U.uMoonDir, uMoonIllum: U.uMoonIllum, uSunIllum: U.uSunIllum, uStorm: U.uStorm, uAlt: { value: 0.25 } });
+      }`, { uTrans: { value: this.transRT.texture }, uMS: { value: this.msRT.texture }, uSunDir: U.uSunDir, uMoonDir: U.uMoonDir, uMoonIllum: U.uMoonIllum, uSunIllum: U.uSunIllum, uStorm: U.uStorm, uAlt: { value: 0.25 }, uMoonWorld: U.uMoonSky });
     this.transPass.render(this.transRT);
     this.msPass.render(this.msRT);
     this.bakeCloudNoise();
@@ -213,6 +284,7 @@ const Sky = {
     return out;
   },
   transmittance(alt, mu, steps = 24) {
+    if (this.moon) return mu < -0.02 ? [0, 0, 0] : [1, 1, 1]; // BX: vacuum
     const r = 6360 + alt;
     if (mu < 0) { const disc = r * r * (mu * mu - 1) + 6360 * 6360; if (disc >= 0) return [0, 0, 0]; }
     const d = -r * mu + Math.sqrt(Math.max(r * r * (mu * mu - 1) + 6460 * 6460, 0));
@@ -257,6 +329,7 @@ const Sky = {
   },
   // set the clock: sun, moon, key light, ambient irradiance
   update(hours, groundAlbedo, force) {
+    if (this.moon) return this.moonUpdate(hours, force);
     const a = (hours - 6) / 24 * Math.PI * 2;
     const sun = V3(Math.cos(a), Math.sin(a) * 0.9, Math.sin(a) * 0.36 + 0.12).normalize();
     const moon = V3(-Math.cos(a - 0.35), -Math.sin(a - 0.35) * 0.8 + 0.12, -0.42).normalize();
@@ -324,6 +397,52 @@ const Sky = {
     for (let k = 0; k < 9; k++) U.uSH.value[k].set(coef[k][0] * A[k] * Kc[k], coef[k][1] * A[k] * Kc[k], coef[k][2] * A[k] * Kc[k]);
     U.uBounce.value.set(ground[0], ground[1], ground[2]);
     this.skyAvg = skyE.map((v) => v / Math.PI);
+  },
+  // BX: the Moon. A harsh white sun with no atmosphere; when it sets, the Earth is the key light (earthshine).
+  // Ambient comes only from the regolith bounce and the Earth, so shadows are nearly black.
+  moonUpdate(hours, force) {
+    const a = (hours - 6) / 24 * Math.PI * 2;
+    const sun = V3(Math.cos(a), Math.sin(a) * 0.9, Math.sin(a) * 0.36 + 0.12).normalize();
+    U.uSunDir.value.copy(sun); U.uMoonDir.value.set(0, -1, 0);
+    const E = U.uSunIllum.value * 1.12;
+    const sunFade = sstep(-0.012, 0.01, sun.y);
+    const sunC = [E * sunFade, E * 0.985 * sunFade, E * 0.96 * sunFade];
+    const night = sstep(0.04, -0.06, sun.y);
+    U.uNight.value = night;
+    U.uMoonIllum.value.set(0, 0, 0);
+    const ed = EARTH_DIR, earthLit = clamp(0.5 - 0.5 * (ed.x * sun.x + ed.y * sun.y + ed.z * sun.z), 0, 1);
+    const earthC = [0.05 * earthLit, 0.075 * earthLit, 0.13 * earthLit];
+    const useSun = sunFade > 0.02;
+    U.uLightDir.value.copy(useSun ? sun : ed);
+    if (U.uLightDir.value.y < 0.02) { U.uLightDir.value.y = 0.02; U.uLightDir.value.normalize(); }
+    U.uLightColor.value.set(...(useSun ? sunC : earthC));
+    const key = ['moon', sun.y.toFixed(3), a.toFixed(2)].join();
+    if (key !== this._lastSH || force) {
+      this._lastSH = key;
+      const coef = Array.from({ length: 9 }, () => [0, 0, 0]);
+      const alb = 0.12, up = Math.max(sun.y, 0);
+      const ground = [0, 1, 2].map((c) => alb * (sunC[c] * up + earthC[c] * Math.max(ed.y, 0)) / Math.PI);
+      const N = 40, dW = (4 * Math.PI) / N;
+      for (let i = 0; i < N; i++) {
+        const y = 1 - 2 * (i + 0.5) / N, r = Math.sqrt(1 - y * y), ph = i * 2.39996323;
+        const d = [Math.cos(ph) * r, y, Math.sin(ph) * r];
+        const eL = Math.pow(Math.max(0, d[0] * ed.x + d[1] * ed.y + d[2] * ed.z), 24) * 0.9;
+        const L = y > 0 ? [0.0004 + earthC[0] * eL, 0.0005 + earthC[1] * eL, 0.0008 + earthC[2] * eL] : ground;
+        const Y = [0.282095, 0.488603 * d[1], 0.488603 * d[2], 0.488603 * d[0], 1.092548 * d[0] * d[1], 1.092548 * d[1] * d[2], 0.315392 * (3 * d[2] * d[2] - 1), 1.092548 * d[0] * d[2], 0.546274 * (d[0] * d[0] - d[1] * d[1])];
+        for (let k = 0; k < 9; k++) for (let c = 0; c < 3; c++) coef[k][c] += L[c] * Y[k] * dW;
+      }
+      const A = [1, 2 / 3, 2 / 3, 2 / 3, 0.25, 0.25, 0.25, 0.25, 0.25];
+      const Kc = [0.282095, 0.488603, 0.488603, 0.488603, 1.092548, 1.092548, 0.315392, 1.092548, 0.546274];
+      for (let k = 0; k < 9; k++) U.uSH.value[k].set(coef[k][0] * A[k] * Kc[k], coef[k][1] * A[k] * Kc[k], coef[k][2] * A[k] * Kc[k]);
+      U.uBounce.value.set(ground[0], ground[1], ground[2]);
+      this.skyAvg = [0.0004, 0.0005, 0.0008];
+    }
+    this.sunY = sun.y;
+  },
+  setMoon(on) {
+    on = !!on;
+    if (this.moon === on) return;
+    this.moon = on; U.uMoonSky.value = on ? 1 : 0; this._lastSH = null;
   },
   render(altitude) {
     this.skyPass.u.uAlt.value = Math.max(0.05, 0.12 + (altitude - SEA) / 1000);

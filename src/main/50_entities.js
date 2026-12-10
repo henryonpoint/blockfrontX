@@ -137,7 +137,7 @@ const Entities = {
           if (!left) { this._removeObj(d); this.drops.splice(i, 1); continue; }
         }
       }
-      if (!magnet) d.vel.y -= 16 * dt;
+      if (!magnet) d.vel.y -= 16 * dt * (window.Areas ? Areas.gravity : 1); // BX: low gravity on the Moon
       const nx = d.pos.x + d.vel.x * dt, ny = d.pos.y + d.vel.y * dt, nz = d.pos.z + d.vel.z * dt;
       if (T_SOLID[world.getId(Math.floor(nx), Math.floor(d.pos.y), Math.floor(d.pos.z))]) d.vel.x *= -0.3; else d.pos.x = nx;
       if (T_SOLID[world.getId(Math.floor(d.pos.x), Math.floor(d.pos.y), Math.floor(nz))]) d.vel.z *= -0.3; else d.pos.z = nz;
@@ -152,7 +152,7 @@ const Entities = {
     }
     for (let i = this.falling.length - 1; i >= 0; i--) {
       const f = this.falling[i];
-      f.vy -= 22 * dt; f.y += f.vy * dt;
+      f.vy -= 22 * dt * (window.Areas ? Areas.gravity : 1); f.y += f.vy * dt; // BX: low gravity on the Moon
       const below = world.getId(f.x, Math.floor(f.y - 0.001), f.z);
       if (T_SOLID[below] || f.y < 1) {
         const ty = Math.floor(f.y - 0.001) + 1;

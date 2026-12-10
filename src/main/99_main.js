@@ -71,7 +71,7 @@ async function boot() {
     accN++; acc += raw; if (acc > 250) { UI.updateDebug(Game, Stats); acc = 0; accN = 0; }
     if (++frames === 20) {
       window.__ready = true;
-      if (QS.get('play')) Game.startNew(QS.get('seed') || '4242', QS.get('play'));
+      if (QS.get('play')) Game.startNew(QS.get('seed') || '4242', QS.get('play'), { area: QS.get('area') || 'heartlands', match: QS.get('match') || 'sandbox' }); // BX: area and match from the query string
     }
   }
   requestAnimationFrame(loop);

@@ -429,7 +429,7 @@ const NET = {
     if (this.active) this.leave();
     if (!(await this.connectBus())) throw new Error(this.note);
     const code = this.cleanCode(opts.code) || this.newCode();
-    this.room = { name: String(opts.name || this.name + "'s game").slice(0, 32), mode: opts.mode || 'survival', area: opts.area || 'heartlands', max: clamp(opts.max | 0 || 8, 2, 32), pub: opts.pub !== false, seed: opts.seed >>> 0 || ((Math.random() * 0xffffffff) >>> 0), cheats: opts.cheats || [] };
+    this.room = { name: String(opts.name || this.name + "'s game").slice(0, 32), mode: opts.mode || 'survival', area: opts.area || 'heartlands', max: clamp(opts.max | 0 || 8, 2, 32), pub: opts.pub !== false, seed: opts.seed >>> 0 || ((Math.random() * 0xffffffff) >>> 0), match: opts.match || 'free', cheatsOn: opts.cheatsOn !== false };
     this.isHost = true; this.hostId = this.myId; this.epoch = 1; this.joinOrder = 1; this.nextOrder = 2; this.phase = 'lobby';
     this.peers.clear(); this.peers.set(this.myId, this._me());
     this._enterRoom(code);
