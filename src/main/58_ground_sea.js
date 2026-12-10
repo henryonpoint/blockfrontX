@@ -52,7 +52,7 @@ VPhys.wheeled = {
     let lock = d.steer / (1 + Math.abs(speedF) * (d.steerFade !== undefined ? d.steerFade : 0.035));
     // keep the turn under the lateral pull that would tip a tall vehicle (track over twice the centre height)
     if (!tracked && d.wheelBase && Math.abs(speedF) > 3) { const tipA = (d.trackW || 1.6) / (2 * Math.max(0.4, v.comL.y)) * 9.81 * 0.9; lock = Math.min(lock, Math.atan(tipA * d.wheelBase / (speedF * speedF))); }
-    const nW = d.wheels.length, extra = d.stepLook !== undefined ? d.stepLook : 0.55;
+    const nW = d.wheels.length, extra = d.stepLook !== undefined ? d.stepLook : Math.min(1.25, vStepH(d) * 0.6);
     const gripK = d.grip || 1.25;
     let rise = 0, dirS = Math.abs(speedF) > 0.3 ? Math.sign(speedF) : (drive ? Math.sign(drive) : 0), contacts = 0, gy = -1e9, sL = 0, nL = 0, sR = 0, nR = 0, steerSum = 0, steerN = 0;
     for (let i = 0; i < nW; i++) {

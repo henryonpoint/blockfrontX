@@ -76,7 +76,9 @@ VPhys.plane = {
         const ground = st.arcGround !== false && v.onGround;
         st.thr = clamp(st.thr + ((c.boost ? 1 : 0) + (ground && c.fw > 0 ? 1 : 0) - (c.down ? 1 : 0)) * dt * 0.7, 0, 1);
         const A = VEH.aim;
-        if (!ground) A.pitch = clamp(A.pitch - c.fw * 0.75 * dt, -0.9, 0.9);
+        // W keeps throttling for a moment after lift-off (it was held for the take-off run), then nudges the nose down
+        if (!ground && (st.airT === undefined || st.airT > 1.5 || c.fw < 0)) A.pitch = clamp(A.pitch - c.fw * 0.75 * dt, -0.9, 0.9);
+        else if (!ground && c.fw > 0) st.thr = Math.min(1, st.thr + dt * 0.7);
         else if (c.fw < 0) A.pitch = Math.max(A.pitch, 0.25);
         A.yaw = wrapA(A.yaw - c.st * 0.9 * dt);
         st.aimYaw = A.yaw; st.aimPitch = A.pitch;
@@ -210,6 +212,7 @@ VPhys.plane = {
     const vr = d.vRotate || 30, cruise = d.arcSpeed || clamp(d.vmax * 0.52, Math.max(34, vr * 1.8), 115);
     if (st.arcGround === undefined) { st.arcGround = v.onGround; st.spd = v.speed; st.rollV = st.yawV = st.pitchV = 0; if (st.aimYaw === undefined) st.aimYaw = v.yaw; }
     if (st.aimYaw === undefined) { st.aimYaw = v.yaw; st.aimPitch = 0; }
+    if (st.rollV === undefined) { st.rollV = st.yawV = st.pitchV = 0; if (st.spd === undefined) st.spd = v.speed; }
     _e.setFromQuaternion(v.quat, 'YXZ');
     let yaw = _e.y, pitch = _e.x, roll = _e.z;
     const k = (r) => Math.min(1, h * r);
@@ -249,6 +252,10 @@ VPhys.plane = {
       // nose toward the aim; a slow plane cannot climb steeply (no surprise stalls)
       const maxUp = st.spd < vr * 1.05 ? 0.15 : 0.7;
       let wantPitch = clamp(st.aimPitch, -0.75, maxUp);
+      // close to the ground the nose will not point steeply down unless you are landing, and a landing flares
+      const landingNow = st.thr < 0.35 && st.spd < vr * 1.6;
+      if (st.clear !== undefined && st.clear < 45 && !landingNow) wantPitch = Math.max(wantPitch, -0.2 * st.clear / 45);
+      if (landingNow && st.clear !== undefined && st.clear < 7) wantPitch = Math.max(wantPitch, lerp(0.03, -0.08, st.clear / 7));
       // look ahead for the ground and climb away from it, unless the throttle is back and slow: you are landing
       st.aglT = (st.aglT || 0) - h;
       const landing = st.thr < 0.35 && st.spd < vr * 1.6;
@@ -257,7 +264,9 @@ VPhys.plane = {
         for (const dd of [0, 20, 45, 80, 130]) { const x = Math.floor(v.pos.x + fx * dd), z = Math.floor(v.pos.z + fz * dd); if (world.isLoaded(x, z)) g = Math.max(g, world.surfaceY(x, z) + 1); }
         st.clear = g > -1e8 ? v.pos.y - g : 999;
       }
-      st.pullUp = !landing && st.clear < 22 ? Math.min(1, (st.pullUp || 0) + h * 3) : Math.max(0, (st.pullUp || 0) - h * 2);
+      // the warning distance grows with the sink rate, so a steep dive starts pulling out in time
+      const need = 22 + Math.max(0, -v.vel.y) * 2.8;
+      st.pullUp = !landing && st.clear < need ? Math.min(1, (st.pullUp || 0) + h * 4) : Math.max(0, (st.pullUp || 0) - h * 2);
       if (st.pullUp) wantPitch = lerp(wantPitch, Math.max(wantPitch, 0.35), st.pullUp);
       st.pitchV += (clamp((wantPitch - pitch) * 2.6, -1.2, 1.2) * ctrl - st.pitchV) * k(st.pullUp ? 9 : 5);
       pitch += st.pitchV * h;
@@ -267,7 +276,9 @@ VPhys.plane = {
       v.quat.setFromEuler(_e.set(pitch, yaw, roll, 'YXZ'));
       v.fwd(_v4);
       v.vel.copy(_v4).multiplyScalar(st.spd);
-      v.vel.y -= (1 - clamp(st.spd / vr, 0, 1)) * 8;
+      v.vel.y -= (1 - clamp(st.spd / vr, 0, 1)) * (landingNow && st.clear < 7 ? 3 : 8);
+      // a landing settles onto the wheels at a gentle sink rate instead of floating down the runway
+      if (landingNow && st.clear < 7) v.vel.y = clamp(v.vel.y, -3, -1.2 - st.clear * 0.15);
       v.angVel.set(0, 0, 0); v.force.set(0, 0, 0); v.torque.set(0, 0, 0);
       // wheels touching down gently, nose up a little and wings near level: we are landed
       const contacts = st.gearDown ? vGear(v, h, world, d.gear, { retracted: false }) : 0;

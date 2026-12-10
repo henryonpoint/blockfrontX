@@ -87,6 +87,13 @@ function vSwell(x, z, t, amp) {
   return h - 0.02;
 }
 
+// how high a block step a ground vehicle drives over: one block for light wheeled vehicles, two for tanks and big trucks
+function vStepH(def) {
+  if (def.stepH !== undefined) return def.stepH;
+  if (def.phys === 'tracked') return 2.1;
+  if (def.phys === 'wheeled') return def.mass > 4000 ? 2.1 : 1.1;
+  return 0;
+}
 // static share of the weight each contact point carries: the points ahead of and behind the centre of mass split it
 // by the lever rule, so a tail wheel or a far rear axle is not loaded like a main wheel (returns fractions summing to 1)
 function vLoads(pts, comZ) {
@@ -609,8 +616,9 @@ const VEH = {
     const ram = def.ram || 1, ramSpeed = def.ramSpeed || 5;
     // ground vehicles climb single blocks: a low probe inside a block whose top is within a step of the wheels
     // pushes the hull up instead of back, as long as there is headroom above that block
-    const stepH = def.stepH !== undefined ? def.stepH : def.phys === 'tracked' ? 1.3 : def.phys === 'wheeled' ? 1.05 : 0;
-    const stepLocalY = def.stepProbeY !== undefined ? def.stepProbeY : stepH * 0.9 + (def.clearance || 0) * 0.3;
+    const stepH = vStepH(def);
+    if (def._wheelBase === undefined) def._wheelBase = def.wheels && def.wheels.length ? Math.min(...def.wheels.map((w) => w.y - w.r)) : 0;
+    const stepLocalY = def.stepProbeY !== undefined ? def.stepProbeY : def._wheelBase + stepH * 0.95 + 0.1;
     // only while upright with wheels recently on the ground, measured from the highest wheel contact
     const canStep = stepH && v.state.groundAge !== undefined && v.state.groundAge < 0.3 && v.up(_v4).y > 0.75;
     const gY = canStep ? v.state.groundY : 0;
