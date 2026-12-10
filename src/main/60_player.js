@@ -192,6 +192,7 @@ class Player {
     this.mobTarget = mobFirst ? mob.creature : null;
     Effects.setOutline(this.target);
     const item = this.heldDef;
+    if (item && item.type === 'weapon') { this.mining = null; U.uBreak.value.w = 0; Effects.setOutline(null); return; } // BX: weapons own the mouse
     // ---- primary: attack or mine
     if (this.mouse.left) {
       if (mobFirst) {

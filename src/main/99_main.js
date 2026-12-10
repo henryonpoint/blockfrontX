@@ -27,6 +27,7 @@ async function boot() {
   const gl = renderer.getContext(), dbg = gl.getExtension('WEBGL_debug_renderer_info');
   const gpuName = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
   window.__ashlar = { Game, Pipeline, U, Sky, Creatures, Effects, Entities, Viewmodel, UI, Settings, Materials, Audio, Icons, B, BLOCKS, ITEMS, RECIPES, BIOME, LAYER, renderer, get Q() { return Q; }, gpuName, bakeMs, THREE };
+  BX.init(); // BX: engine layer (systems, input, HUD, edits)
   window.__stats = () => ({ fps: +Stats.fps.toFixed(1), ft: +Stats.ft.toFixed(2), cpu: +Stats.cpu.toFixed(2), calls: Stats.calls, tris: Stats.tris, w: Pipeline.W, h: Pipeline.H, gpu: gpuName, bakeMs: Math.round(bakeMs), preset: Q.name });
 
   if (DEMO) { await Demo.boot(fill, text); return; }
@@ -59,7 +60,9 @@ async function boot() {
     const c0 = performance.now();
     renderer.info.reset();
     try {
-      Game.tick(dt);
+      const sdt = BX.frame(dt); // BX: fixed 30 Hz systems, time scale
+      Game.tick(sdt);
+      BX.update(sdt); // BX:
       Game.render(dt);
       UI.updateHUD(dt, Game);
     } catch (e) { console.error(e); window.__lastError = String(e.stack || e); }
