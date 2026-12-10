@@ -853,23 +853,26 @@ function meshWheelModel(vb, r, w) {
 // ---------------------------------------------------------------- sea models
 VModels.speedboat = () => {
   const vb = new VB(), P = { kind: VK.paint, py: 0.8 };
-  const D = 0.0; // keel at origin y
-  const hull = [];
-  const st = [[-3.0, 0.02, 0.55, 0.25], [-2.6, 0.45, 0.62, 0.38], [-1.6, 0.9, 0.7, 0.45], [0.0, 1.0, 0.72, 0.45], [1.6, 0.98, 0.72, 0.42], [2.5, 0.92, 0.7, 0.35]];
-  for (const [z, w, ht, hb] of st) {
-    const ring = [];
-    for (let s = 0; s < 14; s++) {
-      const a = (s / 14) * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
-      // deep-V below the chine, flared topsides above
-      const up = sn > 0;
-      const x = w * Math.sign(c) * Math.pow(Math.abs(c), up ? 0.6 : 1.0);
-      const y = up ? 0.35 + sn * ht * 0.6 : 0.35 + sn * hb * (0.4 + 0.6 * Math.abs(sn));
-      ring.push([x, D + y, z]);
-    }
-    hull.push(ring);
+  // a glossy deep-V hull: white topsides with a flare, a hard chine, a blue bottom, an open cockpit well
+  const GEL = { kind: VK.plain, color: [0.93, 0.93, 0.9], rough: 0.22, metal: 0 }, BOT = { kind: VK.plain, color: [0.1, 0.22, 0.42], rough: 0.35 };
+  const sta = [[-3.0, 0.03, 1.05], [-2.55, 0.42, 1.0], [-1.7, 0.82, 0.95], [-0.6, 0.98, 0.92], [0.8, 1.0, 0.9], [2.0, 0.98, 0.88], [2.6, 0.95, 0.88]];
+  const top = [], bot = [];
+  for (const [z, w, ys] of sta) {
+    const kz = (z + 3) / 5.6, chineY = 0.42 + (1 - Math.min(1, kz * 2.5)) * 0.25, keel = 0.0 + (1 - Math.min(1, kz * 2.2)) * 0.32;
+    top.push([[-w, ys, z], [-w * 1.02, (ys + chineY) / 2, z], [-w * 0.97, chineY, z], [w * 0.97, chineY, z], [w * 1.02, (ys + chineY) / 2, z], [w, ys, z]]);
+    bot.push([[-w * 0.97, chineY, z], [-w * 0.6, keel + (chineY - keel) * 0.45, z], [0, keel, z], [w * 0.6, keel + (chineY - keel) * 0.45, z], [w * 0.97, chineY, z]]);
   }
-  vb.rings(hull, P);
-  vb.box([0, 0.78, 0.4], [0.9, 0.02, 1.9], { kind: VK.deck, color: [0.85, 0.75, 0.6] });
+  // topsides: port side then starboard side as open strips (no lid over the deck)
+  vb.rings(top.map((r) => r.slice(0, 3)), GEL, [false, false]);
+  vb.rings(top.map((r) => r.slice(3)), GEL, [false, false]);
+  vb._wrap((mb) => loftRings(mb, bot, Object.assign({ open: true }, BOT), [false, false]), BOT);
+  vb.rings(top.map((r) => [[r[0][0], r[0][1] - 0.02, r[0][2]], [r[0][0] * 0.99, r[0][1] + 0.03, r[0][2]], [r[0][0] * 0.94, r[0][1] + 0.03, r[0][2]]]), { kind: VK.plain, color: [0.12, 0.25, 0.48], rough: 0.3 }, [false, false]);   // a coloured rub rail
+  vb.rings(top.map((r) => [[r[5][0], r[5][1] - 0.02, r[5][2]], [r[5][0] * 0.99, r[5][1] + 0.03, r[5][2]], [r[5][0] * 0.94, r[5][1] + 0.03, r[5][2]]]), { kind: VK.plain, color: [0.12, 0.25, 0.48], rough: 0.3 }, [false, false]);
+  // foredeck with a gentle crown from the bow back to the windscreen, and the transom
+  for (let i = 0; i < 3; i++) { const a = top[i], b = top[i + 1], crown = (q) => q[1] + 0.08 * Math.abs(q[0]) / 1.0; vb._wrap((mb) => mb.quad([[a[0][0], a[0][1], a[0][2]], [0, a[0][1] + 0.08, a[0][2]], [0, b[0][1] + 0.08, b[0][2]], [b[0][0], b[0][1], b[0][2]]], [[0, 0], [1, 0], [1, 1], [0, 1]], GEL, [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]), GEL); vb._wrap((mb) => mb.quad([[0, a[5][1] + 0.08, a[5][2]], [a[5][0], a[5][1], a[5][2]], [b[5][0], b[5][1], b[5][2]], [0, b[5][1] + 0.08, b[5][2]]], [[0, 0], [1, 0], [1, 1], [0, 1]], GEL, [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]), GEL); void crown; }
+  { const t = top[top.length - 1], bb = bot[bot.length - 1]; vb._wrap((mb) => { mb.quad([t[0], t[2], t[3], t[5]].map((q) => [q[0], q[1], q[2] + 0.01]), [[0, 0], [1, 0], [1, 1], [0, 1]], GEL, [[0, 0, 1], [0, 0, 1], [0, 0, 1], [0, 0, 1]]); mb.quad([bb[0], bb[2], bb[2], bb[4]].map((q) => [q[0], q[1], q[2] + 0.01]), [[0, 0], [1, 0], [1, 1], [0, 1]], BOT, [[0, 0, 1], [0, 0, 1], [0, 0, 1], [0, 0, 1]]); }, GEL); }
+  vb.box([0, 0.5, 0.95], [0.88, 0.02, 1.7], { kind: VK.plain, color: [0.8, 0.8, 0.76], rough: 0.5 });       // cockpit sole
+  vb.box([0, 0.8, 1.9], [0.86, 0.02, 0.62], { kind: VK.deck, color: [0.78, 0.62, 0.42] });            // teak swim deck aft
   vb.bbox([0, 0.95, -0.4], [0.85, 0.16, 0.08], 0.03, P);                     // console
   vb.glassQuad([[-0.8, 1.1, -0.45], [0.8, 1.1, -0.45], [0.75, 1.42, -0.25], [-0.75, 1.42, -0.25]], [0.7, 0.8, 0.85], 0.2);
   vb.box([0, 1.05, -0.3], [0.5, 0.03, 0.12], { kind: VK.interior });
