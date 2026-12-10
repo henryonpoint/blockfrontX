@@ -67,14 +67,16 @@ export default async ({ page, url, ready, logs }) => {
 
   // vehicle: spawn on the host, appears on the client, client drives it
   await ev(page, `const p = G.player; const v = VEH.spawn('jeep', [p.pos.x + 8, p.pos.y + 3, p.pos.z + 8], 0); window.__veh = v; return 1`);
-  check('vehicle appears on the client', await until(B, 'VEH.list.length === 1 && VEH.list[0].netProxy', 25000, 'vehicle'));
-  await ev(B, `const p = G.player, v = VEH.list[0]; p.pos.set(v.pos.x - 3, v.pos.y + 1, v.pos.z); await wait(2500); VEH.enter(v, 0); return !!VEH.seated`);
+  await until(page, '__veh.nid', 10000, 'host vehicle id');
+  const vnid = await ev(page, 'return __veh.nid');
+  check('vehicle appears on the client', await until(B, `NetSync.vmap.has(${vnid}) && NetSync.vmap.get(${vnid}).remote`, 25000, 'vehicle'));
+  await ev(B, `const p = G.player, v = NetSync.vmap.get(${vnid}); p.pos.set(v.pos.x - 3, v.pos.y + 1, v.pos.z); await wait(2500); VEH.enter(v, 0); return !!VEH.seated`);
   check('client sits in the vehicle (host sees the seat)', await until(page, 'window.__veh.seats[0].netOwner > 0 && window.__veh.seats[0].occupant && window.__veh.seats[0].occupant !== "player"', 20000, 'seat'));
   const v0 = await ev(page, 'return [__veh.pos.x, __veh.pos.z]');
   await ev(B, `G.player.keys.add('KeyW'); return 1`);
   await new Promise((r) => setTimeout(r, 9000));
   const v1 = await ev(page, 'return [__veh.pos.x, __veh.pos.z, __veh.vel.length()]');
-  const v1b = await ev(B, 'return [VEH.list[0].pos.x, VEH.list[0].pos.z]');
+  const v1b = await ev(B, 'const v = NetSync.vmap.get(' + vnid + '); return [v.pos.x, v.pos.z]');
   check('the client drives the host vehicle', Math.hypot(v1[0] - v0[0], v1[1] - v0[1]) > 3, { start: v0, end: v1 });
   check('the client sees it move too', Math.hypot(v1b[0] - v1[0], v1b[1] - v1[1]) < 6, { host: v1, client: v1b });
   await ev(B, `G.player.keys.delete('KeyW'); VEH.exit(true); return 1`);
@@ -95,7 +97,7 @@ export default async ({ page, url, ready, logs }) => {
   // shared cheat registry, soldiers, shots, blasts
   check('the cheat console shares the combat registry', await ev(page, 'return !!(window.CHEATS && CHEATS.list.has("god") && Cheats.flags === CHEATS.flags && BX.cheats === CHEATS)'));
   await ev(B, 'window.__nf = 0; window.__ne = 0; BX.on("netfire", () => window.__nf++); BX.on("netexplode", () => window.__ne++); return 1');
-  await ev(page, 'const p = G.player; window.__sol = Soldiers.spawn(2, "assault", new A.THREE.Vector3(p.pos.x - 6, p.pos.y, p.pos.z - 6), { era: "ww2" }); return 1');
+  await ev(page, 'const p = G.player; window.__sol = Soldiers.spawn(1, "assault", new A.THREE.Vector3(p.pos.x - 6, p.pos.y, p.pos.z - 6), { era: "ww2" }); return 1');
   check('a host soldier appears on the client as a mirror', await until(B, 'Soldiers.list.some((s) => s.remote)', 30000, 'soldier'));
   await ev(page, 'const p = G.player; Ballistics.fire({ kind: "bullet", pos: p.pos.clone().add(new A.THREE.Vector3(0, 1.5, 0)), dir: new A.THREE.Vector3(1, 0, 0), speed: 300, dmg: 1, team: 1, weapon: "test" }); return 1');
   check('a shot reaches the other side', await until(B, '__nf >= 1', 15000, 'netfire'));
