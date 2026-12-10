@@ -24,8 +24,14 @@ page.on('pageerror', (e) => logs.push('[pageerror] ' + e.message + '\n' + (e.sta
 const Q = process.env.Q || 'test=1&preset=low&play=creative&seed=4242';
 const run = (js) => page.evaluate(`(async()=>{ const A = window.__ashlar; const G = A.Game; const wait=(ms)=>new Promise(r=>setTimeout(r,ms)); const pad = window.__pad; ${js} })()`);
 
+// the lab loads its own copy of the build with a module scope eval hook, so physics can be hot patched
+function labPage() {
+  const src = fs.readFileSync('frontlines.html', 'utf8');
+  fs.writeFileSync('lab.html', src.replace('window.VEH = VEH;', 'window.VEH = VEH; window.__vehEval = (s) => eval(s);'));
+}
 async function boot() {
-  await page.goto(`http://127.0.0.1:${port}/frontlines.html?${Q}`);
+  labPage();
+  await page.goto(`http://127.0.0.1:${port}/lab.html?${Q}`);
   await page.waitForFunction(() => window.__ready === true || window.__fatal, null, { timeout: 180000 });
   await page.waitForFunction(() => window.__ashlar.Game.state === 'playing', null, { timeout: 180000 });
   await page.waitForFunction(() => { const G = window.__ashlar.Game, p = G.player; return p && G.world.isLoaded(Math.floor(p.pos.x) + 2, Math.floor(p.pos.z)) && G.world.missing < 8; }, null, { timeout: 240000 });
