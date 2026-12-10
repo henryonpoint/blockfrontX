@@ -101,7 +101,7 @@ const Ballistics = {
     p.dmg = o.dmg || 0; p.src = o.src || null; p.team = o.team !== undefined ? o.team : (o.src && o.src.team) || 0; p.weapon = o.weapon || '';
     p.grav = o.grav === undefined ? 1 : o.grav; p.power = o.power || 0; p.pen = o.pen === undefined ? 1 : o.pen;
     p.age = 0; p.life = K.life; p.fuse = o.fuse === undefined ? -1 : o.fuse; p.stuck = false; p.stuckTo = null; p.bounces = 0; p.tracer = o.tracer !== false && !!K.tracer;
-    p.travel = 0; p.smokeT = 0; p.armed = false;
+    p.travel = 0; p.smokeT = 0; p.armed = false; p.visual = !!o.visual; p.wet = false;
     if (o.muzzle) p.vis.subVectors(o.muzzle, o.pos); else p.vis.set(0, 0, 0);
     p.mesh = K.mesh ? this._mesh(K.mesh) : null;
     p.spin = V3((Math.random() - 0.5) * 18, (Math.random() - 0.5) * 18, (Math.random() - 0.5) * 18); p.rot = V3();
@@ -291,11 +291,11 @@ const Ballistics = {
   },
   _explodeAt(p, at) {
     if (p.kind === 'plasma') { for (let i = 0; i < 16; i++) Effects.parts.push({ type: 1, p: at.clone(), v: V3(Math.random() - 0.5, Math.random() - 0.3, Math.random() - 0.5).multiplyScalar(9), s: 0.06, grow: -0.05, c: [30, 9, 24], a: 1, life: 0.3 + Math.random() * 0.4, age: 0, rot: 0, g: 3 }); }
-    Explosions.explode(at.clone(), p.power || 1, p.src, { weapon: this._wname(p) });
+    Explosions.explode(at.clone(), p.power || 1, p.src, { weapon: this._wname(p), noCarve: p.visual, noDamage: p.visual, remote: p.visual });
   },
   _fuse(p) {
     if (p.kind === 'smoke') { Explosions.smokeScreen(p.pos.clone()); return; }
-    if (p.kind === 'grenade' || p.kind === 'c4' || p.K.explode) Explosions.explode(p.pos.clone().add(V3(0, 0.15, 0)), p.power || 1, p.src, { weapon: this._wname(p) });
+    if (p.kind === 'grenade' || p.kind === 'c4' || p.K.explode) Explosions.explode(p.pos.clone().add(V3(0, 0.15, 0)), p.power || 1, p.src, { weapon: this._wname(p), noCarve: p.visual, noDamage: p.visual, remote: p.visual });
   },
   _breakGlass(x, y, z, id) {
     const w = Game.world, c = V3(x + 0.5, y + 0.5, z + 0.5);
@@ -389,7 +389,8 @@ const Ballistics = {
   },
   // ---------------------------------------------------------------- network
   serialize() { return this.active.filter((p) => p.active && (p.K.bounce || p.kind === 'c4' || p.K.explode)).map((p) => ({ id: p.id, kind: p.kind, pos: p.pos.toArray(), vel: p.vel.toArray(), fuse: p.fuse, team: p.team, power: p.power, stuck: p.stuck })); },
-  applyShot(s) { return this.fire({ id: s.id, kind: s.kind, pos: V3().fromArray(s.pos), dir: V3().fromArray(s.dir), speed: s.speed, dmg: s.dmg, team: s.team, weapon: s.weapon, power: s.power, fuse: s.fuse >= 0 ? s.fuse : undefined, src: null, remote: true }); },
+  // replay a shot record from the network; visual = true draws it without damage (when the host owns hits)
+  applyShot(s, visual) { return this.fire({ id: s.id, kind: s.kind, pos: V3().fromArray(s.pos), dir: V3().fromArray(s.dir), speed: s.speed, dmg: visual ? 0 : s.dmg, team: s.team, weapon: s.weapon, power: s.power, fuse: s.fuse >= 0 ? s.fuse : undefined, src: null, remote: true, visual: !!visual }); },
 };
 const _bv1 = V3(), _bv2 = V3(), _bv3 = V3(), _bv4 = V3(), _bv5 = V3(), _bvZ = V3(0, 0, -1);
 // how blocks answer a round: 0 nothing, 1 foliage and glass (pass), 2 timber (punch through), 3 stops, 4 dense but thin (sandbags, dirt)

@@ -226,6 +226,11 @@ const Battle = {
         else if (o2 > o1) this.teams[1].tickets = Math.max(0, this.teams[1].tickets - (o2 - o1));
       }
     }
+    // the player's class perks: engineers repair friendly vehicles with G, medics heal teammates nearby
+    if (this.state === 'live' && P && !P.dead) {
+      if (this.playerCls === 'engineer' && window.VEH && BX.input.down('use')) { const v = VEH.nearest(P.pos, 4); if (v && v.team === 1 && v.health < v.maxHealth) { v.health = Math.min(v.maxHealth, v.health + v.maxHealth * 0.08 * dt); if (Math.random() < dt * 6) Ballistics._sparks(v.pos.clone().add(V3(0, 1, 0)), V3(0, 1, 0), 2); } }
+      if (this.playerCls === 'medic') for (const s of all) if (!s.dead && s.team === 1 && s.hp < s.maxHp && s.pos.distanceTo(P.pos) < 6) s.hp = Math.min(s.maxHp, s.hp + 6 * dt);
+    }
     // squad orders every two seconds
     this._orderT = (this._orderT || 0) - dt;
     if (this._orderT <= 0) { this._orderT = 2; this._orders(); }
@@ -369,9 +374,11 @@ const Battle = {
       const c = pt.owner === 1 ? [0.35, 0.65, 1.4] : pt.owner === 2 ? [1.4, 0.6, 0.22] : [1, 1, 0.95];
       const blink = pt.contested ? 0.5 + 0.5 * Math.sin(t * 8) : 1;
       const prog = Math.abs(pt.progress), side = pt.progress >= 0 ? [0.35, 0.65, 1.4] : [1.4, 0.6, 0.22];
+      // ring heights are cached and refreshed now and then (the ground can be blown away)
+      if (!pt.ringY || t - pt.ringT > 3) { pt.ringT = t; pt.ringY = pt.ringY || new Float32Array(n); for (let i = 0; i < n; i++) { const a = (i / n) * 6.283; pt.ringY[i] = Game.world.roofAt(pt.pos.x + Math.cos(a) * pt.radius, pt.pos.z + Math.sin(a) * pt.radius); } }
       for (let i = 0; i < n; i++) {
         const a = (i / n) * 6.283, x = pt.pos.x + Math.cos(a) * pt.radius, z = pt.pos.z + Math.sin(a) * pt.radius;
-        const y = Game.world.roofAt(x, z);
+        const y = pt.ringY[i];
         const lit = (i / n) <= prog;
         const col = pt.owner ? c : lit ? side : c;
         const k = (lit || pt.owner ? 2.6 : 0.9) * blink;
