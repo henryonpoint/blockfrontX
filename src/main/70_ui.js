@@ -113,16 +113,16 @@ const UI = {
       .bx-title .btn[disabled] { opacity: .45; cursor: default; }
       .bx-title .title-foot { font-size: 13px; color: #cfd6d8bb; }
       .bx-new { width: min(1080px, 94vw); max-height: 92vh; overflow: auto; padding: 26px 30px 24px; }
-      .bx-new h2 { font-family: ${F}; font-weight: 400; font-size: 28px; letter-spacing: .01em; margin: 0 0 4px; }
+      .bx-new h2 { font-family: ${F}; font-weight: 400; font-size: 28px; letter-spacing: .01em; margin: 0 0 4px; text-transform: none; }
       .bx-new .lead { font-size: 15px; color: #c5ccce; margin-bottom: 18px; }
       .bx-new h3 { font-family: ${F}; font-size: 13px; letter-spacing: .14em; margin: 18px 0 10px; color: #b9c2c5; }
-      .bx-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
-      .bx-card { position: relative; text-align: left; padding: 14px 16px 15px; border-radius: 12px; border: 1px solid var(--line); background: rgba(20, 25, 30, .66); cursor: pointer; color: var(--ink); transition: border-color .15s, background .15s, transform .1s; min-height: 118px; }
+      .bx-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+      .bx-card { position: relative; text-align: left; padding: 14px 16px 15px; border-radius: 12px; border: 1px solid var(--line); background: rgba(20, 25, 30, .66); cursor: pointer; color: var(--ink); transition: border-color .15s, background .15s, transform .1s; min-height: 96px; padding: 11px 14px 12px; }
       .bx-card:hover { border-color: rgba(243, 223, 176, .45); background: rgba(44, 50, 56, .74); }
       .bx-card.sel { border-color: var(--gold-hi); box-shadow: 0 0 0 1px var(--gold-hi) inset, 0 0 22px rgba(243, 223, 176, .16); background: rgba(60, 54, 40, .62); }
       .bx-card .era { font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--gold); }
       .bx-card .nm { font-size: 19px; font-weight: 500; margin: 4px 0 6px; }
-      .bx-card .bl { font-size: 14px; line-height: 1.45; color: #c9d0d2; }
+      .bx-card .bl { font-size: 13.5px; line-height: 1.4; color: #c9d0d2; }
       .bx-card .sw { position: absolute; right: 12px; top: 12px; width: 34px; height: 8px; border-radius: 4px; }
       .bx-seg { display: flex; flex-wrap: wrap; gap: 8px; }
       .bx-seg button { font-family: ${F}; font-size: 15px; padding: 10px 15px; border-radius: 9px; border: 1px solid var(--line); background: rgba(20, 25, 30, .66); color: var(--ink); cursor: pointer; text-align: left; }
