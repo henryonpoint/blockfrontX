@@ -527,7 +527,7 @@ VPhys.jetpack = {
   },
   visual(v, dt) {
     const st = v.state, N = v.nodes, occ = !!v.driver;
-    if (N.pilot) for (const k of ['g', 's']) N.pilot[k].visible = occ && !(v.driver === 'player' && VEH.camMode === 'cockpit');
+    if (N.pilot) for (const k of ['g', 's']) N.pilot[k].visible = occ && !(v.driver === 'player' && VEH.camMode !== 'chase');
     if (N.pack) for (const k of ['g', 's']) { N.pack[k].position.y = occ ? 1.25 : 0.42; N.pack[k].rotation.x = occ ? 0 : -0.15; }
     v.lightList = null;
     if (st.thr > 0.05 && !v.dead) {

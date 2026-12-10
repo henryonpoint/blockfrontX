@@ -325,7 +325,7 @@ Object.assign(VEH, {
     }
     if (gun) { L.push(['Left mouse', seat.weapons[0].label]); if (seat.weapons[1]) L.push(['Right mouse', seat.weapons[1].label]); }
     if (seat.turret) L.push(['Mouse', 'aim']);
-    L.push(['V', VEH.camMode === 'cockpit' ? 'outside view' : 'cockpit view'], ['E', 'get out']);
+    L.push(['V', 'view: outside, cockpit, open (now ' + (VEH.camMode === 'chase' ? 'outside' : VEH.camMode) + ')'], ['E', 'get out']);
     if (v.seats.length > 1) L.push(['1 to ' + Math.min(9, v.seats.length), 'change seat']);
     L.push(['H', 'hide these hints']);
     return L;

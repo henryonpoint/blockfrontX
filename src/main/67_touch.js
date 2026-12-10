@@ -96,7 +96,7 @@ const Touch = {
     this.vibrate(10);
     if (name === 'use') { dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', key: 'e', bubbles: true })); dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyE', key: 'e', bubbles: true })); }
     else if (name === 'exit') { if (window.VEH) VEH.exit(); }
-    else if (name === 'view') { if (window.VEH) VEH.camMode = VEH.camMode === 'chase' ? 'cockpit' : 'chase'; }
+    else if (name === 'view') { if (window.VEH) VEH.cycleView(); } // BX: chase, cockpit, open view
     else if (name === 'inv') { p.keys.clear(); p.mouse.left = p.mouse.right = false; UI.openInventory(); }
     else if (name === 'chat') { if (window.NetChat) NetChat.open(); }
     else if (name === 'cheats') { if (window.Cheats) Cheats.toggle(); }

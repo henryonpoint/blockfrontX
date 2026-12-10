@@ -438,6 +438,14 @@ const VEH = {
     UI.toast(v.def.name + ' · ' + v.seats[i].role, 1.6);
     this.showHints(v, v.seats[i]);
   },
+  // V cycles the outside chase view, the cockpit (the vehicle's own interior, no tinted glass) and the open view
+  // (first person with the vehicle hidden, only the HUD and crosshair, as in Blockfront)
+  cycleView() { this.camMode = this.camMode === 'chase' ? 'cockpit' : this.camMode === 'cockpit' ? 'open' : 'chase'; },
+  _viewVisibility() {
+    const s = this.seated, want = s ? this.camMode : 'chase', v = s ? s.v : null;
+    if (this._viewV && (this._viewV !== v || this._viewMode !== want)) { const o = this._viewV; o.root.visible = true; o.groot.visible = true; this._viewV = null; }
+    if (v && want !== 'chase') { v.root.visible = want !== 'open'; v.groot.visible = false; this._viewV = v; this._viewMode = want; }
+  },
   seatOf(p) { return this.seated ? this.seated.seat : null; },
   // called from Player.update: the rider's body rides along with the seat
   riderUpdate(p, dt) {
@@ -460,7 +468,7 @@ const VEH = {
     const v = this.seated.v;
     if (code === 'Escape' || code === 'F1' || code === 'F3') return false;
     if (code === 'KeyE') { this.exit(); return true; }
-    if (code === 'KeyV') { this.camMode = this.camMode === 'chase' ? 'cockpit' : 'chase'; this.blend = { t: 0, dur: 0.3, pos: Pipeline.camera.position.clone(), quat: Pipeline.camera.quaternion.clone(), fov: Pipeline.camera.fov }; UI.toast(this.camMode === 'cockpit' ? 'Cockpit view (V for outside)' : 'Outside view (V for the cockpit)', 1.6); if (this.hintEl && !this.hintEl.classList.contains('off')) this.showHints(v, this.seated.seat); return true; }
+    if (code === 'KeyV') { this.cycleView(); this.blend = { t: 0, dur: 0.3, pos: Pipeline.camera.position.clone(), quat: Pipeline.camera.quaternion.clone(), fov: Pipeline.camera.fov }; UI.toast(this.camMode === 'cockpit' ? 'Cockpit view' : this.camMode === 'open' ? 'Open view' : 'Outside view', 1.4); if (this.hintEl && !this.hintEl.classList.contains('off')) this.showHints(v, this.seated.seat); return true; }
     if (code === 'KeyH') { if (this.hintEl && !this.hintEl.classList.contains('off')) { this.hintT = 0; this.hintEl.classList.add('off'); } else this.showHints(v, this.seated.seat, true); return true; }
     if (code === 'KeyM' && (v.def.phys === 'plane')) { this.flightMode = this.flightMode === 'arcade' ? 'mouse' : 'arcade'; v.state.arcGround = undefined; UI.toast(this.flightMode === 'arcade' ? 'Easy flying: the plane flies where the mouse points' : 'Realistic flying: real lift, drag and stalls (M for easy flying)', 3); return true; }
     if (code === 'KeyL') { v.lamps = v.lamps ? 0 : 1; return true; }
@@ -523,6 +531,7 @@ const VEH = {
     VAudio.update(dt, this.list, cam);
     this._updateHud(dt);
     this._hintsTick(dt);
+    this._viewVisibility();
     this.shakeAmt = Math.max(0, this.shakeAmt - dt * 2.5);
   },
   // the player's keys and mouse become raw inputs for their seat; the driver's seat also steers the vehicle
@@ -1003,7 +1012,7 @@ const VEH = {
     for (let i = 0; i < v.seats.length; i++) {
       const c = v.crew[i]; if (!c) continue;
       const s = v.seats[i];
-      const show = !!s.occupant && !(s.occupant === 'player' && this.camMode === 'cockpit') && !v.lodFar;
+      const show = !!s.occupant && !(s.occupant === 'player' && this.camMode !== 'chase') && !v.lodFar;
       c.g.visible = show; c.sh.visible = !!s.occupant;
     }
   },
@@ -1068,7 +1077,8 @@ const VEH = {
       fov += Math.min(10, v.speed * 0.08);
     } else {
       // cockpit or driver's eye
-      v.toWorld(_v1.fromArray(seat.eye), tPos);
+      // the eye sits a little higher than the seat's nominal eye so the view clears the dashboard and the nose
+      v.toWorld(_v1.fromArray(seat.eye).add(_v2.set(0, def.cockpitLift !== undefined ? def.cockpitLift : 0.1, 0)), tPos);
       if (seat.turret && seat.turret.camOnGun) { const n = v.nodes[seat.turret.pitch || seat.turret.yaw]; n.g.updateMatrixWorld(true); tPos.fromArray(seat.turret.camOnGun).applyMatrix4(n.g.matrixWorld); }
       if (aimView && def.phys !== 'plane') { _e.set(this.aim.pitch, this.aim.yaw, 0, 'YXZ'); tQuat.setFromEuler(_e); }
       else {
@@ -1077,7 +1087,8 @@ const VEH = {
         if (def.phys === 'plane' && this.flightMode !== 'classic') { _q.copy(v.quat).invert(); const ld = vDir(this.aim.yaw, this.aim.pitch, _v2).applyQuaternion(_q); ly = clamp(Math.atan2(-ld.x, -ld.z), -1.2, 1.2) * 0.6; lp = clamp(Math.atan2(ld.y, Math.hypot(ld.x, ld.z)), -0.6, 0.8) * 0.6; }
         _e.set(lp, ly, 0, 'YXZ'); tQuat.copy(v.quat).multiply(_q.setFromEuler(_e));
       }
-      fov = camDef.cockpitFov || fov;
+      // a wide view out: cockpits use at least 85 degrees
+      fov = camDef.cockpitFov || Math.max(fov, 85);
       this._camPos = null;
     }
     // shake from guns, crashes, rough ground and the engine
@@ -1146,7 +1157,7 @@ const VEH = {
     const cam = Pipeline.camera;
     const proj = (p) => { const s = p.clone().project(cam); return s.z < 1 ? [(s.x * 0.5 + 0.5) * innerWidth, (-s.y * 0.5 + 0.5) * innerHeight] : null; };
     const aimMode = seat.turret || (v.def.phys === 'plane' && this.flightMode !== 'classic') || v.def.phys === 'heli';
-    if (aimMode && this.camMode === 'chase') { const a = proj(cam.position.clone().addScaledVector(vDir(this.aim.yaw, this.aim.pitch, _v1), 400)); if (a) { this.aimEl.style.display = ''; this.aimEl.style.left = a[0] + 'px'; this.aimEl.style.top = a[1] + 'px'; } }
+    if (aimMode) { const a = proj(cam.position.clone().addScaledVector(vDir(this.aim.yaw, this.aim.pitch, _v1), 400)); if (a) { this.aimEl.style.display = ''; this.aimEl.style.left = a[0] + 'px'; this.aimEl.style.top = a[1] + 'px'; } }
     const w = seat.weapons && seat.weapons[0];
     if (w) {
       const node = w.part ? v.nodes[w.part] : null;
@@ -1271,7 +1282,7 @@ const VAudio = {
       for (const o of vo.oscs) o.o.frequency.setTargetAtTime(Math.max(8, o.base / 40 * f * (vo.kind === 'jet' ? 1 + rpm * 0.6 : 1)), now, 0.05);
       for (const s of vo.srcs) s.f.frequency.setTargetAtTime(Math.max(30, s.base * (0.6 + rpm * 0.8) * dop), now, 0.08);
       if (vo.lfo) vo.lfo.frequency.setTargetAtTime((v.def.bladeHz || 18) * clamp(v.rpm, 0.05, 1.1) * dop, now, 0.1);
-      vo.lp.frequency.setTargetAtTime(500 + 2500 * (0.3 + load * 0.7) * (inside && VEH.camMode === 'cockpit' && v.def.closed ? 0.45 : 1), now, 0.06);
+      vo.lp.frequency.setTargetAtTime(500 + 2500 * (0.3 + load * 0.7) * (inside && VEH.camMode !== 'chase' && v.def.closed ? 0.45 : 1), now, 0.06);
       const loud = (v.def.loud || 1) * (0.25 + 0.55 * load + 0.25 * rpm) * clamp(v.rpm * 3, 0, 1);
       const att = inside ? 0.5 : Math.min(1, 18 / (dl + 6)) * 1.2;
       vo.out.gain.setTargetAtTime(loud * att * 0.35, now, 0.06);
