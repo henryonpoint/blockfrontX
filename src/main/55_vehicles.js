@@ -237,7 +237,7 @@ class Vehicle {
 
 const VEH = {
   _id: 0, types: {}, list: [], projectiles: [], models: {}, inited: false, gravityScale: 1, wrecksMax: 16,
-  seated: null, camMode: 'chase', flightMode: 'mouse', aim: { yaw: 0, pitch: 0 }, freeLook: { yaw: 0, pitch: 0, t: 9 }, mdx: 0, mdy: 0,
+  seated: null, camMode: 'chase', flightMode: 'arcade', aim: { yaw: 0, pitch: 0 }, freeLook: { yaw: 0, pitch: 0, t: 9 }, mdx: 0, mdy: 0,
   blend: null, shakeAmt: 0, hudEl: null, voices: [], lights: [], marks: null, time: 0, orbitAlt: 2600,
   onReachOrbit: null, onEnter: null, onExit: null, onDestroyed: null, onFire: null, onHit: null,
 
@@ -253,7 +253,7 @@ const VEH = {
     if (src.wheels && !def.wheels) def.wheels = src.wheels;
     if (src.wheels && src.wheels.length) {
       const wv = new VB();
-      if (src.meshWheels) meshWheelModel(wv, src.wheelR, src.wheelW); else if (!src.tracked) wheelModel(wv, src.wheelR || 0.4, src.wheelW || 0.25, {});
+      if (src.wheelFn) src.wheelFn(wv); else if (src.meshWheels) meshWheelModel(wv, src.wheelR, src.wheelW); else if (!src.tracked) wheelModel(wv, src.wheelR || 0.4, src.wheelW || 0.25, {});
       out.wheel = wv.full.n ? wv.build() : null;
       def.wheelR = src.wheelR;
     }
@@ -442,9 +442,9 @@ const VEH = {
     const v = this.seated.v;
     if (code === 'Escape' || code === 'F1' || code === 'F3') return false;
     if (code === 'KeyE') { this.exit(); return true; }
-    if (code === 'KeyV') { this.camMode = this.camMode === 'chase' ? 'cockpit' : 'chase'; return true; }
+    if (code === 'KeyV') { this.camMode = this.camMode === 'chase' ? 'cockpit' : 'chase'; this.blend = { t: 0, dur: 0.3, pos: Pipeline.camera.position.clone(), quat: Pipeline.camera.quaternion.clone(), fov: Pipeline.camera.fov }; UI.toast(this.camMode === 'cockpit' ? 'Cockpit view (V for outside)' : 'Outside view (V for the cockpit)', 1.6); if (this.hintEl && !this.hintEl.classList.contains('off')) this.showHints(v, this.seated.seat); return true; }
     if (code === 'KeyH') { if (this.hintEl && !this.hintEl.classList.contains('off')) { this.hintT = 0; this.hintEl.classList.add('off'); } else this.showHints(v, this.seated.seat, true); return true; }
-    if (code === 'KeyM' && (v.def.phys === 'plane')) { this.flightMode = this.flightMode === 'mouse' ? 'classic' : 'mouse'; UI.toast(this.flightMode === 'mouse' ? 'Mouse-aim flying: point with the mouse' : 'Classic flying: W S pitch, A D roll, Z X rudder, Shift Ctrl throttle', 3); return true; }
+    if (code === 'KeyM' && (v.def.phys === 'plane')) { this.flightMode = this.flightMode === 'arcade' ? 'mouse' : 'arcade'; v.state.arcGround = undefined; UI.toast(this.flightMode === 'arcade' ? 'Easy flying: the plane flies where the mouse points' : 'Realistic flying: real lift, drag and stalls (M for easy flying)', 3); return true; }
     if (code === 'KeyL') { v.lamps = v.lamps ? 0 : 1; return true; }
     if (/^Digit[1-9]$/.test(code)) { this.switchSeat(Number(code.slice(5)) - 1); return true; }
     if (v.phys.onKey && v.phys.onKey(v, code, this.seated.seat)) return true;
@@ -458,6 +458,8 @@ const VEH = {
     if (!this.list.length && !this.blend && !this.projectiles.length && !VDebris.list.length) return;
     this.ensureInit();
     this.time += dt;
+    // the area system owns gravity (the Moon is light): vehicles follow it
+    if (typeof Areas !== 'undefined' && Areas.gravity > 0) this.gravityScale = Areas.gravity > 2 ? Areas.gravity / 9.81 : Areas.gravity;
     const world = game.world, cam = Pipeline.camera;
     const p = game.player;
     // aim from the mouse while seated
@@ -958,6 +960,7 @@ const VEH = {
     v.lodFar = d2 > 75 * 75;
     if (v.lodFar !== v._lodWas) { for (const m of v.meshes) m.geometry = v.lodFar ? m.userData.lod : m.userData.full; v._lodWas = v.lodFar; }
     if (v.phys.visual) v.phys.visual(v, dt, world);
+    if (v.def.anim) v.def.anim(v, dt);
     v.syncVisual(dt);
     // light from the voxel grid at the vehicle's centre, refreshed a few times a second
     v.lightT = (v.lightT || 0) - dt;
@@ -1005,7 +1008,7 @@ const VEH = {
     const chase = this.camMode === 'chase' || !seat.eye;
     const tPos = V3(), tQuat = new THREE.Quaternion();
     let fov = camDef.fov || Settings.fov;
-    const aimView = seat.turret || seat.aimCam || (def.phys === 'plane' && this.flightMode === 'mouse') || def.phys === 'heli' || def.phys === 'lander';
+    const aimView = seat.turret || seat.aimCam || (def.phys === 'plane' && this.flightMode !== 'classic') || def.phys === 'heli' || def.phys === 'lander';
     if (chase) {
       const dist = (seat.camDist || camDef.dist || 7) * (this.zoom || 1), height = camDef.height || 2.2;
       const pivot = v.toWorld(_v1.set(0, camDef.pivotY !== undefined ? camDef.pivotY : v.model.bbox.mx.y * 0.8, camDef.pivotZ || 0)).clone();
@@ -1053,7 +1056,7 @@ const VEH = {
       else {
         if (this.freeLook.t > 1.6) { this.freeLook.yaw *= Math.exp(-dt * 3); this.freeLook.pitch *= Math.exp(-dt * 3); }
         let ly = this.freeLook.yaw, lp = this.freeLook.pitch;
-        if (def.phys === 'plane' && this.flightMode === 'mouse') { _q.copy(v.quat).invert(); const ld = vDir(this.aim.yaw, this.aim.pitch, _v2).applyQuaternion(_q); ly = clamp(Math.atan2(-ld.x, -ld.z), -1.2, 1.2) * 0.6; lp = clamp(Math.atan2(ld.y, Math.hypot(ld.x, ld.z)), -0.6, 0.8) * 0.6; }
+        if (def.phys === 'plane' && this.flightMode !== 'classic') { _q.copy(v.quat).invert(); const ld = vDir(this.aim.yaw, this.aim.pitch, _v2).applyQuaternion(_q); ly = clamp(Math.atan2(-ld.x, -ld.z), -1.2, 1.2) * 0.6; lp = clamp(Math.atan2(ld.y, Math.hypot(ld.x, ld.z)), -0.6, 0.8) * 0.6; }
         _e.set(lp, ly, 0, 'YXZ'); tQuat.copy(v.quat).multiply(_q.setFromEuler(_e));
       }
       fov = camDef.cockpitFov || fov;
@@ -1124,7 +1127,7 @@ const VEH = {
     // aim circle where the view points, pipper where the guns point
     const cam = Pipeline.camera;
     const proj = (p) => { const s = p.clone().project(cam); return s.z < 1 ? [(s.x * 0.5 + 0.5) * innerWidth, (-s.y * 0.5 + 0.5) * innerHeight] : null; };
-    const aimMode = seat.turret || (v.def.phys === 'plane' && this.flightMode === 'mouse') || v.def.phys === 'heli';
+    const aimMode = seat.turret || (v.def.phys === 'plane' && this.flightMode !== 'classic') || v.def.phys === 'heli';
     if (aimMode && this.camMode === 'chase') { const a = proj(cam.position.clone().addScaledVector(vDir(this.aim.yaw, this.aim.pitch, _v1), 400)); if (a) { this.aimEl.style.display = ''; this.aimEl.style.left = a[0] + 'px'; this.aimEl.style.top = a[1] + 'px'; } }
     const w = seat.weapons && seat.weapons[0];
     if (w) {

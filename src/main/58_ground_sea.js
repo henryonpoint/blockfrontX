@@ -297,6 +297,7 @@ VPhys.boat = {
   visual(v, dt, world) {
     const d = v.def, hl = d.hull, st = v.state;
     if (v.nodes.ramp) { st.rampT += (st.ramp - st.rampT) * (1 - Math.exp(-dt * 1.6)); for (const k of ['g', 's', 'gl']) v.nodes.ramp[k].rotation.x = -st.rampT * 1.35; }
+    if (v.nodes.sail) { st.sailA = (st.sailA || 0) + ((v.ctl.steer || 0) * -0.5 - (st.sailA || 0)) * (1 - Math.exp(-dt * 1.5)); for (const k of ['g', 's']) v.nodes.sail[k].rotation.y = st.sailA; }
     if (v.nodes.prop) { st.propA = (st.propA || 0) + v.throttleState * dt * 30 * Math.sign(v.ctl.throttle || 1); for (const k of ['g', 's']) v.nodes.prop[k].rotation.z = st.propA; }
     if (!st.inWater) return;
     const sp = v.speed;

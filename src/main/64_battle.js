@@ -87,7 +87,7 @@ const Battle = {
     }
     // vehicles parked at each base
     if (window.VEH && !o.noVehicles) {
-      const kinds = { ww2: ['jeep', 'tank'], modern: ['jeep', 'tank', 'attackheli'], moon: ['rover'], ancient: [] }[era] || [];
+      const kinds = VEH.eraVehicles ? VEH.eraVehicles(VEH.currentArea(), { battle: true }) : ({ ww2: ['jeep', 'tank'], modern: ['jeep', 'tank', 'attackheli'], moon: ['rover'], ancient: [] }[era] || []); // BX: the area's own vehicles
       for (const team of [1, 2]) kinds.forEach((k, i) => { if (VEH.types[k]) { const b = this.bases[team]; const side = (i - (kinds.length - 1) / 2) * 7; const pos = this.ground(b.x + rx * side + (team === 1 ? -fx : fx) * 8, b.z + rz * side + (team === 1 ? -fz : fz) * 8); this.vehicles.push({ type: k, pos, yaw: team === 1 ? yaw : yaw + Math.PI, team, v: null, deadT: 0 }); } });
       for (const vs of this.vehicles) this._spawnVehicle(vs);
     }
