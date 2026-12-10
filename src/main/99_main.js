@@ -22,11 +22,11 @@ async function boot() {
   const bakeMs = performance.now() - t0;
   text.textContent = 'lighting the sky'; fill.style.width = '66%'; await nextFrame();
   Sky.init(); WorldMats.init(); Pipeline.init(); Pipeline.applyQuality();
-  Effects.init(); Entities.init(); Viewmodel.init(); Icons.init(); UI.init(); Front.init();
+  Effects.init(); Entities.init(); Viewmodel.init(); Icons.init(); UI.init();
   Game.pool = pool;
   const gl = renderer.getContext(), dbg = gl.getExtension('WEBGL_debug_renderer_info');
   const gpuName = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
-  window.__ashlar = { Front, Game, Pipeline, U, Sky, Creatures, Effects, Entities, Viewmodel, UI, Settings, Materials, Audio, Icons, B, BLOCKS, ITEMS, RECIPES, BIOME, LAYER, renderer, get Q() { return Q; }, gpuName, bakeMs, THREE };
+  window.__ashlar = { Game, Pipeline, U, Sky, Creatures, Effects, Entities, Viewmodel, UI, Settings, Materials, Audio, Icons, B, BLOCKS, ITEMS, RECIPES, BIOME, LAYER, renderer, get Q() { return Q; }, gpuName, bakeMs, THREE };
   window.__stats = () => ({ fps: +Stats.fps.toFixed(1), ft: +Stats.ft.toFixed(2), cpu: +Stats.cpu.toFixed(2), calls: Stats.calls, tris: Stats.tris, w: Pipeline.W, h: Pipeline.H, gpu: gpuName, bakeMs: Math.round(bakeMs), preset: Q.name });
 
   if (DEMO) { await Demo.boot(fill, text); return; }
@@ -62,14 +62,13 @@ async function boot() {
       Game.tick(dt);
       Game.render(dt);
       UI.updateHUD(dt, Game);
-      Front.hud(dt, Game);
     } catch (e) { console.error(e); window.__lastError = String(e.stack || e); }
     Stats.cpu = lerp(Stats.cpu, performance.now() - c0, 0.08);
     Stats.calls = renderer.info.render.calls; Stats.tris = renderer.info.render.triangles;
     accN++; acc += raw; if (acc > 250) { UI.updateDebug(Game, Stats); acc = 0; accN = 0; }
     if (++frames === 20) {
       window.__ready = true;
-      if (QS.get('play')) Game.startNew(QS.get('seed') || '4242', QS.get('play'), { area: QS.get('area') || 'heartlands', match: QS.get('match') || 'sandbox' });
+      if (QS.get('play')) Game.startNew(QS.get('seed') || '4242', QS.get('play'));
     }
   }
   requestAnimationFrame(loop);

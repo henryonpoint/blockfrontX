@@ -18,7 +18,7 @@ const Game = {
   // ---------------------------------------------------------------- world lifecycle
   disposeWorld() {
     if (this.world) this.world.dispose();
-    Entities.reset(); Creatures.reset(); Effects.reset(); Front.reset();
+    Entities.reset(); Creatures.reset(); Effects.reset();
     this.world = null; this.player = null; this.chests.clear(); this.furnaces.clear();
   },
   createWorld(seed, features) {
@@ -84,10 +84,7 @@ const Game = {
       await sleep(16);
     }
   },
-  async startNew(seedText, mode, session) {
-    // session: { area, match } where match is 'sandbox' | 'conquest' | 'buildbattle' | 'tdm' | ... (see 47_front.js)
-    this.session = Object.assign({ area: 'heartlands', match: 'sandbox' }, session || {});
-    Front.area = this.session.area;
+  async startNew(seedText, mode) {
     Audio.init();
     if (this.starting) return; this.starting = true;
     const seed = this.seedFrom(seedText);
@@ -108,7 +105,6 @@ const Game = {
     this.setWeather('clear', true);
     this.starting = false;
     this.begin();
-    Front.start(this);
     UI.hint.textContent = mode === 'survival' ? 'Punch a tree for logs · E to craft\nPlanks → sticks → Joiner’s Bench → tools\nTorches keep the night creatures away' : 'E opens the block palette · F toggles flight\nT fast-forwards time · J changes the weather';
     UI.hint.style.opacity = 1; this.hintT = 22;
   },
@@ -126,7 +122,6 @@ const Game = {
     this.setWeather(d.weather || 'clear', true);
     this.starting = false;
     this.begin();
-    Front.start(this);
   },
   begin() { UI.clearLayer(); UI.screen = null; UI.setHUD(true); this.state = 'playing'; Pipeline.dirtyHistory = true; this.captureMouse(); UI.lastBiome = -1; },
   resume() { UI.clearLayer(); UI.screen = null; this.state = 'playing'; this.captureMouse(); },
@@ -348,13 +343,12 @@ const Game = {
       this.time += (dt * 24) / (Settings.dayLength * 60);
       if (p.keys.has('KeyT') && p.mode === 'creative') this.time += dt * 2.2;
       if (this.time >= 24) { this.time -= 24; this.day++; }
-      if (Front.possess) Front.possess.update(dt, this); else p.update(dt, this);
+      p.update(dt, this);
       w.tickPhysics(dt, (x, y, z, id) => Entities.spawnFalling(x, y, z, id), (x, y, z, id) => { Entities.burst(w, V3(x + 0.5, y + 0.4, z + 0.5), id, 6); const d = BLOCKS[id].drop; if (d && p.mode === 'survival') { const key = d.startsWith('item:') ? DROP_ALIAS[d.slice(5)] || d.slice(5) : d; if (ITEMS[key]) Entities.spawnDrop(key, 1, V3(x + 0.5, y + 0.4, z + 0.5)); } });
       this.tickFurnaces(dt);
       Entities.update(dt, w, p, p.inventory, () => Audio.play('pickup', 0.7));
       Creatures.update(dt, this.clock, this);
-      Front.tick(dt, this);
-      if (Front.possess) Front.possess.camera(cam, dt, this); else p.applyCamera(cam, dt, this.clock);
+      p.applyCamera(cam, dt, this.clock);
       this.autosaveT += dt; if (this.autosaveT > 45 && !p.dead) { this.autosaveT = 0; this.save(); }
       if (this.hintT > 0) { this.hintT -= dt; if (this.hintT <= 0) UI.hint.style.opacity = 0; }
     }
@@ -369,10 +363,8 @@ const Game = {
     w.updateGrass(cam.position);
     U.uPlayerPos.value.copy(p ? p.pos : V3(0, -999, 0));
     const lights = this.gatherLights(this.clock);
-    Front.frame(frozen ? 0 : dt, this);
-    Front.lights(lights, this);
     let held = null;
-    if (p && this.state !== 'title' && (!Front.possess || Front.possess.viewmodel)) {
+    if (p && this.state !== 'title') {
       Viewmodel.update(frozen ? 0 : dt, this.clock, p, w, cam);
       held = Viewmodel.heldLight(p, cam);
     }
@@ -383,7 +375,7 @@ const Game = {
   },
   render(dt) {
     const p = this.player;
-    const vm = !!p && !p.dead && !this.hideHud && this.state !== 'title' && this.state !== 'loading' && (!Front.possess || !!Front.possess.viewmodel);
+    const vm = !!p && !p.dead && !this.hideHud && this.state !== 'title' && this.state !== 'loading';
     Pipeline.renderFrame(dt, { viewmodel: vm, effects: (d) => Effects.bind(d) });
   },
 
@@ -399,7 +391,6 @@ const Game = {
       if (this.state !== 'playing' || !p) return;
       if (['Space', 'Tab', 'ControlLeft'].includes(e.code) || e.ctrlKey) e.preventDefault();
       if (e.repeat) return;
-      if (Front.key(e.code, true, this)) { e.preventDefault(); return; }
       p.keys.add(e.code);
       p.onKey(e.code, performance.now() / 1000);
       if (e.code === 'KeyE') { p.keys.clear(); p.mouse.left = p.mouse.right = false; UI.openInventory(); }
@@ -408,14 +399,13 @@ const Game = {
       else if (e.code === 'KeyJ') { const order = ['clear', 'cloudy', 'rain', 'storm']; this.setWeather(order[(order.indexOf(this.weather.kind) + 1) % 4], false); UI.toast('Weather turning ' + this.weather.kind); }
       else if (e.code === 'Escape') this.pause();
     });
-    addEventListener('keyup', (e) => { if (this.player) { this.player.keys.delete(e.code); if (this.state === 'playing') Front.key(e.code, false, this); } });
+    addEventListener('keyup', (e) => { if (this.player) this.player.keys.delete(e.code); });
     addEventListener('blur', () => { if (this.player) { this.player.keys.clear(); this.player.mouse.left = this.player.mouse.right = false; } });
     canvas.addEventListener('mousedown', (e) => {
       Audio.init();
       const p = this.player;
       if (this.state !== 'playing' || !p) return;
       if (!document.pointerLockElement && !this.testMode) { this.captureMouse(); return; }
-      if (Front.mouse(e.button, true, this)) return;
       if (e.button === 0) { p.mouse.left = true; p.attackCd = Math.min(p.attackCd, 0.05); }
       if (e.button === 2) { p.mouse.right = true; p.useCd = 0; }
       if (e.button === 1 && p.target && p.mode === 'creative') {
@@ -424,7 +414,7 @@ const Game = {
         e.preventDefault();
       }
     });
-    addEventListener('mouseup', (e) => { const p = this.player; if (!p) return; if (this.state === 'playing') Front.mouse(e.button, false, this); if (e.button === 0) p.mouse.left = false; if (e.button === 2) p.mouse.right = false; });
+    addEventListener('mouseup', (e) => { const p = this.player; if (!p) return; if (e.button === 0) p.mouse.left = false; if (e.button === 2) p.mouse.right = false; });
     addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('mousemove', (e) => { if (this.state === 'playing' && this.player && (document.pointerLockElement === canvas || this.testMode)) this.player.look(e.movementX || 0, e.movementY || 0); });
     addEventListener('wheel', (e) => { if (this.state === 'playing' && this.player) this.player.selected = (this.player.selected + (e.deltaY > 0 ? 1 : 8)) % 9; }, { passive: true });
