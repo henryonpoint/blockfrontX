@@ -1280,7 +1280,8 @@ function paintLayer(name, m, s) {
       });
       return [3.0, 1.0];
     }
-    default: txGranite(m, s, [[110, 106, 100], [140, 134, 124]]); return [3, 1.4];
+    default: { const bx = paintLayerBX(name, m, s); if (bx) return bx; } // BX: era materials
+      txGranite(m, s, [[110, 106, 100], [140, 134, 124]]); return [3, 1.4];
   }
 }
 
