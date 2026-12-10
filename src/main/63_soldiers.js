@@ -217,12 +217,14 @@ class Soldier {
   eye(out = V3()) { return out.set(this.pos.x, this.pos.y + (this.crouching ? 1.15 : 1.6), this.pos.z); }
   _buildMesh() {
     const g = SoldierModels.get(this.era, this.team, this.weaponKey);
+    if (!g.geo._bxPad) { g.geo.computeBoundingSphere(); g.geo.boundingSphere.radius += 0.6; g.geo._bxPad = true; }
     if (this.mesh && this.mesh.geometry === g.geo) return;
     if (!this.mat) {
       this.mat = makeModelMaterial({ skinned: true, matClass: 0 });
       this.shadowMat = makeModelShadowMaterial({ skinned: true }, this.mat.uniforms);
       this.mesh = new THREE.Mesh(g.geo, this.mat); this.shadow = new THREE.Mesh(g.geo, this.shadowMat);
-      this.mesh.frustumCulled = true; this.shadow.frustumCulled = false;
+      // both are culled (the shadow per cascade); the bind pose sphere is padded so swinging limbs stay inside it
+      this.mesh.frustumCulled = true; this.shadow.frustumCulled = true;
       Pipeline.scenes.gbuf.add(this.mesh); Pipeline.scenes.shadow.add(this.shadow);
       const n = SOLDIER_RIG.bones.length;
       this.pose = { rot: Array.from({ length: n }, () => [0, 0, 0]), pos: Array.from({ length: n }, () => [0, 0, 0]) };

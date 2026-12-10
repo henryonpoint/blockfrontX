@@ -13111,20 +13111,24 @@ const Effects = {
       if (n >= this.max) return;
       A.iPos.setXYZW(n, x, y, z, size); A.iColor.setXYZW(n, r, g, b, a); A.iMisc.setXYZW(n, type, rot, stretch, seed); n++;
     };
-    for (let i = this.parts.length - 1; i >= 0; i--) {
-      const p = this.parts[i];
-      p.age += dt;
-      if (p.age > p.life) { this.parts.splice(i, 1); continue; }
+    // BX: keep the newest 900, drop spent ones by compacting in place (no splice per particle: big battles spawn hundreds)
+    const P = this.parts;
+    if (P.length > 900) P.splice(0, P.length - 900);
+    let keep = 0;
+    for (let i = 0; i < P.length; i++) { const p = P[i]; p.age += dt; if (p.age <= p.life) P[keep++] = p; }
+    P.length = keep;
+    for (let i = P.length - 1; i >= 0; i--) {
+      const p = P[i];
       p.v.y -= p.g * dt; p.v.multiplyScalar(1 - dt * (p.type === 0 ? 1.6 : 0.4)); p.p.addScaledVector(p.v, dt);
       const f = p.age / p.life;
       push(p.type, p.p.x, p.p.y, p.p.z, p.s + p.grow * p.age, p.c[0], p.c[1], p.c[2], p.a * (1 - f * f) * Math.min(1, p.age * 18), p.rot, 1, i);
     }
-    if (this.parts.length > 900) this.parts.splice(0, this.parts.length - 900);
     this.ambient(t, cam, world, env, push);
     this.fires(t, cam, lights, push);
     BX.hook('particles', push, dt, t, cam); // BX: smoke, fireballs, sparks
     this.partGeo.g.instanceCount = n;
-    A.iPos.needsUpdate = true; A.iColor.needsUpdate = true; A.iMisc.needsUpdate = true;
+    // BX: upload only the instances in use this frame, not the whole 3200 slot buffers
+    for (const at of [A.iPos, A.iColor, A.iMisc]) { if (at.clearUpdateRanges) { at.clearUpdateRanges(); at.addUpdateRange(0, Math.max(1, n) * 4); } at.needsUpdate = true; }
     // precipitation
     const amounts = [env.rain, env.snowfall, env.rain * 0.9];
     const sh = U.uSH.value[0];
@@ -19574,7 +19578,9 @@ const Ballistics = {
       }
     }
     this.trGeo.instanceCount = n;
-    A.iA.needsUpdate = A.iB.needsUpdate = A.iC.needsUpdate = true;
+    // upload only the live tracers (nothing at all when none were drawn this frame and none the frame before)
+    if (n || this._trN) for (const at of [A.iA, A.iB, A.iC]) { if (at.clearUpdateRanges) { at.clearUpdateRanges(); at.addUpdateRange(0, Math.max(1, n) * 4); } at.needsUpdate = true; }
+    this._trN = n;
   },
   lights(list) {
     let k = 0;
@@ -20716,12 +20722,14 @@ class Soldier {
   eye(out = V3()) { return out.set(this.pos.x, this.pos.y + (this.crouching ? 1.15 : 1.6), this.pos.z); }
   _buildMesh() {
     const g = SoldierModels.get(this.era, this.team, this.weaponKey);
+    if (!g.geo._bxPad) { g.geo.computeBoundingSphere(); g.geo.boundingSphere.radius += 0.6; g.geo._bxPad = true; }
     if (this.mesh && this.mesh.geometry === g.geo) return;
     if (!this.mat) {
       this.mat = makeModelMaterial({ skinned: true, matClass: 0 });
       this.shadowMat = makeModelShadowMaterial({ skinned: true }, this.mat.uniforms);
       this.mesh = new THREE.Mesh(g.geo, this.mat); this.shadow = new THREE.Mesh(g.geo, this.shadowMat);
-      this.mesh.frustumCulled = true; this.shadow.frustumCulled = false;
+      // both are culled (the shadow per cascade); the bind pose sphere is padded so swinging limbs stay inside it
+      this.mesh.frustumCulled = true; this.shadow.frustumCulled = true;
       Pipeline.scenes.gbuf.add(this.mesh); Pipeline.scenes.shadow.add(this.shadow);
       const n = SOLDIER_RIG.bones.length;
       this.pose = { rot: Array.from({ length: n }, () => [0, 0, 0]), pos: Array.from({ length: n }, () => [0, 0, 0]) };
