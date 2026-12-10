@@ -166,7 +166,7 @@ const Entities = {
   spawnDrop(key, n, pos, vel, delay = 0.45, dur) {
     if (!ITEMS[key]) return;
     const [m, s] = this._pair(itemGeometry(key));
-    const sc = ITEMS[key].type === 'tool' ? 0.62 : 0.3;
+    const sc = ITEMS[key].dropScale || (ITEMS[key].type === 'tool' ? 0.62 : 0.3); // BX: dropScale
     m.scale.setScalar(sc); s.scale.setScalar(sc);
     Pipeline.scenes.gbuf.add(m); Pipeline.scenes.shadow.add(s);
     this.drops.push({ key, n, dur, pos: pos.clone(), vel: vel || V3((Math.random() - 0.5) * 1.6, 2.6, (Math.random() - 0.5) * 1.6), age: 0, delay, phase: Math.random() * 6, mesh: m, shadow: s });

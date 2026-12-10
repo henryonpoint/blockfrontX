@@ -349,6 +349,7 @@ const Game = {
       Entities.update(dt, w, p, p.inventory, () => Audio.play('pickup', 0.7));
       Creatures.update(dt, this.clock, this);
       p.applyCamera(cam, dt, this.clock);
+      BX.hook('camera', cam, dt); // BX: shake, aim FOV, recoil
       this.autosaveT += dt; if (this.autosaveT > 45 && !p.dead) { this.autosaveT = 0; this.save(); }
       if (this.hintT > 0) { this.hintT -= dt; if (this.hintT <= 0) UI.hint.style.opacity = 0; }
     }
@@ -369,6 +370,7 @@ const Game = {
       held = Viewmodel.heldLight(p, cam);
     }
     const all = held ? lights.concat([held]) : lights.slice();
+    BX.hook('lights', all); // BX: muzzle flashes, blasts
     Pipeline.setLights(all);
     Effects.update(this.clock, frozen ? 0 : dt, cam.position, w, this.particleEnv(), lights);
     Audio.update(dt, this.ambienceEnv());

@@ -229,6 +229,7 @@ function itemModel(mb, key) {
   if (!it) return;
   if (it.type === 'block') { blockModel(mb, it.block, 1); return; }
   if (it.type === 'tool') { toolModel(mb, it.tool, it.tierDef); return; }
+  if (BX.hook('itemModel', mb, key)) return; // BX: weapons and other modules' items
   const ingot = (color) => {
     const o = { layer: LAYER.iron, color, metal: 0.95, rough: 0.3, uvScale: 1.4 };
     for (const [y, dz] of [[-0.12, -0.2], [-0.12, 0.2], [0.13, 0]]) {
@@ -304,6 +305,7 @@ const Icons = {
     if (it.type === 'tool') { m.rotation.set(0, -0.28, -0.72); m.scale.setScalar(1.17); m.position.set(-0.04, -0.05, 0); }
     else if (it.type === 'block' && (kind === KIND.cube || kind === KIND.slab || kind === KIND.model || kind === KIND.chest || kind === KIND.glass || kind === KIND.leaves || kind === KIND.campfire)) { m.rotation.set(0.52, -0.785, 0, 'XYZ'); m.scale.setScalar(kind === KIND.leaves ? 0.66 : 0.6); }
     else if (it.type === 'block') { m.rotation.set(0.1, kind === KIND.cross ? -0.785 : 0.25, 0); m.scale.setScalar(0.9); }
+    else if (it.icon) { m.rotation.set(it.icon[0], it.icon[1], it.icon[2]); m.scale.setScalar(it.icon[3]); } // BX: per item icon pose
     else { m.rotation.set(0.45, -0.5, 0); m.scale.setScalar(0.95); }
     const prev = renderer.getRenderTarget();
     renderer.setRenderTarget(this.rt); renderer.setClearColor(0x000000, 0); renderer.clear(true, true, false);

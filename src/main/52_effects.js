@@ -452,6 +452,7 @@ const Effects = {
     if (this.parts.length > 900) this.parts.splice(0, this.parts.length - 900);
     this.ambient(t, cam, world, env, push);
     this.fires(t, cam, lights, push);
+    BX.hook('particles', push, dt, t, cam); // BX: smoke, fireballs, sparks
     this.partGeo.g.instanceCount = n;
     A.iPos.needsUpdate = true; A.iColor.needsUpdate = true; A.iMisc.needsUpdate = true;
     // precipitation

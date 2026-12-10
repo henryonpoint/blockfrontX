@@ -121,6 +121,8 @@ const Viewmodel = {
     } else { this.item.scale.setScalar(0.12); this.item.position.set(-0.02, 0.085, -0.03); this.item.rotation.set(0.2, -0.5, 0.15); }
   },
   update(dt, t, player, world, cam) {
+    if (BX.hook('viewmodel', player, dt)) { this.root.visible = false; return; } // BX: weapon view models
+    this.root.visible = true;
     const held = player.held;
     this.setItem(held ? held.k : '');
     if (this.equipT < 1) {
