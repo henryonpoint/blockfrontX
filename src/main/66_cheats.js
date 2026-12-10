@@ -17,7 +17,7 @@
 // Weapons, when it exists: Weapons.list (array, Map or object of {id, name}) and Weapons.give(id); Weapons.refill() is called each tick under endless ammo.
 
 // the multipliers read by Player.update (one hook line each there); 1 when the console is not active
-function cheatMod(name) { return window.BX && BX.cheats ? BX.cheats.mods[name] || 1 : 1; }
+function cheatMod(name) { const m = window.Cheats && window.Cheats.mods; return m ? m[name] || 1 : 1; }
 
 // the area table (centres follow the seed). The shared source also runs here so this works whatever else is exported.
 let _areaSrc = null;
@@ -396,7 +396,7 @@ const Cheats = {
     if (!C) C = window.CHEATS = { list: new Map(), flags: {}, add(name, desc, fn) { this.list.set(String(name).toLowerCase(), { desc, fn }); return this; } };
     if (!C.flags) C.flags = {};
     for (const k of Object.keys(this.flags)) if (C.flags[k] === undefined) C.flags[k] = this.flags[k];
-    this.flags = C.flags;
+    this.flags = C.flags; if (!C.mods) C.mods = this.mods;
     if (!BX.cheats || !(BX.cheats.list instanceof Map)) BX.cheats = C;
     window.CHEAT = C.flags;
     // typed commands from anywhere obey the online rule: the host decides whether cheats are allowed
