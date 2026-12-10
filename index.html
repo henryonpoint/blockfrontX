@@ -317,6 +317,7 @@ const LAYER_DEFS = [
   ['packed_snow', 3, 2, 0.03, 0.3, 2, 0.2], ['rubble', 2, 2, 0.1, 0.25, 0, 0.5], ['container_red', 1, 3, 0.03, 0.35, 0, 0.0],
   ['container_blue', 1, 3, 0.03, 0.35, 0, 0.0], ['container_green', 1, 3, 0.03, 0.35, 0, 0.0], ['roof_tile', 1, 3, 0.05, 0.45, 0, 0.6],
   ['palm_bark', 1, 3, 0.06, 0.7, 0, 0.6],
+  ['steel_mat', 2, 3, 0.05, 0.25, 0, 0.1], ['red_granite', 3, 2, 0.05, 0.55, 0, 0.2], ['scorched', 2, 2, 0.04, 0.2, 0, 0.8], // BX: areas
   ['leaf_oak', 1, 3, 0, 0, 1, 0.2], ['leaf_birch', 1, 3, 0, 0, 1, 0.2], ['leaf_pine', 1, 3, 0, 0, 1, 0.2],
   ['leaf_blossom', 1, 3, 0, 0, 1, 0.2], ['leaf_willow', 1, 3, 0, 0, 1, 0.2],
   ['plant_grass', 1, 3, 0, 0, 1, 0.2], ['plant_fern', 1, 3, 0, 0, 1, 0.2], ['flower_red', 1, 3, 0, 0, 1, 0.2],
@@ -325,7 +326,7 @@ const LAYER_DEFS = [
   ['lily', 1, 3, 0, 0, 1, 0.0], ['mushroom_cap', 1, 3, 0, 0, 1, 0.3], ['mushroom_stem', 1, 3, 0, 0, 1, 0.5],
   ['glow_cap', 1, 3, 0, 0, 1, 0.1], ['crystal_azure', 1, 3, 0, 0, 4, 0.0], ['crystal_amber', 1, 3, 0, 0, 4, 0.0],
   ['seagrass', 1, 3, 0, 0, 1, 0.0], ['kelp', 1, 3, 0, 0, 1, 0.0], ['lava', 6, 1, 0, 0, 5, 0.0], ['charwood', 1, 3, 0, 0, 0, 0.3],
-  ['barbed_wire', 1, 3, 0, 0, 0, 0.0], ['leaf_palm', 1, 3, 0, 0, 1, 0.2], // BX: cut-outs
+  ['barbed_wire', 1, 3, 0, 0, 0, 0.0], ['leaf_palm', 1, 3, 0, 0, 1, 0.2], ['papyrus', 1, 3, 0, 0, 1, 0.2], // BX: cut-outs
 ];
 const LAYER = {};
 LAYER_DEFS.forEach((d, i) => { LAYER[d[0]] = i; });
@@ -475,6 +476,10 @@ defBlock('container_green', 'Cargo Container', { ...era, tex: 'container_green',
 defBlock('roof_tile', 'Clay Roof Tiles', { ...era, tex: 'roof_tile', hardness: 1.0, tier: 1 });
 logDef('palm_log', 'Palm Trunk', 'palm_bark', 'cypress_end');
 leafDef('palm_leaves', 'Palm Fronds', 'leaf_palm', 2);
+defBlock('steel_mat', 'Pierced Steel Planking', { ...era, tex: ['steel_mat', 'steel_mat', 'corrugated'], hardness: 2.4, tier: 1, sound: 'metal' });
+defBlock('red_granite', 'Rose Granite', { ...nat, tex: 'red_granite', hardness: 2.8, tier: 1 });
+defBlock('scorched', 'Scorched Earth', { ...nat, tex: 'scorched', hardness: 0.8, tool: 'shovel', sound: 'gravel', drop: 'dirt' });
+plantDef('papyrus', 'Papyrus', 'papyrus');
 
 const BLOCK_COUNT = BLOCKS.length;
 // fast lookup tables
@@ -611,6 +616,7 @@ class WorldGen {
     this.villageCache = new Map();
     this.colCache = new Map();
     this.areaInit(); // BX: region layer
+    if (this.features.world === 'moon') this.moonInit(); // BX: the Moon is its own world
   }
 
   // ---- raw column (no structures)
@@ -701,7 +707,7 @@ class WorldGen {
     o.cont = cont; o.temp = temp; o.hum = hum; o.mm = mm; o.desert = desert; o.mesa = mesa; o.swamp = swamp;
     o.lake = lake; o.river = river; o.valley = valley; o.rn = rn; o.village = 0;
     // BX: area landforms (plates, coasts, valleys, the dam basin)
-    o.area = null; o.aw = 0; o.urban = 0; o.wl = 0; o.flood = 0; o.beach = 0; o.island = 0; o.cliffK = 0;
+    o.area = null; o.aw = 0; o.urban = 0; o.wl = 0; o.flood = 0; o.beach = 0; o.island = 0; o.cliffK = 0; o.crater = 0;
     if (AP.a) this.areaShape(x, z, o, AP);
     o.h = clamp(o.h, 6, WORLD_H - 24);
     return o;
@@ -833,6 +839,7 @@ class WorldGen {
   surfaceFor(x, y, z, c, slope, talus) {
     const n1 = this.sD.n2(x / 26 + 5, z / 26 - 9), n2 = this.sD.n2(x / 7.3, z / 7.3);
     const bio = c.biome;
+    if (c.area && c.aw > 0.25) { const s = this.areaSurface(x, y, z, c, slope, talus, n1, n2); if (s) return s; } // BX: area ground
     if (y < SEA - 1) {
       if (bio === BIOME.SWAMP) return [B.mud, B.mud, 3];
       if (c.river > 0.2 || c.lake > 0.2) return n1 > 0.35 ? [B.clay, B.clay, 2] : n1 + n2 * 0.4 > -0.25 ? [B.gravel, B.gravel, 3] : [B.sand, B.sand, 3];
@@ -895,6 +902,7 @@ class WorldGen {
     const patch = this.sD.n2(x / 47 - 3, z / 47 + 8);
     const dry = sstep(0.15, 0.75, patch) * (1 - wet * 0.6);
     g = mix3(g, [150, 134, 66], dry * 0.55);
+    if (c.area) this.areaTints(c, g, f); // BX
     return [g, f];
   }
 
@@ -1295,7 +1303,9 @@ class WorldGen {
     for (const k of this.features.clearings || []) if ((tx - k.x) ** 2 + (tz - k.z) ** 2 < k.r * k.r) return null;
     const clearing = this.sD.n2(tx / 62 - 21, tz / 62 + 33);
     let kind = null;
-    switch (c.biome) {
+    const ak = c.area ? this.areaTree(c, r, r2, clearing, tx, tz) : undefined; // BX: palms, jungle, bare fields
+    if (ak !== undefined) kind = ak;
+    else switch (c.biome) {
       case BIOME.FOREST: if (r < (clearing < -0.22 ? 0.05 : 0.6)) kind = r2 < 0.07 ? 'bigoak' : r2 < 0.78 ? 'oak' : 'birch'; break;
       case BIOME.GROVE: if (r < (clearing < -0.15 ? 0.04 : 0.36)) kind = r2 < 0.55 ? 'blossom' : 'birch'; break;
       case BIOME.TAIGA: if (r < (clearing < -0.3 ? 0.06 : 0.56)) kind = 'pine'; break;
@@ -1305,9 +1315,9 @@ class WorldGen {
       case BIOME.DESERT: if (r < 0.035) kind = 'cactus'; break;
       case BIOME.BEACH: break;
     }
-    if (!kind && c.biome === BIOME.FOREST && r > 0.965) kind = 'fallen';
-    if (!kind && c.biome === BIOME.TAIGA && r > 0.98) kind = 'fallen';
-    if (!kind && (c.biome === BIOME.FOREST || c.biome === BIOME.MEADOW || c.biome === BIOME.MOUNTAIN || c.biome === BIOME.TAIGA || c.biome === BIOME.DESERT) && rand01(gx, 25, gz, seed) < (c.biome === BIOME.MOUNTAIN ? 0.07 : 0.012)) kind = 'boulder';
+    if (!kind && ak === undefined && c.biome === BIOME.FOREST && r > 0.965) kind = 'fallen';
+    if (!kind && ak === undefined && c.biome === BIOME.TAIGA && r > 0.98) kind = 'fallen';
+    if (!kind && ak === undefined && (c.biome === BIOME.FOREST || c.biome === BIOME.MEADOW || c.biome === BIOME.MOUNTAIN || c.biome === BIOME.TAIGA || c.biome === BIOME.DESERT) && rand01(gx, 25, gz, seed) < (c.biome === BIOME.MOUNTAIN ? 0.07 : 0.012)) kind = 'boulder';
     if (!kind) return null;
     const y = this.topSolid(tx, tz);
     if (y < SEA - (kind === 'cypress' ? 2 : kind === 'boulder' ? 3 : -0.5) || y > WORLD_H - 40) return null;
@@ -1361,7 +1371,7 @@ class WorldGen {
       put(cx, cy, cz, id | ((clamp(girth, 0, 3) | 8 | ((p & 15) << 4) | (((p >> 4) & 1) << 2)) << 8));
     };
     const trunk = (h, id) => { for (let k = 1; k <= h; k++) put(x, y + k, z, id, k < 3); };
-    if (t.kind === 'oak') {
+    if (this.growAreaTree(t, r, put, blob, trunk)) { /* BX: palms and jungle */ } else if (t.kind === 'oak') {
       const H = 5 + Math.floor(r() * 4);
       trunk(H, B.oak_log);
       const nb = 2 + Math.floor(r() * 3);
@@ -1805,6 +1815,27 @@ Object.assign(WorldGen.prototype, {
         if (strip > 0) h = lerp(h, SEA + 19, strip);
         o.village = Math.max(o.village, Math.max(town, strip) > 0.3 ? 1 : u < bluffU - 8 ? 0.4 * k : 0);
         o.urban = Math.max(town, strip);
+        // sandbars off the beach, half drowned at this tide
+        if (u > 272 && u < 360) {
+          const bar = Math.max(0, 1 - Math.abs(u - 300 - Math.sin(v / 90) * 9) / 10) + Math.max(0, 1 - Math.abs(u - 336 - Math.sin(v / 70 + 2) * 7) / 8) * 0.8;
+          if (bar > 0) h = Math.max(h, lerp(h, SEA - 0.6 + this.sD.n2(x / 31, z / 31) * 1.1, bar * k));
+        }
+        // shell craters over the beach, the bluffs and the fields
+        o.crater = 0;
+        if (u > -330 && town < 0.5) {
+          const gu = Math.floor(u / 23), gv = Math.floor(v / 23);
+          for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+            const cu = gu + i, cv = gv + j, rr = rand01(cu, cv, 811, this.seed);
+            if (rr > (cu * 23 > 60 ? 0.55 : 0.3)) continue;
+            const pu = (cu + 0.2 + rand01(cu, cv, 812, this.seed) * 0.6) * 23, pv = (cv + 0.2 + rand01(cu, cv, 813, this.seed) * 0.6) * 23;
+            const R = 2.6 + rand01(cu, cv, 814, this.seed) * 3.6, d = Math.hypot(u - pu, v - pv) / R;
+            if (d > 1.6) continue;
+            if (pu > IC_STRIP.u0 - 8 && pu < IC_STRIP.u1 + 8 && pv > IC_STRIP.v0 && pv < IC_STRIP.v1) continue;
+            const depth = R * 0.42 * k;
+            if (d < 1) { h -= depth * (1 - d * d); o.crater = Math.max(o.crater, 1 - d * 0.6); }
+            else { h += depth * 0.3 * (1 - (d - 1) / 0.6); o.crater = Math.max(o.crater, 0.4 * (1 - (d - 1) / 0.6)); }
+          }
+        }
         break;
       }
       case 'atoll': {
@@ -1899,6 +1930,163 @@ Object.assign(WorldGen.prototype, {
     }
     o.h = h;
     o.area = a.id; o.aw = w; o.au = u; o.av = v;
+  },
+});
+
+// ---------------------------------------------------------------- BX: area queries usable from the main thread through Game.world.gen
+Object.assign(WorldGen.prototype, {
+  areaDefs() { return AREAS; },
+  // which area a point belongs to: { id, name, era, w (0..1 strength), def }
+  areaInfo(x, z) {
+    if (this.isMoon) return { id: 'moon', name: AREA.moon.name, era: AREA.moon.era, w: 1, def: AREA.moon };
+    const r = areaAt(x, z, this.seed);
+    return { id: r.id, name: r.name, era: r.area.era, w: r.id === 'heartlands' ? 1 : r.w, def: r.area };
+  },
+  // a good open spot of ground inside an area (world x, z), or null to use ASHLAR's own search
+  areaSpawnSearch(id) {
+    let base = id === 'moon' ? [0, -30] : areaSpawn(id, this.seed);
+    if (!base) return null;
+    const ok = (x, z) => {
+      const c = this.col(x, z);
+      if (c.h < SEA + 1.5 || c.river > 0.05 || c.lake > 0.05 || (c.wl && c.h < c.wl + 1)) return false;
+      if (this.structTop(x, z)) return false;
+      const t = this.topSolid(x, z);
+      for (const [dx, dz] of [[4, 0], [-4, 0], [0, 4], [0, -4]]) {
+        if (Math.abs(this.topSolid(x + dx, z + dz) - t) > 1.5) return false;
+        if (this.structTop(x + dx, z + dz)) return false;
+      }
+      return true;
+    };
+    for (let r = 0; r < 260; r += 4) {
+      const steps = Math.max(1, Math.floor((r * 6.28) / 8));
+      for (let i = 0; i < steps; i++) {
+        const a = (i / steps) * 6.283 + r * 0.37;
+        const x = Math.round(base[0] + Math.cos(a) * r), z = Math.round(base[1] + Math.sin(a) * r);
+        if (ok(x, z)) return [x, z];
+      }
+    }
+    return base;
+  },
+});
+
+// ---------------------------------------------------------------- BX: area ground, colour and plants
+Object.assign(WorldGen.prototype, {
+  // surface stack for an area column, or null to fall back to ASHLAR's biome rules
+  areaSurface(x, y, z, c, slope, talus, n1, n2) {
+    const k = c.aw;
+    switch (c.area) {
+      case 'ironcoast': {
+        if (c.beach > 0.3 && y <= SEA + 5) {
+          if (slope >= 1.6) return [B.limestone, 0, 0];
+          return c.au < 168 + n2 * 4 ? [B.gravel, B.sand, 3] : n1 > 0.55 ? [B.gravel, B.sand, 2] : [B.sand, B.sand, 4];
+        }
+        if (y < SEA - 1) return n1 > 0.4 ? [B.gravel, B.sand, 2] : [B.sand, B.sand, 4];
+        if (slope >= 1.6 && y > SEA + 2) return n2 > 0.25 ? [B.stone, 0, 0] : [B.limestone, 0, 0];
+        if (c.crater > 0.15) return c.crater > 0.5 || n2 > 0.2 ? [B.scorched, B.dirt, 2] : [B.dirt, B.dirt, 3];
+        if (y > SEA + 2) return n1 < -0.6 ? [B.moss_block, B.dirt, 3] : [B.grass, B.dirt, 3];
+        return null;
+      }
+      case 'dynasty': {
+        if (y < SEA - 1) return c.river > 0.3 ? (n1 > 0.2 ? [B.mud, B.clay, 2] : [B.clay, B.clay, 2]) : [B.sand, B.sand, 3];
+        if (slope >= 1.75 || (c.mesa > 0.4 && slope >= 1.1)) return [this.strata(x, y, z, c), 0, 0];
+        if (c.flood > 0.55) {
+          if (y <= SEA + 1) return n1 > 0.1 ? [B.mud, B.mud, 3] : [B.grass, B.mud, 3];
+          return n1 + n2 * 0.4 > 1.0 ? [B.mud, B.dirt, 3] : [B.grass, B.dirt, 3];
+        }
+        if (c.flood > 0.2) return n1 + c.flood > 0.7 ? [B.grass, B.dirt, 2] : [B.sand, B.sandstone, 3];
+        if (talus) return [B.sand, B.sandstone, 2];
+        return n2 > 0.55 && n1 > 0.3 ? [B.pebbles === undefined ? B.sand : B.sand, B.pale_sandstone, 2] : [B.sand, B.sandstone, 5];
+      }
+      case 'atoll': {
+        if (y < SEA - 1) return n1 > 0.62 ? [B.gravel, B.sand, 2] : [B.sand, B.sand, 4];
+        if (y <= SEA + 2.5 && slope < 1.6) return [B.sand, B.sand, 4];
+        if (slope >= 1.75) return [B.basalt, 0, 0];
+        return null;
+      }
+      case 'harbor': {
+        if (y < SEA - 1) return n1 > 0.3 ? [B.mud, B.gravel, 2] : [B.gravel, B.gravel, 3];
+        return null;
+      }
+      case 'frostspire': {
+        if (slope >= 1.75) return n2 > 0.35 && slope < 2.6 ? [B.packed_snow, 0, 1] : [this.strata(x, y, z, c), 0, 0];
+        if (y < SEA - 1) return [B.gravel, B.gravel, 3];
+        return n1 + n2 * 0.5 > 0.5 ? [B.packed_snow, B.dirt, 2] : [B.snow, B.dirt, 2];
+      }
+    }
+    return null;
+  },
+  // grass and foliage colour by area (lush Normandy greens, tropical greens, bright flood fields)
+  areaTints(c, g, f) {
+    const w = sstep(0.25, 0.8, c.aw);
+    const mix = (a, b, t) => { a[0] += (b[0] - a[0]) * t; a[1] += (b[1] - a[1]) * t; a[2] += (b[2] - a[2]) * t; };
+    switch (c.area) {
+      case 'ironcoast': mix(g, [104, 128, 58], w * 0.7); mix(f, [80, 104, 46], w * 0.7); break;
+      case 'atoll': mix(g, [96, 140, 54], w * 0.8); mix(f, [70, 124, 44], w * 0.8); break;
+      case 'dynasty': mix(g, [96, 136, 46], w * c.flood); mix(f, [84, 122, 40], w * c.flood); break;
+    }
+  },
+  // which tree grows here: undefined keeps ASHLAR's choice, null means none
+  areaTree(c, r, r2, clearing, tx, tz) {
+    if (c.aw < 0.35) return undefined;
+    switch (c.area) {
+      case 'atoll': {
+        if (c.h < SEA + 0.6) return null;
+        if (c.h < SEA + 4) return r < 0.13 ? 'palm' : null;
+        return r < (clearing < -0.25 ? 0.08 : 0.5) ? (r2 < 0.3 ? 'palm' : r2 < 0.85 ? 'jungle' : 'bigjungle') : null;
+      }
+      case 'dynasty': {
+        if (c.flood > 0.3 && c.h > SEA + 0.8) return r < 0.035 + c.flood * 0.03 ? 'datepalm' : null;
+        if (c.desert > 0.5) return r < 0.004 ? 'datepalm' : null;
+        return null;
+      }
+      case 'ironcoast': return c.cliffK > 0 || c.beach > 0 ? null : c.village > 0.3 ? null : r < 0.006 ? 'oak' : null;
+      case 'harbor': return c.urban > 0.3 ? null : undefined;
+      case 'frostspire': return c.h > SEA + 70 ? null : undefined;
+    }
+    return undefined;
+  },
+  // palms and jungle trees (called from growTree for the area kinds)
+  growAreaTree(t, r, put, blob, trunk) {
+    const { x, y, z } = t;
+    if (t.kind === 'palm' || t.kind === 'datepalm') {
+      // a leaning, gently curving trunk with a crown of drooping fronds
+      const H = t.kind === 'palm' ? 7 + Math.floor(r() * 5) : 6 + Math.floor(r() * 4);
+      const a = r() * 6.283, lean = t.kind === 'palm' ? 0.18 + r() * 0.22 : 0.06 + r() * 0.08;
+      let px = x, pz = z;
+      for (let k = 1; k <= H; k++) {
+        const off = lean * k * k / H;
+        px = Math.round(x + Math.cos(a) * off); pz = Math.round(z + Math.sin(a) * off);
+        put(px, y + k, pz, B.palm_log, k < 3);
+      }
+      const cy = y + H + 1;
+      put(px, cy, pz, B.palm_leaves);
+      const nf = 7 + Math.floor(r() * 3);
+      for (let f = 0; f < nf; f++) {
+        const fa = (f / nf) * 6.283 + r() * 0.5, len = t.kind === 'palm' ? 4 + Math.floor(r() * 2) : 3 + Math.floor(r() * 2);
+        for (let s = 1; s <= len; s++) {
+          const fx = Math.round(px + Math.cos(fa) * s), fz = Math.round(pz + Math.sin(fa) * s);
+          const fy = cy + (s <= 1 ? 0 : -Math.floor((s - 1) * (s - 1) / 3));
+          put(fx, fy, fz, B.palm_leaves);
+          if (s === len && r() < 0.6) put(fx, fy - 1, fz, B.palm_leaves);
+        }
+      }
+      if (t.kind === 'datepalm') for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (r() < 0.5) put(px + dx, cy - 1, pz + dz, B.palm_leaves);
+      return true;
+    }
+    if (t.kind === 'jungle' || t.kind === 'bigjungle') {
+      const big = t.kind === 'bigjungle';
+      const H = big ? 13 + Math.floor(r() * 6) : 8 + Math.floor(r() * 5);
+      trunk(H, B.cypress_log);
+      if (big) for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const hh = 1 + Math.floor(r() * 3); for (let k = 0; k <= hh; k++) put(x + dx, y + k, z + dz, B.cypress_log); }
+      const tiers = big ? 3 : 2;
+      for (let k = 0; k < tiers; k++) {
+        const ty = y + H - k * 3, rad = (big ? 4.2 : 3.0) - k * 0.4 + r() * 0.6;
+        blob(x + Math.round((r() - 0.5) * 2), ty, z + Math.round((r() - 0.5) * 2), rad, 1.2, k === 0 ? B.oak_leaves : B.willow_leaves, 0.16);
+      }
+      blob(x, y + H + 1.2, z, big ? 3 : 2.1, 1.1, B.palm_leaves, 0.2);
+      return true;
+    }
+    return false;
   },
 });
 
@@ -2342,6 +2530,604 @@ Object.assign(WorldGen.prototype, {
       const t = this.cityBuildingTop(b, u, v);
       if (t) return { h: t + 1, layer: b.style === 'brick' ? LAYER.brick : b.style === 'grid' ? LAYER.concrete : LAYER.glass_curtain, facade: 1 };
     }
+    return null;
+  },
+});
+
+// ---------------------------------------------------------------- BX: Iron Coast, 1944 (set pieces)
+// Local frame: u runs from the inland fields (negative) over the bluffs (u ~ 150) down the beach to the sea (u > 270).
+// The landing beach carries rows of steel hedgehogs and timber stakes; concrete bunkers and a zigzag trench hold
+// the bluff top; hedgerow fields fill the plateau; a ruined old town with a church tower sits inland beside a
+// field airstrip of pierced steel planking. All voxels: everything can be mined and blown apart.
+const IC_TOWN = [-170, 140], IC_TOWN_R = 92;
+const IC_STRIP = { u0: -273, u1: -248, v0: -410, v1: -52 };
+function icBluffU(gen, v) { return 150 + gen.sD.n2(v / 70, 9.1) * 8; }
+function icTrenchU(gen, v) { const z = ((v % 28) + 28) % 28; return icBluffU(gen, v) - 27 + (z < 14 ? z - 7 : 21 - z) * 0.6; }
+
+Object.assign(WorldGen.prototype, {
+  icPlan(a) {
+    let P = this.structCache.get('icplan');
+    if (P) return P;
+    const r = mulberry32(ihash(7, 1944, 3, this.seed));
+    // bunkers on the bluff top: casemates flank both draws, pillboxes in between
+    const bunkers = [];
+    for (const [v, kind] of [[-392, 'box'], [-318, 'box'], [-246, 'case'], [-176, 'case'], [-104, 'box'], [-30, 'box'], [28, 'case'], [94, 'case'], [168, 'box'], [244, 'box'], [318, 'case'], [394, 'box']]) {
+      const vv = v + Math.round((r() - 0.5) * 10), bu = Math.round(icBluffU(this, vv)) - (kind === 'case' ? 11 : 8);
+      const half = kind === 'case' ? 6 : 4, depth = kind === 'case' ? 9 : 7;
+      const gy = Math.floor(this.col(...areaToWorld(a, bu, vv)).h);
+      bunkers.push({ v: vv, u0: bu - depth, u1: bu, v0: vv - half, v1: vv + half, kind, gy });
+    }
+    // the town: blocks of narrow houses on a street grid around a square with the church
+    const houses = [];
+    const [tu, tv] = IC_TOWN;
+    for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) {
+      const cu = tu + i * 26, cv = tv + j * 26;
+      if (Math.hypot(cu - tu, cv - tv) > IC_TOWN_R - 10) continue;
+      if (Math.abs(i) <= 1 && Math.abs(j) <= 0) continue; // the square and the church
+      if (i === 0 && j === 1) continue;
+      // a block 18 x 18 inside 4 m streets, cut into 2 to 4 houses along its long side
+      const u0 = cu - 9, v0 = cv - 9, n = 2 + Math.floor(r() * 3), alongU = r() < 0.5;
+      let at = alongU ? u0 : v0;
+      for (let k = 0; k < n; k++) {
+        const w = k === n - 1 ? (alongU ? u0 : v0) + 18 - at : Math.max(5, Math.floor(18 / n + (r() - 0.5) * 3));
+        const deep = 7 + Math.floor(r() * 3);
+        for (const side of [0, 1]) {
+          const h = alongU
+            ? { u0: at, u1: at + w - 1, v0: side ? v0 + 18 - deep : v0, v1: side ? v0 + 17 : v0 + deep - 1 }
+            : { u0: side ? u0 + 18 - deep : u0, u1: side ? u0 + 17 : u0 + deep - 1, v0: at, v1: at + w - 1 };
+          h.floors = 2 + (r() < 0.45 ? 1 : 0); h.mat = r() < 0.45 ? B.plaster : r() < 0.7 ? B.stone_bricks : B.brick;
+          h.ridgeU = alongU ? false : true; h.dmg = r(); h.seed = (r() * 1e9) | 0; h.alongU = alongU;
+          houses.push(h);
+        }
+        at += w;
+      }
+    }
+    const church = { u0: tu - 16, u1: tu + 14, v0: tv + 16, v1: tv + 29, tower: { u0: tu - 23, u1: tu - 16, v0: tv + 19, v1: tv + 26 } };
+    P = { bunkers, houses, church, H: SEA + 20 };
+    this.structCache.set('icplan', P);
+    return P;
+  },
+  // damage mask for ruins: true where a block has been blown away
+  icRuined(x, y, z, base, amount) {
+    if (amount <= 0) return false;
+    const n = this.sK.n3(x / 6.5, y / 4.5, z / 6.5) * 0.7 + this.sK2.n3(x / 2.7, y / 2.4, z / 2.7) * 0.3;
+    return n + (y - base) * 0.035 > 1.05 - amount;
+  },
+  icHouseColumn(h, u, v, x, z, set, H) {
+    if (u < h.u0 || u > h.u1 || v < h.v0 || v > h.v1) return false;
+    const eu = u === h.u0 || u === h.u1, ev = v === h.v0 || v === h.v1, edge = eu || ev;
+    const wallTop = H + h.floors * 4;
+    // gable roof along the long axis
+    const across = h.ridgeU ? [h.v0, h.v1, v] : [h.u0, h.u1, u];
+    const half = (across[1] - across[0]) / 2, dc = Math.abs(across[2] - (across[0] + across[1]) / 2);
+    const roofY = wallTop + Math.floor(half - dc + 0.5);
+    const dmg = h.dmg < 0.18 ? 0 : h.dmg < 0.5 ? 0.35 : h.dmg < 0.8 ? 0.6 : 0.85;
+    const p = eu ? v : u, pm = ((p - (eu ? h.v0 : h.u0)) % 3 + 3) % 3;
+    set(H, B.oak_planks);
+    for (let y = H + 1; y <= roofY + 1; y++) {
+      let id = 0;
+      const f = Math.floor((y - H - 1) / 4), w = (y - H - 1) % 4;
+      if (y <= wallTop) {
+        if (edge) {
+          const corner = eu && ev;
+          const win = !corner && pm === 1 && (w === 1 || w === 2);
+          const door = !corner && f === 0 && pm === 1 && w <= 2 && ((h.alongU && ev) || (!h.alongU && eu)) && ((p >> 1) & 1);
+          id = door ? 0 : win ? (h.dmg < 0.3 && f > 0 ? B.glass : 0) : h.mat;
+          if (corner && h.mat === B.plaster) id = B.stone_bricks;
+        } else if (w === 0 && f > 0) id = B.oak_planks;
+      } else {
+        // gable ends in masonry, the rest is tiled roof with a ridge
+        const gable = h.ridgeU ? eu : ev;
+        if (y === roofY + 1) id = 0;
+        else if (y === roofY) id = B.roof_tile;
+        else if (gable) id = h.mat;
+      }
+      if (id && this.icRuined(x, y, z, H + 3, dmg)) id = 0;
+      if (id || y > H) set(y, id);
+    }
+    if (h.seed % 5 === 0 && u === h.u0 + 1 && v === h.v0 + 1) for (let y = wallTop; y <= roofY + 2; y++) if (!this.icRuined(x, y, z, H + 3, dmg)) set(y, B.brick);
+    return true;
+  },
+  icChurchColumn(C, u, v, x, z, set, H) {
+    const T = C.tower;
+    if (u >= T.u0 && u <= T.u1 && v >= T.v0 && v <= T.v1) {
+      const e = u === T.u0 || u === T.u1 || v === T.v0 || v === T.v1;
+      const top = H + 27, du = Math.min(u - T.u0, T.u1 - u), dv = Math.min(v - T.v0, T.v1 - v);
+      set(H, B.stone_bricks);
+      for (let y = H + 1; y <= top; y++) {
+        let id = e ? B.stone_bricks : (y - H) % 9 === 0 ? B.oak_planks : 0;
+        // belfry openings and a ladder up the inside
+        if (e && y > top - 5 && y < top - 1 && (du === 3 || dv === 3)) id = 0;
+        if (e && y >= H + 1 && y <= H + 3 && u === T.u0 && dv === 3) id = 0;
+        if (!e && u === T.u0 + 1 && v === T.v0 + 1) id = B.ladder | (3 << 8);
+        if (y === top) id = B.stone_slab;
+        // a shell hole torn through the seaward face
+        if (e && u === T.u1 && Math.hypot(v - (T.v0 + 4), y - (H + 15)) < 2.2) id = 0;
+        set(y, id);
+      }
+      // the spire: a stepped slate pyramid
+      const d = Math.max(Math.abs(u - (T.u0 + T.u1) / 2), Math.abs(v - (T.v0 + T.v1) / 2));
+      for (let k = 0; k < 14; k++) { const rr = 4 - k * 0.28; if (d <= rr) set(top + 1 + k, B.slate); }
+      if (d < 0.6) { set(top + 15, B.iron_block); set(top + 16, B.iron_block); }
+      return true;
+    }
+    if (u < C.u0 || u > C.u1 || v < C.v0 || v > C.v1) return false;
+    const eu = u === C.u0 || u === C.u1, ev = v === C.v0 || v === C.v1, wallTop = H + 11;
+    const half = (C.v1 - C.v0) / 2, dc = Math.abs(v - (C.v0 + C.v1) / 2), roofY = wallTop + Math.floor(half - dc + 0.5);
+    set(H, ((u + v) & 1) ? B.stone_bricks : B.cobble);
+    for (let y = H + 1; y <= roofY; y++) {
+      let id = 0;
+      if (y <= wallTop) {
+        if (eu || ev) {
+          id = B.stone_bricks;
+          const bay = ((u - C.u0) % 5 + 5) % 5;
+          if (ev && bay === 2 && y > H + 3 && y < H + 9) id = B.glass;
+          if (eu && u === C.u1 && Math.abs(v - (C.v0 + C.v1) / 2) <= 1 && y <= H + 4) id = 0;
+        } else if ((u - C.u0) % 5 === 0 && (v === C.v0 + 3 || v === C.v1 - 3) && y < wallTop) id = B.stone_bricks;
+      } else id = y === roofY ? B.slate : (eu ? B.stone_bricks : 0);
+      // the nave roof has fallen in at its seaward end
+      if (id && y > wallTop - 2 && this.icRuined(x, y, z, wallTop - 6, (u - C.u0) / (C.u1 - C.u0) * 0.9)) id = 0;
+      set(y, id);
+    }
+    return true;
+  },
+  icColumn(a, u, v, x, z, set, get, c) {
+    if (Math.abs(v) > 460 || u < -470 || u > 360) return;
+    const P = this.icPlan(a);
+    const bu = icBluffU(this, v);
+    const gy = Math.floor(c.h);
+    // -------- the beach: hedgehogs, stakes, wire at the shingle line
+    if (u > bu + 26 && u < 266) {
+      const cu = Math.floor((u - bu) / 8), cv = Math.floor(v / 7);
+      const k = rand01(cu, cv, 41, this.seed);
+      const band = cu >= 6 && cu <= 13;
+      if (band && k < 0.62) {
+        const ou = Math.round(bu + cu * 8 + 4 + (rand01(cu, cv, 42, this.seed) - 0.5) * 3), ov = cv * 7 + 3 + Math.round((rand01(cu, cv, 43, this.seed) - 0.5) * 2);
+        const du = u - ou, dv = v - ov, top = Math.max(gy, SEA - 2);
+        if (k < 0.44) {
+          // steel hedgehog: three crossed girders
+          if (Math.abs(du) <= 1 && Math.abs(dv) <= 1) {
+            if (Math.abs(du) === 1 && Math.abs(dv) === 1) set(top + 1, B.steel_beam);
+            if (du === 0 && dv === 0) set(top + 2, B.steel_beam);
+            if ((Math.abs(du) === 1) !== (Math.abs(dv) === 1)) set(top + 3, B.steel_beam);
+          }
+        } else if (du === 0 && dv === 0) {
+          // a timber stake with a rusted mine plate on top
+          for (let y = top + 1; y <= top + 3; y++) set(y, B.oak_log);
+          set(top + 4, B.iron_block);
+        }
+      }
+      if (Math.abs(u - (bu + 30)) < 0.6 && rand01(u, v, 44, this.seed) < 0.85) set(gy + 1, B.barbed_wire);
+      return;
+    }
+    if (u >= 266) return;
+    // -------- the bluff edge: double wire with posts
+    if (u > bu - 5 && u < bu - 2 && c.urban < 0.3) {
+      const line = Math.abs(u - (bu - 3.5)) < 0.6;
+      if (line) { set(gy + 1, ((v % 5) + 5) % 5 === 0 ? B.oak_log : B.barbed_wire); }
+    }
+    // -------- bunkers
+    for (const b of P.bunkers) {
+      if (u < b.u0 - 1 || u > b.u1 + 1 || v < b.v0 - 1 || v > b.v1 + 1) continue;
+      const floor = b.gy - 1, roof = floor + 5;
+      const inside = u > b.u0 && u < b.u1 && v > b.v0 && v < b.v1;
+      const onWall = !inside && u >= b.u0 && u <= b.u1 && v >= b.v0 && v <= b.v1;
+      if (!onWall && !inside) {
+        // sandbags banked against the walls
+        if (rand01(u, v, 45, this.seed) < 0.7) { set(b.gy + 1, B.sandbags); if (u < b.u1 - 1) set(b.gy + 2, rand01(u, v, 46, this.seed) < 0.5 ? B.sandbags : 0); }
+        return;
+      }
+      for (let y = floor - 3; y < floor; y++) set(y, B.concrete);
+      set(floor, B.concrete);
+      for (let y = floor + 1; y <= roof + 1; y++) {
+        let id = B.concrete;
+        if (inside && y < roof) id = 0;
+        // firing slit toward the sea, door at the back
+        if (onWall && u === b.u1 && y === floor + 3 && v > b.v0 + 1 && v < b.v1 - 1) id = 0;
+        if (onWall && u === b.u0 && y <= floor + 2 && Math.abs(v - b.v) <= 0) id = 0;
+        set(y, id);
+      }
+      set(roof + 2, rand01(u, v, 47, this.seed) < 0.55 ? B.dirt : 0);
+      if (b.kind === 'case' && inside && Math.abs(v - b.v) === 0 && u > b.u1 - 4) set(floor + 3, B.steel_beam);
+      if (inside && u === b.u0 + 1 && Math.abs(v - b.v) === 2) set(roof - 1, B.lamp);
+      return;
+    }
+    // gun barrels of the casemates poke out over the bluff
+    for (const b of P.bunkers) if (b.kind === 'case' && v === b.v && u > b.u1 && u <= b.u1 + 3) set(b.gy + 2, B.steel_beam);
+    // -------- trench line with sandbag parapets, timber revetments and communication trenches to the bunkers
+    if (c.urban < 0.3 && u > bu - 60 && u < bu - 6) {
+      const tu = icTrenchU(this, v), d = u - tu;
+      let trench = Math.abs(d) <= 1 ? 1 : Math.abs(d) === 2 ? 2 : 0;
+      for (const b of P.bunkers) {
+        if (Math.abs(v - b.v) <= 1 && u > tu && u < b.u0) trench = Math.abs(v - b.v) <= 0 ? 1 : 2;
+        if (Math.abs(v - b.v) === 1 && u > tu + 1 && u < b.u0) trench = 1;
+      }
+      if (trench === 1) { set(gy, 0); set(gy - 1, 0); set(gy - 2, ((u + v) & 3) === 0 ? B.mud : B.oak_planks); set(gy + 1, 0); return; }
+      if (trench === 2) { set(gy - 1, B.oak_planks); set(gy, B.oak_planks); if (d === 2 || d === 3) { set(gy + 1, B.sandbags); if (rand01(u, v, 48, this.seed) < 0.4) set(gy + 2, B.sandbags); } return; }
+      if (d === 3 && rand01(u, v, 49, this.seed) < 0.75) { set(gy + 1, B.sandbags); return; }
+    }
+    // -------- the town
+    const [tu0, tv0] = IC_TOWN;
+    const td = Math.hypot(u - tu0, v - tv0);
+    if (td < IC_TOWN_R + 6) {
+      const H = P.H;
+      if (this.icChurchColumn(P.church, u, v, x, z, set, H)) return;
+      for (const h of P.houses) if (this.icHouseColumn(h, u, v, x, z, set, H)) return;
+      if (td > IC_TOWN_R) return;
+      // streets and square: cobbles, rubble heaps under the broken walls, a well on the square; gardens behind the houses
+      const sq = Math.abs(u - tu0) < 15 && Math.abs(v - tv0) < 13;
+      const su = Math.abs(((u - tu0 + 13) % 26 + 26) % 26 - 13), sv = Math.abs(((v - tv0 + 13) % 26 + 26) % 26 - 13);
+      const street = sq || su > 9 || sv > 9;
+      if (!street) { set(H, rand01(x, 57, z, this.seed) < 0.2 ? B.dirt : B.grass); if (rand01(x, 58, z, this.seed) < 0.15) set(H + 1, B.tall_grass); return; }
+      if (td > IC_TOWN_R - 4 && !sq) { set(H, B.gravel); return; }
+      set(H, sq ? (((u >> 1) + (v >> 1)) & 1 ? B.stone_bricks : B.cobble) : B.cobble);
+      const rub = this.sD.n2(x / 7, z / 7) + this.sD.n2(x / 2.3, z / 2.3) * 0.4;
+      if (rub > 0.45) { set(H + 1, B.rubble); if (rub > 0.75) set(H + 2, B.rubble); }
+      const wd = Math.hypot(u - tu0 - 4, v - tv0 + 4);
+      if (wd < 1.8) { set(H, B.water); set(H - 1, B.water); set(H + 1, wd > 0.9 ? B.cobble : 0); }
+      return;
+    }
+    // -------- the airstrip: steel planking runway, taxiway, huts, tower, revetments
+    const S = IC_STRIP;
+    if (u >= S.u0 - 30 && u <= S.u1 + 34 && v >= S.v0 - 12 && v <= S.v1 + 30) {
+      const H = SEA + 19;
+      if (u >= S.u0 && u <= S.u1 && v >= S.v0 && v <= S.v1) {
+        set(H, B.steel_mat);
+        if ((u === S.u0 || u === S.u1) && ((v % 20) + 20) % 20 === 0) set(H + 1, B.lamp);
+        if (v < S.v0 + 12 && ((u - S.u0) % 3 === 1)) set(H, B.paint);
+        return;
+      }
+      if (u > S.u1 && u <= S.u1 + 8 && v >= S.v1 - 60 && v <= S.v1) { set(H, B.steel_mat); return; }
+      // three quonset huts
+      for (let k = 0; k < 3; k++) {
+        const hv = S.v1 - 50 - k * 22, hu = S.u1 + 22;
+        const dv = v - hv, du = u - hu;
+        if (Math.abs(du) <= 5 && dv >= -7 && dv <= 7) {
+          const rr = 5.3;
+          set(H, B.concrete);
+          for (let y = H + 1; y <= H + 6; y++) {
+            const dd = Math.hypot(du, y - H);
+            if (dd < rr - 1) set(y, Math.abs(dv) === 7 ? (Math.abs(du) <= 1 && y <= H + 2 ? 0 : B.oak_planks) : 0);
+            else if (dd < rr) set(y, Math.abs(dv) === 7 ? B.oak_planks : B.corrugated);
+          }
+          if (du === 0 && dv === 0) set(H + 4, B.lamp);
+          return;
+        }
+      }
+      // wooden control tower with a glass cab
+      const cu = S.u1 + 14, cv = S.v1 + 14;
+      if (Math.abs(u - cu) <= 2 && Math.abs(v - cv) <= 2) {
+        const e = Math.abs(u - cu) === 2 || Math.abs(v - cv) === 2, corner = Math.abs(u - cu) === 2 && Math.abs(v - cv) === 2;
+        for (let y = H + 1; y <= H + 12; y++) {
+          let id = 0;
+          if (y < H + 9) id = corner ? B.oak_log : (y === H + 5 ? B.oak_planks : 0);
+          else if (y === H + 9) id = B.oak_planks;
+          else if (y < H + 12) id = e ? (corner ? B.oak_log : B.glass) : 0;
+          else id = B.wood_slab;
+          if (!e && u === cu - 1 && v === cv - 1 && y < H + 9) id = B.ladder | (2 << 8);
+          set(y, id);
+        }
+        return;
+      }
+      // sandbag revetments for parked aircraft: open U shapes facing the taxiway
+      for (let k = 0; k < 4; k++) {
+        const rv = S.v0 + 40 + k * 46, ru = S.u0 - 16;
+        const du = u - ru, dv = v - rv;
+        if (du >= -10 && du <= 8 && Math.abs(dv) <= 12) {
+          if ((du === -10 && Math.abs(dv) <= 12) || (Math.abs(dv) === 12 && du < 6)) { set(H + 1, B.sandbags); set(H + 2, B.sandbags); if (du === -10) set(H + 3, B.sandbags); }
+          return;
+        }
+      }
+      // windsock
+      if (u === S.u1 + 4 && v === S.v0 + 6) { for (let y = H + 1; y <= H + 7; y++) set(y, B.steel_beam); }
+      if (u === S.u1 + 4 && (v === S.v0 + 7 || v === S.v0 + 8)) set(H + 7, B.terracotta);
+      return;
+    }
+    // -------- hedgerow fields
+    if (u > -460 && u < bu - 44 && c.urban < 0.2) {
+      const wobU = this.sD.n2(v / 37, 3.3) * 5, wobV = this.sD.n2(u / 41, 7.7) * 5;
+      const fu = (u + 400 + wobU) / 54, fv = (v + 600 + wobV) / 42;
+      const iu = Math.floor(fu), iv = Math.floor(fv);
+      const eu = Math.min(fu - iu, iu + 1 - fu) * 54, ev = Math.min(fv - iv, iv + 1 - fv) * 42;
+      const onU = eu < 1.3, onV = ev < 1.3;
+      if (onU || onV) {
+        // gates: a gap in the middle of some sides
+        const side = onU ? ihash(Math.round(fu), iv, 1, this.seed) : ihash(iu, Math.round(fv), 2, this.seed);
+        const along = onU ? fv - iv : fu - iu;
+        if ((side & 3) === 0 && Math.abs(along - 0.5) < 0.06) return;
+        set(gy + 1, B.dirt);
+        const n = rand01(x, 50, z, this.seed);
+        set(gy + 2, n < 0.08 ? B.birch_leaves : B.oak_leaves);
+        if (n < 0.86) set(gy + 3, B.oak_leaves);
+        if (n < 0.35) set(gy + 4, B.oak_leaves);
+        return;
+      }
+      const crop = ihash(iu, iv, 3, this.seed) % 5;
+      if (gy > SEA + 2 && get(gy + 1) === 0) {
+        if (crop === 0) { if (((u % 3) + 3) % 3 === 0) set(gy, B.mud); else set(gy, B.dirt); }
+        else if (crop === 1) { set(gy + 1, rand01(x, 51, z, this.seed) < 0.75 ? B.tall_grass : 0); }
+        else if (crop === 2 && rand01(x, 52, z, this.seed) < 0.004) { set(gy + 1, B.thatch); }
+      }
+    }
+  },
+  stamp_ironcoast(a, blocks, x0, z0, cols) {
+    this._stampColumns(a, blocks, x0, z0, cols, (u, v, x, z, set, get, c) => this.icColumn(a, u, v, x, z, set, get, c));
+    // hedgerow oaks at some field corners
+    const L = { u: 0, v: 0 };
+    areaLocal(a, x0 + 8, z0 + 8, L);
+    if (L.u > -460 && L.u < 110 && Math.abs(L.v) < 460) {
+      const iu0 = Math.floor((L.u + 400 - 30) / 54), iv0 = Math.floor((L.v + 600 - 30) / 42);
+      for (let iu = iu0; iu <= iu0 + 2; iu++) for (let iv = iv0; iv <= iv0 + 2; iv++) {
+        if (rand01(iu, iv, 53, this.seed) > 0.45) continue;
+        const u = iu * 54 - 400, v = iv * 42 - 600 + Math.floor(rand01(iu, iv, 54, this.seed) * 30);
+        if (Math.hypot(u - IC_TOWN[0], v - IC_TOWN[1]) < IC_TOWN_R + 20 || (u > IC_STRIP.u0 - 40 && u < IC_STRIP.u1 + 40 && v > IC_STRIP.v0 - 20 && v < IC_STRIP.v1 + 40)) continue;
+        if (u > icBluffU(this, v) - 50) continue;
+        const [x, z] = areaToWorld(a, u, v);
+        this._growAt(blocks, x0, z0, x, Math.floor(this.col(x, z).h) + 1, z, rand01(iu, iv, 55, this.seed) < 0.3 ? 'bigoak' : 'oak', ihash(iu, iv, 56, this.seed));
+      }
+    }
+  },
+  top_ironcoast(a, u, v) {
+    const P = this.icPlan(a), T = P.church.tower, C = P.church;
+    if (u >= T.u0 && u <= T.u1 && v >= T.v0 && v <= T.v1) return { h: P.H + 38, layer: LAYER.stone_bricks };
+    if (u >= C.u0 && u <= C.u1 && v >= C.v0 && v <= C.v1) return { h: P.H + 16, layer: LAYER.slate };
+    if (Math.hypot(u - IC_TOWN[0], v - IC_TOWN[1]) < IC_TOWN_R - 8) {
+      for (const h of P.houses) if (u >= h.u0 && u <= h.u1 && v >= h.v0 && v <= h.v1) return { h: P.H + h.floors * 4 + 3, layer: h.dmg < 0.5 ? LAYER.roof_tile : LAYER.stone_bricks };
+    }
+    return null;
+  },
+});
+
+// ---------------------------------------------------------------- BX: the Moon (a separate world: WorldGen with features.world === 'moon')
+// Grey regolith crater fields around Selene Base. Craters come in four sizes on jittered grids, each a bowl with a
+// raised rim (big ones carry a central peak and terraced walls). The ground never drops to sea level, so no water forms.
+// Everything is a pure function of (seed, x, z), like the Earth generator.
+const MOON_H = SEA + 48;
+const MOON_FLAT = 240; // radius of the graded base plateau
+
+Object.assign(WorldGen.prototype, {
+  moonInit() {
+    this.isMoon = true;
+    // instance methods shadow the Earth versions
+    this.baseColumn = this.moonBaseColumn; this.column = this.moonColumn; this.generate = this.moonGenerate;
+    this.biomeOf = () => BIOME.MESA; this.treeAt = () => null; this.villageAt = () => null; this.villageSite = () => null;
+    this.tintsFor = this.moonTints; this.structTop = this.moonTop; this.snowLine = () => 9999;
+    this.cliffAmount = () => 0; this.ravineAt = () => null;
+    this.areaList = [];
+  },
+  // craters of one size class: returns the height offset at (x, z) and a freshness weight for glassy floors
+  moonCraters(x, z, S, prob, depthK, out) {
+    const gx = Math.floor(x / S), gz = Math.floor(z / S);
+    let dh = 0, fresh = 0, floor = 0;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const cx = gx + i, cz = gz + j;
+      const r0 = rand01(cx, cz, S, this.seed + 701);
+      if (r0 > prob) continue;
+      const px = (cx + 0.15 + rand01(cx, cz, S, this.seed + 702) * 0.7) * S, pz = (cz + 0.15 + rand01(cx, cz, S, this.seed + 703) * 0.7) * S;
+      const R = S * (0.16 + Math.pow(rand01(cx, cz, S, this.seed + 704), 1.6) * 0.3);
+      // keep the base plateau clear of all but the smallest pits
+      if (S > 30 && Math.hypot(px, pz) < MOON_FLAT + R * 1.4) continue;
+      const d = Math.hypot(x - px, z - pz) / R;
+      if (d > 1.7) continue;
+      const age = rand01(cx, cz, S, this.seed + 705);
+      const depth = R * depthK * (0.55 + 0.45 * age);
+      let h;
+      if (d < 1) {
+        // bowl, flatter floor on big craters, gentle terraces on the inner wall
+        const flat = S > 150 ? 0.42 : 0.12;
+        const t = Math.max(0, (d - flat) / (1 - flat));
+        h = -depth * (1 - t * t);
+        if (S > 150) h += Math.floor(t * 4) * depth * 0.035 * Math.sin(t * 9.4) * 0.6;
+        if (S > 150 && d < 0.2) h += depth * 0.5 * Math.pow(1 - d / 0.2, 1.5);
+        floor = Math.max(floor, 1 - d);
+      } else {
+        const t = (d - 1) / 0.7;
+        h = depth * 0.36 * Math.pow(1 - t, 2.2) * (1 + this.sD.n2(x / 9, z / 9) * 0.25);
+      }
+      // softened by age: old craters are shallow and rounded
+      h *= 0.45 + 0.55 * age;
+      dh += h;
+      if (age > 0.72) fresh = Math.max(fresh, (1 - Math.min(1, Math.abs(d - 0.92) / 0.5)) * (age - 0.72) * 3.5);
+    }
+    out.f = Math.max(out.f, fresh); out.fl = Math.max(out.fl, floor);
+    return dh;
+  },
+  moonBaseColumn(x, z, o) {
+    const r = Math.hypot(x, z);
+    const big = this.sC.fbm2(x / 1300, z / 1300, 4, 0.5);
+    const mare = sstep(0.05, 0.35, this.sW.fbm2(x / 1800 + 4, z / 1800 - 3, 3, 0.5));
+    let h = MOON_H + big * 22 * (1 - mare * 0.7) + this.sH.fbm2(x / 160, z / 160, 3) * 3.5 * (1 - mare * 0.5) + this.sH.n2(x / 31, z / 31) * 0.8;
+    // highland massifs far from the base
+    const hl = Math.pow(Math.max(0, erodedRidge(x / 700, z / 700, 4, this.seed + 77) - 0.35), 1.4) * 70 * (1 - mare) * sstep(500, 900, r);
+    h += hl;
+    const cr = { f: 0, fl: 0 };
+    h += this.moonCraters(x, z, 520, 0.55, 0.2, cr);
+    h += this.moonCraters(x, z, 170, 0.6, 0.22, cr);
+    h += this.moonCraters(x, z, 56, 0.55, 0.24, cr);
+    h += this.moonCraters(x, z, 19, 0.35, 0.26, cr);
+    // the base plateau is graded flat, with a soft berm where the bulldozers pushed the regolith
+    const flat = sstep(MOON_FLAT + 70, MOON_FLAT - 20, r);
+    h = lerp(h, MOON_H + this.sD.n2(x / 70, z / 70) * 0.4, flat);
+    h += Math.max(0, 1 - Math.abs(r - MOON_FLAT - 30) / 18) * 2.2 * (1 - flat);
+    // the helium mine pit
+    const md = Math.hypot(x + 110, z - 130);
+    if (md < 52) h = Math.min(h, MOON_H - Math.floor((52 - md) / 7) * 3);
+    o.h = Math.max(SEA + 6, h);
+    o.cont = 0.3; o.temp = 0; o.hum = -1; o.mm = hl > 3 ? 0.5 : 0; o.desert = 0; o.mesa = 0; o.swamp = 0; o.lake = 0; o.river = 0; o.valley = 0; o.rn = 1;
+    o.village = flat > 0.5 ? 1 : 0; o.area = 'moon'; o.aw = 1; o.au = x; o.av = z; o.urban = flat; o.wl = 0; o.flood = 0; o.beach = 0; o.island = 0; o.cliffK = 0;
+    o.moon = 1; o.fresh = cr.f; o.mare = mare; o.crFloor = cr.fl;
+    return o;
+  },
+  moonColumn(x, z, o = {}) { this.moonBaseColumn(x, z, o); o.biome = BIOME.MESA; return o; },
+  moonTints() { return [[128, 128, 128], [128, 128, 128]]; },
+  moonGenerate(cx, cz) {
+    const blocks = new Uint16Array(CHUNK * CHUNK * WORLD_H);
+    const biomes = new Uint8Array(256).fill(BIOME.MESA);
+    const x0 = cx * 16, z0 = cz * 16;
+    const cols = new Array(24 * 24);
+    for (let j = 0; j < 24; j++) for (let i = 0; i < 24; i++) cols[j * 24 + i] = this.col(x0 + i - 4, z0 + j - 4);
+    for (let lz = 0; lz < 16; lz++) for (let lx = 0; lx < 16; lx++) {
+      const x = x0 + lx, z = z0 + lz, ci = (lz + 4) * 24 + lx + 4, c = cols[ci];
+      const top = Math.floor(c.h);
+      let slope = 0;
+      for (const d of [1, -1, 24, -24]) slope = Math.max(slope, Math.abs(Math.floor(cols[ci + d].h) - top));
+      const n = this.sD.n2(x / 6.1, z / 6.1);
+      let skin = B.regolith, depth = 3;
+      if (slope >= 3 || (slope >= 2 && n > 0.2)) { skin = B.lunar_rock; depth = 0; }
+      if (c.fresh > 0.35 && n > -0.2) skin = B.impact_glass;
+      if (c.mare > 0.6 && n > 0.45 && slope < 2) skin = B.lunar_rock;
+      for (let y = 1; y <= top; y++) {
+        const dd = top - y;
+        let id = dd === 0 ? skin : dd <= depth ? B.regolith : B.lunar_rock;
+        if (dd > 20 && this.sK.n3(x / 19, y / 13, z / 19) > 0.55) id = B.basalt;
+        blocks[bidx(lx, y, lz)] = id;
+      }
+    }
+    // scattered blocks of ejecta, fewer on the graded plateau
+    for (let gz = Math.floor((z0 - 4) / 7); gz <= Math.floor((z0 + 19) / 7); gz++) for (let gx = Math.floor((x0 - 4) / 7); gx <= Math.floor((x0 + 19) / 7); gx++) {
+      const r = rand01(gx, gz, 61, this.seed);
+      const bx = gx * 7 + Math.floor(rand01(gx, gz, 62, this.seed) * 6), bz = gz * 7 + Math.floor(rand01(gx, gz, 63, this.seed) * 6);
+      const c = this.col(bx, bz);
+      if (r > (c.urban > 0.5 ? 0.02 : 0.16 + c.fresh * 0.3)) continue;
+      const rad = 0.6 + Math.pow(rand01(gx, gz, 64, this.seed), 3) * 2.6, by = Math.floor(c.h), ir = Math.ceil(rad);
+      for (let dy = -1; dy <= ir; dy++) for (let dz = -ir; dz <= ir; dz++) for (let dx = -ir; dx <= ir; dx++) {
+        const lx = bx + dx - x0, lz = bz + dz - z0;
+        if (lx < 0 || lx > 15 || lz < 0 || lz > 15) continue;
+        if (Math.hypot(dx, dy * 1.3, dz) < rad - rand01(bx + dx, by + dy, bz + dz, 65) * 0.5) blocks[bidx(lx, by + 1 + dy, lz)] = rad > 2 && dy > 0 && rand01(bx + dx, dy, bz + dz, 66) < 0.3 ? B.regolith : B.lunar_rock;
+      }
+    }
+    this.stamp_moon(AREA.moon, blocks, x0, z0, cols);
+    for (let lz = 0; lz < 16; lz++) for (let lx = 0; lx < 16; lx++) blocks[bidx(lx, 0, lz)] = B.bedrock;
+    return { blocks, biomes };
+  },
+
+  // ------------------------------------------------------------ Selene Base
+  moonPlan() {
+    if (this._moonPlan) return this._moonPlan;
+    const H = MOON_H;
+    const domes = [
+      { x: 0, z: 0, r: 19, name: 'hub' }, { x: 64, z: 6, r: 12 }, { x: -58, z: 22, r: 13 }, { x: 8, z: -66, r: 11 }, { x: -14, z: 70, r: 12 }, { x: 70, z: 74, r: 9 },
+    ];
+    // tubes run along the axes between domes (an L where needed)
+    const tubes = [];
+    const link = (a, b) => {
+      const A = domes[a], Bd = domes[b];
+      if (A.z === Bd.z || Math.abs(A.z - Bd.z) < 4) tubes.push({ ax: 'x', c: Math.round((A.z + Bd.z) / 2), a0: Math.min(A.x, Bd.x), a1: Math.max(A.x, Bd.x) });
+      else if (Math.abs(A.x - Bd.x) < 4) tubes.push({ ax: 'z', c: Math.round((A.x + Bd.x) / 2), a0: Math.min(A.z, Bd.z), a1: Math.max(A.z, Bd.z) });
+      else { tubes.push({ ax: 'x', c: A.z, a0: Math.min(A.x, Bd.x), a1: Math.max(A.x, Bd.x) + 3 }); tubes.push({ ax: 'z', c: Bd.x, a0: Math.min(A.z, Bd.z), a1: Math.max(A.z, Bd.z) }); }
+    };
+    link(0, 1); link(0, 2); link(0, 3); link(0, 4); link(1, 5);
+    const pads = [{ x: 128, z: -58, r: 15 }, { x: 140, z: 30, r: 15 }, { x: 118, z: 118, r: 11 }];
+    this._moonPlan = { H, domes, tubes, pads, solar: { x0: -190, x1: -86, z0: -150, z1: -40 }, mine: { x: -110, z: 130, r: 52 }, rail: { z: -132, x0: 30, x1: 420 } };
+    return this._moonPlan;
+  },
+  moonStructColumn(x, z, set, get, c) {
+    const P = this.moonPlan(), H = P.H;
+    const top = Math.floor(c.h);
+    // pads: concrete disc, painted ring and cross, lamps on the rim
+    for (const p of P.pads) {
+      const d = Math.hypot(x - p.x, z - p.z);
+      if (d > p.r + 1) continue;
+      for (let y = top + 1; y <= H + 6; y++) set(y, 0);
+      for (let y = H - 2; y <= H; y++) set(y, B.concrete);
+      const ring = Math.abs(d - (p.r - 2.5)) < 0.7, cross = (Math.abs(x - p.x) <= 1 && Math.abs(z - p.z) < 6) || (Math.abs(z - p.z) <= 1 && Math.abs(x - p.x) < 6);
+      if (ring || cross) set(H, B.paint);
+      if (d > p.r - 0.8 && (Math.round(Math.atan2(z - p.z, x - p.x) * 8 / Math.PI) & 1) === 0 && Math.abs(d - p.r) < 0.5) set(H + 1, B.lamp);
+      return;
+    }
+    // solar field: rows of panels on posts, tilted toward the low sun by stepping
+    const S = P.solar;
+    if (x >= S.x0 && x <= S.x1 && z >= S.z0 && z <= S.z1) {
+      const rz = ((z - S.z0) % 9 + 9) % 9, cxm = ((x - S.x0) % 26 + 26) % 26;
+      if (cxm < 24 && rz < 5) {
+        const y = H + 1 + (rz >> 1);
+        set(y + 1, B.solar_panel);
+        if (rz === 2 && (cxm % 6) === 0) for (let k = H + 1; k <= y; k++) set(k, B.steel_beam);
+      }
+      if (rz === 7 && cxm < 25 && (cxm & 1) === 0) set(H + 1, B.hull_panel);
+      return;
+    }
+    // the mine: terraced pit with a gantry, a conveyor to the processing hall
+    const M = P.mine, md = Math.hypot(x - M.x, z - M.z);
+    if (md < M.r + 2) {
+      if (Math.abs(x - M.x) <= 1 && md < M.r * 0.9) for (let y = top + 1; y <= H + 16; y++) set(y, y === H + 16 || y % 4 === 0 ? B.steel_beam : 0);
+      if (Math.abs(x - M.x) <= 3 && Math.abs(z - M.z) <= 3 && (Math.abs(x - M.x) === 3 || Math.abs(z - M.z) === 3)) for (let y = top + 1; y <= H + 18; y++) set(y, B.steel_beam);
+      if (Math.abs(x - M.x) <= 3 && Math.abs(z - M.z) <= 3) set(H + 18, B.steel_beam);
+      if (md > M.r - 1.5 && md < M.r + 0.5) { set(top + 1, B.steel_beam); if ((Math.round(md * 9 + x) & 7) === 0) { set(top + 2, B.steel_beam); set(top + 3, B.lamp); } }
+    }
+    if (Math.abs(z - M.z) <= 1 && x > M.x && x < M.x + 86) {
+      const y = H + 4 + Math.round(Math.max(0, M.r - (x - M.x)) * 0);
+      set(y, B.corrugated);
+      if (Math.abs(z - M.z) === 1 && x % 12 === 0) for (let k = top + 1; k < y; k++) set(k, B.steel_beam);
+    }
+    if (x >= M.x + 84 && x <= M.x + 112 && z >= M.z - 12 && z <= M.z + 12) {
+      const edge = x === M.x + 84 || x === M.x + 112 || z === M.z - 12 || z === M.z + 12;
+      for (let y = H + 1; y <= H + 9; y++) set(y, edge ? (y <= H + 3 && Math.abs(z - M.z) <= 1 && x === M.x + 84 ? 0 : B.hull_panel) : 0);
+      set(H + 10, B.hull_panel); set(H, B.concrete);
+      if (!edge && (x - M.x) % 7 === 0 && (z - M.z) % 7 === 0) set(H + 9, B.lamp);
+      if (x === M.x + 98 && Math.abs(z - M.z) <= 2) for (let y = H + 10; y <= H + 22; y++) set(y, B.steel_beam);
+    }
+    // launch rail on pylons: climbs from the pad apron toward the horizon
+    const R = P.rail;
+    if (x >= R.x0 && x <= R.x1 && Math.abs(z - R.z) <= 3) {
+      const t = (x - R.x0) / (R.x1 - R.x0), ry = Math.round(H + 3 + t * t * 46);
+      if (Math.abs(z - R.z) <= 1) { set(ry, B.steel_beam); if (z === R.z) set(ry + 1, B.hull_panel); }
+      if (Math.abs(z - R.z) === 3 && x % 24 === 0) for (let y = top + 1; y < ry; y++) set(y, B.steel_beam);
+      if (Math.abs(z - R.z) >= 2 && x % 24 === 0) { set(ry, B.steel_beam); if (x % 48 === 0) set(ry + 1, B.lamp); }
+      if (Math.abs(z - R.z) === 3 && x % 24 === 12 && x < R.x0 + 40) set(top + 1, B.lamp);
+    }
+    // tubes and domes
+    let inTube = false;
+    for (const tb of P.tubes) {
+      const along = tb.ax === 'x' ? x : z, off = (tb.ax === 'x' ? z : x) - tb.c;
+      if (along < tb.a0 || along > tb.a1 || Math.abs(off) > 4) continue;
+      inTube = true;
+      for (let y = H - 1; y <= H + 6; y++) {
+        const dy = y - (H + 2.5), rr = Math.hypot(off, dy);
+        if (y <= H) set(y, Math.abs(off) <= 3 ? B.concrete : B.hull_panel);
+        else if (rr < 3.4) { if (!this.moonInDome(x, z, y, P)) set(y, 0); }
+        else if (rr < 4.5) set(y, dy > 2.4 && Math.abs(off) <= 1 ? B.glass : ((along % 8 + 8) % 8 === 0 ? B.steel_beam : B.hull_panel));
+      }
+      if (off === 0 && (along % 10 + 10) % 10 === 5) set(H + 6, B.lamp);
+    }
+    for (const dm of P.domes) {
+      const dx = x - dm.x, dz = z - dm.z, d = Math.hypot(dx, dz);
+      if (d > dm.r + 0.6) continue;
+      const ang = Math.atan2(dz, dx);
+      const rib = Math.abs(((ang * 8 / Math.PI) % 1 + 1) % 1 - 0.5) > 0.44;
+      set(H, d < dm.r - 2 ? (((Math.floor(dx / 3) + Math.floor(dz / 3)) & 1) ? B.concrete : B.stone_bricks) : B.hull_panel);
+      for (let y = H + 1; y <= H + dm.r + 1; y++) {
+        const dd = Math.hypot(d, y - H);
+        if (dd < dm.r - 0.6) { if (get(y) !== 0 && !inTube) set(y, 0); continue; }
+        if (dd > dm.r + 0.6) continue;
+        const ringY = y - H;
+        // doors where tubes meet the dome
+        const tubeHere = P.tubes.some((tb) => { const along = tb.ax === 'x' ? x : z, off = (tb.ax === 'x' ? z : x) - tb.c; return along >= tb.a0 && along <= tb.a1 && Math.abs(off) <= 2 && ringY <= 5; });
+        if (tubeHere) { set(y, 0); continue; }
+        const airlock = dm.name === 'hub' && dz < -dm.r + 3 && Math.abs(dx) <= 1 && ringY <= 3;
+        if (airlock) { set(y, 0); continue; }
+        set(y, ringY <= 2 ? B.hull_panel : rib || (ringY % 6 === 0) ? B.steel_beam : B.glass);
+      }
+      // a garden ring and lamps inside the hub
+      if (d < dm.r - 3 && d > dm.r - 7 && dm.name === 'hub') { set(H, B.dirt); set(H + 1, (Math.round(ang * 30) & 3) === 0 ? B.lamp : 0); }
+      if (dm.name === 'hub' && d < 2.5) for (let y = H + 1; y <= H + 6; y++) set(y, y === H + 6 ? B.lamp : B.steel_beam);
+    }
+  },
+  moonInDome(x, z, y, P) { for (const dm of P.domes) if (Math.hypot(x - dm.x, y - P.H, z - dm.z) < dm.r - 0.6) return true; return false; },
+  stamp_moon(a, blocks, x0, z0, cols) {
+    if (x0 > 440 || x0 + 16 < -260 || z0 > 230 || z0 + 16 < -200) return;
+    let lx = 0, lz = 0;
+    const set = (y, id) => { if (y > 0 && y < WORLD_H) blocks[bidx(lx, y, lz)] = id; };
+    const get = (y) => (y > 0 && y < WORLD_H ? blocks[bidx(lx, y, lz)] : 0);
+    for (lz = 0; lz < 16; lz++) for (lx = 0; lx < 16; lx++) this.moonStructColumn(x0 + lx, z0 + lz, set, get, cols[(lz + 4) * 24 + lx + 4]);
+  },
+  moonTop(x, z) {
+    const P = this.moonPlan();
+    for (const dm of P.domes) { const d = Math.hypot(x - dm.x, z - dm.z); if (d < dm.r) return { h: P.H + Math.sqrt(dm.r * dm.r - d * d), layer: LAYER.glass_curtain }; }
+    const R = P.rail;
+    if (x >= R.x0 && x <= R.x1 && Math.abs(z - R.z) <= 1) { const t = (x - R.x0) / (R.x1 - R.x0); return { h: P.H + 4 + t * t * 46, layer: LAYER.steel_beam }; }
+    const M = P.mine;
+    if (x >= M.x + 84 && x <= M.x + 112 && Math.abs(z - M.z) <= 12) return { h: P.H + 11, layer: LAYER.hull_panel };
     return null;
   },
 });
@@ -3108,6 +3894,15 @@ function lodSurface(gen, wx, wz, h, c, slope, colors, out) {
   const tinted = (layer, tint) => { const q = colors[layer] || [110, 110, 100]; return tint ? [clamp(q[0] * tint[0] / 128, 0, 255), clamp(q[1] * tint[1] / 128, 0, 255), clamp(q[2] * tint[2] / 128, 0, 255)] : [q[0], q[1], q[2]]; };
   const tints = gen.tintsFor(wx, wz, c);
   const n1 = gen.sD.n2(wx / 61 + 5, wz / 61 - 9), n2 = gen.sD.n2(wx / 23 - 3, wz / 23 + 7);
+  if (c.moon) { // BX: regolith plains, bare rock on crater walls, dark glassy fresh craters
+    const col = tinted(LAYER.regolith); let layer = LAYER.regolith;
+    const rock = sstep(0.9, 1.6, slope + n2 * 0.3);
+    if (rock > 0) { mix(col, tinted(LAYER.lunar_rock), rock); if (rock > 0.5) layer = LAYER.lunar_rock; }
+    if (c.fresh > 0.3) mix(col, tinted(LAYER.impact_glass), sstep(0.3, 0.7, c.fresh) * 0.6);
+    mix(col, [col[0] * 0.8, col[1] * 0.8, col[2] * 0.8], c.mare * 0.6);
+    out.col = col; out.layer = layer; out.mat = 0; out.tints = tints; out.snow = 0;
+    return out;
+  }
   let layer = LAYER.grass_top, mat = 0;
   const col = tinted(LAYER.grass_top, tints[0]);
   // meadow vegetation reads as the blade colour from far away
@@ -3132,6 +3927,10 @@ function lodSurface(gen, wx, wz, h, c, slope, colors, out) {
     mix(col, tinted(lay), rock); if (rock > 0.5) layer = lay;
   }
   if (c.mesa > 0.55 && desert > 0.5) { const id = gen.strata(Math.floor(wx), Math.floor(h - 1), Math.floor(wz), c); const lay = BLOCKS[id].layers[2]; mix(col, tinted(lay), 0.75); layer = lay; }
+  if (c.area && c.aw > 0.25) { // BX: the area's own ground (beach shingle, flood fields, desert sand, coral sand)
+    const st = gen.areaSurface(Math.floor(wx), Math.floor(h), Math.floor(wz), c, slope * 1.4, false, n1, n2);
+    if (st && st[0] !== B.grass) { const lay = BLOCKS[st[0]].layers[0]; mix(col, tinted(lay), sstep(0.25, 0.6, c.aw)); layer = lay; }
+  }
   const snowY = gen.snowLine(wx, wz, c);
   const snow = sstep(snowY - 5, snowY + 6, h + n2 * 4) * (1 - sstep(1.35, 2.5, slope + n1 * 0.3));
   if (snow > 0) { mix(col, tinted(LAYER.snow), snow); if (snow > 0.5) { layer = LAYER.snow; mat = 2; } }
@@ -3149,7 +3948,9 @@ function lodTree(gen, gx, gz, fine) {
   if (c.village > 0.25) return null;
   const cl = gen.sD.n2(tx / 62 - 21, tz / 62 + 33);
   let kind = null;
-  switch (c.biome) {
+  const ak = c.area ? gen.areaTree(c, r, r2, cl, tx, tz) : undefined; // BX
+  if (ak !== undefined) kind = ak;
+  else switch (c.biome) {
     case BIOME.FOREST: if (r < (cl < -0.3 ? 0.05 : 0.62)) kind = r2 < 0.07 ? 'bigoak' : r2 < 0.78 ? 'oak' : 'birch'; break;
     case BIOME.GROVE: if (r < (cl < -0.15 ? 0.04 : 0.36)) kind = r2 < 0.55 ? 'blossom' : 'birch'; break;
     case BIOME.TAIGA: if (r < (cl < -0.3 ? 0.06 : 0.56)) kind = 'pine'; break;
@@ -3283,6 +4084,12 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
     const tc = (layer, tn) => { const q = colors[layer] || [80, 100, 50]; const v = 0.82 + r() * 0.34; return tn ? [q[0] * tn[0] / 128 * v, q[1] * tn[1] / 128 * v, q[2] * tn[2] / 128 * v] : [q[0] * v, q[1] * v, q[2] * v]; };
     const a0 = r() * 3.14;
     if (t.kind === 'cactus') { const cc = colors[LAYER.cactus_side]; const h = 2.5 + r() * 2.5; for (let k = 0; k < 2; k++) card(lx, y + h / 2, lz, a0 + k * 1.57, 0.8, h, cc, LAYER.cactus_side, 0, 0.2); continue; }
+    if (t.kind === 'palm' || t.kind === 'datepalm') { // BX: palms
+      const H = t.kind === 'palm' ? 9 + r() * 4 : 7 + r() * 3, cc = tc(LAYER.leaf_palm, tint), bark = colors[LAYER.palm_bark];
+      card(lx, y + H / 2, lz, a0, 0.7, H, bark, LAYER.palm_bark, 0, 0.05);
+      for (let k = 0; k < (fine ? 4 : 2); k++) card(lx, y + H, lz, a0 + k * 0.8, 6.5, 2.2, cc, LAYER.leaf_palm, k & 1 ? 1.5 : 0.6, 0.9);
+      continue;
+    }
     if (t.kind === 'pine') {
       const H = 10 + Math.floor(r() * 8), cc = tc(LAYER.leaf_pine, null);
       const tiers = fine ? 4 : 2;
@@ -3297,6 +4104,8 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
       else if (t.kind === 'blossom') { H = 6.4; W = 7.2; VH = 3.6; layer = LAYER.leaf_blossom; tn = null; }
       else if (t.kind === 'bigoak') { H = 11.5; W = 9.5; VH = 6.2; }
       else if (t.kind === 'cypress') { H = 7.2; W = 7.6; VH = 4.0; layer = LAYER.leaf_willow; }
+      else if (t.kind === 'jungle') { H = 10; W = 7; VH = 4.2; } // BX
+      else if (t.kind === 'bigjungle') { H = 15; W = 9.5; VH = 5.5; }
       H += (r() - 0.5) * 1.6;
       const cc = tc(layer, tn);
       const n = fine ? 7 : 3;
@@ -5133,6 +5942,76 @@ function paintLayerBX(name, m, s) {
       }
       return [1.6, 0.4];
     }
+    case 'steel_mat': {
+      // pierced steel planking: interlocking planks with rows of punched holes, pressed ribs, worn paint and rust
+      m.each((u, v, i) => {
+        const rows = 3, row = Math.floor(v * rows), fv = v * rows - row;
+        const off = (row % 2) * 0.5, uu = u * 2 + off, fu = uu - Math.floor(uu), pid = ihash(row, Math.floor(uu) & 1, s);
+        const big = pfbm(u, v, 4, 4, 4, s), fine = pnoise(u * 170, v * 170, 170, 170, s + 1);
+        const tone = 0.9 + idr(pid, 1) * 0.16;
+        m.col(i, [96 * tone, 102 * tone, 92 * tone], 0.92 + big * 0.16 + fine * 0.06);
+        let hh = 0.62;
+        const edge = Math.min(fv, 1 - fv);
+        if (edge < 0.06) { hh = 0.5 + edge * 1.5; m.mul(i, 0.85); }
+        if (fu < 0.012 || fu > 0.988) { hh = 0.48; m.mul(i, 0.7); }
+        // three rows of holes along each plank, with pressed rims
+        const hu = (fu * 5) % 1, hv = (fv - 0.5) / 0.3;
+        const d = Math.hypot(hu - 0.5, hv);
+        if (d < 0.4) {
+          if (d < 0.3) { m.col(i, [58, 50, 40], 0.7 + pnoise(u * 40, v * 40, 40, 40, s + 2) * 0.3); hh = 0.08; m.ro[i] = 0.98; m.me[i] = 0; m.h[i] = hh; return; }
+          hh += sstep(0.4, 0.3, d) * 0.08;
+        }
+        const rib = sstep(0.08, 0.0, Math.abs(Math.abs(hv) - 1.15));
+        hh += rib * 0.06;
+        const rust = sstep(0.25, 0.6, pfbm(u, v, 7, 7, 5, s + 3) + (1 - edge * 4) * 0.08);
+        m.mix(i, [112, 70, 44], rust * 0.8);
+        m.me[i] = 0.55 * (1 - rust); m.ro[i] = lerp(0.5, 0.88, rust) + fine * 0.04;
+        const sand = sstep(0.4, 0.75, pfbm(u, v, 5, 5, 4, s + 4)) * 0.35;
+        m.mix(i, [150, 134, 104], sand); m.ro[i] += sand * 0.3;
+        m.h[i] = hh + fine * 0.01;
+      });
+      return [2.4, 1.2];
+    }
+    case 'red_granite': {
+      txGranite(m, s, [[132, 68, 58], [196, 128, 108]], { grain: 1 });
+      m.each((u, v, i) => {
+        const mica = pworley(u, v, 110, 110, s + 9, 0.95);
+        if (idr(mica.id, 2) < 0.1 && mica.f1 < 0.3) { m.mix(i, [34, 30, 30], 0.75); m.ro[i] = 0.45; }
+        const fel = pworley(u, v, 46, 46, s + 10, 0.9);
+        if (idr(fel.id, 3) < 0.25 && fel.f1 < 0.35) m.mix(i, [214, 150, 128], sstep(0.35, 0.2, fel.f1) * 0.5);
+      });
+      txCracks(m, s + 11, 3, 0.012, 0.12, 0.3, 0.2);
+      return [2.8, 1.5];
+    }
+    case 'scorched': {
+      // blast-churned soil: charred clods, grey ash, splinters of charcoal and stones thrown up from below
+      txDirt(m, s, [[44, 38, 34], [78, 68, 58]]);
+      m.each((u, v, i) => {
+        const ash = sstep(0.15, 0.55, pfbm(u, v, 5, 5, 4, s + 3));
+        m.mix(i, [112, 108, 102], ash * 0.55); m.ro[i] = 0.97;
+        const burn = sstep(0.3, 0.7, pfbm(u, v, 9, 9, 3, s + 4));
+        m.mul(i, 1 - burn * 0.35);
+      });
+      txPebbles(m, s + 5, 90, 0.008, 0.04, [[110, 106, 98], [140, 132, 120], [26, 22, 20], [60, 52, 46]], 0.42, 0.18, { dome: 0.16, rough: 0.9 });
+      return [2.6, 1.4];
+    }
+    case 'papyrus': {
+      // tall triangular stems, each crowned with a burst of thread-fine rays
+      txClearCard(m, [110, 128, 60]);
+      const r = mulberry32(s);
+      for (let k = 0; k < 7; k++) {
+        const x = 0.14 + (k + r() * 0.7) / 7 * 0.72, top = 0.62 + r() * 0.3, lean = (r() - 0.5) * 0.08, br = 0.78 + r() * 0.35;
+        m.stroke([[x, 0], [x + lean * 0.5, top * 0.5], [x + lean, top]], 0.006, 0.0035, (i) => { m.col(i, [96 * br, 124 * br, 58 * br]); m.al[i] = 1; m.h[i] = 0.75; m.mk[i] = 0.2; }, false);
+        const n = 24;
+        for (let j = 0; j < n; j++) {
+          const a = 1.5708 + (j / (n - 1) - 0.5) * 2.9 + (r() - 0.5) * 0.12, len = 0.07 + r() * 0.06;
+          const ex = x + lean + Math.cos(a) * len, ey = top + Math.sin(a) * len * 0.8 - len * len * 2.2;
+          const g = 0.8 + r() * 0.4;
+          m.stroke([[x + lean, top], [ex, ey]], 0.0022, 0.001, (i) => { m.col(i, [140 * g, 156 * g, 70 * g]); m.al[i] = 1; m.h[i] = 0.8; m.mk[i] = 0.7; }, false);
+        }
+      }
+      return [2.0, 0.8];
+    }
     case 'leaf_palm': {
       txClearCard(m, [92, 110, 52]);
       const r = mulberry32(s + 2);
@@ -6254,6 +7133,76 @@ float cloudShadowAt(vec3 wp, vec3 L){
 }
 `;
 
+// ---------------------------------------------------------------- BX: the sky seen from the Moon
+U.uMoonSky = { value: 0 }; U.uEarthDir = { value: null };
+const EARTH_DIR = V3(-0.3, 0.42, -0.86).normalize();
+U.uEarthDir.value = EARTH_DIR;
+const G_MOON_SKY = /* glsl */`
+uniform float uMoonSky;
+uniform vec3 uEarthDir;
+// the Earth as a lit sphere: oceans with a sun glint, continents, ice caps, drifting clouds, a blue limb,
+// a reddened terminator and city lights on the night side
+vec3 earthDisc(vec3 rd, out float cover){
+  cover = 0.0;
+  const float ER = 0.05;
+  vec3 E = uEarthDir;
+  if (dot(rd, E) < cos(ER * 1.2)) return vec3(0.0);
+  vec3 ex = normalize(cross(vec3(0.0, 1.0, 0.0), E)), ey = cross(E, ex);
+  vec2 p = vec2(dot(rd, ex), dot(rd, ey)) / sin(ER);
+  float r2 = dot(p, p), r = sqrt(r2);
+  vec3 S = uSunDir, col = vec3(0.0);
+  if (r2 < 1.0) {
+    float z = sqrt(1.0 - r2);
+    vec3 n = normalize(p.x * ex + p.y * ey - z * E);
+    float sp = uTime * 0.003 + 1.7, cs = cos(sp), sn = sin(sp);
+    vec3 q = vec3(n.x * cs - n.z * sn, n.y * 0.92 + n.z * 0.39, n.x * sn + n.z * cs);
+    q.z = q.z * 0.92 - n.y * 0.39;
+    q = normalize(q);
+    float lat = asin(clamp(q.y, -1.0, 1.0)), lon = atan(q.z, q.x);
+    vec2 uv = vec2(lon / 6.2831853 * 2.0, lat / 3.14159265 * 1.3);
+    float landN = textureLod(uNoiseTex, uv + vec2(0.13, 0.41), 0.0).b * 0.62 + textureLod(uNoiseTex, uv * 3.0 + 0.7, 0.0).a * 0.28 + textureLod(uNoiseTex, uv * 9.0 + 0.2, 0.0).b * 0.1;
+    float land = smoothstep(0.53, 0.565, landN);
+    float coast = smoothstep(0.5, 0.53, landN) * (1.0 - land);
+    float dry = smoothstep(0.42, 0.62, textureLod(uNoiseTex, uv * 2.0 + 0.3, 0.0).r) * smoothstep(0.75, 0.3, abs(lat));
+    float ice = smoothstep(1.08, 1.2, abs(lat) + (landN - 0.5) * 0.25);
+    vec3 alb = mix(vec3(0.012, 0.035, 0.1), vec3(0.03, 0.09, 0.14), coast);
+    alb = mix(alb, mix(vec3(0.05, 0.1, 0.035), vec3(0.34, 0.26, 0.15), dry), land);
+    alb = mix(alb, vec3(0.78, 0.8, 0.84), ice);
+    float cl = textureLod(uNoiseTex, uv * vec2(2.6, 2.1) + vec2(uTime * 0.0005, 0.0) + 0.21, 0.0).b * 0.6 + textureLod(uNoiseTex, uv * vec2(7.0, 6.0) + 0.5, 0.0).a * 0.4;
+    cl = smoothstep(0.48, 0.74, cl) * (0.8 + 0.2 * smoothstep(0.2, 0.9, abs(lat)));
+    vec3 surf = mix(alb, vec3(0.9, 0.91, 0.93), cl);
+    float ndl = dot(n, S);
+    float lit = smoothstep(-0.06, 0.12, ndl) * max(ndl + 0.04, 0.0);
+    vec3 term = mix(vec3(1.0, 0.5, 0.3), vec3(1.0), smoothstep(0.0, 0.28, ndl));
+    col = surf * lit * term * 4.6;
+    vec3 H = normalize(S - rd);
+    col += vec3(1.0, 0.94, 0.82) * pow(max(dot(n, H), 0.0), 90.0) * (1.0 - land) * (1.0 - cl) * step(0.0, ndl) * 9.0;
+    float night = smoothstep(0.04, -0.14, ndl);
+    float city = step(0.84, hash13(floor(q * 190.0))) * land * (1.0 - ice) * (1.0 - cl * 0.85) * (1.0 - dry * 0.7);
+    col += vec3(1.0, 0.6, 0.24) * city * night * 0.6;
+    col += vec3(0.22, 0.42, 1.0) * pow(1.0 - z, 2.6) * smoothstep(-0.25, 0.35, ndl) * 1.8;
+    cover = smoothstep(1.0, 0.96, r2);
+  }
+  if (r > 0.94 && r < 1.14) {
+    vec3 nl = normalize(p.x * ex + p.y * ey);
+    float halo = exp(-(r - 1.0) * (r - 1.0) / 0.0011);
+    col += vec3(0.28, 0.5, 1.0) * halo * smoothstep(-0.3, 0.45, dot(nl, S)) * 1.4;
+  }
+  return col;
+}
+vec3 moonSkyColor(vec3 rd){
+  float cover;
+  vec3 e = earthDisc(rd, cover);
+  float dayK = smoothstep(-0.05, 0.12, uSunDir.y);
+  vec3 col = starField(rd) * uStarGain * mix(1.4, 0.6, dayK);
+  float ang = acos(clamp(dot(rd, uSunDir), -1.0, 1.0));
+  const float SR = 0.0095;
+  if (ang < SR * 1.1) { float x = ang / SR; col = uSunDisc * (0.6 + 0.4 * sqrt(max(0.0, 1.0 - x * x))) * smoothstep(1.06, 0.94, x); }
+  col += uSunDisc * (exp(-ang * ang * 12000.0) * 0.02 + exp(-ang * 70.0) * 0.0004);
+  return col * (1.0 - cover) + e;
+}
+`;
+
 const Sky = {
   init() {
     const lin = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
@@ -6298,9 +7247,10 @@ const Sky = {
       }`, { uTrans: { value: this.transRT.texture } });
     this.skyPass = new FSPass(`${G_ATMOS}
       uniform sampler2D uTrans, uMS;
-      uniform vec3 uSunDir, uMoonDir, uMoonIllum; uniform float uSunIllum, uStorm, uAlt;
+      uniform vec3 uSunDir, uMoonDir, uMoonIllum; uniform float uSunIllum, uStorm, uAlt, uMoonWorld;
       layout(location=0) out vec4 o;
       void main(){
+        if (uMoonWorld > 0.5) { o = vec4(0.0, 0.0, 0.0, 1.0); return; } // BX: no atmosphere on the Moon
         float az = (vUv.x - 0.5) * 6.2831853;
         float vv = vUv.y*2.0 - 1.0; float lat = sign(vv) * vv*vv * 1.5707963;
         vec3 dir = vec3(cos(lat)*cos(az), sin(lat), cos(lat)*sin(az));
@@ -6328,7 +7278,7 @@ const Sky = {
         float g = dot(L, vec3(0.2126,0.7152,0.0722));
         L = mix(L, vec3(g*0.92, g*0.98, g*1.06) * mix(0.62, 0.34, smoothstep(0.0, 0.6, dir.y)), uStorm);
         o = vec4(L, 1.0);
-      }`, { uTrans: { value: this.transRT.texture }, uMS: { value: this.msRT.texture }, uSunDir: U.uSunDir, uMoonDir: U.uMoonDir, uMoonIllum: U.uMoonIllum, uSunIllum: U.uSunIllum, uStorm: U.uStorm, uAlt: { value: 0.25 } });
+      }`, { uTrans: { value: this.transRT.texture }, uMS: { value: this.msRT.texture }, uSunDir: U.uSunDir, uMoonDir: U.uMoonDir, uMoonIllum: U.uMoonIllum, uSunIllum: U.uSunIllum, uStorm: U.uStorm, uAlt: { value: 0.25 }, uMoonWorld: U.uMoonSky });
     this.transPass.render(this.transRT);
     this.msPass.render(this.msRT);
     this.bakeCloudNoise();
@@ -6379,6 +7329,7 @@ const Sky = {
     return out;
   },
   transmittance(alt, mu, steps = 24) {
+    if (this.moon) return mu < -0.02 ? [0, 0, 0] : [1, 1, 1]; // BX: vacuum
     const r = 6360 + alt;
     if (mu < 0) { const disc = r * r * (mu * mu - 1) + 6360 * 6360; if (disc >= 0) return [0, 0, 0]; }
     const d = -r * mu + Math.sqrt(Math.max(r * r * (mu * mu - 1) + 6460 * 6460, 0));
@@ -6423,6 +7374,7 @@ const Sky = {
   },
   // set the clock: sun, moon, key light, ambient irradiance
   update(hours, groundAlbedo, force) {
+    if (this.moon) return this.moonUpdate(hours, force);
     const a = (hours - 6) / 24 * Math.PI * 2;
     const sun = V3(Math.cos(a), Math.sin(a) * 0.9, Math.sin(a) * 0.36 + 0.12).normalize();
     const moon = V3(-Math.cos(a - 0.35), -Math.sin(a - 0.35) * 0.8 + 0.12, -0.42).normalize();
@@ -6490,6 +7442,52 @@ const Sky = {
     for (let k = 0; k < 9; k++) U.uSH.value[k].set(coef[k][0] * A[k] * Kc[k], coef[k][1] * A[k] * Kc[k], coef[k][2] * A[k] * Kc[k]);
     U.uBounce.value.set(ground[0], ground[1], ground[2]);
     this.skyAvg = skyE.map((v) => v / Math.PI);
+  },
+  // BX: the Moon. A harsh white sun with no atmosphere; when it sets, the Earth is the key light (earthshine).
+  // Ambient comes only from the regolith bounce and the Earth, so shadows are nearly black.
+  moonUpdate(hours, force) {
+    const a = (hours - 6) / 24 * Math.PI * 2;
+    const sun = V3(Math.cos(a), Math.sin(a) * 0.9, Math.sin(a) * 0.36 + 0.12).normalize();
+    U.uSunDir.value.copy(sun); U.uMoonDir.value.set(0, -1, 0);
+    const E = U.uSunIllum.value * 1.12;
+    const sunFade = sstep(-0.012, 0.01, sun.y);
+    const sunC = [E * sunFade, E * 0.985 * sunFade, E * 0.96 * sunFade];
+    const night = sstep(0.04, -0.06, sun.y);
+    U.uNight.value = night;
+    U.uMoonIllum.value.set(0, 0, 0);
+    const ed = EARTH_DIR, earthLit = clamp(0.5 - 0.5 * (ed.x * sun.x + ed.y * sun.y + ed.z * sun.z), 0, 1);
+    const earthC = [0.05 * earthLit, 0.075 * earthLit, 0.13 * earthLit];
+    const useSun = sunFade > 0.02;
+    U.uLightDir.value.copy(useSun ? sun : ed);
+    if (U.uLightDir.value.y < 0.02) { U.uLightDir.value.y = 0.02; U.uLightDir.value.normalize(); }
+    U.uLightColor.value.set(...(useSun ? sunC : earthC));
+    const key = ['moon', sun.y.toFixed(3), a.toFixed(2)].join();
+    if (key !== this._lastSH || force) {
+      this._lastSH = key;
+      const coef = Array.from({ length: 9 }, () => [0, 0, 0]);
+      const alb = 0.12, up = Math.max(sun.y, 0);
+      const ground = [0, 1, 2].map((c) => alb * (sunC[c] * up + earthC[c] * Math.max(ed.y, 0)) / Math.PI);
+      const N = 40, dW = (4 * Math.PI) / N;
+      for (let i = 0; i < N; i++) {
+        const y = 1 - 2 * (i + 0.5) / N, r = Math.sqrt(1 - y * y), ph = i * 2.39996323;
+        const d = [Math.cos(ph) * r, y, Math.sin(ph) * r];
+        const eL = Math.pow(Math.max(0, d[0] * ed.x + d[1] * ed.y + d[2] * ed.z), 24) * 0.9;
+        const L = y > 0 ? [0.0004 + earthC[0] * eL, 0.0005 + earthC[1] * eL, 0.0008 + earthC[2] * eL] : ground;
+        const Y = [0.282095, 0.488603 * d[1], 0.488603 * d[2], 0.488603 * d[0], 1.092548 * d[0] * d[1], 1.092548 * d[1] * d[2], 0.315392 * (3 * d[2] * d[2] - 1), 1.092548 * d[0] * d[2], 0.546274 * (d[0] * d[0] - d[1] * d[1])];
+        for (let k = 0; k < 9; k++) for (let c = 0; c < 3; c++) coef[k][c] += L[c] * Y[k] * dW;
+      }
+      const A = [1, 2 / 3, 2 / 3, 2 / 3, 0.25, 0.25, 0.25, 0.25, 0.25];
+      const Kc = [0.282095, 0.488603, 0.488603, 0.488603, 1.092548, 1.092548, 0.315392, 1.092548, 0.546274];
+      for (let k = 0; k < 9; k++) U.uSH.value[k].set(coef[k][0] * A[k] * Kc[k], coef[k][1] * A[k] * Kc[k], coef[k][2] * A[k] * Kc[k]);
+      U.uBounce.value.set(ground[0], ground[1], ground[2]);
+      this.skyAvg = [0.0004, 0.0005, 0.0008];
+    }
+    this.sunY = sun.y;
+  },
+  setMoon(on) {
+    on = !!on;
+    if (this.moon === on) return;
+    this.moon = on; U.uMoonSky.value = on ? 1 : 0; this._lastSH = null;
   },
   render(altitude) {
     this.skyPass.u.uAlt.value = Math.max(0.05, 0.12 + (altitude - SEA) / 1000);
@@ -6658,7 +7656,7 @@ vec3 aerial(vec3 col, vec3 rd, float dist, float skyPix){
   float dy = rd.y * k;
   float od = uFogDensity * exp(-camH * k) * (abs(dy) > 1e-5 ? (1.0 - exp(-d * dy)) / dy : d);
   od = clamp(od, 0.0, 12.0);
-  float air = d * 0.00068 * exp(-max(uCamPos.y - ${SEA}.0, 0.0) * 0.004);
+  float air = d * 0.00068 * exp(-max(uCamPos.y - ${SEA}.0, 0.0) * 0.004) * clamp(uHaze * 4.0, 0.0, 1.0); // BX: haze 0 means vacuum
   vec3 T = exp(-(od * vec3(0.92, 0.98, 1.06) + air * vec3(0.42, 0.72, 1.18)));
   vec3 hzDir = normalize(vec3(rd.x, max(rd.y * 0.4, 0.0) + 0.028, rd.z));
   vec3 insc = skyRadiance(uSkyView, hzDir);
@@ -6774,7 +7772,9 @@ vec3 starField(vec3 d){
   return col;
 }
 
+${G_MOON_SKY}
 vec3 skyColor(vec3 rd){
+  if (uMoonSky > 0.5) return moonSkyColor(rd); // BX: black sky, harsh sun and the Earth
   vec3 col = skyRadiance(uSkyView, rd);
   float horizon = smoothstep(-0.03, 0.05, rd.y);
   float cs = dot(rd, uSunDir);
@@ -9667,6 +10667,214 @@ const Icons = {
   },
 };
 
+// ─── 48_areas.js ───
+// ================================================================ BX: areas at run time
+/*
+  Areas API (window.Areas, also window.__ashlar.Areas)
+    Areas.current()            id of the area the camera is in ('heartlands', 'harbor', 'ironcoast', 'atoll',
+                               'dynasty', 'frostspire', or 'moon' on the Moon world)
+    Areas.at(x, z)             { id, name, era, w, def } for a world position (w: 0..1 strength of the area there)
+    Areas.list()               the area table (AREA_DEFS with seeded centres): { id, name, era, x, z, radius, ... }
+    Areas.def(id)              one entry of that table
+    Areas.travel(id)           fast travel: to another area of the continent, or to and from the Moon (a new World
+                               built with the moon generator). Returns a promise that resolves true when you arrive.
+    Areas.spawnFor(gen, id)    open ground inside an area [x, z] (Game.findSpawn uses it)
+    Areas.gravity              1 on Earth, AREA.moon.gravity on the Moon (player, drops and falling blocks use it)
+    Areas.isMoon               true while the Moon world is loaded
+    Areas.onEnter(fn)          fn(id, prevId) whenever the camera enters a new area
+  Game.session = { area, match, world }  match: 'sandbox' | 'conquest' | 'tdm' | 'buildbattle'; world: 'earth' | 'moon'
+  Each area applies its weather default, fog density and colour grade smoothly as you cross its border.
+*/
+const AREA_BLURBS = {
+  heartlands: { era: 'Frontier', blurb: 'Forests, meadows, rivers and caves. Your homestead and the road to everywhere else.' },
+  harbor: { era: 'Modern', blurb: 'A coastal city of glass towers, an elevated highway, a canal and a container port.' },
+  ironcoast: { era: '1944', blurb: 'A long landing beach under bunkered bluffs, hedgerow farmland and a ruined old town.' },
+  atoll: { era: '1943', blurb: 'Lagoons and reefs, palm motus, a jungle ridge and a fortified island airstrip.' },
+  dynasty: { era: 'Ancient', blurb: 'A great river in the desert: a pyramid rising on its ramps, painted temples, a granite quarry.' },
+  frostspire: { era: 'Cold War', blurb: 'A snowbound pass, a great concrete dam, a cable car and a fortress on the peak.' },
+  moon: { era: 'Future', blurb: 'Selene Base under a black sky: domes, landing pads, a helium mine, and the Earth overhead.' },
+};
+
+const Areas = {
+  name: 'areas', order: 20,
+  gravity: 1, isMoon: false, travelling: false,
+  _cur: 'heartlands', _pending: null, _pendingT: 0, _enter: [], _look: { w: 0, id: 'heartlands', fog: 1, tint: [1, 1, 1], sat: 1, contrast: 1 }, _fogMul: 1, _bannerT: 0,
+
+  init() {
+    window.Areas = this;
+    if (window.__ashlar) window.__ashlar.Areas = this;
+    if (!Game.session) Game.session = { area: 'heartlands', match: 'sandbox', world: 'earth' };
+    // the lighting pass draws the Moon sky (uniforms added before its shader first compiles)
+    const lu = Pipeline.lightPass.u;
+    lu.uMoonSky = U.uMoonSky; lu.uEarthDir = U.uEarthDir;
+    // wrap ASHLAR's environment and weather so areas can tint them without touching their code
+    const self = this, env = Game.applyEnvironment, weather = Game.updateWeather;
+    Game.applyEnvironment = function (dt, snap) {
+      if (self._fogMul > 0) U.uFogDensity.value /= self._fogMul;
+      env.call(this, dt, snap);
+      self._afterEnvironment(dt, snap);
+    };
+    Game.updateWeather = function (dt) {
+      if (self.isMoon) { const w = this.weather; w.cover = 0; w.rain = 0; w.snow = 0; w.storm = 0; w.wet = 0; w.puddle = 0; w.snowCover = 0; w.wind = 0; return; }
+      weather.call(this, dt);
+    };
+    if (typeof Creatures !== 'undefined' && Creatures.trySpawn) { const ts = Creatures.trySpawn; Creatures.trySpawn = function (...a) { if (self.isMoon) return; return ts.apply(this, a); }; }
+    if (typeof VEH !== 'undefined') VEH.onReachOrbit = () => { this.travel(this.isMoon ? 'heartlands' : 'moon'); };
+    this._buildBanner();
+  },
+
+  // ---------------------------------------------------------------- queries
+  current() { return this._cur; },
+  at(x, z) {
+    const g = Game.world && Game.world.gen;
+    if (!g || !g.areaInfo) return { id: 'heartlands', name: 'The Heartlands', era: 'Frontier', w: 1, def: null };
+    return g.areaInfo(Math.floor(x), Math.floor(z));
+  },
+  list() { const g = Game.world && Game.world.gen; return g && g.areaDefs ? g.areaDefs() : []; },
+  def(id) { return this.list().find((a) => a.id === id) || null; },
+  blurb(id) { return AREA_BLURBS[id] || { era: '', blurb: '' }; },
+  spawnFor(gen, id) { return gen && gen.areaSpawnSearch ? gen.areaSpawnSearch(id) : null; },
+  onEnter(fn) { this._enter.push(fn); },
+
+  // ---------------------------------------------------------------- travel
+  async travel(id) {
+    const G = Game, p = G.player;
+    if (!p || !G.world || this.travelling || !AREA_BLURBS[id]) return false;
+    this.travelling = true;
+    try {
+      if (typeof VEH !== 'undefined' && VEH.seated) VEH.exit(true);
+      const toMoon = id === 'moon', fromMoon = !!G.world.gen.isMoon;
+      const name = (this.def(id) || { name: id }).name;
+      G.releaseMouse(); G.state = 'loading'; UI.showBusy('Travelling to ' + name);
+      await sleep(30);
+      if (toMoon !== fromMoon) {
+        const keep = p, seed = G.world.seed;
+        G.createWorld(seed, toMoon ? { world: 'moon' } : undefined);
+        G.player = keep;
+        this._syncWorld();
+      }
+      let s = id === 'heartlands' ? null : this.spawnFor(G.world.gen, id);
+      if (!s) s = G.findSpawn(G.world.gen);
+      await G.enterWorld(s);
+      p.pos.copy(G.safeStand(s[0], s[1])); p.vel.set(0, 0, 0);
+      if (toMoon !== fromMoon) p.spawn.copy(p.pos);
+      p.peakY = null;
+      G.session.area = id; G.session.world = toMoon ? 'moon' : 'earth';
+      if (toMoon && !fromMoon) G.time = 8.2;
+      Pipeline.dirtyHistory = true;
+      G.begin();
+      this._cur = ''; this._pending = null;
+      return true;
+    } catch (e) {
+      console.error('travel', e); window.__lastError = String(e.stack || e);
+      if (G.player) G.begin();
+      return false;
+    } finally { this.travelling = false; }
+  },
+
+  // ---------------------------------------------------------------- per frame
+  _syncWorld() {
+    if (Game.world !== this._world) { this._world = Game.world; this._cur = ''; this._pending = null; }
+    const moon = !!(Game.world && Game.world.gen && Game.world.gen.isMoon);
+    if (moon !== this.isMoon || Sky.moon !== moon) {
+      this.isMoon = moon;
+      Sky.setMoon(moon);
+      Pipeline.dirtyHistory = true;
+    }
+    const a = moon ? this.def('moon') : null;
+    this.gravity = moon ? (a && a.gravity) || 0.17 : 1;
+  },
+  update(dt) {
+    if (!Game.world) return;
+    this._syncWorld();
+    if (Game.state === 'title' || Game.state === 'loading') { this._banner(dt); return; }
+    const cam = Pipeline.camera.position;
+    const info = this.at(cam.x, cam.z);
+    const id = info.id;
+    // a new area counts once you have been inside it for a moment (no flicker on the border)
+    if (id !== this._cur) {
+      if (this._pending !== id) { this._pending = id; this._pendingT = 0; }
+      this._pendingT += dt;
+      if (this._pendingT > (this._cur ? 0.8 : 0)) this._entered(id, info);
+    } else this._pending = null;
+    // ASHLAR's biome titles stay quiet inside the areas, which carry their own names
+    if (id !== 'heartlands' && window.UI) { UI.lastBiome = Game.biome; UI.biomePending = 0; }
+    this._banner(dt);
+  },
+  _entered(id, info) {
+    const prev = this._cur;
+    this._cur = id; this._pending = null;
+    if (Game.session) Game.session.area = id;
+    const def = info.def || this.def(id);
+    if (prev || id !== 'heartlands') this._showBanner(info.name, (AREA_BLURBS[id] || {}).era || info.era || '');
+    // each area brings its own weather
+    if (def && Game.player && !this.isMoon) {
+      const night = U.uNight.value > 0.5;
+      let wk = def.weather === 'snow' ? 'rain' : def.weather === 'none' ? 'clear' : def.weather;
+      if (id === 'harbor' && night) wk = 'rain';
+      if (id === 'dynasty') wk = 'clear';
+      if (WEATHER[wk] && Game.weather.kind !== wk && (prev || wk !== 'clear')) Game.setWeather(wk, !prev);
+    }
+    for (const fn of this._enter) { try { fn(id, prev); } catch (e) { console.error(e); } }
+  },
+  // runs right after ASHLAR's applyEnvironment: area fog and grade on top of the hour and the weather
+  _afterEnvironment(dt, snap) {
+    const L = this._look, cam = Pipeline.camera.position;
+    const info = Game.world ? this.at(cam.x, cam.z) : null;
+    const def = info && info.def;
+    const tw = !info || info.id === 'heartlands' ? 0 : sstep(0.5, 0.9, info.w);
+    const k = snap ? 1 : 1 - Math.exp(-dt * 0.7);
+    // fade the old area's look out before the new one fades in
+    if (def && info.id !== L.id && tw > 0) { if (L.w < 0.02 || snap) L.id = info.id; }
+    const target = def && info.id === L.id ? tw : 0;
+    L.w = lerp(L.w, target, k);
+    const D = this.def(L.id);
+    const w = D ? L.w : 0;
+    const fog = D ? lerp(1, D.fog.density, w) : 1;
+    const tint = D ? D.grade.tint : [1, 1, 1];
+    const G = Pipeline.grade;
+    G.tint.set(G.tint.x * lerp(1, tint[0], w), G.tint.y * lerp(1, tint[1], w), G.tint.z * lerp(1, tint[2], w));
+    if (D) { G.sat *= lerp(1, D.grade.sat, w); G.contrast *= lerp(1, D.grade.contrast, w); }
+    // golden hour lingers over the Sun Dynasty; the heat shimmers in the haze
+    if (D && L.id === 'dynasty') { U.uHaze.value *= lerp(1, 1.5, w); }
+    if (D && L.id === 'frostspire') { G.expComp *= lerp(1, 0.94, w); }
+    U.uFogDensity.value *= fog;
+    this._fogMul = fog;
+    U.uCloudDensity.value = this.isMoon ? 0 : 1;
+    if (this.isMoon) {
+      // vacuum: no fog, no haze, no volumetric light, hard contrast
+      U.uFogDensity.value = 0; this._fogMul = 1; U.uHaze.value = 0; U.uCloudCover.value = 0;
+      const v = Pipeline.volPass.u;
+      v.uVolDensity.value = 0; v.uForestHaze.value = 0; v.uGlow.value = 0;
+      G.tint.set(1, 1, 1.01); G.sat = 0.92; G.contrast = 1.1; G.bloom = 0.03;
+      G.expComp = 1.0; G.lift.set(0.001, 0.0012, 0.0018);
+    }
+  },
+
+  // ---------------------------------------------------------------- the area name banner
+  _buildBanner() {
+    const p = this.bannerEl = BX.hud.panel('bx-area-banner');
+    p.style.cssText = 'left:50%;top:12%;transform:translateX(-50%);text-align:center;pointer-events:none;opacity:0;transition:none;color:#f4efe4;text-shadow:0 2px 18px rgba(0,0,0,.55),0 1px 3px rgba(0,0,0,.5);font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;';
+    this.bannerEra = el('div', null, p); this.bannerEra.style.cssText = 'font-size:14px;letter-spacing:.32em;text-transform:uppercase;opacity:.82;margin-bottom:8px;font-weight:500;';
+    this.bannerName = el('div', null, p); this.bannerName.style.cssText = 'font-size:44px;font-weight:300;letter-spacing:.04em;line-height:1.1;';
+    const rule = el('div', null, p); rule.style.cssText = 'width:120px;height:1px;margin:14px auto 0;background:linear-gradient(90deg,transparent,rgba(244,239,228,.8),transparent);';
+  },
+  _showBanner(name, era) {
+    if (!this.bannerEl) return;
+    this.bannerName.textContent = name; this.bannerEra.textContent = era;
+    this._bannerT = 5.2;
+  },
+  _banner(dt) {
+    if (!this.bannerEl) return;
+    this._bannerT = Math.max(0, this._bannerT - dt);
+    const t = this._bannerT, a = t <= 0 ? 0 : Math.min(1, (5.2 - t) / 0.9, t / 1.4);
+    const hide = Game.state !== 'playing' && Game.state !== 'screen';
+    this.bannerEl.style.opacity = hide ? 0 : a.toFixed(3);
+    this.bannerEl.style.transform = `translateX(-50%) translateY(${((1 - a) * -6).toFixed(1)}px)`;
+  },
+};
+BX.register(Areas);
+
 // ─── 50_entities.js ───
 // ================================================================ block entities, item drops, falling blocks, debris
 function perObjectLight(mesh) {
@@ -9807,7 +11015,7 @@ const Entities = {
           if (!left) { this._removeObj(d); this.drops.splice(i, 1); continue; }
         }
       }
-      if (!magnet) d.vel.y -= 16 * dt;
+      if (!magnet) d.vel.y -= 16 * dt * (window.Areas ? Areas.gravity : 1); // BX: low gravity on the Moon
       const nx = d.pos.x + d.vel.x * dt, ny = d.pos.y + d.vel.y * dt, nz = d.pos.z + d.vel.z * dt;
       if (T_SOLID[world.getId(Math.floor(nx), Math.floor(d.pos.y), Math.floor(d.pos.z))]) d.vel.x *= -0.3; else d.pos.x = nx;
       if (T_SOLID[world.getId(Math.floor(d.pos.x), Math.floor(d.pos.y), Math.floor(nz))]) d.vel.z *= -0.3; else d.pos.z = nz;
@@ -9822,7 +11030,7 @@ const Entities = {
     }
     for (let i = this.falling.length - 1; i >= 0; i--) {
       const f = this.falling[i];
-      f.vy -= 22 * dt; f.y += f.vy * dt;
+      f.vy -= 22 * dt * (window.Areas ? Areas.gravity : 1); f.y += f.vy * dt; // BX: low gravity on the Moon
       const below = world.getId(f.x, Math.floor(f.y - 0.001), f.z);
       if (T_SOLID[below] || f.y < 1) {
         const ty = Math.floor(f.y - 0.001) + 1;
@@ -14368,7 +15576,7 @@ class Player {
       if (space && moving && !this.headWater && (this._blockedAhead(world, wx, wz))) this.vel.y = 6.4;
       this.peakY = null;
     } else {
-      this.vel.y -= 27 * dt;
+      this.vel.y -= 27 * dt * (window.Areas ? Areas.gravity : 1); // BX: low gravity on the Moon
       this.vel.y = Math.max(this.vel.y, -62);
       if (space && this.onGround) { this.vel.y = 8.35; this.onGround = false; this.exert(0.05); if (this.sprinting) { this.vel.x += wx * 0.8; this.vel.z += wz * 0.8; } }
     }
@@ -16244,7 +17452,8 @@ const Game = {
     const cam = Pipeline.camera; cam.position.fromArray(TITLE_VIEW.pos); cam.rotation.order = 'YXZ'; cam.rotation.set(TITLE_VIEW.pitch, TITLE_VIEW.yaw, 0); cam.fov = 66;
     UI.showTitle(this);
   },
-  findSpawn(gen) {
+  findSpawn(gen, area) {
+    const as = area && window.Areas && Areas.spawnFor(gen, area); if (as) return as; // BX: spawn inside the chosen area
     for (let r = 0; r < 3000; r += 14) {
       const steps = Math.max(1, Math.floor((r * 6.28) / 26));
       for (let i = 0; i < steps; i++) {
@@ -16287,13 +17496,14 @@ const Game = {
       await sleep(16);
     }
   },
-  async startNew(seedText, mode) {
+  async startNew(seedText, mode, session) {
     Audio.init();
     if (this.starting) return; this.starting = true;
     const seed = this.seedFrom(seedText);
     this.state = 'loading';
-    this.createWorld(seed);
-    const [sx, sz] = this.findSpawn(this.world.gen);
+    this.session = Object.assign({ area: 'heartlands', match: 'sandbox' }, session || {}); this.session.world = this.session.area === 'moon' ? 'moon' : 'earth'; // BX: area and match
+    this.createWorld(seed, this.session.world === 'moon' ? { world: 'moon' } : undefined); // BX
+    const [sx, sz] = this.findSpawn(this.world.gen, this.session.area); // BX
     await this.enterWorld([sx, sz]);
     this.mode = mode;
     const p = this.player = new Player();
@@ -16315,7 +17525,8 @@ const Game = {
     Audio.init();
     const d = this.readSave(); if (!d || this.starting) return; this.starting = true;
     this.state = 'loading';
-    this.createWorld(d.seed);
+    this.session = d.session || { area: 'heartlands', match: 'sandbox', world: 'earth' }; // BX: area and match
+    this.createWorld(d.seed, this.session.world === 'moon' ? { world: 'moon' } : undefined); // BX
     this.world.loadEdits(d.edits);
     await this.enterWorld(null, d);
     this.player = new Player(); this.player.load(d.player); this.mode = d.player.mode;
@@ -16374,7 +17585,7 @@ const Game = {
   save() {
     if (!this.player || !this.world || this.state === 'title' || DEMO) return;
     const data = {
-      v: 1, seed: this.world.seed, time: this.time, day: this.day, weather: this.weather.kind, stats: this.stats, player: this.player.serialize(), edits: this.world.serializeEdits(),
+      v: 1, session: this.session, seed: this.world.seed, time: this.time, day: this.day, weather: this.weather.kind, stats: this.stats, player: this.player.serialize(), edits: this.world.serializeEdits(),
       chests: [...this.chests].map(([k, c]) => [k, c.serialize()]),
       furnaces: [...this.furnaces].map(([k, f]) => { const inv = new Inventory(3); inv.slots = f.slots; return [k, { slots: inv.serialize(), burn: f.burn, burnMax: f.burnMax, progress: f.progress }]; }),
     };
@@ -17075,7 +18286,7 @@ async function boot() {
     accN++; acc += raw; if (acc > 250) { UI.updateDebug(Game, Stats); acc = 0; accN = 0; }
     if (++frames === 20) {
       window.__ready = true;
-      if (QS.get('play')) Game.startNew(QS.get('seed') || '4242', QS.get('play'));
+      if (QS.get('play')) Game.startNew(QS.get('seed') || '4242', QS.get('play'), { area: QS.get('area') || 'heartlands', match: QS.get('match') || 'sandbox' }); // BX: area and match from the query string
     }
   }
   requestAnimationFrame(loop);

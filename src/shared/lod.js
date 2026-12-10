@@ -5,6 +5,15 @@ function lodSurface(gen, wx, wz, h, c, slope, colors, out) {
   const tinted = (layer, tint) => { const q = colors[layer] || [110, 110, 100]; return tint ? [clamp(q[0] * tint[0] / 128, 0, 255), clamp(q[1] * tint[1] / 128, 0, 255), clamp(q[2] * tint[2] / 128, 0, 255)] : [q[0], q[1], q[2]]; };
   const tints = gen.tintsFor(wx, wz, c);
   const n1 = gen.sD.n2(wx / 61 + 5, wz / 61 - 9), n2 = gen.sD.n2(wx / 23 - 3, wz / 23 + 7);
+  if (c.moon) { // BX: regolith plains, bare rock on crater walls, dark glassy fresh craters
+    const col = tinted(LAYER.regolith); let layer = LAYER.regolith;
+    const rock = sstep(0.9, 1.6, slope + n2 * 0.3);
+    if (rock > 0) { mix(col, tinted(LAYER.lunar_rock), rock); if (rock > 0.5) layer = LAYER.lunar_rock; }
+    if (c.fresh > 0.3) mix(col, tinted(LAYER.impact_glass), sstep(0.3, 0.7, c.fresh) * 0.6);
+    mix(col, [col[0] * 0.8, col[1] * 0.8, col[2] * 0.8], c.mare * 0.6);
+    out.col = col; out.layer = layer; out.mat = 0; out.tints = tints; out.snow = 0;
+    return out;
+  }
   let layer = LAYER.grass_top, mat = 0;
   const col = tinted(LAYER.grass_top, tints[0]);
   // meadow vegetation reads as the blade colour from far away
@@ -29,6 +38,10 @@ function lodSurface(gen, wx, wz, h, c, slope, colors, out) {
     mix(col, tinted(lay), rock); if (rock > 0.5) layer = lay;
   }
   if (c.mesa > 0.55 && desert > 0.5) { const id = gen.strata(Math.floor(wx), Math.floor(h - 1), Math.floor(wz), c); const lay = BLOCKS[id].layers[2]; mix(col, tinted(lay), 0.75); layer = lay; }
+  if (c.area && c.aw > 0.25) { // BX: the area's own ground (beach shingle, flood fields, desert sand, coral sand)
+    const st = gen.areaSurface(Math.floor(wx), Math.floor(h), Math.floor(wz), c, slope * 1.4, false, n1, n2);
+    if (st && st[0] !== B.grass) { const lay = BLOCKS[st[0]].layers[0]; mix(col, tinted(lay), sstep(0.25, 0.6, c.aw)); layer = lay; }
+  }
   const snowY = gen.snowLine(wx, wz, c);
   const snow = sstep(snowY - 5, snowY + 6, h + n2 * 4) * (1 - sstep(1.35, 2.5, slope + n1 * 0.3));
   if (snow > 0) { mix(col, tinted(LAYER.snow), snow); if (snow > 0.5) { layer = LAYER.snow; mat = 2; } }
@@ -46,7 +59,9 @@ function lodTree(gen, gx, gz, fine) {
   if (c.village > 0.25) return null;
   const cl = gen.sD.n2(tx / 62 - 21, tz / 62 + 33);
   let kind = null;
-  switch (c.biome) {
+  const ak = c.area ? gen.areaTree(c, r, r2, cl, tx, tz) : undefined; // BX
+  if (ak !== undefined) kind = ak;
+  else switch (c.biome) {
     case BIOME.FOREST: if (r < (cl < -0.3 ? 0.05 : 0.62)) kind = r2 < 0.07 ? 'bigoak' : r2 < 0.78 ? 'oak' : 'birch'; break;
     case BIOME.GROVE: if (r < (cl < -0.15 ? 0.04 : 0.36)) kind = r2 < 0.55 ? 'blossom' : 'birch'; break;
     case BIOME.TAIGA: if (r < (cl < -0.3 ? 0.06 : 0.56)) kind = 'pine'; break;
@@ -180,6 +195,12 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
     const tc = (layer, tn) => { const q = colors[layer] || [80, 100, 50]; const v = 0.82 + r() * 0.34; return tn ? [q[0] * tn[0] / 128 * v, q[1] * tn[1] / 128 * v, q[2] * tn[2] / 128 * v] : [q[0] * v, q[1] * v, q[2] * v]; };
     const a0 = r() * 3.14;
     if (t.kind === 'cactus') { const cc = colors[LAYER.cactus_side]; const h = 2.5 + r() * 2.5; for (let k = 0; k < 2; k++) card(lx, y + h / 2, lz, a0 + k * 1.57, 0.8, h, cc, LAYER.cactus_side, 0, 0.2); continue; }
+    if (t.kind === 'palm' || t.kind === 'datepalm') { // BX: palms
+      const H = t.kind === 'palm' ? 9 + r() * 4 : 7 + r() * 3, cc = tc(LAYER.leaf_palm, tint), bark = colors[LAYER.palm_bark];
+      card(lx, y + H / 2, lz, a0, 0.7, H, bark, LAYER.palm_bark, 0, 0.05);
+      for (let k = 0; k < (fine ? 4 : 2); k++) card(lx, y + H, lz, a0 + k * 0.8, 6.5, 2.2, cc, LAYER.leaf_palm, k & 1 ? 1.5 : 0.6, 0.9);
+      continue;
+    }
     if (t.kind === 'pine') {
       const H = 10 + Math.floor(r() * 8), cc = tc(LAYER.leaf_pine, null);
       const tiers = fine ? 4 : 2;
@@ -194,6 +215,8 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
       else if (t.kind === 'blossom') { H = 6.4; W = 7.2; VH = 3.6; layer = LAYER.leaf_blossom; tn = null; }
       else if (t.kind === 'bigoak') { H = 11.5; W = 9.5; VH = 6.2; }
       else if (t.kind === 'cypress') { H = 7.2; W = 7.6; VH = 4.0; layer = LAYER.leaf_willow; }
+      else if (t.kind === 'jungle') { H = 10; W = 7; VH = 4.2; } // BX
+      else if (t.kind === 'bigjungle') { H = 15; W = 9.5; VH = 5.5; }
       H += (r() - 0.5) * 1.6;
       const cc = tc(layer, tn);
       const n = fine ? 7 : 3;

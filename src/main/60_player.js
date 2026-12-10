@@ -87,7 +87,7 @@ class Player {
       if (space && moving && !this.headWater && (this._blockedAhead(world, wx, wz))) this.vel.y = 6.4;
       this.peakY = null;
     } else {
-      this.vel.y -= 27 * dt;
+      this.vel.y -= 27 * dt * (window.Areas ? Areas.gravity : 1); // BX: low gravity on the Moon
       this.vel.y = Math.max(this.vel.y, -62);
       if (space && this.onGround) { this.vel.y = 8.35; this.onGround = false; this.exert(0.05); if (this.sprinting) { this.vel.x += wx * 0.8; this.vel.z += wz * 0.8; } }
     }

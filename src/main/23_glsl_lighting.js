@@ -66,7 +66,7 @@ vec3 aerial(vec3 col, vec3 rd, float dist, float skyPix){
   float dy = rd.y * k;
   float od = uFogDensity * exp(-camH * k) * (abs(dy) > 1e-5 ? (1.0 - exp(-d * dy)) / dy : d);
   od = clamp(od, 0.0, 12.0);
-  float air = d * 0.00068 * exp(-max(uCamPos.y - ${SEA}.0, 0.0) * 0.004);
+  float air = d * 0.00068 * exp(-max(uCamPos.y - ${SEA}.0, 0.0) * 0.004) * clamp(uHaze * 4.0, 0.0, 1.0); // BX: haze 0 means vacuum
   vec3 T = exp(-(od * vec3(0.92, 0.98, 1.06) + air * vec3(0.42, 0.72, 1.18)));
   vec3 hzDir = normalize(vec3(rd.x, max(rd.y * 0.4, 0.0) + 0.028, rd.z));
   vec3 insc = skyRadiance(uSkyView, hzDir);
@@ -182,7 +182,9 @@ vec3 starField(vec3 d){
   return col;
 }
 
+${G_MOON_SKY}
 vec3 skyColor(vec3 rd){
+  if (uMoonSky > 0.5) return moonSkyColor(rd); // BX: black sky, harsh sun and the Earth
   vec3 col = skyRadiance(uSkyView, rd);
   float horizon = smoothstep(-0.03, 0.05, rd.y);
   float cs = dot(rd, uSunDir);

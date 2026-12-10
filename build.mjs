@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
-const shared = ['noise.js', 'blocks.js', 'areas.js', 'worldgen.js', 'areaterrain.js', 'setpieces.js', 'mesher.js', 'lod.js', 'texgen.js', 'texgen_bx.js', 'worker.js'].map((f) => read('src/shared/' + f)).join('\n');
+const shared = ['noise.js', 'blocks.js', 'areas.js', 'worldgen.js', 'areaterrain.js', 'setpieces.js', 'sp_ironcoast.js', 'moongen.js', 'mesher.js', 'lod.js', 'texgen.js', 'texgen_bx.js', 'worker.js'].map((f) => read('src/shared/' + f)).join('\n');
 const mainDir = path.join(root, 'src/main');
 const main = fs.readdirSync(mainDir).filter((f) => f.endsWith('.js')).sort().map((f) => `// ─── ${f} ───\n` + fs.readFileSync(path.join(mainDir, f), 'utf8')).join('\n');
 for (const [name, src] of [['shared', shared], ['main', main]]) if (src.includes('</script')) throw new Error(name + ' contains a closing script tag');
