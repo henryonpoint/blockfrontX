@@ -166,6 +166,7 @@ VPhys.wheeled = {
       } else s.lastMark = null;
     }
     if (d.phys === 'tracked') { v.look.trackL = st.trackL || 0; v.look.trackR = st.trackR || 0; }
+    else if (d.halfTrack) { const sp = v.vel.dot(v.fwd(_v2)) * dt; v.look.trackL += sp; v.look.trackR += sp; }
     v.look.dirt = Math.min(0.9, v.look.dirt + (v.speed > 3 ? dt * 0.002 : 0));
     // exhaust puffs at idle and under load
     if (d.exhaust && !v.dead && v.rpm > 0.1 && Math.random() < dt * (3 + v.load * 14)) {

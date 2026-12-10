@@ -736,7 +736,8 @@ VModels.tank = () => {
   gun.lathe([[0.11, -3.1], [0.115, -3.3], [0.09, -3.45], [0.06, -3.45]], 14, { kind: VK.steel, color: [0.2, 0.2, 0.19] }, [0, 0, -0.1]);   // muzzle brake
   gun.cyl([0.28, 0.02, -0.4], 0.025, 0.4, 8, { kind: VK.steel, color: [0.15, 0.15, 0.14] });   // coax
   const wheels = [];
-  for (let i = 0; i < 6; i++) for (const s of [-1, 1]) wheels.push({ x: s * 1.4, y: 0.36, z: -2.15 + i * 0.86, r: 0.36, w: 0.5, steer: 0, drive: 1, side: s });
+  // physics wheels at the road wheel centres, so the drawn tracks rest on the ground
+  for (let i = 0; i < 6; i++) for (const s of [-1, 1]) wheels.push({ x: s * 1.4, y: H + 0.02, z: -2.15 + i * 0.86, r: 0.36, w: 0.5, steer: 0, drive: 1, side: s });
   return { vb, wheels, tracked: true, parts: { turret: { vb: tur, at: [0, H + 1.38, -0.2] }, gun: { vb: gun, at: [0, 0.32, -1.32], parent: 'turret' } } };
 };
 
