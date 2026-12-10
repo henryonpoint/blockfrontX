@@ -14,7 +14,7 @@
     CHEAT / CHEATS.flags          { god, ammo, money, bigboom, ... } flags honoured by combat code (god via BX.damage)
 */
 const ACHIEVEMENTS = [
-  ['first_blood', 'First Blood', 'Defeat your first soldier', (s) => s.kills >= 1],
+  ['first_blood', 'Opening Shot', 'Defeat your first soldier', (s) => s.kills >= 1],
   ['ten_down', 'Squad Leader', 'Defeat 10 soldiers', (s) => s.kills >= 10],
   ['hundred', 'Front Line Veteran', 'Defeat 100 soldiers', (s) => s.kills >= 100],
   ['headhunter', 'Steady Hand', 'Land 10 headshots', (s) => s.heads >= 10],
