@@ -141,8 +141,8 @@ const UI = {
     this.screen = 'title'; this.clearLayer(); this.setHUD(false);
     this.layer.classList.add('title');
     const panel = el('div', 'title-panel bx-title', this.layer);
-    const wm = el('div', 'wordmark', panel); wm.append('Blockfront'); el('b', null, wm, 'X');
-    el('div', 'tagline', panel, 'One world torn open by time. Build it, cross it, hold it.');
+    const wm = el('div', 'wordmark', panel); wm.append('Blockfront '); el('b', null, wm, 'X');
+    wm.style.marginBottom = '36px';
     const menu = el('div', 'menu', panel);
     const save = game.peekSave();
     if (save) { const b = this.button(menu, 'Continue', () => game.continueGame(), 'primary'); el('small', null, b, `${save.mode}, day ${save.day}`); }

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
-<title>ASHLAR — a world cut from stone and light</title>
+<title>Blockfront X</title>
 <style>
 :root { --ink: #eef0ec; --mute: #9aa6aa; --gold: #d9b778; --gold-hi: #f3dfb0; --glass: rgba(14, 18, 22, .74); --line: rgba(255, 255, 255, .10); --slot: 52px; }
 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -146,8 +146,7 @@ kbd { justify-self: start; font-size: 12px; padding: 3px 9px; border-radius: 5px
 <div id="ui"></div>
 <div id="loading">
   <div class="load-box">
-    <div class="wordmark">ASHLAR</div>
-    <div class="tagline">a world cut from stone and light</div>
+    <div class="wordmark">Blockfront X</div>
     <div class="load-bar"><i id="load-fill"></i></div>
     <div id="load-text">preparing</div>
   </div>
@@ -22409,8 +22408,8 @@ const UI = {
     this.screen = 'title'; this.clearLayer(); this.setHUD(false);
     this.layer.classList.add('title');
     const panel = el('div', 'title-panel bx-title', this.layer);
-    const wm = el('div', 'wordmark', panel); wm.append('Blockfront'); el('b', null, wm, 'X');
-    el('div', 'tagline', panel, 'One world torn open by time. Build it, cross it, hold it.');
+    const wm = el('div', 'wordmark', panel); wm.append('Blockfront '); el('b', null, wm, 'X');
+    wm.style.marginBottom = '36px';
     const menu = el('div', 'menu', panel);
     const save = game.peekSave();
     if (save) { const b = this.button(menu, 'Continue', () => game.continueGame(), 'primary'); el('small', null, b, `${save.mode}, day ${save.day}`); }
