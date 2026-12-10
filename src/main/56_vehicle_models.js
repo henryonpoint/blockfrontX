@@ -103,6 +103,9 @@ void main(){
     vec2 dl = min(f, 1.0 - f);
     float seamW = 0.012 / ps;
     float seam = 1.0 - smoothstep(seamW, seamW + max(fw.x, fw.y) + 0.002, min(dl.x / 1.15, dl.y / 0.8));
+    // a seam thinner than a pixel only darkens by the share of the pixel it covers (no wire-grid look far away),
+    // and parts marked without panels (py < 0) get none
+    seam *= clamp(seamW * 2.5 / max(max(fw.x, fw.y), 1e-4), 0.0, 1.0) * step(0.0, vPaint.y);
     float lineNear = 1.0 - smoothstep(0.0, 0.09, min(dl.x, dl.y));
     if (vPaint.y >= 0.0 && kind != 14) {
       // rivets every ~9 cm a little in from each seam
@@ -117,7 +120,7 @@ void main(){
       if (d2 < rr && 1.0 - d2 / rr > rv) { rv = 1.0 - d2 / rr; rg = q2; }
       if (max(fw.x, fw.y) < 0.04) { bump += normalize(rg + 1e-5) * rv * 0.55; albedo *= 1.0 + rv * 0.12; ao *= 1.0 - (1.0 - rv) * step(0.001, rv) * 0.2; }
     }
-    albedo *= 1.0 - seam * 0.55; ao *= 1.0 - seam * 0.45; rough += seam * 0.2;
+    albedo *= 1.0 - seam * 0.4; ao *= 1.0 - seam * 0.3; rough += seam * 0.15;
     // worn edges reveal primer, then bare steel
     float wearN = n3(lp * 9.0 + seed * 5.0) * 0.6 + n3(lp * 23.0) * 0.4;
     float wearMask = smoothstep(0.6, 0.66, wearN + lineNear * 0.18 + (kind == 14 ? 0.1 : 0.0) - (1.0 - uWear.x) * 0.45);
@@ -415,6 +418,16 @@ function loftRings(mb, rings, o, caps = [true, true]) {
   // UVs in metres: u around the ring, v along the loft
   const vAcc = [0];
   for (let i = 1; i < nR; i++) { let d = 0; for (let s = 0; s < nS; s++) d += v3len(v3sub(rings[i][s], rings[i - 1][s])); vAcc.push(vAcc[i - 1] + d / nS); }
+  // orientation: sum the outward test over a whole ring pair (one sample is unreliable on thin airfoil rings)
+  let flip = false;
+  if (nR > 1) {
+    let acc = 0;
+    for (let k = 0; k < Math.min(nR - 1, 3); k++) {
+      const ra = rings[k], rb = rings[k + 1], cm = ringCenter(ra);
+      for (let s2 = 0; s2 < nS; s2++) acc += v3dot(v3cross(v3sub(ra[(s2 + 1) % nS], ra[s2]), v3sub(rb[s2], ra[s2])), v3sub(ra[s2], cm));
+    }
+    flip = acc < 0;
+  }
   const idx = [];
   for (let i = 0; i < nR; i++) {
     const row = []; let u = 0;
@@ -426,14 +439,12 @@ function loftRings(mb, rings, o, caps = [true, true]) {
       const f = rings[Math.min(nR - 1, i + 1)][s % nS], k = rings[Math.max(0, i - 1)][s % nS];
       let n = v3cross(v3sub(a, b), v3sub(f, k));
       if (v3len(n) < 1e-9) n = v3sub(p, ringCenter(rings[i]));
+      else if (flip) n = [-n[0], -n[1], -n[2]];
       row.push(mb.vert(p, v3norm(n), u * (o.uvScale || 1), vAcc[i] * (o.uvScale || 1), o));
     }
     idx.push(row);
   }
   // orientation check so faces point outward
-  const c0 = ringCenter(rings[0]);
-  const testN = v3cross(v3sub(rings[0][1 % nS], rings[0][0]), v3sub(rings[Math.min(1, nR - 1)][0], rings[0][0]));
-  const flip = v3dot(testN, v3sub(rings[0][0], c0)) < 0;
   for (let i = 0; i < nR - 1; i++) for (let s = 0; s < (o.open ? nS - 1 : nS); s++) {
     const a = idx[i][s], b = idx[i][s + 1], c = idx[i + 1][s + 1], d = idx[i + 1][s];
     if (flip) mb.quadIdx(a, d, c, b); else mb.quadIdx(a, b, c, d);
@@ -725,7 +736,8 @@ VModels.tank = () => {
   gun.lathe([[0.11, -3.1], [0.115, -3.3], [0.09, -3.45], [0.06, -3.45]], 14, { kind: VK.steel, color: [0.2, 0.2, 0.19] }, [0, 0, -0.1]);   // muzzle brake
   gun.cyl([0.28, 0.02, -0.4], 0.025, 0.4, 8, { kind: VK.steel, color: [0.15, 0.15, 0.14] });   // coax
   const wheels = [];
-  for (let i = 0; i < 6; i++) for (const s of [-1, 1]) wheels.push({ x: s * 1.4, y: 0.36, z: -2.15 + i * 0.86, r: 0.36, w: 0.5, steer: 0, drive: 1, side: s });
+  // physics wheels at the road wheel centres, so the drawn tracks rest on the ground
+  for (let i = 0; i < 6; i++) for (const s of [-1, 1]) wheels.push({ x: s * 1.4, y: H + 0.02, z: -2.15 + i * 0.86, r: 0.36, w: 0.5, steer: 0, drive: 1, side: s });
   return { vb, wheels, tracked: true, parts: { turret: { vb: tur, at: [0, H + 1.38, -0.2] }, gun: { vb: gun, at: [0, 0.32, -1.32], parent: 'turret' } } };
 };
 

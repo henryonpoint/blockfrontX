@@ -28,6 +28,7 @@ VPhys.wheeled = {
     let zs = 0, zn = 0; for (const w of d.wheels) if (w.steer) { zs += w.z; zn++; }
     const zr = d.wheels.filter((w) => !w.steer).reduce((a, w) => a + w.z, 0) / Math.max(1, d.wheels.filter((w) => !w.steer).length);
     d.wheelBase = d.wheelBase || Math.max(0.8, Math.abs(zr - (zn ? zs / zn : zr)) || 2);
+    d.trackW = d.trackW || Math.max(0.8, Math.max(...d.wheels.map((w) => w.x)) - Math.min(...d.wheels.map((w) => w.x)));
   },
   controls(v, c) {
     v.ctl.throttle = c.fw; v.ctl.steer = c.st; v.ctl.brake = c.up; v.ctl.boost = c.boost;
@@ -48,7 +49,9 @@ VPhys.wheeled = {
     const engineF = d.power * drive * fade * healthK;
     v.throttleState = lerp(v.throttleState, Math.abs(drive), 1 - Math.exp(-h * 6));
     // steering: less lock at speed
-    const lock = d.steer / (1 + Math.abs(speedF) * (d.steerFade !== undefined ? d.steerFade : 0.035));
+    let lock = d.steer / (1 + Math.abs(speedF) * (d.steerFade !== undefined ? d.steerFade : 0.035));
+    // keep the turn under the lateral pull that would tip a tall vehicle (track over twice the centre height)
+    if (!tracked && d.wheelBase && Math.abs(speedF) > 3) { const tipA = (d.trackW || 1.6) / (2 * Math.max(0.4, v.comL.y)) * 9.81 * 0.9; lock = Math.min(lock, Math.atan(tipA * d.wheelBase / (speedF * speedF))); }
     const nW = d.wheels.length, extra = d.stepLook !== undefined ? d.stepLook : 0.55;
     const gripK = d.grip || 1.25;
     let rise = 0, dirS = Math.abs(speedF) > 0.3 ? Math.sign(speedF) : (drive ? Math.sign(drive) : 0), contacts = 0, gy = -1e9, sL = 0, nL = 0, sR = 0, nR = 0, steerSum = 0, steerN = 0;
@@ -96,7 +99,7 @@ VPhys.wheeled = {
         const sideThr = clamp(drive + c.steer * (w.side < 0 ? 1 : -1) * (Math.abs(drive) < 0.1 ? 0.9 : 0.55), -1, 1);
         Fl = d.power * sideThr * fade * healthK / nW;
         if (w.side < 0) { sL += vlong; nL++; } else { sR += vlong; nR++; }
-        Fs *= Math.abs(c.steer) > 0.1 ? 0.45 : 1;
+        Fs *= Math.abs(c.steer) > 0.1 ? 0.3 : 1;
       } else if (w.drive) Fl = engineF / d.nDrive;
       if (brake) Fl += clamp(-vlong * share / h * 0.3, -muN * 0.9 * brake, muN * 0.9 * brake);
       Fl -= vlong * share * 0.02;   // rolling resistance
@@ -120,7 +123,7 @@ VPhys.wheeled = {
       // skid steering yaw: drive toward the commanded turn rate
       if (contacts > 2) {
         const want = -c.steer * (d.turnRate || 0.7) * (speedF < -0.5 ? -1 : 1) * healthK;
-        v.addTorque(T.t.copy(up).multiplyScalar((want - yawRate) * v.mass * (d.turnTorque || 5)));
+        v.addTorque(T.t.copy(up).multiplyScalar((want - yawRate) * v.mass * (d.turnTorque || 5) * 2.2));
       }
     } else if (contacts >= Math.min(3, nW) && Math.abs(speedF) > 0.5) {
       // arcade yaw assist toward the turn the front wheels ask for (bicycle model), limited by grip
@@ -166,6 +169,7 @@ VPhys.wheeled = {
       } else s.lastMark = null;
     }
     if (d.phys === 'tracked') { v.look.trackL = st.trackL || 0; v.look.trackR = st.trackR || 0; }
+    else if (d.halfTrack) { const sp = v.vel.dot(v.fwd(_v2)) * dt; v.look.trackL += sp; v.look.trackR += sp; }
     v.look.dirt = Math.min(0.9, v.look.dirt + (v.speed > 3 ? dt * 0.002 : 0));
     // exhaust puffs at idle and under load
     if (d.exhaust && !v.dead && v.rpm > 0.1 && Math.random() < dt * (3 + v.load * 14)) {
