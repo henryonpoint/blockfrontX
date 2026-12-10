@@ -10,7 +10,7 @@ const DY_QUARRY = [-310, 120];
 
 Object.assign(WorldGen.prototype, {
   dyH0() { return SEA + 8; },
-  // ---- pyramid: courses, casing, ramp, scaffolds, passage and chamber
+  // pyramid: courses, casing, ramp, scaffolds, passage and chamber
   dyPyramidColumn(u, v, set) {
     const P = DY_PYR, H0 = this.dyH0();
     const du = u - P.u, dv = v - P.v, d = Math.max(Math.abs(du), Math.abs(dv));
@@ -90,7 +90,7 @@ Object.assign(WorldGen.prototype, {
     }
     return false;
   },
-  // ---- the temple: enclosure, pylon, court with colonnades, hypostyle hall, sanctuary, obelisks, avenue
+  // the temple: enclosure, pylon, court with colonnades, hypostyle hall, sanctuary, obelisks, avenue
   dyTempleColumn(u, v, x, z, set, c) {
     const T = DY_TEM, H = SEA + 3;
     if (u < T.u0 - 6 || u > T.u1 + 14 || v < T.v0 - 6 || v > T.v1 + 6) return false;
@@ -169,7 +169,7 @@ Object.assign(WorldGen.prototype, {
     }
     return true;
   },
-  // ---- the quarry: terraces cut into rose granite, an unfinished obelisk still in its trench
+  // the quarry: terraces cut into rose granite, an unfinished obelisk still in its trench
   dyQuarryColumn(u, v, x, z, set, c) {
     const qd = Math.hypot(u - DY_QUARRY[0], v - DY_QUARRY[1]);
     if (qd > 48) return false;
@@ -188,7 +188,7 @@ Object.assign(WorldGen.prototype, {
     if (steps > 0 && rand01(u, v, 64, this.seed) < 0.02) set(floor + 1, B.rubble);
     return true;
   },
-  // ---- riverside: quay, jetties, barges, irrigated fields, papyrus
+  // riverside: quay, jetties, barges, irrigated fields, papyrus
   dyRiverColumn(u, v, x, z, set, get, c) {
     const ru = dynRiverU(v), du = u - ru;
     const T = DY_TEM;

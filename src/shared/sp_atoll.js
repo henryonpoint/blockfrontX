@@ -13,7 +13,7 @@ Object.assign(WorldGen.prototype, {
     if (Math.hypot(u, v) > 380) return;
     const H = AT_H, R = AT_RW;
     const g = Math.floor(c.h);
-    // ---- runway: concrete with a centre line, threshold bars and edge lights
+    // runway: concrete with a centre line, threshold bars and edge lights
     if (u >= R.u0 && u <= R.u1 && v >= R.v0 && v <= R.v1) {
       const cu = (R.u0 + R.u1) / 2;
       let id = B.concrete;
@@ -75,7 +75,7 @@ Object.assign(WorldGen.prototype, {
         return;
       }
     }
-    // ---- coastal guns: a concrete pit, a heavy gun on its mount, an ammunition bunker behind
+    // coastal guns: a concrete pit, a heavy gun on its mount, an ammunition bunker behind
     for (const [gu, gv, dir] of AT_GUNS) {
       const du = u - gu, dv = v - gv, d = Math.hypot(du, dv);
       if (d > 12) continue;
@@ -108,7 +108,7 @@ Object.assign(WorldGen.prototype, {
         return;
       }
     }
-    // ---- the pier into the lagoon
+    // the pier into the lagoon
     if (Math.abs(v - 20) <= 2 && u > -232 && u < -186) {
       if (g < SEA + 1) {
         set(SEA + 1, B.oak_planks);
@@ -118,7 +118,7 @@ Object.assign(WorldGen.prototype, {
       }
       return;
     }
-    // ---- a wrecked freighter on the reef: listing hull, broken back, rust
+    // a wrecked freighter on the reef: listing hull, broken back, rust
     {
       const du = u + 95, dv = v - 175;
       if (Math.abs(du) <= 6 && Math.abs(dv) <= 30) {
@@ -137,7 +137,7 @@ Object.assign(WorldGen.prototype, {
         return;
       }
     }
-    // ---- beaches: wire, pillboxes facing the sea, palms do the rest
+    // beaches: wire, pillboxes facing the sea, palms do the rest
     if (c.island > 0.5 && g >= SEA && g <= SEA + 3 && u < -330 && ((v % 3) + 3) % 3 === 0 && rand01(u, v, 73, this.seed) < 0.6) set(g + 1, B.barbed_wire);
   },
   atHangarColumn(u, v, set, H) {

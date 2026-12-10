@@ -2684,7 +2684,7 @@ Object.assign(WorldGen.prototype, {
     const P = this.icPlan(a);
     const bu = icBluffU(this, v);
     const gy = Math.floor(c.h);
-    // -------- the beach: hedgehogs, stakes, wire at the shingle line
+    // the beach: hedgehogs, stakes, wire at the shingle line
     if (u > bu + 26 && u < 266) {
       const cu = Math.floor((u - bu) / 8), cv = Math.floor(v / 7);
       const k = rand01(cu, cv, 41, this.seed);
@@ -2709,12 +2709,12 @@ Object.assign(WorldGen.prototype, {
       return;
     }
     if (u >= 266) return;
-    // -------- the bluff edge: double wire with posts
+    // the bluff edge: double wire with posts
     if (u > bu - 5 && u < bu - 2 && c.urban < 0.3) {
       const line = Math.abs(u - (bu - 3.5)) < 0.6;
       if (line) { set(gy + 1, ((v % 5) + 5) % 5 === 0 ? B.oak_log : B.barbed_wire); }
     }
-    // -------- bunkers
+    // bunkers
     for (const b of P.bunkers) {
       if (u < b.u0 - 1 || u > b.u1 + 1 || v < b.v0 - 1 || v > b.v1 + 1) continue;
       const floor = b.gy - 1, roof = floor + 5;
@@ -2742,7 +2742,7 @@ Object.assign(WorldGen.prototype, {
     }
     // gun barrels of the casemates poke out over the bluff
     for (const b of P.bunkers) if (b.kind === 'case' && v === b.v && u > b.u1 && u <= b.u1 + 3) set(b.gy + 2, B.steel_beam);
-    // -------- trench line with sandbag parapets, timber revetments and communication trenches to the bunkers
+    // trench line with sandbag parapets, timber revetments and communication trenches to the bunkers
     if (c.urban < 0.3 && u > bu - 60 && u < bu - 6) {
       const tu = icTrenchU(this, v), d = u - tu;
       let trench = Math.abs(d) <= 1 ? 1 : Math.abs(d) === 2 ? 2 : 0;
@@ -2754,7 +2754,7 @@ Object.assign(WorldGen.prototype, {
       if (trench === 2) { set(gy - 1, B.oak_planks); set(gy, B.oak_planks); if (d === 2 || d === 3) { set(gy + 1, B.sandbags); if (rand01(u, v, 48, this.seed) < 0.4) set(gy + 2, B.sandbags); } return; }
       if (d === 3 && rand01(u, v, 49, this.seed) < 0.75) { set(gy + 1, B.sandbags); return; }
     }
-    // -------- the town
+    // the town
     const [tu0, tv0] = IC_TOWN;
     const td = Math.hypot(u - tu0, v - tv0);
     if (td < IC_TOWN_R + 6) {
@@ -2775,7 +2775,7 @@ Object.assign(WorldGen.prototype, {
       if (wd < 1.8) { set(H, B.water); set(H - 1, B.water); set(H + 1, wd > 0.9 ? B.cobble : 0); }
       return;
     }
-    // -------- the airstrip: steel planking runway, taxiway, huts, tower, revetments
+    // the airstrip: steel planking runway, taxiway, huts, tower, revetments
     const S = IC_STRIP;
     if (u >= S.u0 - 30 && u <= S.u1 + 34 && v >= S.v0 - 12 && v <= S.v1 + 30) {
       const H = SEA + 19;
@@ -2831,7 +2831,7 @@ Object.assign(WorldGen.prototype, {
       if (u === S.u1 + 4 && (v === S.v0 + 7 || v === S.v0 + 8)) set(H + 7, B.terracotta);
       return;
     }
-    // -------- hedgerow fields
+    // hedgerow fields
     if (u > -460 && u < bu - 44 && c.urban < 0.2) {
       const wobU = this.sD.n2(v / 37, 3.3) * 5, wobV = this.sD.n2(u / 41, 7.7) * 5;
       const fu = (u + 400 + wobU) / 54, fv = (v + 600 + wobV) / 42;
@@ -2898,7 +2898,7 @@ const DY_QUARRY = [-310, 120];
 
 Object.assign(WorldGen.prototype, {
   dyH0() { return SEA + 8; },
-  // ---- pyramid: courses, casing, ramp, scaffolds, passage and chamber
+  // pyramid: courses, casing, ramp, scaffolds, passage and chamber
   dyPyramidColumn(u, v, set) {
     const P = DY_PYR, H0 = this.dyH0();
     const du = u - P.u, dv = v - P.v, d = Math.max(Math.abs(du), Math.abs(dv));
@@ -2978,7 +2978,7 @@ Object.assign(WorldGen.prototype, {
     }
     return false;
   },
-  // ---- the temple: enclosure, pylon, court with colonnades, hypostyle hall, sanctuary, obelisks, avenue
+  // the temple: enclosure, pylon, court with colonnades, hypostyle hall, sanctuary, obelisks, avenue
   dyTempleColumn(u, v, x, z, set, c) {
     const T = DY_TEM, H = SEA + 3;
     if (u < T.u0 - 6 || u > T.u1 + 14 || v < T.v0 - 6 || v > T.v1 + 6) return false;
@@ -3057,7 +3057,7 @@ Object.assign(WorldGen.prototype, {
     }
     return true;
   },
-  // ---- the quarry: terraces cut into rose granite, an unfinished obelisk still in its trench
+  // the quarry: terraces cut into rose granite, an unfinished obelisk still in its trench
   dyQuarryColumn(u, v, x, z, set, c) {
     const qd = Math.hypot(u - DY_QUARRY[0], v - DY_QUARRY[1]);
     if (qd > 48) return false;
@@ -3076,7 +3076,7 @@ Object.assign(WorldGen.prototype, {
     if (steps > 0 && rand01(u, v, 64, this.seed) < 0.02) set(floor + 1, B.rubble);
     return true;
   },
-  // ---- riverside: quay, jetties, barges, irrigated fields, papyrus
+  // riverside: quay, jetties, barges, irrigated fields, papyrus
   dyRiverColumn(u, v, x, z, set, get, c) {
     const ru = dynRiverU(v), du = u - ru;
     const T = DY_TEM;
@@ -3195,7 +3195,7 @@ Object.assign(WorldGen.prototype, {
     for (let i = 1; i < ps.length; i++) if (t <= ps[i].t) { const a = ps[i - 1], b = ps[i], f = (t - a.t) / (b.t - a.t); return lerp(a.y, b.y, f) - Math.sin(f * Math.PI) * Math.min(6, (b.t - a.t) * P.L * 0.04); }
     return ps[ps.length - 1].y;
   },
-  // ---- the dam: gravity section with a stepped downstream face, crest road, spillway, intake towers,
+  // the dam: gravity section with a stepped downstream face, crest road, spillway, intake towers,
   //      an inspection gallery and the powerhouse at its toe
   fsDamColumn(u, v, x, z, set, c) {
     const vc = frostValleyV(u), dv = v - vc;
@@ -3258,7 +3258,7 @@ Object.assign(WorldGen.prototype, {
     if (Math.abs(dv - 16) <= 1 && u < -255 && top >= gy && top <= gy + 30) { set(gy, B.concrete); if (top > gy + 2) { set(gy + 1, 0); set(gy + 2, 0); } }
     return true;
   },
-  // ---- the cable car
+  // the cable car
   fsCableColumn(u, v, x, z, set, c) {
     const P = this.fsPlan();
     const du = u - P.A[0], dv = v - P.A[1];
@@ -3301,7 +3301,7 @@ Object.assign(WorldGen.prototype, {
     }
     return hit;
   },
-  // ---- the fortress on the peak: curtain wall, round towers, gatehouse, barracks, keep with a radar dome
+  // the fortress on the peak: curtain wall, round towers, gatehouse, barracks, keep with a radar dome
   fsFortColumn(u, v, x, z, set, c) {
     const F = FS_FORT, du = u - F.u, dv = v - F.v, r = Math.hypot(du, dv);
     if (r > 46) return false;
@@ -3417,7 +3417,7 @@ Object.assign(WorldGen.prototype, {
     if (Math.hypot(u, v) > 380) return;
     const H = AT_H, R = AT_RW;
     const g = Math.floor(c.h);
-    // ---- runway: concrete with a centre line, threshold bars and edge lights
+    // runway: concrete with a centre line, threshold bars and edge lights
     if (u >= R.u0 && u <= R.u1 && v >= R.v0 && v <= R.v1) {
       const cu = (R.u0 + R.u1) / 2;
       let id = B.concrete;
@@ -3479,7 +3479,7 @@ Object.assign(WorldGen.prototype, {
         return;
       }
     }
-    // ---- coastal guns: a concrete pit, a heavy gun on its mount, an ammunition bunker behind
+    // coastal guns: a concrete pit, a heavy gun on its mount, an ammunition bunker behind
     for (const [gu, gv, dir] of AT_GUNS) {
       const du = u - gu, dv = v - gv, d = Math.hypot(du, dv);
       if (d > 12) continue;
@@ -3512,7 +3512,7 @@ Object.assign(WorldGen.prototype, {
         return;
       }
     }
-    // ---- the pier into the lagoon
+    // the pier into the lagoon
     if (Math.abs(v - 20) <= 2 && u > -232 && u < -186) {
       if (g < SEA + 1) {
         set(SEA + 1, B.oak_planks);
@@ -3522,7 +3522,7 @@ Object.assign(WorldGen.prototype, {
       }
       return;
     }
-    // ---- a wrecked freighter on the reef: listing hull, broken back, rust
+    // a wrecked freighter on the reef: listing hull, broken back, rust
     {
       const du = u + 95, dv = v - 175;
       if (Math.abs(du) <= 6 && Math.abs(dv) <= 30) {
@@ -3541,7 +3541,7 @@ Object.assign(WorldGen.prototype, {
         return;
       }
     }
-    // ---- beaches: wire, pillboxes facing the sea, palms do the rest
+    // beaches: wire, pillboxes facing the sea, palms do the rest
     if (c.island > 0.5 && g >= SEA && g <= SEA + 3 && u < -330 && ((v % 3) + 3) % 3 === 0 && rand01(u, v, 73, this.seed) < 0.6) set(g + 1, B.barbed_wire);
   },
   atHangarColumn(u, v, set, H) {
@@ -6509,6 +6509,19 @@ function paintLayerBX(name, m, s) {
         m.splat(cx, cy, rad * 1.6, rad * 1.6, 0, (i, a, b) => { const d = Math.sqrt(a * a + b * b) * 1.6; if (d > 1.6) return; const bowl = d < 1 ? -(1 - d * d) * 0.12 : Math.max(0, 1 - (d - 1) / 0.6) * 0.035; m.h[i] += bowl * (rad * 18); m.mul(i, d < 1 ? 0.94 : 1.04); });
       }
       txPebbles(m, s + 4, 220, 0.003, 0.016, [[96, 94, 92], [120, 118, 114], [70, 70, 70], [150, 148, 142]], 0.5, 0.2, { dome: 0.16, rough: 0.9 });
+      // a trail of boot prints with ribbed treads pressed into the dust
+      const fr = mulberry32(s + 9);
+      const tx0 = fr(), ty0 = fr(), ta = fr() * 6.283;
+      for (let k = 0; k < 7; k++) {
+        const side = k & 1 ? 1 : -1, cx = tx0 + Math.cos(ta) * k * 0.085 - Math.sin(ta) * side * 0.022, cy = ty0 + Math.sin(ta) * k * 0.085 + Math.cos(ta) * side * 0.022;
+        m.splat(cx, cy, 0.034, 0.014, ta, (i, a, b) => {
+          const d = a * a + b * b;
+          if (d > 1) return;
+          const tread = Math.abs(Math.sin(a * 14)) > 0.55 ? 0.03 : 0;
+          m.h[i] = Math.min(m.h[i], 0.4 + tread + (1 - Math.sqrt(1 - d)) * 0.08);
+          m.mul(i, 0.9 + tread * 2);
+        });
+      }
       return [2.6, 1.4];
     }
     case 'lunar_rock': {
@@ -11533,6 +11546,8 @@ const Areas = {
       if (id === 'dynasty') wk = 'clear';
       if (WEATHER[wk] && Game.weather.kind !== wk && (prev || wk !== 'clear')) Game.setWeather(wk, !prev);
     }
+    // arriving on the Moon, you look up at the Earth
+    if (id === 'moon' && !prev && Game.player) { const p = Game.player; p.yaw = p.camYaw = Math.atan2(-EARTH_DIR.x, -EARTH_DIR.z); p.pitch = p.camPitch = 0.22; }
     for (const fn of this._enter) { try { fn(id, prev); } catch (e) { console.error(e); } }
   },
   // runs right after ASHLAR's applyEnvironment: area fog and grade on top of the hour and the weather

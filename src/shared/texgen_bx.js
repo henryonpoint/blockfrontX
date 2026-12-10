@@ -356,6 +356,19 @@ function paintLayerBX(name, m, s) {
         m.splat(cx, cy, rad * 1.6, rad * 1.6, 0, (i, a, b) => { const d = Math.sqrt(a * a + b * b) * 1.6; if (d > 1.6) return; const bowl = d < 1 ? -(1 - d * d) * 0.12 : Math.max(0, 1 - (d - 1) / 0.6) * 0.035; m.h[i] += bowl * (rad * 18); m.mul(i, d < 1 ? 0.94 : 1.04); });
       }
       txPebbles(m, s + 4, 220, 0.003, 0.016, [[96, 94, 92], [120, 118, 114], [70, 70, 70], [150, 148, 142]], 0.5, 0.2, { dome: 0.16, rough: 0.9 });
+      // a trail of boot prints with ribbed treads pressed into the dust
+      const fr = mulberry32(s + 9);
+      const tx0 = fr(), ty0 = fr(), ta = fr() * 6.283;
+      for (let k = 0; k < 7; k++) {
+        const side = k & 1 ? 1 : -1, cx = tx0 + Math.cos(ta) * k * 0.085 - Math.sin(ta) * side * 0.022, cy = ty0 + Math.sin(ta) * k * 0.085 + Math.cos(ta) * side * 0.022;
+        m.splat(cx, cy, 0.034, 0.014, ta, (i, a, b) => {
+          const d = a * a + b * b;
+          if (d > 1) return;
+          const tread = Math.abs(Math.sin(a * 14)) > 0.55 ? 0.03 : 0;
+          m.h[i] = Math.min(m.h[i], 0.4 + tread + (1 - Math.sqrt(1 - d)) * 0.08);
+          m.mul(i, 0.9 + tread * 2);
+        });
+      }
       return [2.6, 1.4];
     }
     case 'lunar_rock': {

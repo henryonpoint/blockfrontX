@@ -35,7 +35,7 @@ Object.assign(WorldGen.prototype, {
     for (let i = 1; i < ps.length; i++) if (t <= ps[i].t) { const a = ps[i - 1], b = ps[i], f = (t - a.t) / (b.t - a.t); return lerp(a.y, b.y, f) - Math.sin(f * Math.PI) * Math.min(6, (b.t - a.t) * P.L * 0.04); }
     return ps[ps.length - 1].y;
   },
-  // ---- the dam: gravity section with a stepped downstream face, crest road, spillway, intake towers,
+  // the dam: gravity section with a stepped downstream face, crest road, spillway, intake towers,
   //      an inspection gallery and the powerhouse at its toe
   fsDamColumn(u, v, x, z, set, c) {
     const vc = frostValleyV(u), dv = v - vc;
@@ -98,7 +98,7 @@ Object.assign(WorldGen.prototype, {
     if (Math.abs(dv - 16) <= 1 && u < -255 && top >= gy && top <= gy + 30) { set(gy, B.concrete); if (top > gy + 2) { set(gy + 1, 0); set(gy + 2, 0); } }
     return true;
   },
-  // ---- the cable car
+  // the cable car
   fsCableColumn(u, v, x, z, set, c) {
     const P = this.fsPlan();
     const du = u - P.A[0], dv = v - P.A[1];
@@ -141,7 +141,7 @@ Object.assign(WorldGen.prototype, {
     }
     return hit;
   },
-  // ---- the fortress on the peak: curtain wall, round towers, gatehouse, barracks, keep with a radar dome
+  // the fortress on the peak: curtain wall, round towers, gatehouse, barracks, keep with a radar dome
   fsFortColumn(u, v, x, z, set, c) {
     const F = FS_FORT, du = u - F.u, dv = v - F.v, r = Math.hypot(du, dv);
     if (r > 46) return false;

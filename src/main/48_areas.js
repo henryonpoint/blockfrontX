@@ -167,6 +167,8 @@ const Areas = {
       if (id === 'dynasty') wk = 'clear';
       if (WEATHER[wk] && Game.weather.kind !== wk && (prev || wk !== 'clear')) Game.setWeather(wk, !prev);
     }
+    // arriving on the Moon, you look up at the Earth
+    if (id === 'moon' && !prev && Game.player) { const p = Game.player; p.yaw = p.camYaw = Math.atan2(-EARTH_DIR.x, -EARTH_DIR.z); p.pitch = p.camPitch = 0.22; }
     for (const fn of this._enter) { try { fn(id, prev); } catch (e) { console.error(e); } }
   },
   // runs right after ASHLAR's applyEnvironment: area fog and grade on top of the hour and the weather

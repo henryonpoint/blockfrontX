@@ -140,7 +140,7 @@ Object.assign(WorldGen.prototype, {
     const P = this.icPlan(a);
     const bu = icBluffU(this, v);
     const gy = Math.floor(c.h);
-    // -------- the beach: hedgehogs, stakes, wire at the shingle line
+    // the beach: hedgehogs, stakes, wire at the shingle line
     if (u > bu + 26 && u < 266) {
       const cu = Math.floor((u - bu) / 8), cv = Math.floor(v / 7);
       const k = rand01(cu, cv, 41, this.seed);
@@ -165,12 +165,12 @@ Object.assign(WorldGen.prototype, {
       return;
     }
     if (u >= 266) return;
-    // -------- the bluff edge: double wire with posts
+    // the bluff edge: double wire with posts
     if (u > bu - 5 && u < bu - 2 && c.urban < 0.3) {
       const line = Math.abs(u - (bu - 3.5)) < 0.6;
       if (line) { set(gy + 1, ((v % 5) + 5) % 5 === 0 ? B.oak_log : B.barbed_wire); }
     }
-    // -------- bunkers
+    // bunkers
     for (const b of P.bunkers) {
       if (u < b.u0 - 1 || u > b.u1 + 1 || v < b.v0 - 1 || v > b.v1 + 1) continue;
       const floor = b.gy - 1, roof = floor + 5;
@@ -198,7 +198,7 @@ Object.assign(WorldGen.prototype, {
     }
     // gun barrels of the casemates poke out over the bluff
     for (const b of P.bunkers) if (b.kind === 'case' && v === b.v && u > b.u1 && u <= b.u1 + 3) set(b.gy + 2, B.steel_beam);
-    // -------- trench line with sandbag parapets, timber revetments and communication trenches to the bunkers
+    // trench line with sandbag parapets, timber revetments and communication trenches to the bunkers
     if (c.urban < 0.3 && u > bu - 60 && u < bu - 6) {
       const tu = icTrenchU(this, v), d = u - tu;
       let trench = Math.abs(d) <= 1 ? 1 : Math.abs(d) === 2 ? 2 : 0;
@@ -210,7 +210,7 @@ Object.assign(WorldGen.prototype, {
       if (trench === 2) { set(gy - 1, B.oak_planks); set(gy, B.oak_planks); if (d === 2 || d === 3) { set(gy + 1, B.sandbags); if (rand01(u, v, 48, this.seed) < 0.4) set(gy + 2, B.sandbags); } return; }
       if (d === 3 && rand01(u, v, 49, this.seed) < 0.75) { set(gy + 1, B.sandbags); return; }
     }
-    // -------- the town
+    // the town
     const [tu0, tv0] = IC_TOWN;
     const td = Math.hypot(u - tu0, v - tv0);
     if (td < IC_TOWN_R + 6) {
@@ -231,7 +231,7 @@ Object.assign(WorldGen.prototype, {
       if (wd < 1.8) { set(H, B.water); set(H - 1, B.water); set(H + 1, wd > 0.9 ? B.cobble : 0); }
       return;
     }
-    // -------- the airstrip: steel planking runway, taxiway, huts, tower, revetments
+    // the airstrip: steel planking runway, taxiway, huts, tower, revetments
     const S = IC_STRIP;
     if (u >= S.u0 - 30 && u <= S.u1 + 34 && v >= S.v0 - 12 && v <= S.v1 + 30) {
       const H = SEA + 19;
@@ -287,7 +287,7 @@ Object.assign(WorldGen.prototype, {
       if (u === S.u1 + 4 && (v === S.v0 + 7 || v === S.v0 + 8)) set(H + 7, B.terracotta);
       return;
     }
-    // -------- hedgerow fields
+    // hedgerow fields
     if (u > -460 && u < bu - 44 && c.urban < 0.2) {
       const wobU = this.sD.n2(v / 37, 3.3) * 5, wobV = this.sD.n2(u / 41, 7.7) * 5;
       const fu = (u + 400 + wobU) / 54, fv = (v + 600 + wobV) / 42;
