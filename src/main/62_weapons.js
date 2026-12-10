@@ -484,10 +484,10 @@ const Weapons = {
     if (d.model.startsWith('rocket') || d.model === 'plasma') { hx = 0.15; hy = -0.15; hz = -0.3; }
     if (melee) { hx = 0.2; hy = -0.24; hz = -0.4; rx = info.rh.axisZ ? 0.05 : 0.55; ry = info.rh.axisZ ? 0.12 : -0.15; rz = info.rh.axisZ ? 0 : -0.25; }
     if (thrown) { hx = 0.16; hy = -0.17; hz = -0.32; rx = 0.2; }
-    if (info.bow) { hx = -0.02; hy = -0.07; hz = -0.42; rz = 0.32; ry = 0.08; }
+    if (info.bow) { hx = -0.07; hy = -0.06; hz = -0.62; rz = 0.3; ry = 0.1; }
     const ax = 0, ay = -info.sightY, az = -info.adsDist - 0.16 - info.sightZ;
     let x = lerp(hx, ax, ae), y = lerp(hy, ay, ae), z = lerp(hz, az, ae);
-    if (info.bow) { x = lerp(hx, -0.03, ae); y = lerp(hy, -0.02, ae); z = lerp(hz, -0.4, ae); }
+    if (info.bow) { x = lerp(hx, -0.05, ae); y = lerp(hy, -0.03, ae); z = lerp(hz, -0.58, ae); }
     x += this._sx * (1 - ae * 0.7) + Math.cos(ph) * 0.012 * bob + Math.sin(t * 1.1) * 0.002 * (1 - ae);
     y += this._sy * (1 - ae * 0.7) - Math.abs(Math.sin(ph)) * 0.012 * bob + Math.sin(t * 1.7) * 0.003 * (1 - ae) - player.landOff * -0.08;
     // sprint carry
@@ -536,7 +536,7 @@ const Weapons = {
     if (vm.larm) { vm.larm.position.set(lhx, lhy, lhz + (d.pump && st.boltT >= 0 ? Math.sin(clamp(st.boltT / 0.5, 0, 1) * Math.PI) * 0.09 : 0)); vm.larm.visible = true; }
     if (info.bow) {
       const dr = st.draw;
-      vm.rarm.position.set(0, 0, dr * 0.48);
+      vm.rarm.position.set(0.012, -0.02, 0.05 + dr * 0.43);
       // the string pulls back to a V with the hand: each half turns about its bow tip
       const D = dr * 0.48;
       for (const [mesh, ty] of [[vm.extra, 0.72], [vm.bolt, -0.72]]) {

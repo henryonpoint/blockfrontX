@@ -26,13 +26,13 @@ export default async ({ page, url, ready, run, shot, check, logs }) => {
       pts: Bt.points.map(p => p.name + ':' + p.owner + ':' + p.progress.toFixed(2)), shots: A.Ballistics.nextId, modes: S.list.reduce((m, s) => { const k = s.inVehicle ? 'drive' : s.brain ? s.brain.mode : '-'; m[k] = (m[k] || 0) + 1; return m; }, {}), nav: Nav.served, nan, err: window.__lastError ? String(window.__lastError).slice(0, 400) : null, veh: window.VEH ? VEH.list.length : 0 };`;
   console.log('battle0', JSON.stringify(await run(`G.player.mode = 'creative'; ` + stat)));
   const p0 = await run(`return A.Soldiers.list.slice(0, 5).map(s => s.pos.toArray().map(v => +v.toFixed(1)))`);
-  for (let i = 0; i < 5; i++) { console.log(JSON.stringify(await run(`BX.simulate(10); ` + stat))); await check(); }
+  for (let i = 0; i < 12; i++) { console.log(JSON.stringify(await run(`BX.simulate(10); ` + stat))); await check(); }
   const p1 = await run(`return A.Soldiers.list.slice(0, 5).map(s => s.pos.toArray().map(v => +v.toFixed(1)))`);
   console.log('moved', JSON.stringify(p0), JSON.stringify(p1));
   console.log('idle', JSON.stringify(await run(`return A.Soldiers.list.filter(s => s.brain && s.brain.mode === 'idle').map(s => [s.team, s.squad && s.squad.id, s.squad && s.squad.objIdx, !!s.brain.objective, A.Battle.squads.includes(s.squad)])`)));
-  await run(`const p = G.player; const b = A.Battle.bases[1]; p.pos.copy(b); p.yaw = 0; p.pitch = -0.12; p.selected = 8; G.player.mode = 'creative';
+  await run(`const b0 = A.Battle.bases[1]; const b = A.Battle.ground(b0.x + 8, b0.z + 8); const p = G.player; p.pos.copy(b); p.yaw = 0; p.pitch = -0.12; p.selected = 8; G.player.mode = 'creative';
     const list = A.Soldiers.list.filter(s => !s.dead && !s.inVehicle).slice(0, 3);
-    list.forEach((s, i) => { s.brain.think = () => { s.physics(1/30, 0, 0, 0, false); }; s.pos.copy(A.Battle.ground(b.x - 1.5 + i * 1.6, b.z - 4 - i * 0.7)); s.yaw = Math.PI + 0.5 - i * 0.4; s.aiming = i !== 1; s.pitch = 0; });
+    list.forEach((s, i) => { s.brain.think = () => { s.physics(1/30, 0, 0, 0, false); }; s.pos.copy(A.Battle.ground(b.x - 1.5 + i * 1.6, b.z - 4.5 - i * 0.7)); s.yaw = Math.PI + 0.5 - i * 0.4; s.aiming = i !== 1; s.pitch = 0; });
     return 1`);
   await page.waitForTimeout(6000);
   await shot('c_soldier');
