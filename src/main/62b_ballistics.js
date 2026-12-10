@@ -149,8 +149,8 @@ const Ballistics = {
   // ---------------------------------------------------------------- simulation at the fixed tick
   fixed(dt) {
     this.fxBudget = Q.name === 'low' ? 10 : 18;
-    if (!this.active.length) return;
     this._refreshTargets();
+    if (!this.active.length) return;
     const w = Game.world;
     for (let i = this.active.length - 1; i >= 0; i--) {
       const p = this.active[i];

@@ -120,7 +120,8 @@ class Brain {
     let best = null, bd = range;
     // nearest few enemies only
     const cand = [];
-    for (const t of Ballistics.targets.length ? Ballistics.targets : BX.damageables()) {
+    Ballistics._refreshTargets();
+    for (const t of Ballistics.targets) {
       if (!t.alive() || t.civilian || t.team === s.team || t.team === 0 || t.kind === 'creature' && t.team !== 3) continue;
       if (t.isPlayer && (Game.player.mode !== 'survival' || (window.VEH && VEH.seated))) continue;
       const d = Math.hypot(t.pos.x - s.pos.x, t.pos.z - s.pos.z);

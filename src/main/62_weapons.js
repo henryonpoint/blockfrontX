@@ -477,15 +477,15 @@ const Weapons = {
     player.lookDX = 0; player.lookDY = 0;
     // hip and aim poses
     const melee = d.kind === 'melee', thrown = d.kind === 'throw' || d.kind === 'c4';
-    let hx = 0.12, hy = -0.13, hz = -0.21, rx = 0, ry = 0.02, rz = 0;
-    if (info.pistol) { hx = 0.13; hy = -0.13; hz = -0.33; }
-    if (d.heavy) { hx = 0.14; hy = -0.15; hz = -0.2; }
+    let hx = 0.15, hy = -0.165, hz = -0.36, rx = 0, ry = 0.035, rz = 0;
+    if (info.pistol) { hx = 0.14; hy = -0.15; hz = -0.42; }
+    if (d.heavy) { hx = 0.16; hy = -0.18; hz = -0.34; }
     if (d.model === 'minigun') { hx = 0.16; hy = -0.2; hz = -0.28; ry = 0.06; }
-    if (d.model.startsWith('rocket') || d.model === 'plasma') { hx = 0.13; hy = -0.13; hz = -0.16; }
+    if (d.model.startsWith('rocket') || d.model === 'plasma') { hx = 0.15; hy = -0.15; hz = -0.3; }
     if (melee) { hx = 0.2; hy = -0.24; hz = -0.4; rx = info.rh.axisZ ? 0.05 : 0.55; ry = info.rh.axisZ ? 0.12 : -0.15; rz = info.rh.axisZ ? 0 : -0.25; }
     if (thrown) { hx = 0.16; hy = -0.17; hz = -0.32; rx = 0.2; }
     if (info.bow) { hx = -0.02; hy = -0.07; hz = -0.42; rz = 0.32; ry = 0.08; }
-    const ax = 0, ay = -info.sightY, az = -info.adsDist - info.sightZ;
+    const ax = 0, ay = -info.sightY, az = -info.adsDist - 0.16 - info.sightZ;
     let x = lerp(hx, ax, ae), y = lerp(hy, ay, ae), z = lerp(hz, az, ae);
     if (info.bow) { x = lerp(hx, -0.03, ae); y = lerp(hy, -0.02, ae); z = lerp(hz, -0.4, ae); }
     x += this._sx * (1 - ae * 0.7) + Math.cos(ph) * 0.012 * bob + Math.sin(t * 1.1) * 0.002 * (1 - ae);
