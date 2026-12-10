@@ -17,7 +17,7 @@
 */
 
 // categories for the menu; rover and lander count as space vehicles
-const V_CATS = [['ground', 'Cars and trucks'], ['armor', 'Armor'], ['air', 'Aircraft'], ['sea', 'Boats'], ['space', 'Space'], ['special', 'Odd and fun']];
+const V_CATS = [['ground', 'Cars and trucks'], ['armor', 'Armor'], ['air', 'Aircraft'], ['sea', 'Boats'], ['space', 'Space'], ['ancient', 'Ancient'], ['special', 'Odd and fun']];
 function vCat(def) {
   if (def.cat) return def.cat;
   if (def.phys === 'tracked') return 'armor';
@@ -181,8 +181,11 @@ Object.assign(VEH, {
   depot(center) {
     const g = window.__ashlar.Game, world = g.world;
     const placed = [];
-    const moon = this.gravityScale < 0.5;
-    const want = moon ? ['rover', 'lander'] : ['jeep', 'tank', 'fighter', 'heli'];
+    const area = this.currentArea(), set = this.eraVehicles(area);
+    const moon = area === 'moon';
+    // the area's own vehicles: up to four on land or in the air, and one boat if the set has one and water is near
+    const want = set.filter((k) => this.types[k].phys !== 'boat').slice(0, 4);
+    const boatType = set.find((k) => this.types[k].phys === 'boat');
     const p = center || g.player.pos;
     // a ring of candidate spots 10 to 40 m from the spawn, away from the view direction's first few metres
     const used = [];
@@ -195,9 +198,10 @@ Object.assign(VEH, {
         const a = (i / 16) * Math.PI * 2 + r * 0.37, x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r;
         if (used.some((u) => Math.hypot(u[0] - x, u[1] - z) < u[2] + Math.max(hl, hw) + 2) || !vNoVehicle(x, p.y, z, Math.max(hl, hw))) continue;
         const yaw = Math.atan2(-(p.x - x), -(p.z - z)) + Math.PI / 2;
-        const gy = vFootprint(world, x, z, p.y, yaw, hw, hl, ht, key === 'fighter' ? 0.6 : 1.1);
+        const plane = def.phys === 'plane';
+        const gy = vFootprint(world, x, z, p.y, yaw, hw, hl, ht, plane ? 0.6 : 1.1);
         if (gy === null) continue;
-        if (key === 'fighter') { let ok = true; for (let d = 4; d < 60 && ok; d += 4) { const gx = x - Math.sin(yaw) * d, gz = z - Math.cos(yaw) * d, gg = vGroundAt(world, gx, gz, gy); if (gg === null || Math.abs(gg - gy) > 1 || !vClearBox(world, gx, gg, gz, yaw, 5.5, 1, 3)) ok = false; } if (!ok) continue; }
+        if (plane) { let ok = true; for (let d = 4; d < 60 && ok; d += 4) { const gx = x - Math.sin(yaw) * d, gz = z - Math.cos(yaw) * d, gg = vGroundAt(world, gx, gz, gy); if (gg === null || Math.abs(gg - gy) > 1 || !vClearBox(world, gx, gg, gz, yaw, 5.5, 1, 3)) ok = false; } if (!ok) continue; }
         best = [x, gy, z, yaw];
       }
       if (!best) continue;
@@ -206,7 +210,7 @@ Object.assign(VEH, {
       placed.push(v);
     }
     // a boat at the nearest water, if there is any close by
-    if (!moon) { const bd = this.types.speedboat; const w = vFindWater(world, p, 1.4, 3.4, 60); if (w && bd) placed.push(this.spawn('speedboat', V3(w.x, w.y, w.z), 0, { team: 1 })); }
+    if (!moon && boatType) { const bb = this.model(boatType).bbox; const w = vFindWater(world, p, Math.min(4, Math.max(-bb.mn.x, bb.mx.x)), Math.min(10, Math.max(-bb.mn.z, bb.mx.z)), 70); if (w) placed.push(this.spawn(boatType, V3(w.x, w.y, w.z), 0, { team: 1 })); }
     return placed;
   },
 
@@ -311,7 +315,7 @@ Object.assign(VEH, {
     const L = [];
     if (seat.index === 0 || !gun) {
       if (ph === 'wheeled' || ph === 'tracked') L.push(['W S', 'drive and reverse'], ['A D', ph === 'tracked' ? 'turn the hull' : 'steer'], ['Space', 'handbrake']);
-      else if (ph === 'plane') L.push(['Mouse', 'point where to fly'], ['W S', 'throttle'], ['A D', 'rudder'], ['Z X', 'roll'], ['Space', 'brakes'], ['G', 'gear'], ['M', 'classic keys']);
+      else if (ph === 'plane') L.push(['Mouse', 'point where to fly'], ['Shift / C', 'throttle up / down'], ['W', 'throttle up on the runway'], ['S or mouse up', 'pull up and take off'], ['W S A D', 'nudge the aim (arrows too)'], ['Z X', 'roll'], ['Space', 'brakes'], ['G', 'gear'], ['M', 'realistic flying']);
       else if (ph === 'heli') L.push(['Mouse', 'turn'], ['W S A D', 'tilt and fly'], ['Space', 'climb'], ['Shift', 'descend']);
       else if (ph === 'boat') { L.push(['W S', 'throttle'], ['A D', 'rudder']); if (v.def.hull && v.def.hull.sub) L.push(['C Space', 'dive and rise'], ['F', 'surface']); }
       else if (ph === 'rocket') L.push(['Space', 'ignite, then stage'], ['W S A D', 'steer the climb']);
@@ -321,7 +325,7 @@ Object.assign(VEH, {
     }
     if (gun) { L.push(['Left mouse', seat.weapons[0].label]); if (seat.weapons[1]) L.push(['Right mouse', seat.weapons[1].label]); }
     if (seat.turret) L.push(['Mouse', 'aim']);
-    L.push(['V', 'view'], ['E', 'get out']);
+    L.push(['V', VEH.camMode === 'cockpit' ? 'outside view' : 'cockpit view'], ['E', 'get out']);
     if (v.seats.length > 1) L.push(['1 to ' + Math.min(9, v.seats.length), 'change seat']);
     L.push(['H', 'hide these hints']);
     return L;

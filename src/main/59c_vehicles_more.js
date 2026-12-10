@@ -9,9 +9,9 @@ function vRunningGear(vb, o) {
   const wheels = [];
   for (let i = 0; i < n; i++) {
     const z = lerp(z0, z1, i / (n - 1));
-    vb.lathe([[r, -0.13], [r, 0.13]], 16, { kind: VK.tyre, py: 0 }, [tx, H + 0.02, z], [0, Math.PI / 2, 0]);
-    for (const e of [-1, 1]) vb.lathe([[r * 0.84, e * 0.135], [r * 0.34, e * 0.15], [0.001, e * 0.165]], 12, { kind: VK.paint, py: -1 }, [tx, H + 0.02, z], [0, Math.PI / 2, 0]);
-    wheels.push({ x: tx, y: H + 0.02, z, r, w: half * 2, steer: 0, drive: 1, side: s });
+    // road wheels spin as separate meshes (see roadWheels), unless the caller wants them drawn into the hull
+    if (o.static) vRoadWheel(vb, r, [tx, H + 0.02, z]);
+    wheels.push({ x: tx, y: H + 0.02, z, r, w: half * 2, steer: 0, drive: 1, side: s, road: !o.static });
   }
   const zf = z0 - r * 1.6, zr = z1 + r * 1.5;
   vb.lathe([[r, -0.12], [r, 0.12]], 12, { kind: VK.steel, color: [0.2, 0.2, 0.19] }, [tx, H + r * 1.3, zf], [0, Math.PI / 2, 0]);
@@ -34,6 +34,12 @@ function vRunningGear(vb, o) {
     acc += len;
   }
   return wheels;
+}
+// one rubber-rimmed road wheel with dished hubs, axle along X
+function vRoadWheel(vb, r, c = [0, 0, 0]) {
+  vb.lathe([[r, -0.13], [r, 0.13]], 16, { kind: VK.tyre, py: 0 }, c, [0, Math.PI / 2, 0]);
+  for (const e of [-1, 1]) vb.lathe([[r * 0.84, e * 0.135], [r * 0.34, e * 0.15], [0.001, e * 0.165]], 12, { kind: VK.paint, py: -1 }, c, [0, Math.PI / 2, 0]);
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; vb.box([0.16, Math.cos(a) * r * 0.55, Math.sin(a) * r * 0.55], [0.012, 0.025, 0.025], { kind: VK.steel, color: [0.3, 0.3, 0.28], detail: true }); }
 }
 // a gun tube with a muzzle brake along -Z from the origin
 function vGunTube(vb, len, r, o = {}) {
@@ -297,8 +303,22 @@ VModels.halftrack = () => {
     vb.lathe([[0.1, 0], [0.11, 0.03], [0.001, 0.05]], 12, { kind: VK.lamp, color: [1, 0.95, 0.85], emissive: 14 }, [s * 0.55, H + 0.9, -2.9], [0, Math.PI, 0]);
   }
   // the open body with sloped armour sides
-  vb.rings([[[-1.05, H + 0.35, -1.4], [1.05, H + 0.35, -1.4], [0.98, H + 1.45, -1.4], [-0.98, H + 1.45, -1.4]], [[-1.05, H + 0.35, 2.4], [1.05, H + 0.35, 2.4], [0.98, H + 1.45, 2.4], [-0.98, H + 1.45, 2.4]]], P, [true, true]);
-  vb.box([0, H + 1.46, 0.5], [0.9, 0.02, 1.8], { kind: VK.interior });            // floor seen from above (the inside)
+  // the open body: armour plates sloping in, a rear door, benches inside and a floor you can see into
+  const tilt = (sx) => [[Math.cos(0.08), sx * Math.sin(0.08), 0], [-sx * Math.sin(0.08), Math.cos(0.08), 0], [0, 0, 1]];
+  for (const s of [-1, 1]) {
+    vb.box([s * 1.0, H + 0.9, 0.5], [0.035, 0.56, 1.92], P, tilt(-s));
+    vb.box([s * 0.98, H + 1.47, 0.5], [0.06, 0.025, 1.92], { kind: VK.paint, py: -1 });                 // rolled top edge
+    vb.box([s * 0.7, H + 0.72, 0.6], [0.2, 0.04, 1.6], { kind: VK.interior });                          // benches
+    vb.box([s * 0.88, H + 0.95, 0.6], [0.03, 0.22, 1.6], { layer: LAYER.leather, color: [0.3, 0.25, 0.18], kind: VK.plain });
+    for (let i = 0; i < 5; i++) vb.box([s * 1.04, H + 0.9, -0.9 + i * 0.7], [0.012, 0.5, 0.012], { kind: VK.paint, py: -1, detail: true });   // plate joints
+  }
+  vb.box([0, H + 0.9, -1.4], [1.0, 0.56, 0.035], P);                                                       // front bulkhead
+  vb.box([0, H + 0.9, 2.42], [1.0, 0.56, 0.035], P);                                                       // rear plate with a door
+  vb.box([0, H + 0.85, 2.46], [0.4, 0.45, 0.012], { kind: VK.paint, py: -1 });
+  vb.box([0.3, H + 0.85, 2.48], [0.03, 0.06, 0.02], { kind: VK.steel, color: [0.25, 0.25, 0.24], detail: true });
+  vb.box([0, H + 0.36, 0.5], [0.98, 0.03, 1.92], { kind: VK.interior });                                   // the floor inside
+  vb.box([0, H + 0.33, 0.5], [1.02, 0.04, 1.95], P);                                                       // the hull bottom
+  for (let i = 0; i < 3; i++) vb.bbox([-0.6 + i * 0.6, H + 0.5, 2.15], [0.18, 0.12, 0.15], 0.03, { kind: VK.paint, py: -1, color: [0.38, 0.4, 0.3] });   // ammo boxes
   vb.glassQuad([[-0.7, H + 1.45, -1.42], [0.7, H + 1.45, -1.42], [0.65, H + 1.85, -1.5], [-0.65, H + 1.85, -1.5]], [0.82, 0.88, 0.9], 0.2);
   for (const s of [-1, 1]) { vb.decal([s * 1.04, H + 0.95, 0.8], [s, 0.05, 0], [0, 1, 0], [0.6, 0.6], 1); vb.decal([s * 1.03, H + 0.95, -0.6], [s, 0.05, 0], [0, 1, 0], [0.45, 0.32], 100 + 33); }
   for (const s of [-1, 1]) for (let i = 0; i < 3; i++) vb.bbox([s * 0.65, H + 1.75, 0.0 + i * 0.75], [0.22, 0.05, 0.25], 0.04, { kind: VK.canvas, color: [0.42, 0.4, 0.3] });
@@ -545,14 +565,14 @@ VEH.define('transport', { name: 'Pelican transport', blurb: 'carries ten', model
 VEH.define('heavytank', { name: 'Bastion heavy tank', blurb: 'slow, very tough, huge gun', model: VModels.heavytank, phys: 'tracked', mass: 52000, health: 2800, armor: 0.32, susp: 0.32, power: 240000, vmax: 8.5, steer: 0, turnRate: 0.45, turnTorque: 6, drag: 4, grip: 1.1, ram: 4, ramSpeed: 1.0, crashDamage: 0.8, sound: 'tank', idleHz: 14, topHz: 44, loud: 1.5, exhaust: [0.7, 2.4, 3.4], engine: [0, 2.0, 2.4], lampPos: [0, 2.0, -3.8], paint: [[0.36, 0.36, 0.3], [0.28, 0.27, 0.22], [0.2, 0.2, 0.17]], camo: 0.8, clearance: 0.8, wreckPower: 5, closed: true, dusty: 1.4, gears: 5, com: [0, 1.2, 0],
   seats: [{ role: 'commander', eye: [0.5, 3.7, 0.3], aimCam: true, turret: { yaw: 'turret', pitch: 'gun', rate: 0.42, minPitch: -0.12, maxPitch: 0.3, camOnGun: [-0.4, 0.45, -0.2] }, weapons: [{ name: 'main', label: '128 mm', kind: 'shell', rate: 0.14, speed: 560, dmg: 520, power: 2.8, part: 'gun', muzzles: [[0, 0, -5.4]], recoil: 2600, ammo: 30, caliber: 4 }, MG('gun', [0.32, 0.05, -0.65], { button: 2, label: 'coax', rate: 9 })] }, { role: 'loader', eye: [-0.5, 3.6, 0.6], figure: [-0.5, 2.55, 0.6] }],
   cam: { dist: 13, height: 3.4 } });
-VEH.define('mbt', { name: 'Aegis main battle tank', blurb: 'fast, stabilised gun', model: VModels.mbt, phys: 'tracked', mass: 55000, health: 2400, armor: 0.3, susp: 0.38, power: 520000, vmax: 18, steer: 0, turnRate: 0.85, turnTorque: 7, drag: 3.5, grip: 1.2, ram: 4, ramSpeed: 1.0, crashDamage: 0.8, sound: 'jet', idleHz: 40, topHz: 90, loud: 1.2, exhaust: [0.9, 1.7, 4.0], engine: [0, 1.6, 3.0], lampPos: [0, 1.6, -4.2], paint: SAND, camo: 0.6, wear: 0.25, dirt: 0.4, clearance: 0.6, wreckPower: 5, closed: true, dusty: 1.6, gears: 4, com: [0, 1.0, 0], stepH: 1.3,
+VEH.define('mbt', { name: 'Aegis main battle tank', blurb: 'fast, stabilised gun', model: VModels.mbt, phys: 'tracked', mass: 55000, health: 2400, armor: 0.3, susp: 0.38, power: 520000, vmax: 18, steer: 0, turnRate: 0.85, turnTorque: 7, drag: 3.5, grip: 1.2, ram: 4, ramSpeed: 1.0, crashDamage: 0.8, sound: 'jet', idleHz: 40, topHz: 90, loud: 1.2, exhaust: [0.9, 1.7, 4.0], engine: [0, 1.6, 3.0], lampPos: [0, 1.6, -4.2], paint: SAND, camo: 0.6, wear: 0.25, dirt: 0.4, clearance: 0.6, wreckPower: 5, closed: true, dusty: 1.6, gears: 4, com: [0, 1.0, 0],
   seats: [{ role: 'commander', eye: [0.7, 2.9, 0.3], aimCam: true, turret: { yaw: 'turret', pitch: 'gun', rate: 1.2, minPitch: -0.15, maxPitch: 0.35, camOnGun: [-0.75, 0.55, 1.5] }, weapons: [{ name: 'main', label: '120 mm', kind: 'shell', rate: 0.22, speed: 900, dmg: 460, power: 2.4, part: 'gun', muzzles: [[0, 0, -5.75]], recoil: 2000, ammo: 40, caliber: 3.5 }, MG('gun', [0.3, 0.05, -0.65], { button: 2, label: 'coax', rate: 12 })] }, { role: 'gunner', eye: [-0.7, 2.8, -0.6], figure: [-0.7, 1.75, -0.6] }],
   cam: { dist: 12, height: 3.0 } });
 VEH.define('artillery', { name: 'Thunderhead self-propelled gun', blurb: 'long range arcing shells', model: VModels.artillery, phys: 'tracked', mass: 26000, health: 1300, armor: 0.6, susp: 0.32, power: 140000, vmax: 10, steer: 0, turnRate: 0.6, turnTorque: 6, drag: 4, grip: 1.1, ram: 3, ramSpeed: 1.4, crashDamage: 1, sound: 'tank', idleHz: 16, topHz: 50, loud: 1.3, exhaust: [0.55, 1.6, -2.4], engine: [0, 1.6, -1.6], lampPos: [0, 1.7, -3.2], paint: OLIVE, camo: 0.8, clearance: 0.75, wreckPower: 4.5, dusty: 1.2, gears: 5,
   seats: [{ role: 'gun layer', eye: [0.5, 3.0, 1.5], aimCam: true, camDist: 13, turret: { yaw: 'mount', pitch: 'gun', rate: 0.5, yawLimit: 0.45, minPitch: -0.05, maxPitch: 0.95 }, weapons: [{ name: 'howitzer', label: '150 mm howitzer', kind: 'shell', rate: 0.12, speed: 230, dmg: 600, power: 3.8, part: 'gun', muzzles: [[0, 0, -4.65]], recoil: 3000, ammo: 24, caliber: 5 }] }, { role: 'driver', eye: [0, 2.0, -2.2] }, { role: 'loader', eye: [-0.6, 2.9, 1.8], figure: [-0.6, 1.95, 1.8] }],
   cam: { dist: 12, height: 3.2 } });
 VEH.define('halftrack', { name: 'Mule half-track', blurb: 'troop carrier with an MG', model: VModels.halftrack, phys: 'wheeled', halfTrack: true, mass: 7800, health: 800, armor: 0.75, susp: 0.3, power: 36000, vmax: 17, steer: 0.5, drag: 2, antiRoll: 2.4, grip: 1.35, ram: 2, ramSpeed: 3, sound: 'piston', idleHz: 20, topHz: 76, exhaust: [0.8, 1.0, -1.6], engine: [0, 1.2, -2.2], lampPos: [0, 1.4, -3.0], paint: OLIVE, camo: 0.5, clearance: 0.7, wreckPower: 3, gears: 4,
-  seats: [{ role: 'driver', eye: [-0.45, 2.45, -1.0], figure: [-0.45, 1.7, -1.0] }, { role: 'gunner', eye: [0, 3.1, 2.2], figure: [0, 2.15, 2.1], camDist: 8, turret: { yaw: 'gun', pitch: 'gun', rate: 3, minPitch: -0.3, maxPitch: 0.7 }, weapons: [MG('gun', [0, 0.07, -0.76], { label: 'heavy MG', dmg: 12, rate: 9 })] }].concat([0, 1, 2, 3, 4, 5].map((i) => ({ role: 'troops', eye: [(i % 2 ? 0.65 : -0.65), 2.5, -0.1 + Math.floor(i / 2) * 0.75], figure: [(i % 2 ? 0.65 : -0.65), 1.75, -0.1 + Math.floor(i / 2) * 0.75], figureYaw: i % 2 ? Math.PI / 2 : -Math.PI / 2 }))),
+  seats: [{ role: 'driver', eye: [-0.45, 2.1, -1.0], figure: [-0.45, 1.35, -1.0] }, { role: 'gunner', eye: [0, 3.1, 2.2], figure: [0, 2.15, 2.1], camDist: 8, turret: { yaw: 'gun', pitch: 'gun', rate: 3, minPitch: -0.3, maxPitch: 0.7 }, weapons: [MG('gun', [0, 0.07, -0.76], { label: 'heavy MG', dmg: 12, rate: 9 })] }].concat([0, 1, 2, 3, 4, 5].map((i) => ({ role: 'troops', eye: [(i % 2 ? 0.65 : -0.65), 2.1, -0.1 + Math.floor(i / 2) * 0.75], figure: [(i % 2 ? 0.65 : -0.65), 1.35, -0.1 + Math.floor(i / 2) * 0.75], figureYaw: i % 2 ? Math.PI / 2 : -Math.PI / 2 }))),
   cam: { dist: 9, height: 2.7 } });
 
 VEH.define('destroyer', { name: 'Tidewarden destroyer', blurb: 'two gun turrets and an AA mount', model: VModels.destroyer, phys: 'boat', mass: 260000, health: 6000, armor: 0.5, power: 1.5e6, vmax: 15, turn: 0.1, bank: 0.04, keel: 2.6, hullDrag: 0.1, sound: 'boat', idleHz: 12, topHz: 34, loud: 2, hearDist: 700, engine: [0, 4.5, 3], lampPos: [0, 7.5, -8.9], paint: GREY_BLUE, wear: 0.4, dirt: 0.2, ram: 3, ramSpeed: 2, com: [0, 1.6, 0], closed: true, wreckPower: 6, probeCount: 70,
