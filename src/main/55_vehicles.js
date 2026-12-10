@@ -479,6 +479,7 @@ const VEH = {
       // parked vehicles wait for their chunk; anything in the air keeps flying over terrain still streaming in
       if (!world.isLoaded(cx, cz)) { if (v.onGround || v.asleep || !V_AIR[v.def.phys] || !v.flown || v.pos.y < v.lastGroundY + 3) { if (this.seated && this.seated.v === v) this._visual(v, dt, world, cam); continue; } }
       else { if (!v.onGround && v.speed > 8) v.flown = true; if ((v.age * 4 | 0) !== ((v.age - dt) * 4 | 0)) v.lastGroundY = world.surfaceY(cx, cz); }
+      if (v.netProxy && window.NetSync) { NetSync.proxyStep(v, dt); this._damageState(v, dt, world); this._visual(v, dt, world, cam); continue; } // BX: driven by the host over the network
       if (v.asleep) { if (v.driver || v.vel.lengthSq() > 0.01) v.asleep = false; else { this._visual(v, dt, world, cam); continue; } }
       if (v.remote) { this._remoteStep(v, dt); this._damageState(v, dt, world); this._weapons(v, dt); this._visual(v, dt, world, cam); continue; }
       this._seatInputs(v, dt);
@@ -702,6 +703,7 @@ const VEH = {
   // ---------------------------------------------------------------- damage
   hit(v, amount, point, src) {
     if (!v || amount <= 0) return;
+    if (v.netProxy) { NetSync.vehHit(v, amount, point, src); return; } // BX: the host applies vehicle damage
     if (v.dead) { v.health -= amount; return; }
     v.asleep = false;
     v.health -= amount * (v.def.armor || 1);
@@ -825,9 +827,9 @@ const VEH = {
       if (!s.weapons || v.dead) continue;
       const inp = s.inp;
       // turrets and gun mounts follow the aim of whoever sits in this seat
-      if (s.turret) this._aimTurret(v, s, dt, s.occupant && (inp.player || inp.aim) ? inp.aimDir : null);
+      if (s.turret) this._aimTurret(v, s, dt, s.netCtl && s.netOwner ? s.netCtl.aimDir : s.occupant && (inp.player || inp.aim) ? inp.aimDir : null);
       if (!s.occupant) continue;
-      const ctl = inp;
+      const ctl = s.netCtl && s.netOwner ? s.netCtl : inp; // BX: a remote player in this seat
       for (let wi = 0; wi < s.weapons.length; wi++) {
         const w = s.weapons[wi];
         const pressed = w.button === 2 ? ctl.fire2 : ctl.fire1;

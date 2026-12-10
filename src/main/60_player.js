@@ -65,6 +65,7 @@ class Player {
     const space = K.has('Space') && !this.dead && game.state === 'playing';
     let speed = this.flying ? (this.sprinting ? 24 : 10.5) : this.crouching ? 1.5 : this.sprinting ? 6.1 : 4.25;
     if (this.inWater && !this.flying) speed = this.sprinting ? 3.4 : 2.4;
+    speed *= cheatMod('speed'); // BX: cheat console multiplier
     if (inLava && !this.flying) speed = 1.4;
     const accel = this.flying ? 7 : this.onGround ? 15 : this.inWater ? 5 : 2.4;
     const k = 1 - Math.exp(-accel * dt);
@@ -87,9 +88,9 @@ class Player {
       if (space && moving && !this.headWater && (this._blockedAhead(world, wx, wz))) this.vel.y = 6.4;
       this.peakY = null;
     } else {
-      this.vel.y -= 27 * dt * (window.Areas ? Areas.gravity : 1); // BX: low gravity on the Moon
+      this.vel.y -= 27 * dt * (window.Areas ? Areas.gravity : 1) * cheatMod('gravity'); // BX: Moon gravity and the cheat console
       this.vel.y = Math.max(this.vel.y, -62);
-      if (space && this.onGround) { this.vel.y = 8.35; this.onGround = false; this.exert(0.05); if (this.sprinting) { this.vel.x += wx * 0.8; this.vel.z += wz * 0.8; } }
+      if (space && this.onGround) { this.vel.y = 8.35 * cheatMod('jump'); /* BX: cheat console */ this.onGround = false; this.exert(0.05); if (this.sprinting) { this.vel.x += wx * 0.8; this.vel.z += wz * 0.8; } }
     }
     // crouching never walks off a ledge
     if (this.crouching && this.onGround) {
@@ -162,6 +163,7 @@ class Player {
   }
   damage(n, game, from, cause) {
     if (this.mode !== 'survival' || this.dead || n <= 0) return;
+    if (window.BX && BX.cheatFlag('god')) return; // BX: god mode
     if (from && this.invulnT > 0) return;
     this.invulnT = 0.5;
     this.health = Math.max(0, this.health - n); this.hurtT = 0.55; this.hurtRoll = (Math.random() < 0.5 ? -1 : 1) * 0.07;
