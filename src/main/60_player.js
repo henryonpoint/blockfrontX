@@ -35,6 +35,7 @@ class Player {
   }
 
   update(dt, game) {
+    if (window.VEH && VEH.seated) { VEH.riderUpdate(this, dt); return; } // BX: riding a vehicle replaces walking
     const world = game.world, K = this.keys;
     this.attackCd -= dt; this.useCd -= dt; this.hurtT = Math.max(0, this.hurtT - dt); this.invulnT -= dt;
     const px = Math.floor(this.pos.x), pz = Math.floor(this.pos.z);

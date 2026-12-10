@@ -1,0 +1,458 @@
+// ================================================================ vehicles: flight model, rotorcraft, rocket staging, lunar lander
+// Local frame for aircraft: nose -Z, up +Y, right +X. Positive local angular velocity x pitches the nose up,
+// negative z rolls right, negative y yaws right.
+
+// landing gear, skids and legs: short raycast springs with rolling or sliding friction
+function vGear(v, h, world, gear, o = {}) {
+  const st = v.state, d = v.def;
+  gear = v.gearPts || gear;
+  if (!st.gearS || st.gearS.length !== gear.length) st.gearS = gear.map(() => ({ comp: 0, prev: 0, contact: false, pt: V3() }));
+  const n = gear.length, susp = d.gearSusp || 0.35;
+  const k = d.gearK || (v.mass * 9.81 * Math.max(VEH.gravityScale, 0.3) / (n * 0.35 * susp)), c = 2 * 0.6 * Math.sqrt(k * v.mass / n);
+  const up = v.up(_v1).clone(), fwd = v.fwd(_v2).clone(), right = v.right(_v3).clone(), down = up.clone().negate();
+  let contacts = 0;
+  for (let i = 0; i < n; i++) {
+    const g = gear[i], s = st.gearS[i];
+    s.prev = s.comp;
+    if (o.retracted) { s.comp = 0; s.contact = false; continue; }
+    const len = susp + g.r;
+    const mount = v.toWorld(_v4.set(g.x, g.y + susp * 0.6, g.z)).clone();
+    const hit = vRay(world, mount, down, len);
+    if (!hit) { s.comp = 0; s.contact = false; continue; }
+    s.contact = true; contacts++;
+    s.comp = len - hit.t;
+    const N = Math.max(0, k * s.comp + c * (s.comp - s.prev) / h) * (s.comp > susp * 0.95 ? 2 : 1);
+    const P = mount.addScaledVector(down, hit.t); s.pt.copy(P);
+    const a = g.steer ? (o.steer || 0) * (d.gearSteer || 0.6) : 0;
+    const wf = fwd.clone().multiplyScalar(Math.cos(a)).addScaledVector(right, Math.sin(a));
+    const ws = right.clone().multiplyScalar(Math.cos(a)).addScaledVector(fwd, -Math.sin(a));
+    const vp = v.pointVel(P, _v5).clone();
+    const vlat = vp.dot(ws), vlong = vp.dot(wf);
+    const share = v.mass / n, mu = (o.mu || 0.9) * N;
+    const Fs = clamp(-vlat * share / h * 0.3, -mu, mu);
+    let Fl = -vlong * share * (o.rolling || 0.015);
+    if (o.brake || o.skid) Fl = clamp(-vlong * share / h * 0.3, -mu * (o.skid ? 1 : 0.7), mu * (o.skid ? 1 : 0.7));
+    v.addForceAt(up.clone().multiplyScalar(N), P);
+    v.addForceAt(wf.multiplyScalar(Fl).addScaledVector(ws, Fs), P.clone().addScaledVector(up, 0.15));
+    if (N > v.mass * 9.81 * 3 && s.prev < s.comp && (s.comp - s.prev) / h > 6) VEH.hit(v, (s.comp - s.prev) / h * 3, P, 'landing');
+  }
+  return contacts;
+}
+function vAirDensity(y) { return 1.225 * Math.exp(-Math.max(0, y - SEA) / 8500) * (VEH.gravityScale < 0.5 ? 0 : 1); }
+function vGroundHeight(world, p, max = 40) { const h = vRay(world, p, _v5.set(0, -1, 0), max); return h ? h.t : max; }
+
+// ---------------------------------------------------------------- fixed-wing aircraft
+VPhys.plane = {
+  init(v) { const st = v.state; st.thr = 0; st.gear = 1; st.gearDown = true; st.flaps = 0; st.stall = 0; st.aoa = 0; st.agl = 0; st.prop = 0; },
+  onEnter(v) { if (v.onGround) v.state.thr = 0; },
+  onKey(v, code) {
+    const st = v.state;
+    if (code === 'KeyG') { if (!st.gearDown || st.agl > 3 || !v.onGround) { st.gearDown = !st.gearDown; UI.toast(st.gearDown ? 'Gear down' : 'Gear up', 1.2); } return true; }
+    if (code === 'KeyF') { st.flaps = st.flaps ? 0 : 1; UI.toast(st.flaps ? 'Flaps down' : 'Flaps up', 1.2); return true; }
+    return false;
+  },
+  controls(v, c, V) {
+    const st = v.state, d = v.def, ctl = v.ctl;
+    const dt = 1 / 60;
+    _q.copy(v.quat).invert();
+    const w = v.angVel.clone().applyQuaternion(_q);
+    if (V.flightMode === 'mouse') {
+      st.thr = clamp(st.thr + c.fw * dt * 0.7, 0, 1);
+      ctl.boost = c.boost;
+      const ld = c.aimDir.clone().applyQuaternion(_q);
+      const pitchErr = Math.atan2(ld.y, -ld.z), yawErr = Math.atan2(ld.x, -ld.z);
+      const off = Math.acos(clamp(-ld.z, -1, 1));
+      const upL = VUP.clone().applyQuaternion(_q);
+      const bank = Math.atan2(-upL.x, upL.y);
+      // roll so the target sits above the nose, or level the wings when it is close to it
+      const wAim = sstep(0.04, 0.3, off);
+      let aimRoll = Math.atan2(ld.x, Math.abs(ld.y) + 0.05);
+      if (ld.y < 0 && off < 1.2) aimRoll = clamp(aimRoll, -0.9, 0.9);
+      const rollErr = lerp(-bank, aimRoll, wAim);
+      ctl.roll = clamp(rollErr * 2.4 - (-w.z) * 0.45, -1, 1);
+      ctl.pitch = clamp(pitchErr * 4.5 - w.x * 0.7, -1, 1);
+      if (st.aoa > d.stall * 0.85 && ctl.pitch > 0) ctl.pitch *= 0.3;
+      ctl.yaw = clamp(yawErr * 2.2 - (-w.y) * 0.4, -1, 1) * (v.onGround ? 1 : 0.5);
+      if (c.st) ctl.roll = c.st;
+      if (v.onGround) { ctl.roll = clamp(-bank * 2, -1, 1); if (v.speed < (d.vRotate || 30) * 0.9) ctl.pitch = Math.min(ctl.pitch, 0); }
+    } else {
+      st.thr = clamp(st.thr + ((c.boost ? 1 : 0) - (c.down ? 1 : 0)) * dt * 0.7, 0, 1);
+      ctl.boost = st.thr > 0.98 && c.boost;
+      ctl.pitch = -c.fw; ctl.roll = c.st; ctl.yaw = c.zx;
+    }
+    ctl.brake = c.up || (v.onGround && st.thr < 0.05 && v.speed < 3) ? 1 : 0;
+  },
+  step(v, h, world) {
+    const d = v.def, st = v.state, c = v.ctl;
+    const f = v.fwd(_v2).clone(), u = v.up(_v1).clone(), r = v.right(_v3).clone();
+    const V = v.vel.length();
+    const rho = vAirDensity(v.pos.y);
+    const healthK = v.dead ? 0 : clamp(v.health / v.maxHealth / 0.3, 0.4, 1);
+    // ground clearance for ground effect (checked at a lower rate)
+    st.aglT = (st.aglT || 0) - h; if (st.aglT <= 0) { st.aglT = 0.1; st.agl = vGroundHeight(world, v.pos.clone().add(V3(0, 0.5, 0)), 60) - 0.5; }
+    st.gear += ((st.gearDown ? 1 : 0) - st.gear) * (1 - Math.exp(-h * 1.2));
+    let alpha = 0, beta = 0;
+    if (V > 0.8) {
+      const vN = v.vel.clone().multiplyScalar(1 / V);
+      alpha = Math.atan2(-v.vel.dot(u), v.vel.dot(f));
+      beta = Math.atan2(v.vel.dot(r), v.vel.dot(f));
+      // lift curve with a soft stall
+      const a = alpha, sa = d.stall;
+      let CL = d.cl0 + d.cla * a;
+      if (Math.abs(a) > sa) CL = Math.sign(a) * (d.cl0 + d.cla * sa) * Math.max(0.35, 1 - (Math.abs(a) - sa) * 2.2);
+      if (Math.abs(a) > 1.2) CL *= Math.max(0, (Math.PI / 2 - Math.abs(a)) / 0.37);
+      CL += st.flaps * 0.45;
+      const span = d.span || 10;
+      const ge = st.agl < span ? 1 + 0.35 * Math.pow(1 - Math.max(0, st.agl) / span, 2) : 1;
+      const q = 0.5 * rho * V * V;
+      const liftDir = r.clone().cross(vN).normalize();
+      const L = q * d.wingArea * CL * ge * healthK;
+      const CD = d.cd0 + d.k * CL * CL / ge + st.gear * (d.gearDrag || 0.015) + st.flaps * 0.04 + (Math.abs(a) > sa ? 0.3 * (Math.abs(a) - sa) : 0) + (v.dead ? 0.05 : 0);
+      const D = q * d.wingArea * CD;
+      const Y = -q * d.wingArea * (d.side || 0.5) * beta;
+      v.addForce(liftDir.multiplyScalar(L).addScaledVector(vN, -D).addScaledVector(r, Y));
+      st.stall = Math.abs(a) > sa && V > 5 && !v.onGround ? 1 : 0;
+    }
+    st.aoa = alpha;
+    // thrust: propellers lose push at speed, jets hold it and add afterburner
+    const thr = v.dead ? 0 : st.thr;
+    v.throttleState = thr;
+    let T = d.thrust * thr * healthK;
+    if (d.sound === 'jet') { if (c.boost && thr > 0.9 && d.afterburner) T *= 1 + d.afterburner; T *= 0.85 + 0.15 * rho / 1.225; }
+    else T *= clamp(1.15 - V / (d.vmax * 1.25), 0.25, 1.15) * (rho / 1.225);
+    v.addForce(f.clone().multiplyScalar(T));
+    // control and stability moments, scaled by dynamic pressure
+    const q = 0.5 * rho * V * V, qRef = 0.5 * 1.225 * d.vRef * d.vRef;
+    const auth = clamp(q / qRef, 0.04, 1.5) * (v.dead ? 0.2 : 1);
+    _q.copy(v.quat).invert();
+    const w = v.angVel.clone().applyQuaternion(_q);
+    const R = d.rates;
+    const acc = V3(
+      c.pitch * R[0] * auth - w.x * (0.6 + auth * 2.2) - alpha * d.stab[0] * auth,
+      -c.yaw * R[1] * auth - w.y * (0.6 + auth * 1.6) - beta * d.stab[1] * auth,
+      -c.roll * R[2] * auth - w.z * (0.8 + auth * 2.4),
+    );
+    if (st.stall) { acc.z += Math.sin(v.age * 7.3 + v.id) * 1.4; acc.x -= 0.6; }
+    v.angVel.addScaledVector(acc.applyQuaternion(v.quat), h);
+    // landing gear (a belly slide when it is up)
+    const contacts = vGear(v, h, world, d.gear, { retracted: st.gear < 0.9, steer: c.yaw, brake: c.brake, rolling: 0.012, mu: 0.85 });
+    v.onGround = contacts > 0;
+    v.rpm += ((v.driver || thr > 0 ? 0.15 + thr * 0.85 + (c.boost && d.afterburner ? 0.15 : 0) : 0) - v.rpm) * (1 - Math.exp(-h * (d.sound === 'jet' ? 0.9 : 2)));
+    v.load = lerp(v.load, thr, 1 - Math.exp(-h * 3));
+  },
+  visual(v, dt, world) {
+    const d = v.def, st = v.state, c = v.ctl, N = v.nodes;
+    st.prop += v.rpm * dt * 70;
+    for (let i = 0; i < 4; i++) { const n = N['prop' + i]; if (n) for (const k of ['g', 's']) n[k].rotation.z = st.prop * (i % 2 && d.counterProps ? -1 : 1) + i; }
+    const set = (n, ax, a) => { if (N[n]) for (const k of ['g', 's', 'gl']) N[n][k].rotation[ax] = a; };
+    set('elevator', 'x', -c.pitch * 0.35); set('rudder', 'y', c.yaw * 0.35); set('aileronL', 'x', c.roll * 0.3); set('aileronR', 'x', -c.roll * 0.3);
+    set('flaps', 'x', st.flaps * 0.6);
+    // gear legs fold up into the wings or fuselage
+    if (N.gear) for (const k of ['g', 's']) { N.gear[k].scale.y = Math.max(0.02, st.gear); N.gear[k].visible = st.gear > 0.05; }
+    if (N.bay) set('bay', 'z', v.ctl.fire2 ? 0 : 0);
+    if (N.canopy) for (const k of ['g', 's', 'gl']) N.canopy[k].position.z = N.canopy.at[2] + (v.driver ? 0 : 0.45);
+    // contrails at altitude, vapour off the wingtips in hard turns
+    const V = v.speed;
+    if (!v.dead && V > 40 && d.span) {
+      const g = Math.abs(v.state.aoa) * V * V / 900;
+      if (g > 3.5 || v.pos.y > 300) for (const s of [-1, 1]) { const tip = v.toWorld(_v4.set(s * d.span * 0.5, 0, 0.3)); Effects.parts.push({ type: 0, p: tip.clone(), v: v.vel.clone().multiplyScalar(0.02), s: 0.06, grow: 0.25, c: Effects.litColor([0.95, 0.96, 1], [0, 0, 0, 1]), a: 0.35, life: v.pos.y > 300 ? 4 : 0.6, age: 0, rot: 0, g: 0 }); }
+    }
+    // jet exhaust glow
+    if (d.nozzle && !v.dead) { const np = v.toWorld(_v4.fromArray(d.nozzle)); const ab = c.boost && st.thr > 0.9 && d.afterburner; const k = 0.3 + st.thr * 0.7; for (let i = 0; i < (ab ? 4 : 1); i++) Effects.parts.push({ type: 1, p: np.clone().addScaledVector(v.fwd(_v5), -i * 0.5), v: v.vel.clone(), s: (ab ? 0.45 : 0.18) * k, grow: -0.2, c: ab ? [40, 22, 9] : [8, 4, 2], a: 1, life: 0.05, age: 0, rot: 0, g: 0 }); v.lightList = ab ? [{ x: np.x, y: np.y, z: np.z, color: [1, 0.55, 0.2], power: 3, radius: 10, type: 1, held: true, flicker: 1 }] : null; }
+    v.shakeEngine = v.driver === 'player' ? (v.onGround ? v.speed * 0.03 : 0.15) + st.stall * 1.5 : 0;
+  },
+  hudInfo(v) {
+    const st = v.state, parts = [];
+    parts.push((VEH.flightMode === 'mouse' ? 'mouse aim' : 'classic') + ' (M)');
+    parts.push('gear ' + (st.gearDown ? 'down' : 'up') + ' (G)' + (st.flaps ? ' · flaps' : ''));
+    if (st.stall) parts.push('<span class="vh-warn">STALL</span>');
+    if (v.onGround && st.thr < 0.1) parts.push('W throttle up to take off');
+    return parts.join(' · ');
+  },
+};
+
+// ---------------------------------------------------------------- helicopters: easy on keyboard and mouse
+VPhys.heli = {
+  init(v) { v.state.rotor = 0; v.state.rotA = 0; v.state.tailA = 0; },
+  controls(v, c) { const ctl = v.ctl; ctl.fw = c.fw; ctl.st = c.st; ctl.up = c.up; ctl.down = c.down; ctl.boost = c.boost; ctl.zx = c.zx; },
+  step(v, h, world) {
+    const d = v.def, st = v.state, c = v.ctl;
+    const live = !!v.driver && !v.dead;
+    st.rotor += ((live ? 1 : 0) - st.rotor) * (1 - Math.exp(-h * (live ? 0.45 : 0.15)));
+    const up = v.up(_v1).clone();
+    // attitude: tilt toward the stick, heading toward the view
+    _e.setFromQuaternion(v.quat, 'YXZ');
+    const yaw = _e.y, pitch = _e.x, roll = _e.z;
+    const tilt = d.tilt || 0.38;
+    const wantPitch = -(c.fw || 0) * tilt * (c.boost ? 1.25 : 1), wantRoll = -(c.st || 0) * tilt * 0.85;
+    const wantYaw = v.driver === 'player' ? VEH.aim.yaw : yaw;
+    const k = st.rotor * (v.onGround && st.rotor < 0.9 ? 0.2 : 1);
+    const yawRate = clamp(wrapA(wantYaw - yaw) * 2.2, -1.6, 1.6);
+    const target = V3((wantPitch - pitch) * 3.2, yawRate, (wantRoll - roll) * 3.2);
+    // build target angular velocity in world space from Euler rates (good enough at modest tilts)
+    const qy = _q.setFromAxisAngle(VUP, yaw);
+    const wx = V3(1, 0, 0).applyQuaternion(qy).multiplyScalar(target.x);
+    const wz = v.fwd(_v4).clone().multiplyScalar(-target.z);
+    const wT = VUP.clone().multiplyScalar(target.y).add(wx).add(wz);
+    if (!v.onGround || st.rotor > 0.8) v.angVel.lerp(wT.multiplyScalar(k), 1 - Math.exp(-h * 4 * k));
+    // collective holds altitude unless asked to climb or sink
+    const g = 9.81 * VEH.gravityScale;
+    const vc = (c.up || 0) - (c.down || 0);
+    const hover = v.mass * g / Math.max(0.6, up.y);
+    st.aglT = (st.aglT || 0) - h; if (st.aglT <= 0) { st.aglT = 0.12; st.agl = vGroundHeight(world, v.pos.clone().add(V3(0, 0.3, 0)), 40) - 0.3; }
+    const ge = st.agl < d.rotorR * 2 ? 1 + 0.12 * (1 - st.agl / (d.rotorR * 2)) : 1;
+    const wantVy = vc * (d.climb || 7);
+    let T = hover + (wantVy - v.vel.y) * v.mass * 1.8;
+    T = clamp(T, 0, v.mass * g * 2.2) * st.rotor * st.rotor * ge * (v.dead ? 0.2 : clamp(v.health / v.maxHealth / 0.3, 0.5, 1));
+    if (!live && v.onGround) T = 0;
+    v.addForce(up.clone().multiplyScalar(T));
+    // body drag (more sideways and vertical than forward)
+    _q.copy(v.quat).invert();
+    const lv = v.vel.clone().applyQuaternion(_q);
+    const dr = V3(-lv.x * Math.abs(lv.x) * 0.9, -lv.y * Math.abs(lv.y) * 1.2, -lv.z * Math.abs(lv.z) * (d.dragZ || 0.35)).multiplyScalar(v.mass / 1000).applyQuaternion(v.quat);
+    v.addForce(dr.add(v.vel.clone().multiplyScalar(-v.mass * 0.08)));
+    const contacts = vGear(v, h, world, d.gear, { skid: !(c.fw || c.st) || st.rotor < 0.5, mu: 0.9 });
+    v.onGround = contacts > 0;
+    v.throttleState = clamp(T / Math.max(1, v.mass * g * 1.4), 0, 1);
+    v.rpm = st.rotor; v.load = lerp(v.load, 0.4 + Math.abs(vc) * 0.4 + Math.abs(c.fw || 0) * 0.2, 1 - Math.exp(-h * 3));
+  },
+  visual(v, dt, world) {
+    const d = v.def, st = v.state, N = v.nodes;
+    st.rotA += st.rotor * dt * 28; st.tailA += st.rotor * dt * 120;
+    for (const k of ['g', 's']) { if (N.rotor) N.rotor[k].rotation.y = -st.rotA; if (N.rotor2) N.rotor2[k].rotation.y = st.rotA + 0.4; if (N.tail) N.tail[k].rotation.x = st.tailA; }
+    // rotor wash kicks up dust and spray
+    if (st.rotor > 0.6 && st.agl < 14 && Math.random() < dt * 30) {
+      const a = Math.random() * 6.283, r = d.rotorR * (0.6 + Math.random() * 0.8);
+      const gp = V3(v.pos.x + Math.cos(a) * r, v.pos.y - st.agl, v.pos.z + Math.sin(a) * r);
+      const wl = waterSurface(world, gp.x, gp.z, gp.y + 1, U.uTime.value);
+      const id = world.getId(Math.floor(gp.x), Math.floor(gp.y - 0.5), Math.floor(gp.z));
+      const col = wl !== null ? [0.75, 0.8, 0.85] : id ? (Materials.avgLinear[BLOCKS[id].layers[0]] || [0.4, 0.35, 0.3]).map((x) => x * 1.3 + 0.03) : null;
+      if (col) { const l = world.getLight(Math.floor(gp.x), gp.y + 1, Math.floor(gp.z)); Effects.parts.push({ type: 0, p: V3(gp.x, (wl !== null ? wl : gp.y) + 0.3, gp.z), v: V3(Math.cos(a) * 6, 0.8, Math.sin(a) * 6), s: 0.4, grow: 1.2, c: Effects.litColor(col, l), a: 0.35 * (1 - st.agl / 14), life: 1.6, age: 0, rot: Math.random() * 6, g: -0.1 }); }
+    }
+    v.shakeEngine = v.driver === 'player' ? st.rotor * 0.35 : 0;
+  },
+  hudInfo(v) { return 'W S A D tilt · mouse turns · Space up · C down' + (v.state.rotor < 0.95 && v.driver ? ' · rotor ' + Math.round(v.state.rotor * 100) + '%' : ''); },
+};
+
+// ---------------------------------------------------------------- multi-stage rocket
+const VDebris = {
+  list: [],
+  add(nodes, v, vel) {
+    const g = new THREE.Group(), s = new THREE.Group();
+    for (const n of nodes) { n.g.updateMatrixWorld(true); const wm = n.g.matrixWorld.clone(); for (const [src, dst] of [[n.g, g], [n.s, s]]) for (const ch of [...src.children]) { const m = ch.clone(); m.matrix.copy(wm).multiply(ch.matrix); m.matrix.decompose(m.position, m.quaternion, m.scale); dst.add(m); } n.g.visible = n.s.visible = false; if (n.gl) n.gl.visible = false; }
+    Pipeline.scenes.gbuf.add(g); Pipeline.scenes.shadow.add(s);
+    this.list.push({ g, s, vel: vel.clone(), w: V3((Math.random() - 0.5) * 0.4, 0, (Math.random() - 0.5) * 0.4), age: 0, center: v.pos.clone() });
+  },
+  update(dt, world) {
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      const d = this.list[i];
+      d.age += dt;
+      d.vel.y -= 9.81 * VEH.gravityScale * dt; d.vel.multiplyScalar(1 - dt * 0.05 * vAirDensity(d.center.y));
+      const step = d.vel.clone().multiplyScalar(dt);
+      d.center.add(step);
+      for (const o of [d.g, d.s]) { for (const m of o.children) { m.position.add(step); m.position.sub(d.center); m.position.applyAxisAngle(V3(1, 0, 0), d.w.x * dt).applyAxisAngle(V3(0, 0, 1), d.w.z * dt); m.position.add(d.center); m.rotateOnWorldAxis(V3(1, 0, 0), d.w.x * dt); m.rotateOnWorldAxis(V3(0, 0, 1), d.w.z * dt); } }
+      if (solidAt(world, d.center.x, d.center.y, d.center.z) || d.center.y < SEA - 4 || d.age > 90) {
+        if (d.age < 90 && d.center.y > SEA - 4) VEH.explode(d.center.clone(), 2.5, null);
+        d.g.parent && d.g.parent.remove(d.g); d.s.parent && d.s.parent.remove(d.s); this.list.splice(i, 1);
+      }
+    }
+  },
+};
+VPhys.rocket = {
+  init(v) {
+    const d = v.def, st = v.state;
+    st.stage = 0; st.fuel = d.stages.map((s) => s.fuel); st.ignite = -1; st.lit = false; st.held = true; st.orbit = false; st.capsule = false; st.chute = 0;
+    st.padY = v.pos.y; st.heading = v.yaw; st.nudge = V3();
+    this._mass(v);
+    // the launch stand stays on the ground
+    const stand = new VB();
+    const P = { kind: VK.steel, color: [0.42, 0.42, 0.4] };
+    stand.lathe([[2.1, 0], [2.1, 0.5], [1.6, 0.6], [1.6, 0.0]], 24, { kind: VK.paint, py: -1, color: [0.55, 0.55, 0.52] });
+    for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.785; stand.tube([[Math.cos(a) * 1.9, 0.5, Math.sin(a) * 1.9], [Math.cos(a) * 1.2, 2.6, Math.sin(a) * 1.2]], 0.09, 6, P); stand.box([Math.cos(a) * 1.15, 2.7, Math.sin(a) * 1.15], [0.18, 0.18, 0.18], P); }
+    stand.decal([2.11, 0.28, 0], [1, 0, 0], [0, 1, 0], [1.2, 0.3], 3); stand.decal([-2.11, 0.28, 0], [-1, 0, 0], [0, 1, 0], [1.2, 0.3], 3);
+    // service tower beside the pad
+    for (const [x, z] of [[4.2, -0.8], [5.8, -0.8], [4.2, 0.8], [5.8, 0.8]]) stand.box([x, 13, z], [0.12, 13, 0.12], { kind: VK.paint, py: -1, color: [0.7, 0.26, 0.12] });
+    for (let y = 1; y < 26; y += 2.2) { stand.box([5.0, y, -0.8], [0.8, 0.06, 0.06], { kind: VK.paint, py: -1, color: [0.7, 0.26, 0.12], detail: true }); stand.box([5.0, y, 0.8], [0.8, 0.06, 0.06], { kind: VK.paint, py: -1, color: [0.7, 0.26, 0.12], detail: true }); stand.tube([[4.2, y, -0.8], [5.8, y + 2.2, -0.8]], 0.04, 4, { kind: VK.paint, py: -1, color: [0.7, 0.26, 0.12], detail: true }); stand.tube([[4.2, y, 0.8], [5.8, y + 2.2, 0.8]], 0.04, 4, { kind: VK.paint, py: -1, color: [0.7, 0.26, 0.12], detail: true }); }
+    for (const y of [9, 17, 23]) stand.box([3.1, y, 0], [1.1, 0.08, 0.5], { kind: VK.steel, color: [0.4, 0.4, 0.38] });
+    const b = stand.build();
+    const g = new THREE.Group(), s = new THREE.Group();
+    const m = new THREE.Mesh(b.full, VMat.mat); VMat.bindMesh(m, Object.assign({}, v.look, { paintA: V3(0.6, 0.6, 0.58), camo: 0, wear: 0.5 })); g.add(m);
+    s.add(new THREE.Mesh(b.lod, VMat.shadowMat));
+    for (const o of [g, s]) { o.position.copy(v.pos); o.quaternion.copy(v.quat); o.updateMatrixWorld(true); }
+    Pipeline.scenes.gbuf.add(g); Pipeline.scenes.shadow.add(s);
+    v.extraRoots = [g, s];
+    st.standLook = m.userData.look;
+  },
+  _mass(v) {
+    const d = v.def, st = v.state;
+    let m = d.payload;
+    for (let i = st.stage; i < d.stages.length; i++) m += d.stages[i].dry + st.fuel[i];
+    if (st.capsule) m = d.payload;
+    v.mass = m; const I = m * (st.capsule ? 2 : 40); v.invI.set(1 / I, 1 / (m * (st.capsule ? 2 : 3)), 1 / I);
+  },
+  onKey(v, code) {
+    const st = v.state;
+    if (code === 'Space') {
+      if (st.ignite < 0 && !st.lit) { st.ignite = 3.2; UI.toast('Ignition sequence: 3', 1); VAudio.beep && VAudio.beep(); return true; }
+      if (st.lit && !st.capsule && st.stage < v.def.stages.length - 1) { this._separate(v); return true; }
+      if (st.capsule && !st.chute) { st.chute = 0.01; return true; }
+      return true;
+    }
+    return false;
+  },
+  controls(v, c) { v.state.nudge.set(c.st, 0, c.fw); },
+  _separate(v) {
+    const d = v.def, st = v.state;
+    const part = d.stages[st.stage].part;
+    if (v.nodes[part]) VDebris.add([v.nodes[part]], v, v.vel.clone().add(v.up(V3()).multiplyScalar(-3)));
+    st.stage++;
+    this._mass(v);
+    UI.toast(st.stage < d.stages.length ? 'Stage ' + (st.stage + 1) + ' ignition' : 'Engines off', 1.6);
+    VAudio.boom(v.pos, 0.4);
+    for (let i = 0; i < 20; i++) Effects.parts.push({ type: 0, p: v.toWorld(V3((Math.random() - 0.5) * 2, d.stages[st.stage - 1].sepY || 0, (Math.random() - 0.5) * 2)), v: V3((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 6), s: 0.6, grow: 1.6, c: Effects.litColor([0.85, 0.85, 0.85], [0, 0, 0, 1]), a: 0.5, life: 3, age: 0, rot: 0, g: 0 });
+  },
+  step(v, h, world) {
+    const d = v.def, st = v.state;
+    const up = v.up(_v1).clone();
+    if (st.ignite > 0) { const before = Math.ceil(st.ignite); st.ignite -= h; const after = Math.ceil(st.ignite); if (after !== before && after > 0) UI.toast('Ignition sequence: ' + after, 1); if (st.ignite <= 0) { st.lit = true; st.ignite = 0; UI.toast('Liftoff', 1.6); } }
+    let T = 0;
+    if (st.lit && !st.capsule && st.stage < d.stages.length && !v.dead) {
+      const sg = d.stages[st.stage];
+      if (st.fuel[st.stage] > 0) { T = sg.thrust; st.fuel[st.stage] = Math.max(0, st.fuel[st.stage] - sg.burn * h); this._mass(v); }
+      else if (st.stage < d.stages.length - 1) this._separate(v);
+      else if (!st.orbit) { st.capsuleT = (st.capsuleT || 0) + h; if (st.capsuleT > 4) this._toCapsule(v); }
+    }
+    v.addForce(up.clone().multiplyScalar(T));
+    v.throttleState = T > 0 ? 1 : 0;
+    // held on the pad by clamps until thrust beats weight
+    const g = 9.81 * VEH.gravityScale;
+    if (st.held) { if (T > v.mass * g * 1.05) st.held = false; else { v.vel.set(0, 0, 0); v.angVel.set(0, 0, 0); v.force.set(0, 0, 0); v.torque.set(0, 0, 0); return; } }
+    // guidance: a gentle gravity turn toward the launch heading, nudged by the pilot
+    const alt = v.pos.y - st.padY;
+    if (!st.capsule) {
+      const pitchOver = clamp((alt - 150) / 2400, 0, 1) * 0.75 + st.nudge.z * 0.25;
+      const want = V3(-Math.sin(st.heading), 0, -Math.cos(st.heading)).multiplyScalar(Math.sin(pitchOver)).add(V3(0, Math.cos(pitchOver), 0));
+      want.addScaledVector(V3(Math.cos(st.heading), 0, -Math.sin(st.heading)), st.nudge.x * 0.2).normalize();
+      const err = up.clone().cross(want);
+      v.angVel.lerp(err.multiplyScalar(1.2), 1 - Math.exp(-h * 2));
+    } else {
+      // the capsule turns heat shield down and falls; the parachute opens low
+      const err = up.clone().cross(VUP);
+      v.angVel.lerp(err.multiplyScalar(1.5), 1 - Math.exp(-h * 1.5));
+      const agl = v.pos.y - (world.surfaceY(Math.floor(v.pos.x), Math.floor(v.pos.z)) + 1);
+      if (!st.chute && agl < 320 && v.vel.y < -5) { st.chute = 0.01; UI.toast('Parachute deployed', 1.6); }
+      if (st.chute) { st.chute = Math.min(1, st.chute + h * 0.5); v.addForce(v.vel.clone().multiplyScalar(-v.mass * 0.9 * st.chute * Math.min(1, v.vel.length() / 6))); }
+    }
+    // drag
+    const rho = vAirDensity(v.pos.y), sp = v.vel.length();
+    v.addForce(v.vel.clone().multiplyScalar(-0.5 * rho * (st.capsule ? 3 : 0.8) * (st.capsule ? 8 : 4) * sp));
+    if (!st.orbit && v.pos.y > VEH.orbitAlt) {
+      st.orbit = true;
+      UI.toast('Orbit reached', 3);
+      if (VEH.onReachOrbit) VEH.onReachOrbit(v); else { st.capsuleT = 0; this._toCapsule(v); }
+    }
+    const contacts = vGear(v, h, world, d.gear, { skid: true, mu: 1 });
+    v.onGround = contacts > 0;
+    if (v.onGround && st.capsule) { v.vel.multiplyScalar(0.9); v.angVel.multiplyScalar(0.8); }
+    v.rpm = T > 0 ? 1 : st.ignite > 0 ? 0.15 : 0; v.load = T > 0 ? 1 : 0;
+  },
+  _toCapsule(v) {
+    const d = v.def, st = v.state;
+    if (st.capsule) return;
+    const nodes = [];
+    for (let i = st.stage; i < d.stages.length; i++) if (v.nodes[d.stages[i].part]) nodes.push(v.nodes[d.stages[i].part]);
+    if (nodes.length) VDebris.add(nodes, v, v.vel.clone().add(v.up(V3()).multiplyScalar(-2)));
+    st.capsule = true; st.lit = false; st.stage = d.stages.length;
+    // the capsule becomes the whole vehicle: its own centre of mass, contact points and hull probes
+    const cy = d.capsuleY;
+    v.comL.set(0, cy + 1.1, 0);
+    v.gearPts = [[1.1, 0], [-1.1, 0], [0, 1.1], [0, -1.1]].map(([x, z]) => ({ x, y: cy + 0.15, z, r: 0.15 }));
+    v.probes = []; for (const y of [cy + 0.1, cy + 1.5, cy + 3.2]) for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2, r = y > cy + 3 ? 0.4 : 1.35; v.probes.push([Math.cos(a) * r, y, Math.sin(a) * r]); }
+    this._mass(v);
+    UI.toast('Capsule separated: returning to the surface', 3);
+  },
+  visual(v, dt, world) {
+    const d = v.def, st = v.state;
+    v.lightList = null;
+    if (v.nodes.chute) for (const k of ['g', 's']) { v.nodes.chute[k].visible = st.chute > 0; v.nodes.chute[k].scale.setScalar(Math.max(0.01, st.chute)); }
+    const burning = st.lit && !st.capsule && st.stage < d.stages.length && st.fuel[st.stage] > 0;
+    if (st.ignite > 0 && st.ignite < 1.5) { const n = v.toWorld(_v4.set(0, d.stages[0].nozzleY, 0)); for (let i = 0; i < 4; i++) Effects.parts.push({ type: 0, p: n.clone().add(V3((Math.random() - 0.5) * 2, 0, (Math.random() - 0.5) * 2)), v: V3((Math.random() - 0.5) * 8, 1, (Math.random() - 0.5) * 8), s: 0.8, grow: 2, c: Effects.litColor([0.85, 0.85, 0.85], [0.3, 0.2, 0.1, 1]), a: 0.4, life: 3, age: 0, rot: Math.random() * 6, g: -0.1 }); }
+    if (!burning) return;
+    // the plume: a white-hot core, an orange envelope, shock diamonds and a billowing smoke column
+    const sg = d.stages[st.stage];
+    const n = v.toWorld(_v4.set(0, sg.nozzleY, 0)).clone();
+    const down = v.up(_v5).clone().negate();
+    const rho = vAirDensity(v.pos.y) / 1.225;
+    const spread = 1 + (1 - rho) * 3;
+    for (let i = 0; i < 10; i++) {
+      const k = i / 10;
+      Effects.parts.push({ type: 1, p: n.clone().addScaledVector(down, k * 9 * spread), v: v.vel.clone().addScaledVector(down, 30), s: (sg.plume || 1) * (0.9 + k * 2.2 * spread), grow: 1.5, c: k < 0.25 ? [80, 70, 55] : [60, 26, 7].map((x) => x * (1 - k * 0.6)), a: 1, life: 0.05, age: 0, rot: 0, g: 0 });
+    }
+    for (let i = 0; i < 3; i++) Effects.parts.push({ type: 1, p: n.clone().addScaledVector(down, 1.2 + i * 1.6), v: v.vel.clone(), s: (sg.plume || 1) * 0.5, grow: 0, c: [90, 85, 70], a: 1, life: 0.04, age: 0, rot: 0, g: 0 });
+    const l = [0.25, 0.18, 0.12, 1];
+    const smokeN = rho > 0.3 ? 4 : 1;
+    for (let i = 0; i < smokeN; i++) Effects.parts.push({ type: 0, p: n.clone().addScaledVector(down, 6 + Math.random() * 6).add(V3((Math.random() - 0.5) * 2, 0, (Math.random() - 0.5) * 2)), v: v.vel.clone().multiplyScalar(0.25).addScaledVector(down, 8).add(V3((Math.random() - 0.5) * 3, 0, (Math.random() - 0.5) * 3)), s: 1.4 * spread, grow: 2.6 * spread, c: Effects.litColor([0.9, 0.88, 0.85], l), a: 0.5 * Math.max(rho, 0.25), life: 9, age: 0, rot: Math.random() * 6, g: -0.05 });
+    // ground blast while close to the pad
+    const agl = v.pos.y - st.padY;
+    if (agl < 40) for (let i = 0; i < 5; i++) { const a = Math.random() * 6.283; Effects.parts.push({ type: 0, p: V3(v.pos.x + Math.cos(a) * 3, st.padY + 0.5, v.pos.z + Math.sin(a) * 3), v: V3(Math.cos(a) * (14 + Math.random() * 10), 1 + Math.random() * 2, Math.sin(a) * (14 + Math.random() * 10)), s: 1.5, grow: 2.5, c: Effects.litColor([0.85, 0.83, 0.8], [0.6, 0.35, 0.15, 1]), a: 0.55, life: 7, age: 0, rot: Math.random() * 6, g: -0.05 }); }
+    v.lightList = [{ x: n.x + down.x * 3, y: n.y + down.y * 3, z: n.z + down.z * 3, color: [1, 0.62, 0.3], power: 26, radius: 60, type: 1, flicker: 0.9 + Math.random() * 0.15 }];
+    v.shakeEngine = v.driver === 'player' ? 2.5 * Math.max(0.3, rho) : 0;
+    if (VEH.seated && VEH.seated.v === v) VEH.shake(0.15 * rho, v);
+  },
+  hudInfo(v) {
+    const st = v.state, d = v.def;
+    if (st.held && st.ignite < 0) return 'Space to ignite · W S A D steer the climb';
+    if (st.capsule) return st.chute ? 'parachute open' : 'capsule falling · Space opens the parachute';
+    const f = st.stage < d.stages.length ? st.fuel[st.stage] / d.stages[st.stage].fuel : 0;
+    return 'stage ' + (st.stage + 1) + '/' + d.stages.length + ' · fuel ' + Math.round(f * 100) + '% · Space stages · orbit at ' + VEH.orbitAlt + ' m';
+  },
+};
+
+// ---------------------------------------------------------------- lunar lander: a main engine and attitude thrusters, any gravity
+VPhys.lander = {
+  init(v) { v.state.fuel = v.def.fuel; v.state.thr = 0; },
+  controls(v, c) { const ctl = v.ctl; ctl.fw = c.fw; ctl.st = c.st; ctl.up = c.up; ctl.down = c.down; ctl.boost = c.boost; },
+  step(v, h, world) {
+    const d = v.def, st = v.state, c = v.ctl;
+    const up = v.up(_v1).clone();
+    const live = !!v.driver && !v.dead && st.fuel > 0;
+    const g = 9.81 * VEH.gravityScale;
+    _e.setFromQuaternion(v.quat, 'YXZ');
+    const yaw = _e.y, pitch = _e.x, roll = _e.z;
+    if (live) {
+      const tilt = 0.32;
+      const wantYaw = v.driver === 'player' ? VEH.aim.yaw : yaw;
+      const target = V3((-(c.fw || 0) * tilt - pitch) * 2.4, clamp(wrapA(wantYaw - yaw) * 1.5, -1, 1), (-(c.st || 0) * tilt - roll) * 2.4);
+      const qy = _q.setFromAxisAngle(VUP, yaw);
+      const wT = VUP.clone().multiplyScalar(target.y).add(V3(1, 0, 0).applyQuaternion(qy).multiplyScalar(target.x)).add(v.fwd(_v4).clone().multiplyScalar(-target.z));
+      if (!v.onGround || c.up) v.angVel.lerp(wT, 1 - Math.exp(-h * 3));
+    }
+    // vertical speed hold: Space climbs, C sinks, nothing hovers
+    const vc = (c.up || 0) - (c.down || 0);
+    const wantVy = vc * 4 - (v.onGround && !c.up ? 3 : 0);
+    let T = live ? (v.mass * g / Math.max(0.6, up.y) + (wantVy - v.vel.y) * v.mass * 1.4) : 0;
+    if (v.onGround && !c.up) T = 0;
+    T = clamp(T, 0, d.thrust);
+    st.thr = T / d.thrust;
+    st.fuel = Math.max(0, st.fuel - st.thr * h * d.burn);
+    v.addForce(up.clone().multiplyScalar(T));
+    const rho = vAirDensity(v.pos.y);
+    v.addForce(v.vel.clone().multiplyScalar(-rho * 3 * v.vel.length()));
+    v.throttleState = st.thr;
+    const contacts = vGear(v, h, world, d.gear, { skid: true, mu: 0.9 });
+    v.onGround = contacts > 0;
+    v.rpm = live ? 0.2 + st.thr * 0.8 : 0; v.load = st.thr;
+  },
+  visual(v, dt, world) {
+    const d = v.def, st = v.state;
+    v.lightList = null;
+    if (st.thr < 0.02) return;
+    const n = v.toWorld(_v4.fromArray(d.nozzle)).clone(), down = v.up(_v5).clone().negate();
+    for (let i = 0; i < 5; i++) Effects.parts.push({ type: 1, p: n.clone().addScaledVector(down, i * 0.5 * st.thr), v: v.vel.clone(), s: 0.35 + i * 0.12, grow: 0.5, c: [30, 24, 40].map((x) => x * st.thr * (1 - i * 0.15)), a: 1, life: 0.05, age: 0, rot: 0, g: 0 });
+    const agl = vGroundHeight(world, n, 12);
+    if (agl < 12) for (let i = 0; i < 3; i++) { const a = Math.random() * 6.283; const gp = n.clone().addScaledVector(down, agl); const id = world.getId(Math.floor(gp.x), Math.floor(gp.y - 0.5), Math.floor(gp.z)); const col = id ? (Materials.avgLinear[BLOCKS[id].layers[0]] || [0.4, 0.4, 0.4]).map((x) => x * 1.4) : [0.5, 0.5, 0.5]; Effects.parts.push({ type: 0, p: gp.add(V3(0, 0.2, 0)), v: V3(Math.cos(a) * 9, 0.4, Math.sin(a) * 9), s: 0.3, grow: 1, c: Effects.litColor(col, [0, 0, 0, 1]), a: 0.4 * st.thr * (1 - agl / 12), life: 1.5, age: 0, rot: 0, g: VEH.gravityScale < 0.5 ? 1.5 : -0.1 }); }
+    v.lightList = [{ x: n.x + down.x, y: n.y + down.y, z: n.z + down.z, color: [0.8, 0.75, 1], power: 4 * st.thr, radius: 18, type: 1, held: true, flicker: 0.95 + Math.random() * 0.1 }];
+    v.shakeEngine = v.driver === 'player' ? st.thr * 0.6 : 0;
+  },
+  hudInfo(v) { return 'fuel ' + Math.round(v.state.fuel / v.def.fuel * 100) + '% · Space up · C down · W S A D tilt · gravity ' + (VEH.gravityScale * 9.81).toFixed(2) + ' m/s²'; },
+};
