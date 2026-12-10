@@ -307,7 +307,7 @@ Object.assign(WorldGen.prototype, {
       }
       case 'atoll': {
         if (y < SEA - 1) return n1 > 0.62 ? [B.gravel, B.sand, 2] : [B.sand, B.sand, 4];
-        if (y <= SEA + 2.5 && slope < 1.6) return [B.sand, B.sand, 4];
+        if (y <= SEA + 2.5 && slope < 1.6 && !(c.island > 0.97 && n1 > -0.25 && (c.au < -300 || c.av > 170 || c.av < -240))) return [B.sand, B.sand, 4];
         if (slope >= 1.75) return [B.basalt, 0, 0];
         return null;
       }
@@ -339,7 +339,8 @@ Object.assign(WorldGen.prototype, {
     switch (c.area) {
       case 'atoll': {
         if (c.h < SEA + 0.6) return null;
-        if (c.h < SEA + 4) return r < 0.13 ? 'palm' : null;
+        if (c.au > -302 && c.au < -226 && c.av > -236 && c.av < 166) return r < 0.03 && c.au > -268 && c.au < -258 ? null : (c.au < -298 || c.au > -230) && r < 0.1 ? 'palm' : null;
+        if (c.h < SEA + 4 && !(c.island > 0.97)) return r < 0.13 ? 'palm' : null;
         return r < (clearing < -0.25 ? 0.08 : 0.5) ? (r2 < 0.3 ? 'palm' : r2 < 0.85 ? 'jungle' : 'bigjungle') : null;
       }
       case 'dynasty': {
