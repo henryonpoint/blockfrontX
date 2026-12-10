@@ -96,6 +96,9 @@ VPhys.plane = {
         const wAim = sstep(0.04, 0.3, off) * (1 - st.pullUp);
         let aimRoll = Math.atan2(ld.x, Math.abs(ld.y) + 0.05);
         if (ld.y < 0 && off < 1.2) aimRoll = clamp(aimRoll, -0.9, 0.9);
+        // bank limit so a long level turn holds its height (steeper only when the target is well above or below)
+        const bankMax = 1.15 + clamp(Math.abs(Math.atan2(c.aimDir.y, Math.hypot(c.aimDir.x, c.aimDir.z))) * 2, 0, 0.5) + (v.vel.y > 0 ? 0.15 : 0);
+        aimRoll = clamp(bank + aimRoll, -bankMax, bankMax) - bank;
         const rollErr = lerp(-bank, aimRoll, wAim);
         ctl.roll = clamp(rollErr * 2.4 - (-w.z) * 0.45, -1, 1);
         ctl.pitch = clamp(pitchErr * 4.5 - w.x * 0.7, -1, 1);
@@ -390,7 +393,9 @@ VPhys.rocket = {
     if (!st.orbit && v.pos.y > VEH.orbitAlt) {
       st.orbit = true;
       UI.toast('Orbit reached', 3);
-      if (VEH.onReachOrbit) VEH.onReachOrbit(v); else { st.capsuleT = 0; this._toCapsule(v); }
+      // the integrator may take over (fly to the Moon) by returning true; otherwise the capsule comes home
+      const taken = VEH.onReachOrbit ? VEH.onReachOrbit(v) : false;
+      if (!taken && !v.removed) { st.capsuleT = 0; this._toCapsule(v); }
     }
     const contacts = vGear(v, h, world, d.gear, { skid: true, mu: 1 });
     v.onGround = contacts > 0;

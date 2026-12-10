@@ -250,16 +250,27 @@ VPhys.boat = {
     v.throttleState = lerp(v.throttleState, Math.abs(thr), 1 - Math.exp(-h * 3));
     if (sternWet > 0.05 || hl.sub && v.submerged > 0.2) {
       const fh = fwd.clone(); if (!hl.sub) { fh.y = 0; fh.normalize(); }
-      const prop = v.toWorld(_v4.set(0, hl.sub ? 0.5 : 0.1, hl.len * 0.45)).clone();
+      const prop = v.toWorld(_v4.set(0, v.comL.y, hl.len * 0.45)).clone();
       v.addForceAt(fh.multiplyScalar(d.power * v.throttleState * Math.sign(thr || 1) * healthK), prop);
       // rudder: turns harder at speed, still bites a little at rest from prop wash
       const bite = (0.25 + Math.min(Math.abs(speedF), 14) * 0.12) * (speedF < -0.5 ? -1 : 1);
       v.addTorque(up.clone().multiplyScalar(-c.steer * d.turn * bite / v.invI.y));
-      if (d.bank) v.addTorque(fwd.clone().multiplyScalar(-c.steer * d.bank / v.invI.z * Math.min(1, Math.abs(speedF) / 10)));
+
       // hull resistance grows with the square of speed and sets the top speed
       const vh = v.vel.clone(); vh.y = 0; v.addForce(vh.multiplyScalar(-vh.length() * (d.power / (d.vmax * d.vmax)) * Math.min(1, v.submerged * 3)));
       // planing lift raises the hull at speed
-      if (d.plane) { const k = clamp((speedF - 4) / 14, 0, 1); v.addForceAt(V3(0, v.mass * g * d.plane * k * Math.min(1, v.submerged * 4), 0), v.toWorld(_v4.set(0, 0, -hl.len * 0.08))); }
+      // planing lift raises the hull at speed (through the centre of mass: trim is set below)
+      let trim = 0.015;
+      if (d.plane) { const k = clamp((speedF - 4) / 14, 0, 1); v.addForce(_v4.set(0, v.mass * g * d.plane * k * Math.min(1, v.submerged * 4), 0)); trim += 0.06 * k; }
+      // hull form keeps the bow at its running trim and the deck level (a stabiliser, so nothing stands on its stern)
+      if (!hl.sub && v.submerged > 0.05) {
+        _e.setFromQuaternion(v.quat, 'YXZ');
+        const kk = Math.min(1, v.submerged * 3);
+        const pr = v.angVel.dot(right);
+        v.addTorque(_v4.copy(right).multiplyScalar((((trim + c.throttle * 0.02) - _e.x) * 12 - pr * 4) * kk / v.invI.x));
+        const rr = v.angVel.dot(fwd);
+        v.addTorque(_v4.copy(fwd).multiplyScalar(((-_e.z - c.steer * (d.bank || 0) * Math.min(1, Math.abs(speedF) / 10) * 0.6) * -8 - rr * 3) * kk / v.invI.z));
+      }
     }
     if (hl.sub) {
       // depth keeping: trim the ballast toward the commanded depth and keep the boat level

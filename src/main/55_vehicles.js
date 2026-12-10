@@ -98,7 +98,7 @@ function vLoads(pts, comZ) {
 }
 class Vehicle {
   constructor(type, def, pos, yaw, opts = {}) {
-    this.type = type; this.def = def; this.id = ++VEH._id; this.team = opts.team || 0;
+    this.type = type; this.def = def; this.id = opts.id ? opts.id : ++VEH._id; if (opts.id) VEH._id = Math.max(VEH._id, opts.id); this.team = opts.team || 0;
     this.pos = pos.clone(); this.quat = new THREE.Quaternion().setFromAxisAngle(VUP, yaw || 0);
     this.vel = V3(); this.angVel = V3(); this.force = V3(); this.torque = V3();
     this.mass = def.mass; const I = def.inertia || [def.mass, def.mass, def.mass];
@@ -377,7 +377,8 @@ const VEH = {
     if (v.phys.onEnter) v.phys.onEnter(v, v.seats[i]);
     if (this.onEnter) this.onEnter(v, v.seats[i]);
     if (this.hudEl) this.hudEl.style.display = '';
-    UI.toast(v.def.name + (i ? ' · ' + v.seats[i].role : '') + '   E exit · V view' + (v.seats.length > 1 ? ' · 1-' + v.seats.length + ' seats' : ''), 3.2);
+    UI.toast(v.def.name + (i ? ' · ' + v.seats[i].role : ''), 2.2);
+    this.showHints(v, v.seats[i]);
     Audio.init();
     return true;
   },
@@ -417,6 +418,7 @@ const VEH = {
     v.seats[i].occupant = 'player'; this.seated.seat = v.seats[i];
     this.blend = { t: 0, dur: 0.3, pos: Pipeline.camera.position.clone(), quat: Pipeline.camera.quaternion.clone(), fov: Pipeline.camera.fov };
     UI.toast(v.def.name + ' · ' + v.seats[i].role, 1.6);
+    this.showHints(v, v.seats[i]);
   },
   seatOf(p) { return this.seated ? this.seated.seat : null; },
   // called from Player.update: the rider's body rides along with the seat
@@ -430,6 +432,7 @@ const VEH = {
   onKey(code, p) {
     this.ensureInit();
     if (!this.seated) {
+      if (code === 'KeyH') return this.openMenu();
       if (code !== 'KeyE') return false;
       if (p.target && BLOCKS[p.target.id].use) return false;
       const v = this.nearest(p.pos.clone().add(V3(0, 0.9, 0)), 3.2);
@@ -440,6 +443,7 @@ const VEH = {
     if (code === 'Escape' || code === 'F1' || code === 'F3') return false;
     if (code === 'KeyE') { this.exit(); return true; }
     if (code === 'KeyV') { this.camMode = this.camMode === 'chase' ? 'cockpit' : 'chase'; return true; }
+    if (code === 'KeyH') { if (this.hintEl && !this.hintEl.classList.contains('off')) { this.hintT = 0; this.hintEl.classList.add('off'); } else this.showHints(v, this.seated.seat, true); return true; }
     if (code === 'KeyM' && (v.def.phys === 'plane')) { this.flightMode = this.flightMode === 'mouse' ? 'classic' : 'mouse'; UI.toast(this.flightMode === 'mouse' ? 'Mouse-aim flying: point with the mouse' : 'Classic flying: W S pitch, A D roll, Z X rudder, Shift Ctrl throttle', 3); return true; }
     if (code === 'KeyL') { v.lamps = v.lamps ? 0 : 1; return true; }
     if (/^Digit[1-9]$/.test(code)) { this.switchSeat(Number(code.slice(5)) - 1); return true; }
@@ -476,6 +480,7 @@ const VEH = {
       if (!world.isLoaded(cx, cz)) { if (v.onGround || v.asleep || !V_AIR[v.def.phys] || !v.flown || v.pos.y < v.lastGroundY + 3) { if (this.seated && this.seated.v === v) this._visual(v, dt, world, cam); continue; } }
       else { if (!v.onGround && v.speed > 8) v.flown = true; if ((v.age * 4 | 0) !== ((v.age - dt) * 4 | 0)) v.lastGroundY = world.surfaceY(cx, cz); }
       if (v.asleep) { if (v.driver || v.vel.lengthSq() > 0.01) v.asleep = false; else { this._visual(v, dt, world, cam); continue; } }
+      if (v.remote) { this._remoteStep(v, dt); this._damageState(v, dt, world); this._weapons(v, dt); this._visual(v, dt, world, cam); continue; }
       this._seatInputs(v, dt);
       for (let k = 0; k < steps; k++) {
         v.addForce(_v1.set(0, -9.81 * v.mass * this.gravityScale * (v.def.gravity !== undefined ? v.def.gravity : 1), 0));
@@ -497,6 +502,7 @@ const VEH = {
     VMarks.update(dt);
     VAudio.update(dt, this.list, cam);
     this._updateHud(dt);
+    this._hintsTick(dt);
     this.shakeAmt = Math.max(0, this.shakeAmt - dt * 2.5);
   },
   // the player's keys and mouse become raw inputs for their seat; the driver's seat also steers the vehicle
@@ -1083,7 +1089,7 @@ const VEH = {
 #veh-pip{position:absolute;width:8px;height:8px;margin:-4px 0 0 -4px;background:rgba(255,255,255,.9);border-radius:50%;pointer-events:none;box-shadow:0 0 3px rgba(0,0,0,.7);display:none}`;
     document.head.appendChild(st);
     const el = document.createElement('div'); el.id = 'veh-hud'; el.style.display = 'none';
-    el.innerHTML = '<div class="vh-box"><div><div class="vh-name"></div><div class="vh-sub vh-role"></div></div><div><div class="vh-big vh-spd">0</div><div class="vh-sub vh-spdl">km/h</div></div><div class="vh-altw"><div class="vh-big vh-alt">0</div><div class="vh-sub">alt m</div></div><div><div class="vh-sub vh-thrl">throttle</div><div class="vh-bar"><i class="vh-thr"></i></div><div class="vh-sub" style="margin-top:6px">hull</div><div class="vh-bar"><i class="vh-hp"></i></div></div><div class="vh-info vh-sub"></div></div>';
+    el.innerHTML = '<div class="vh-box"><div><div class="vh-name"></div><div class="vh-sub vh-role"></div></div><div><div class="vh-big vh-spd">0</div><div class="vh-sub vh-spdl">km/h</div></div><div class="vh-altw"><div class="vh-big vh-alt">0</div><div class="vh-sub">alt m</div></div><div><div class="vh-big vh-hdg">0</div><div class="vh-sub vh-hdgl">heading</div></div><div><div class="vh-sub vh-thrl">throttle</div><div class="vh-bar"><i class="vh-thr"></i></div><div class="vh-sub" style="margin-top:6px">hull</div><div class="vh-bar"><i class="vh-hp"></i></div></div><div class="vh-info vh-sub"></div></div>';
     ui.appendChild(el);
     this.hudEl = el;
     this.hudQ = (s) => el.querySelector(s);
@@ -1105,6 +1111,8 @@ const VEH = {
     const g = window.__ashlar.Game;
     const ground = v.def.phys === 'boat' ? (v.def.hull && v.def.hull.sub ? -(v.depth || 0) : 0) : v.pos.y - (g.world.surfaceY(Math.floor(v.pos.x), Math.floor(v.pos.z)) + 1);
     q('.vh-alt').textContent = Math.round(v.def.phys === 'rocket' ? v.pos.y : ground);
+    const hd = ((-v.yaw * 180 / Math.PI) % 360 + 360) % 360;
+    q('.vh-hdg').textContent = String(Math.round(hd) % 360).padStart(3, '0'); q('.vh-hdgl').textContent = 'heading ' + ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(hd / 45) % 8];
     q('.vh-thr').style.width = Math.round(clamp(Math.abs(v.throttleState), 0, 1) * 100) + '%';
     q('.vh-hp').style.width = Math.round(clamp(v.health / v.maxHealth, 0, 1) * 100) + '%';
     q('.vh-hp').style.background = v.health / v.maxHealth < 0.3 ? '#ff8a5a' : '#e9e4d6';
