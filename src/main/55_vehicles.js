@@ -4,8 +4,11 @@
 // Hooks the integrator can set: onReachOrbit(v), onEnter(v, seat), onExit(v), onDestroyed(v, src), onFire(v, shot).
 // Everything is driven from Game.tick through VEH.update (see the "BX:" lines in 60_player.js and 85_game.js).
 const VUP = V3(0, 1, 0);
+// parts that never take part in collisions or hit boxes: spinning blades, landing gear, the parachute
+const V_AIR = { plane: 1, heli: 1, rocket: 1, lander: 1 };
+const V_PROBE_SKIP = /^(prop\d|rotor\d?|tail|chute|gear)$/;
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler(), _m4 = new THREE.Matrix4();
-const _v1 = V3(), _v2 = V3(), _v3 = V3(), _v4 = V3(), _v5 = V3(), _vc = V3();
+const _v1 = V3(), _v2 = V3(), _v3 = V3(), _v4 = V3(), _v5 = V3(), _vc = V3(), _vn = V3();
 const vDir = (yaw, pitch, out = V3()) => { const cp = Math.cos(pitch); return out.set(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp); };
 const wrapA = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 
@@ -84,17 +87,27 @@ function vSwell(x, z, t, amp) {
   return h - 0.02;
 }
 
+// static share of the weight each contact point carries: the points ahead of and behind the centre of mass split it
+// by the lever rule, so a tail wheel or a far rear axle is not loaded like a main wheel (returns fractions summing to 1)
+function vLoads(pts, comZ) {
+  const F = pts.filter((p) => p.z <= comZ), R = pts.filter((p) => p.z > comZ);
+  if (!F.length || !R.length) return pts.map(() => 1 / pts.length);
+  const zf = F.reduce((a, p) => a + p.z, 0) / F.length, zr = R.reduce((a, p) => a + p.z, 0) / R.length;
+  const ff = clamp((zr - comZ) / (zr - zf), 0.08, 0.92);
+  return pts.map((p) => (p.z <= comZ ? ff / F.length : (1 - ff) / R.length));
+}
 class Vehicle {
   constructor(type, def, pos, yaw, opts = {}) {
-    this.type = type; this.def = def; this.id = ++VEH._id; this.team = opts.team || 0;
+    this.type = type; this.def = def; this.id = opts.id ? opts.id : ++VEH._id; if (opts.id) VEH._id = Math.max(VEH._id, opts.id); this.team = opts.team || 0;
     this.pos = pos.clone(); this.quat = new THREE.Quaternion().setFromAxisAngle(VUP, yaw || 0);
     this.vel = V3(); this.angVel = V3(); this.force = V3(); this.torque = V3();
     this.mass = def.mass; const I = def.inertia || [def.mass, def.mass, def.mass];
     this.invI = V3(1 / I[0], 1 / I[1], 1 / I[2]);
     this.maxHealth = def.health; this.health = def.health; this.dead = false; this.wreckT = 0; this.burnT = 0;
-    this.seats = def.seats.map((s, i) => Object.assign({ index: i, occupant: null, fireCd: 0, aimYaw: 0, aimPitch: 0, weapon: 0 }, s));
-    this.ctl = { throttle: 0, steer: 0, up: 0, down: 0, boost: 0, brake: 0, fire1: 0, fire2: 0, roll: 0, pitch: 0, yaw: 0, rudder: 0 };
-    this.sleep = 0; this.asleep = false; this.age = 0; this.lastHitBy = null; this.onGround = false; this.submerged = 0;
+    this.seats = def.seats.map((s, i) => Object.assign({ index: i, occupant: null, fireCd: 0, aimYaw: 0, aimPitch: 0, weapon: 0, ai: null, inp: { fire1: 0, fire2: 0, aimDir: V3(0, 0, -1), aim: false, player: false } }, s, { weapons: s.weapons ? s.weapons.map((w) => Object.assign({}, w)) : null }));
+    this.ctl = { throttle: 0, steer: 0, up: 0, down: 0, boost: 0, brake: 0, roll: 0, pitch: 0, yaw: 0, rudder: 0, fw: 0, st: 0, zx: 0, aimYaw: undefined, aimPitch: 0, aimDir: V3(0, 0, -1) };
+    this.ai = null;
+    this.sleep = 0; this.asleep = false; this.age = 0; this.lastGroundY = -1e9; this.flown = false; this.lastHitBy = null; this.onGround = false; this.submerged = 0;
     this.rpm = 0; this.load = 0; this.throttleState = 0; this.lamps = 0; this.gear = 1; this.ammo = {};
     this.look = { light: V4(0, 0, 0, 1), paintA: V3(), paintB: V3(), paintC: V3(), wear: def.wear !== undefined ? def.wear : 0.45, dirt: def.dirt !== undefined ? def.dirt : 0.45, damage: 0, camo: def.camo || 0, trackL: 0, trackR: 0, seed: (this.id * 7.31) % 10, lamps: 0, hit: 0, exposed: 1, snow: 0 };
     const pal = (opts.paint || def.paint || [[0.32, 0.34, 0.22], [0.24, 0.22, 0.15], [0.12, 0.12, 0.1]]);
@@ -103,7 +116,10 @@ class Vehicle {
     this.state = {};
     this._build();
     const bb = this.model.bbox;
-    this.comL = V3().fromArray(def.com || [0, bb.mn.y + (bb.mx.y - bb.mn.y) * 0.35, (bb.mn.z + bb.mx.z) * 0.5]);
+    // centre of mass: given, or over the middle of the wheels (a long gun barrel must not drag it forward)
+    let cx = 0, cz = (bb.mn.z + bb.mx.z) * 0.5;
+    if (def.wheels && def.wheels.length && (def.phys === 'wheeled' || def.phys === 'tracked')) { cx = 0; cz = 0; for (const w of def.wheels) { cx += w.x; cz += w.z; } cx /= def.wheels.length; cz /= def.wheels.length; }
+    this.comL = V3().fromArray(def.com || [cx, bb.mn.y + (bb.mx.y - bb.mn.y) * 0.35, cz]);
     if (this.phys.init) this.phys.init(this);
     this.syncVisual(0);
   }
@@ -244,30 +260,46 @@ const VEH = {
     if (src.hull && !def.hull) def.hull = src.hull;
     out.gauges = src.vb.gauges || [];
     if (src.gear && !def.gear) def.gear = src.gear;
-    // bounding box of the body for collision probes
+    // bounding box of the body for hits, probes and entering: spinning blades, gear and chutes do not count
+    const skip = (k) => V_PROBE_SKIP.test(k) || (def.bboxSkip && def.bboxSkip.includes(k));
     const mn = V3(1e9, 1e9, 1e9), mx = V3(-1e9, -1e9, -1e9);
-    const grow = (geo, off) => { if (!geo) return; const pos = geo.attributes.position; for (let i = 0; i < pos.count; i++) { mn.min(_v1.set(pos.getX(i) + off[0], pos.getY(i) + off[1], pos.getZ(i) + off[2])); mx.max(_v1); } };
+    const pts = [];
+    const grow = (geo, off) => { if (!geo) return; const pos = geo.attributes.position; for (let i = 0; i < pos.count; i++) { const x = pos.getX(i) + off[0], y = pos.getY(i) + off[1], z = pos.getZ(i) + off[2]; mn.min(_v1.set(x, y, z)); mx.max(_v1); pts.push(x, y, z); } };
     grow(out.body.lod, [0, 0, 0]);
-    for (const [k, p] of Object.entries(out.parts)) { if (def.bboxSkip && def.bboxSkip.includes(k)) continue; const at = p.at.slice(); if (p.parent) { const pa = out.parts[p.parent].at; at[0] += pa[0]; at[1] += pa[1]; at[2] += pa[2]; } grow(p.built.lod, at); }
+    for (const [k, p] of Object.entries(out.parts)) { if (skip(k)) continue; const at = p.at.slice(); if (p.parent) { const pa = out.parts[p.parent].at; at[0] += pa[0]; at[1] += pa[1]; at[2] += pa[2]; } grow(p.built.lod, at); }
     out.bbox = { mn, mx };
     // how high the origin sits above the ground when spawned
     let low = mn.y;
     for (const w of (def.wheels || []).concat(def.gear || [])) low = Math.min(low, w.y - w.r);
     def.spawnY = Math.max(0, -low) + 0.05;
     if (!def.inertia) { const L = mx.z - mn.z, W = mx.x - mn.x, H = mx.y - mn.y, m = def.mass; def.inertia = [m / 12 * (H * H + L * L), m / 12 * (W * W + L * L), m / 12 * (W * W + H * H)]; }
-    if (!def.probes) def.probes = this._probes(mn, mx, def);
+    if (!def.probes) def.probes = this._probes(pts, mn, mx, def);
     this.models[type] = out;
     return out;
   },
-  _probes(mn, mx, def) {
-    const out = [];
-    const lowY = Math.max(mn.y, def.clearance !== undefined ? def.clearance : mn.y);
-    const xs = [mn.x * 0.95, 0, mx.x * 0.95], ys = [lowY, (lowY + mx.y) / 2, mx.y * 0.97];
-    const nz = Math.max(3, Math.ceil((mx.z - mn.z) / 1.4) + 1);
-    for (let k = 0; k < nz; k++) {
-      const z = lerp(mn.z * 0.97, mx.z * 0.97, k / (nz - 1));
-      for (const x of xs) for (const y of ys) { if (x === 0 && y === ys[1] && k > 0 && k < nz - 1) continue; out.push([x, y, z]); }
+  // hull contact points: the outermost vertex of the body in each cell of a coarse grid, so the cloud follows the
+  // real shape (wings, hulls, turrets) instead of a box. Wheeled and tracked vehicles drop points below clearance.
+  _probes(pts, mn, mx, def) {
+    const cx = (mn.x + mx.x) / 2, cy = (mn.y + mx.y) / 2, cz = (mn.z + mx.z) / 2;
+    const ground = def.phys === 'wheeled' || def.phys === 'tracked';
+    const minY = ground ? Math.max(mn.y, def.clearance !== undefined ? def.clearance : mn.y) : -1e9;
+    const want = def.probeCount || 64;
+    let cell = Math.max(0.5, Math.cbrt((mx.x - mn.x) * (mx.y - mn.y) * (mx.z - mn.z)) / 4.5), out = [];
+    for (let iter = 0; iter < 8; iter++) {
+      const best = new Map();
+      for (let i = 0; i < pts.length; i += 3) {
+        const x = pts[i], y = Math.max(pts[i + 1], minY), z = pts[i + 2];
+        const k = Math.floor((x - mn.x) / cell) + ',' + Math.floor((y - mn.y) / cell) + ',' + Math.floor((z - mn.z) / cell);
+        const d = ((x - cx) / (mx.x - mn.x + 0.1)) ** 2 + ((y - cy) / (mx.y - mn.y + 0.1)) ** 2 + ((z - cz) / (mx.z - mn.z + 0.1)) ** 2;
+        const b = best.get(k);
+        if (!b || d > b[3]) best.set(k, [x, y, z, d]);
+      }
+      out = [...best.values()].map((b) => [b[0] * 0.98 + cx * 0.02, b[1] * 0.98 + cy * 0.02, b[2] * 0.98 + cz * 0.02]);
+      if (out.length <= want * 1.3) break;
+      cell *= 1.25;
     }
+    // the lowest points of a ground vehicle sit at the clearance height, under the whole footprint
+    if (ground) for (const x of [mn.x * 0.9, 0, mx.x * 0.9]) for (const z of [mn.z * 0.92, mx.z * 0.92]) out.push([x, minY, z]);
     return out;
   },
   _needleFor(r) { this._needles = this._needles || {}; const k = r.toFixed(3); return this._needles[k] || (this._needles[k] = needleGeo(r * 0.85)); },
@@ -345,7 +377,8 @@ const VEH = {
     if (v.phys.onEnter) v.phys.onEnter(v, v.seats[i]);
     if (this.onEnter) this.onEnter(v, v.seats[i]);
     if (this.hudEl) this.hudEl.style.display = '';
-    UI.toast(v.def.name + (i ? ' · ' + v.seats[i].role : '') + '   E exit · V view' + (v.seats.length > 1 ? ' · 1-' + v.seats.length + ' seats' : ''), 3.2);
+    UI.toast(v.def.name + (i ? ' · ' + v.seats[i].role : ''), 2.2);
+    this.showHints(v, v.seats[i]);
     Audio.init();
     return true;
   },
@@ -385,6 +418,7 @@ const VEH = {
     v.seats[i].occupant = 'player'; this.seated.seat = v.seats[i];
     this.blend = { t: 0, dur: 0.3, pos: Pipeline.camera.position.clone(), quat: Pipeline.camera.quaternion.clone(), fov: Pipeline.camera.fov };
     UI.toast(v.def.name + ' · ' + v.seats[i].role, 1.6);
+    this.showHints(v, v.seats[i]);
   },
   seatOf(p) { return this.seated ? this.seated.seat : null; },
   // called from Player.update: the rider's body rides along with the seat
@@ -398,6 +432,7 @@ const VEH = {
   onKey(code, p) {
     this.ensureInit();
     if (!this.seated) {
+      if (code === 'KeyH') return this.openMenu();
       if (code !== 'KeyE') return false;
       if (p.target && BLOCKS[p.target.id].use) return false;
       const v = this.nearest(p.pos.clone().add(V3(0, 0.9, 0)), 3.2);
@@ -408,11 +443,14 @@ const VEH = {
     if (code === 'Escape' || code === 'F1' || code === 'F3') return false;
     if (code === 'KeyE') { this.exit(); return true; }
     if (code === 'KeyV') { this.camMode = this.camMode === 'chase' ? 'cockpit' : 'chase'; return true; }
+    if (code === 'KeyH') { if (this.hintEl && !this.hintEl.classList.contains('off')) { this.hintT = 0; this.hintEl.classList.add('off'); } else this.showHints(v, this.seated.seat, true); return true; }
     if (code === 'KeyM' && (v.def.phys === 'plane')) { this.flightMode = this.flightMode === 'mouse' ? 'classic' : 'mouse'; UI.toast(this.flightMode === 'mouse' ? 'Mouse-aim flying: point with the mouse' : 'Classic flying: W S pitch, A D roll, Z X rudder, Shift Ctrl throttle', 3); return true; }
     if (code === 'KeyL') { v.lamps = v.lamps ? 0 : 1; return true; }
     if (/^Digit[1-9]$/.test(code)) { this.switchSeat(Number(code.slice(5)) - 1); return true; }
     if (v.phys.onKey && v.phys.onKey(v, code, this.seated.seat)) return true;
-    return code !== 'KeyJ';
+    // every other key stays with the vehicle (no weather, dropping items or flying toggles while seated);
+    // the console key still reaches the cheat console
+    return code !== 'Backquote';
   },
 
   // ---------------------------------------------------------------- per frame
@@ -429,6 +467,7 @@ const VEH = {
       if (this.mdx || this.mdy) { this.freeLook.yaw = clamp(this.freeLook.yaw - this.mdx * s, -2.6, 2.6); this.freeLook.pitch = clamp(this.freeLook.pitch - this.mdy * s, -0.9, 0.8); this.freeLook.t = 0; }
       this.freeLook.t += dt;
       this.mdx = this.mdy = 0;
+      this.frameDt = dt;
       this._readControls(p);
     }
     // fixed sub-steps keep stiff springs stable at any frame rate
@@ -437,9 +476,12 @@ const VEH = {
     for (const v of this.list) {
       v.age += dt;
       const cx = Math.floor(v.pos.x), cz = Math.floor(v.pos.z);
-      if (!world.isLoaded(cx, cz)) continue;
+      // parked vehicles wait for their chunk; anything in the air keeps flying over terrain still streaming in
+      if (!world.isLoaded(cx, cz)) { if (v.onGround || v.asleep || !V_AIR[v.def.phys] || !v.flown || v.pos.y < v.lastGroundY + 3) { if (this.seated && this.seated.v === v) this._visual(v, dt, world, cam); continue; } }
+      else { if (!v.onGround && v.speed > 8) v.flown = true; if ((v.age * 4 | 0) !== ((v.age - dt) * 4 | 0)) v.lastGroundY = world.surfaceY(cx, cz); }
       if (v.asleep) { if (v.driver || v.vel.lengthSq() > 0.01) v.asleep = false; else { this._visual(v, dt, world, cam); continue; } }
-      if (!v.driver && v.ctl) { const c = v.ctl; c.throttle = 0; c.steer = 0; c.up = 0; c.down = 0; c.fire1 = 0; c.fire2 = 0; c.boost = 0; c.brake = v.dead ? 1 : 0.6; c.pitch = c.roll = c.yaw = c.rudder = 0; }
+      if (v.remote) { this._remoteStep(v, dt); this._damageState(v, dt, world); this._weapons(v, dt); this._visual(v, dt, world, cam); continue; }
+      this._seatInputs(v, dt);
       for (let k = 0; k < steps; k++) {
         v.addForce(_v1.set(0, -9.81 * v.mass * this.gravityScale * (v.def.gravity !== undefined ? v.def.gravity : 1), 0));
         v.phys.step(v, h, world);
@@ -460,21 +502,90 @@ const VEH = {
     VMarks.update(dt);
     VAudio.update(dt, this.list, cam);
     this._updateHud(dt);
+    this._hintsTick(dt);
     this.shakeAmt = Math.max(0, this.shakeAmt - dt * 2.5);
   },
+  // the player's keys and mouse become raw inputs for their seat; the driver's seat also steers the vehicle
   _readControls(p) {
-    const { v, seat } = this.seated, K = p.keys, c = v.ctl;
-    const fw = (K.has('KeyW') || K.has('ArrowUp') ? 1 : 0) - (K.has('KeyS') || K.has('ArrowDown') ? 1 : 0);
-    const st = (K.has('KeyD') || K.has('ArrowRight') ? 1 : 0) - (K.has('KeyA') || K.has('ArrowLeft') ? 1 : 0);
-    c.fw = fw; c.st = st;
+    const { v, seat } = this.seated, K = p.keys, c = this._raw || (this._raw = { aimDir: V3() });
+    c.fw = (K.has('KeyW') || K.has('ArrowUp') ? 1 : 0) - (K.has('KeyS') || K.has('ArrowDown') ? 1 : 0);
+    c.st = (K.has('KeyD') || K.has('ArrowRight') ? 1 : 0) - (K.has('KeyA') || K.has('ArrowLeft') ? 1 : 0);
     c.up = K.has('Space') ? 1 : 0; c.down = K.has('KeyC') || K.has('ControlLeft') ? 1 : 0;
     c.boost = K.has('ShiftLeft') || K.has('ShiftRight') ? 1 : 0;
-    c.fire1 = p.mouse.left ? 1 : 0; c.fire2 = p.mouse.right ? 1 : 0;
     c.zx = (K.has('KeyX') ? 1 : 0) - (K.has('KeyZ') ? 1 : 0);
-    c.qe = (K.has('KeyQ') ? 1 : 0) - (K.has('KeyR') ? 1 : 0);
-    c.aimDir = vDir(this.aim.yaw, this.aim.pitch, c.aimDir || V3());
-    if (seat.index !== 0) { c.fw = 0; c.st = 0; c.up = 0; c.down = 0; c.boost = 0; }
-    if (seat.index === 0 && v.phys.controls) v.phys.controls(v, c, this);
+    c.aimYaw = this.aim.yaw; c.aimPitch = this.aim.pitch;
+    vDir(c.aimYaw, c.aimPitch, c.aimDir);
+    // creative time skip (T) does nothing while seated
+    K.delete('KeyT');
+    const inp = seat.inp;
+    inp.fire1 = p.mouse.left ? 1 : 0; inp.fire2 = p.mouse.right ? 1 : 0; inp.aimDir.copy(c.aimDir); inp.player = true;
+    if (seat.index === 0) this._drive(v, c, this.flightMode);
+  },
+  _drive(v, c, mode) {
+    const ctl = v.ctl;
+    ctl.fw = c.fw; ctl.st = c.st; ctl.zx = c.zx || 0; ctl.up = c.up; ctl.down = c.down; ctl.boost = c.boost;
+    ctl.aimYaw = c.aimYaw; ctl.aimPitch = c.aimPitch; ctl.aimDir.copy(c.aimDir);
+    if (v.phys.controls) v.phys.controls(v, c, mode);
+  },
+  /*
+    AI driving. A seat taken with VEH.enterAI(v, seatIndex, occupant) is driven by v.ai (the driver's seat) or by
+    seat.ai (any other seat, falling back to v.ai.fire for gunners). Fields, all optional:
+      throttle  -1..1   ground: drive and reverse; boats: propeller; planes: 0..1 absolute throttle;
+                        helicopters and the lander: forward (+) or back (-) tilt
+      steer     -1..1   ground and boats: wheel or rudder, right positive; planes: rudder;
+                        helicopters and the lander: sideways tilt, right positive
+      brake     bool    wheel brakes (ground and planes)
+      collective -1..1  helicopters and the lander: climb (+) or sink (-); submarine: surface (+) or dive (-)
+      pitch, roll, yaw  -1..1 direct plane surfaces, used when direct is true (otherwise planes fly toward the aim)
+      direct    bool    planes: fly with pitch, roll, yaw instead of the aim point
+      aimYaw, aimPitch  radians, world frame: where turrets and guns point; planes fly toward it; helicopters face it
+      fire, fire2  bool  primary and secondary weapons of that seat
+      boost     bool    afterburner or boost
+  */
+  _seatInputs(v, dt) {
+    const drv = v.seats[0].occupant, ctl = v.ctl;
+    if (drv && drv !== 'player' && v.ai && !v.dead) {
+      const a = v.ai, c = this._aiRaw || (this._aiRaw = { aimDir: V3() });
+      c.fw = a.throttle || 0; c.st = a.steer || 0; c.zx = a.roll || 0; c.boost = a.boost ? 1 : 0;
+      const col = a.collective || 0;
+      c.up = Math.max(a.brake ? 1 : 0, col > 0 ? col : 0); c.down = col < 0 ? -col : 0;
+      c.aimYaw = a.aimYaw !== undefined ? a.aimYaw : v.yaw; c.aimPitch = a.aimPitch !== undefined ? a.aimPitch : 0;
+      vDir(c.aimYaw, c.aimPitch, c.aimDir);
+      c.pitch = a.pitch || 0; c.roll = a.roll || 0; c.yaw = a.yaw || 0;
+      this.frameDt = this.frameDt || dt;
+      this._drive(v, c, a.direct ? 'direct' : 'ai');
+    } else if (drv !== 'player') {
+      ctl.throttle = 0; ctl.steer = 0; ctl.fw = 0; ctl.st = 0; ctl.zx = 0; ctl.up = 0; ctl.down = 0; ctl.boost = 0; ctl.brake = v.dead ? 1 : 0.6; ctl.pitch = ctl.roll = ctl.yaw = ctl.rudder = 0; ctl.aimYaw = undefined;
+      if (v.state.thr !== undefined && !drv && v.def.phys === 'plane') v.state.thr = Math.max(0, v.state.thr - dt * 0.3);
+    }
+    for (const s of v.seats) {
+      const o = s.occupant, inp = s.inp;
+      if (o === 'player') continue;
+      inp.player = false;
+      const a = o ? (s.index === 0 ? v.ai : s.ai || null) : null;
+      if (!a || v.dead) { inp.fire1 = inp.fire2 = 0; inp.aim = false; continue; }
+      inp.fire1 = a.fire ? 1 : 0; inp.fire2 = a.fire2 ? 1 : 0;
+      if (a.aimYaw !== undefined) { vDir(a.aimYaw, a.aimPitch || 0, inp.aimDir); inp.aim = true; } else inp.aim = false;
+    }
+  },
+  // hand a seat to a non-player occupant (a soldier, a script); returns false if the seat is taken
+  enterAI(v, seatIndex = 0, occupant = 'ai') {
+    if (!v || v.dead) return false;
+    const s = v.seats[seatIndex];
+    if (!s || s.occupant) return false;
+    s.occupant = occupant || 'ai';
+    v.asleep = false; v.sleep = 0;
+    if (seatIndex === 0 && !v.ai) v.ai = {};
+    if (v.phys.onEnter) v.phys.onEnter(v, s);
+    if (this.onEnter) this.onEnter(v, s, occupant);
+    return true;
+  },
+  exitAI(v, occupant) {
+    if (!v) return false;
+    let done = false;
+    for (const s of v.seats) if (s.occupant && s.occupant !== 'player' && (occupant === undefined || s.occupant === occupant)) { s.occupant = null; s.ai = null; done = true; }
+    if (done && this.onExit) this.onExit(v, occupant);
+    return done;
   },
 
   // ---------------------------------------------------------------- collision against blocks
@@ -482,6 +593,17 @@ const VEH = {
     const def = v.def, probes = v.probes || def.probes;
     let contacts = 0;
     const ram = def.ram || 1, ramSpeed = def.ramSpeed || 5;
+    // ground vehicles climb single blocks: a low probe inside a block whose top is within a step of the wheels
+    // pushes the hull up instead of back, as long as there is headroom above that block
+    const stepH = def.stepH !== undefined ? def.stepH : def.phys === 'tracked' ? 1.3 : def.phys === 'wheeled' ? 1.05 : 0;
+    const stepLocalY = def.stepProbeY !== undefined ? def.stepProbeY : stepH * 0.9 + (def.clearance || 0) * 0.3;
+    // only while upright with wheels recently on the ground, measured from the highest wheel contact
+    const canStep = stepH && v.state.groundAge !== undefined && v.state.groundAge < 0.3 && v.up(_v4).y > 0.75;
+    const gY = canStep ? v.state.groundY : 0;
+    const hvx = v.vel.x, hvz = v.vel.z, hsp = Math.hypot(hvx, hvz), com = v.comW(_v5);
+    const cxw = com.x, czw = com.z;
+    const n = _vn;
+    let stepRise = 0, stepN = 0, stepZ = 0;
     for (let i = 0; i < probes.length; i++) {
       const lp = probes[i];
       const wp = v.toWorld(_v1.set(lp[0], lp[1], lp[2]), _v2);
@@ -489,41 +611,55 @@ const VEH = {
       if (!id) continue;
       const pv = v.pointVel(wp, _v3);
       const bx = Math.floor(wp.x), by = Math.floor(wp.y), bz = Math.floor(wp.z);
-      // push out along the shallowest face, preferring the one the probe came through
       const fx = wp.x - bx, fy = wp.y - by, fz = wp.z - bz;
-      const top = collisionBoxes(id, world.getBlock(bx, by, bz) >> 8);
-      const topY = top ? Math.max(...top.map((b) => b[4])) : 1;
-      const cands = [[1 - fx, 1, 0, 0], [fx, -1, 0, 0], [topY - fy, 0, 1, 0], [fy, 0, -1, 0], [1 - fz, 0, 0, 1], [fz, 0, 0, -1]];
-      let best = null;
-      for (const c of cands) {
-        // skip faces that are buried in neighbouring solid blocks
-        if (solidAt(world, bx + c[1] + 0.5, by + c[2] + 0.5, bz + c[3] + 0.5) && !(c[2] === 1 && top)) continue;
-        const along = pv.x * c[1] + pv.y * c[2] + pv.z * c[3];
-        const score = c[0] - (along < 0 ? Math.min(0.25, -along * dt * 2) : 0) + (c[2] === 1 ? -0.05 : 0);
-        if (!best || score < best.s) best = { s: score, d: c[0], n: _v4.set(c[1], c[2], c[3]).clone() };
+      const boxes = collisionBoxes(id, world.getBlock(bx, by, bz) >> 8);
+      let topY = 1; if (boxes) { topY = 0; for (let k = 0; k < boxes.length; k++) if (boxes[k][4] > topY) topY = boxes[k][4]; }
+      const tough = blockTough(id);
+      let depth = 0, step = false;
+      n.set(0, 1, 0);
+      if (canStep && lp[1] < stepLocalY && by + topY - gY <= stepH && by + topY - gY > 0.05 && ((wp.x - cxw) * hvx + (wp.z - czw) * hvz > 0 || hsp < 0.5) && !solidAt(world, wp.x, by + topY + 0.5, wp.z) && !solidAt(world, wp.x, by + topY + 1.5, wp.z) && !(tough <= Math.min(ram, 2))) { depth = topY - fy; step = true; }
+      else {
+        // push out along the shallowest open face, preferring the one the probe came through
+        let bestS = 1e9;
+        for (let f = 0; f < 6; f++) {
+          const ax = f < 2 ? (f === 0 ? 1 : -1) : 0, ay = f === 2 ? 1 : f === 3 ? -1 : 0, az = f === 4 ? 1 : f === 5 ? -1 : 0;
+          const d = f === 0 ? 1 - fx : f === 1 ? fx : f === 2 ? topY - fy : f === 3 ? fy : f === 4 ? 1 - fz : fz;
+          if (solidAt(world, bx + ax + 0.5, by + ay + 0.5, bz + az + 0.5) && !(f === 2 && boxes)) continue;
+          const along = pv.x * ax + pv.y * ay + pv.z * az;
+          const sc = d - (along < 0 ? Math.min(0.25, -along * dt * 2) : 0) + (f === 2 ? -0.05 : 0);
+          if (sc < bestS) { bestS = sc; depth = d; n.set(ax, ay, az); }
+        }
+        if (bestS === 1e9) { depth = topY - fy; n.set(0, 1, 0); }
       }
-      if (!best) best = { d: topY - fy, n: V3(0, 1, 0) };
-      const n = best.n, vn = pv.dot(n);
+      const vn = pv.dot(n);
       const impact = -vn;
       // drive straight through weak blocks at speed
-      const tough = blockTough(id);
-      if (tough <= ram && impact > ramSpeed * (tough / Math.max(ram, 1)) && n.y < 0.7) {
+      if (!step && tough <= ram && impact > ramSpeed * (tough / Math.max(ram, 1)) && n.y < 0.7) {
         this._breakBlock(world, bx, by, bz, id, v);
         v.vel.addScaledVector(n, Math.min(impact, 2.5) * (tough * 0.12) * (3000 / Math.max(v.mass, 1500)));
         continue;
       }
       contacts++;
+      if (step) { if (depth > stepRise) stepRise = depth; stepN++; stepZ += lp[2]; continue; }
+      const em = v.effMass(wp, n);
       if (vn < 0) {
-        const e = 0.12, em = v.effMass(wp, n);
-        v.impulseAt(wp, n, -(1 + e) * vn * em * 0.5);
+        v.impulseAt(wp, n, -(1.12) * vn * em * 0.5);
         // friction along the surface
-        const tv = _v3.copy(pv).addScaledVector(n, -vn);
+        const tv = _v3.addScaledVector(n, -vn);
         const tl = tv.length();
-        if (tl > 1e-4) { const mu = n.y > 0.5 ? (def.bellyFriction || 0.6) : 0.35; const jt = Math.min(tl * em * 0.5, mu * -vn * em * 0.5); v.impulseAt(wp, tv.multiplyScalar(-1 / tl), jt); }
+        if (tl > 1e-4) { const mu = n.y > 0.5 ? (stepH && lp[1] < stepLocalY ? 0.12 : (def.bellyFriction || 0.6)) : 0.35; const jt = Math.min(tl * em * 0.5, mu * -vn * em * 0.5); v.impulseAt(wp, tv.multiplyScalar(-1 / tl), jt); }
         if (impact > 9) this._crash(v, impact, wp, world, bx, by, bz, id);
       }
-      v.pos.addScaledVector(n, Math.min(best.d, 0.35) * 0.6);
+      v.pos.addScaledVector(n, Math.min(depth, 0.35) * 0.6);
       if (n.y > 0.5) v.onGround = true;
+    }
+    // climbing a block: lift the whole hull kinematically (no point impulses and no leftover upward speed, so it
+    // neither flips nor hops), faster when driving faster, then the suspension takes the weight again
+    if (stepN) {
+      const rate = clamp(hsp * 1.1, def.climbRate || 2.2, 6);
+      v.pos.y += Math.min(stepRise + 0.02, rate * dt);
+      if (v.vel.y < 0) v.vel.y = 0;
+      v.onGround = true;
     }
     return contacts;
   },
@@ -531,6 +667,7 @@ const VEH = {
     if (v.crashCd > v.age) return;
     v.crashCd = v.age + 0.35;
     const dmg = (impact - 8) * (v.def.crashDamage || 4);
+    wp = wp.clone();
     this.hit(v, dmg, wp, 'crash');
     Effects.dust(world, wp, Materials.avgLinear[BLOCKS[id].layers[0]], 10, 1.2);
     VAudio.thud(wp, Math.min(1, impact / 25));
@@ -686,10 +823,11 @@ const VEH = {
     for (const s of v.seats) {
       s.fireCd -= dt;
       if (!s.weapons || v.dead) continue;
-      const ctl = s.occupant === 'player' ? v.ctl : null;
+      const inp = s.inp;
       // turrets and gun mounts follow the aim of whoever sits in this seat
-      if (s.turret) this._aimTurret(v, s, dt, s.occupant === 'player' ? v.ctl.aimDir : null);
-      if (!ctl) continue;
+      if (s.turret) this._aimTurret(v, s, dt, s.occupant && (inp.player || inp.aim) ? inp.aimDir : null);
+      if (!s.occupant) continue;
+      const ctl = inp;
       for (let wi = 0; wi < s.weapons.length; wi++) {
         const w = s.weapons[wi];
         const pressed = w.button === 2 ? ctl.fire2 : ctl.fire1;
@@ -951,7 +1089,7 @@ const VEH = {
 #veh-pip{position:absolute;width:8px;height:8px;margin:-4px 0 0 -4px;background:rgba(255,255,255,.9);border-radius:50%;pointer-events:none;box-shadow:0 0 3px rgba(0,0,0,.7);display:none}`;
     document.head.appendChild(st);
     const el = document.createElement('div'); el.id = 'veh-hud'; el.style.display = 'none';
-    el.innerHTML = '<div class="vh-box"><div><div class="vh-name"></div><div class="vh-sub vh-role"></div></div><div><div class="vh-big vh-spd">0</div><div class="vh-sub vh-spdl">km/h</div></div><div class="vh-altw"><div class="vh-big vh-alt">0</div><div class="vh-sub">alt m</div></div><div><div class="vh-sub vh-thrl">throttle</div><div class="vh-bar"><i class="vh-thr"></i></div><div class="vh-sub" style="margin-top:6px">hull</div><div class="vh-bar"><i class="vh-hp"></i></div></div><div class="vh-info vh-sub"></div></div>';
+    el.innerHTML = '<div class="vh-box"><div><div class="vh-name"></div><div class="vh-sub vh-role"></div></div><div><div class="vh-big vh-spd">0</div><div class="vh-sub vh-spdl">km/h</div></div><div class="vh-altw"><div class="vh-big vh-alt">0</div><div class="vh-sub">alt m</div></div><div><div class="vh-big vh-hdg">0</div><div class="vh-sub vh-hdgl">heading</div></div><div><div class="vh-sub vh-thrl">throttle</div><div class="vh-bar"><i class="vh-thr"></i></div><div class="vh-sub" style="margin-top:6px">hull</div><div class="vh-bar"><i class="vh-hp"></i></div></div><div class="vh-info vh-sub"></div></div>';
     ui.appendChild(el);
     this.hudEl = el;
     this.hudQ = (s) => el.querySelector(s);
@@ -973,6 +1111,8 @@ const VEH = {
     const g = window.__ashlar.Game;
     const ground = v.def.phys === 'boat' ? (v.def.hull && v.def.hull.sub ? -(v.depth || 0) : 0) : v.pos.y - (g.world.surfaceY(Math.floor(v.pos.x), Math.floor(v.pos.z)) + 1);
     q('.vh-alt').textContent = Math.round(v.def.phys === 'rocket' ? v.pos.y : ground);
+    const hd = ((-v.yaw * 180 / Math.PI) % 360 + 360) % 360;
+    q('.vh-hdg').textContent = String(Math.round(hd) % 360).padStart(3, '0'); q('.vh-hdgl').textContent = 'heading ' + ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(hd / 45) % 8];
     q('.vh-thr').style.width = Math.round(clamp(Math.abs(v.throttleState), 0, 1) * 100) + '%';
     q('.vh-hp').style.width = Math.round(clamp(v.health / v.maxHealth, 0, 1) * 100) + '%';
     q('.vh-hp').style.background = v.health / v.maxHealth < 0.3 ? '#ff8a5a' : '#e9e4d6';
@@ -994,6 +1134,8 @@ const VEH = {
   },
 };
 window.VEH = VEH;
+// test builds: evaluate code inside this module's scope (hot patching physics from tools/tests/veh_lab.mjs)
+if (QS.get('test') === '1') window.__vehEval = (src) => eval(src);
 const VPhys = {};
 
 // ---------------------------------------------------------------- tyre and track marks: a ring buffer of dithered dark quads on the ground
