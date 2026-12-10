@@ -17,6 +17,8 @@ const _gw = { up: V3(), fwd: V3(), right: V3(), down: V3(), mount: V3(), front: 
 VPhys.wheeled = {
   init(v) {
     const d = v.def;
+    // Blockfront pace: half again faster, quicker to accelerate, tanks pivot briskly (applied once per type)
+    if (!d._fast) { d._fast = true; d.vmax *= 1.5; d.power *= 1.65; if (d.turnRate) d.turnRate *= 1.8; }
     v.state.wheels = d.wheels.map((w) => ({ comp: d.susp * 0.4, prev: d.susp * 0.4, contact: false, spin: 0, steer: 0, pt: V3(), lastMark: null, id: 0, slip: 0 }));
     const n = d.wheels.length;
     d.kSpring = d.kSpring || (d.mass * 9.81 / (n * 0.4 * d.susp));
@@ -49,15 +51,15 @@ VPhys.wheeled = {
     const engineF = d.power * drive * fade * healthK;
     v.throttleState = lerp(v.throttleState, Math.abs(drive), 1 - Math.exp(-h * 6));
     // steering: less lock at speed
-    let lock = d.steer / (1 + Math.abs(speedF) * (d.steerFade !== undefined ? d.steerFade : 0.035));
+    let lock = d.steer * 1.15 / (1 + Math.abs(speedF) * (d.steerFade !== undefined ? d.steerFade : 0.022));
     // keep the turn under the lateral pull that would tip a tall vehicle (track over twice the centre height)
-    if (!tracked && d.wheelBase && Math.abs(speedF) > 3) { const tipA = (d.trackW || 1.6) / (2 * Math.max(0.4, v.comL.y)) * 9.81 * 0.9; lock = Math.min(lock, Math.atan(tipA * d.wheelBase / (speedF * speedF))); }
+    if (!tracked && d.wheelBase && Math.abs(speedF) > 3) { const tipA = (d.trackW || 1.6) / (2 * Math.max(0.4, v.comL.y)) * 9.81 * 1.25; lock = Math.min(lock, Math.atan(tipA * d.wheelBase / (speedF * speedF))); }
     const nW = d.wheels.length, extra = d.stepLook !== undefined ? d.stepLook : Math.min(1.25, vStepH(d) * 0.6);
     const gripK = d.grip || 1.25;
     let rise = 0, dirS = Math.abs(speedF) > 0.3 ? Math.sign(speedF) : (drive ? Math.sign(drive) : 0), contacts = 0, gy = -1e9, sL = 0, nL = 0, sR = 0, nR = 0, steerSum = 0, steerN = 0;
     for (let i = 0; i < nW; i++) {
       const w = d.wheels[i], s = st.wheels[i];
-      s.steer += (((w.steer || 0) * c.steer * lock) - s.steer) * (1 - Math.exp(-h * 8));
+      s.steer += (((w.steer || 0) * c.steer * lock) - s.steer) * (1 - Math.exp(-h * 14));
       if (w.steer) { steerSum += s.steer * Math.sign(w.steer); steerN++; }
       // the ray starts above the axle so a wheel can find the top of a block it is climbing
       const len = d.susp + w.r + extra;
@@ -128,7 +130,7 @@ VPhys.wheeled = {
     } else if (contacts >= Math.min(3, nW) && Math.abs(speedF) > 0.5) {
       // arcade yaw assist toward the turn the front wheels ask for (bicycle model), limited by grip
       const want = -speedF * Math.tan(steerN ? steerSum / steerN : 0) / d.wheelBase;
-      const k = (d.yawAssist !== undefined ? d.yawAssist : 1.6) * Math.min(1, Math.abs(speedF) / 4);
+      const k = (d.yawAssist !== undefined ? d.yawAssist : 3.2) * Math.min(1, Math.abs(speedF) / 3);
       v.addTorque(T.t.copy(up).multiplyScalar(clamp(want - yawRate, -2, 2) * k * v.mass / v.invI.y / v.mass));
     }
     // air drag
@@ -191,6 +193,7 @@ VPhys.tracked = VPhys.wheeled;
 VPhys.boat = {
   init(v) {
     const d = v.def, hl = d.hull;
+    if (!d._fast) { d._fast = true; d.vmax *= 1.5; d.power *= 1.7; d.turn *= 1.9; }
     const pts = [];
     const nl = hl.sub ? 7 : 5, nb = 3;
     for (let i = 0; i < nl; i++) for (let j = 0; j < nb; j++) {

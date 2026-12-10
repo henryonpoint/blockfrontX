@@ -74,13 +74,13 @@ VPhys.plane = {
       if (mode === 'ai') st.thr = clamp(c.fw, 0, 1);
       else {
         const ground = st.arcGround !== false && v.onGround;
-        st.thr = clamp(st.thr + ((c.boost ? 1 : 0) + (ground && c.fw > 0 ? 1 : 0) - (c.down ? 1 : 0)) * dt * 0.7, 0, 1);
+        st.thr = clamp(st.thr + ((c.boost ? 1 : 0) + (ground && c.fw > 0 ? 1 : 0) - (c.down ? 1 : 0)) * dt * 1.4, 0, 1);
         const A = VEH.aim;
         // W keeps throttling for a moment after lift-off (it was held for the take-off run), then nudges the nose down
-        if (!ground && (st.airT === undefined || st.airT > 1.5 || c.fw < 0)) A.pitch = clamp(A.pitch - c.fw * 0.75 * dt, -0.9, 0.9);
+        if (!ground && (st.airT === undefined || st.airT > 1.5 || c.fw < 0)) A.pitch = clamp(A.pitch - c.fw * 1.1 * dt, -0.9, 0.9);
         else if (!ground && c.fw > 0) st.thr = Math.min(1, st.thr + dt * 0.7);
         else if (c.fw < 0) A.pitch = Math.max(A.pitch, 0.25);
-        A.yaw = wrapA(A.yaw - c.st * 0.9 * dt);
+        A.yaw = wrapA(A.yaw - c.st * 1.5 * dt);
         st.aimYaw = A.yaw; st.aimPitch = A.pitch;
       }
       if (mode === 'ai') { st.aimYaw = c.aimYaw; st.aimPitch = c.aimPitch; }
@@ -209,7 +209,7 @@ VPhys.plane = {
   // (S, the mouse up, or simply full throttle) lifts it off once it is fast enough. Touching down gently lands.
   arcStep(v, h, world) {
     const d = v.def, st = v.state, c = v.ctl;
-    const vr = d.vRotate || 30, cruise = d.arcSpeed || clamp(d.vmax * 0.52, Math.max(34, vr * 1.8), 115);
+    const vr = d.vRotate || 30, cruise = d.arcSpeed || clamp(d.vmax * 0.72, Math.max(40, vr * 2.2), 160);
     if (st.arcGround === undefined) { st.arcGround = v.onGround; st.spd = v.speed; st.rollV = st.yawV = st.pitchV = 0; if (st.aimYaw === undefined) st.aimYaw = v.yaw; }
     if (st.aimYaw === undefined) { st.aimYaw = v.yaw; st.aimPitch = 0; }
     if (st.rollV === undefined) { st.rollV = st.yawV = st.pitchV = 0; if (st.spd === undefined) st.spd = v.speed; }
@@ -219,7 +219,7 @@ VPhys.plane = {
     const healthK = clamp(v.health / v.maxHealth / 0.3, 0.5, 1);
     const ab = d.afterburner && c.boost && st.thr > 0.97 && !st.arcGround;
     const top = cruise * (ab ? 1.4 : 1) * healthK;
-    st.spd += (st.thr * top - st.spd) * h * (ab ? 0.8 : st.arcGround ? 0.55 : 0.4);
+    st.spd += (st.thr * top - st.spd) * h * (ab ? 1.1 : st.arcGround ? 0.9 : 0.75);
     v.throttleState = st.thr;
     const f = v.fwd(_v2);
     if (st.arcGround) {
@@ -243,11 +243,11 @@ VPhys.plane = {
     } else {
       const ctrl = clamp(st.spd / (vr * 1.1), 0.3, 1);
       const err = wrapA(st.aimYaw - yaw);
-      const wantRoll = st.rollIn ? clamp(roll - st.rollIn * 1.4, -1.4, 1.4) : clamp(err * 1.6, -1.1, 1.1);
-      st.rollV += (clamp((wantRoll - roll) * 3, -2.4, 2.4) - st.rollV) * k(6);
+      const wantRoll = st.rollIn ? clamp(roll - st.rollIn * 1.6, -1.5, 1.5) : clamp(err * 2.0, -1.2, 1.2);
+      st.rollV += (clamp((wantRoll - roll) * 4.5, -3.6, 3.6) - st.rollV) * k(9);
       roll += st.rollV * h;
-      const yawCap = (Math.abs(Math.sin(roll)) * 1.3 + 0.12) * ctrl, wantYawV = clamp(err * 2.4, -yawCap, yawCap);
-      st.yawV += (wantYawV - st.yawV) * k(5);
+      const yawCap = (Math.abs(Math.sin(roll)) * 2.0 + 0.2) * ctrl, wantYawV = clamp(err * 3.2, -yawCap, yawCap);
+      st.yawV += (wantYawV - st.yawV) * k(7);
       yaw += st.yawV * h;
       // nose toward the aim; a slow plane cannot climb steeply (no surprise stalls)
       const maxUp = st.spd < vr * 1.05 ? 0.15 : 0.7;
@@ -268,7 +268,7 @@ VPhys.plane = {
       const need = 22 + Math.max(0, -v.vel.y) * 2.8;
       st.pullUp = !landing && st.clear < need ? Math.min(1, (st.pullUp || 0) + h * 4) : Math.max(0, (st.pullUp || 0) - h * 2);
       if (st.pullUp) wantPitch = lerp(wantPitch, Math.max(wantPitch, 0.35), st.pullUp);
-      st.pitchV += (clamp((wantPitch - pitch) * 2.6, -1.2, 1.2) * ctrl - st.pitchV) * k(st.pullUp ? 9 : 5);
+      st.pitchV += (clamp((wantPitch - pitch) * 3.4, -1.7, 1.7) * ctrl - st.pitchV) * k(st.pullUp ? 10 : 7);
       pitch += st.pitchV * h;
       if (st.spd < vr * 0.95 && !landing) st.thr = Math.max(st.thr, 0.85);
       st.spd -= f.y * 10 * h;
@@ -341,7 +341,7 @@ VPhys.heli = {
     // attitude: tilt toward the stick, heading toward the view
     _e.setFromQuaternion(v.quat, 'YXZ');
     const yaw = _e.y, pitch = _e.x, roll = _e.z;
-    const tilt = d.tilt || 0.38;
+    const tilt = (d.tilt || 0.38) * 1.2;
     let wantPitch = -(c.fw || 0) * tilt, wantRoll = -(c.st || 0) * tilt * 0.85;
     if (!v.onGround) {
       const vf = v.vel.x * -Math.sin(yaw) + v.vel.z * -Math.cos(yaw), vr = v.vel.x * Math.cos(yaw) - v.vel.z * Math.sin(yaw);
@@ -350,7 +350,7 @@ VPhys.heli = {
     }
     const wantYaw = c.aimYaw !== undefined ? c.aimYaw : yaw;
     const k = st.rotor * (v.onGround && st.rotor < 0.9 ? 0.2 : 1);
-    const yawRate = clamp(wrapA(wantYaw - yaw) * 2.2, -1.6, 1.6);
+    const yawRate = clamp(wrapA(wantYaw - yaw) * 3.6, -2.8, 2.8);
     const target = V3((wantPitch - pitch) * 3.2, yawRate, (wantRoll - roll) * 3.2);
     // build target angular velocity in world space from Euler rates (good enough at modest tilts)
     const qy = _q.setFromAxisAngle(VUP, yaw);
@@ -372,8 +372,8 @@ VPhys.heli = {
     // body drag (more sideways and vertical than forward)
     _q.copy(v.quat).invert();
     const lv = v.vel.clone().applyQuaternion(_q);
-    const dr = V3(-lv.x * Math.abs(lv.x) * 0.9, -lv.y * Math.abs(lv.y) * 1.2, -lv.z * Math.abs(lv.z) * (d.dragZ || 0.35)).multiplyScalar(v.mass / 1000).applyQuaternion(v.quat);
-    v.addForce(dr.add(v.vel.clone().multiplyScalar(-v.mass * 0.08)));
+    const dr = V3(-lv.x * Math.abs(lv.x) * 0.9, -lv.y * Math.abs(lv.y) * 1.2, -lv.z * Math.abs(lv.z) * (d.dragZ || 0.35) * 0.45).multiplyScalar(v.mass / 1000).applyQuaternion(v.quat);
+    v.addForce(dr.add(v.vel.clone().multiplyScalar(-v.mass * 0.035)));
     const contacts = vGear(v, h, world, d.gear, { skid: !(c.fw || c.st) || st.rotor < 0.5, mu: 0.9 });
     v.onGround = contacts > 0;
     v.throttleState = clamp(T / Math.max(1, v.mass * g * 1.4), 0, 1);
