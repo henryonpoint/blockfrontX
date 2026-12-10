@@ -75,13 +75,16 @@ function lodTree(gen, gx, gz, fine) {
 
 function meshLOD(gen, tx, tz, size, cell, colors) {
   const N = Math.round(size / cell), M = 5, P = N + M * 2;
-  const hs = new Float32Array(P * P), colsL = new Array(P * P);
+  const hs = new Float32Array(P * P), colsL = new Array(P * P), stL = new Array(P * P);
   const x0 = tx * size, z0 = tz * size;
   for (let j = 0; j < P; j++) for (let i = 0; i < P; i++) {
     const x = x0 + (i - M) * cell + cell * 0.5, z = z0 + (j - M) * cell + cell * 0.5;
     const c = gen.column(Math.floor(x), Math.floor(z), {});
     colsL[j * P + i] = c;
     hs[j * P + i] = Math.floor(c.h) + 1;
+    // BX: set pieces rise above the terrain as blocks of their own material (city skylines, towers, the dam)
+    const st = gen.structTop(Math.floor(x), Math.floor(z));
+    if (st && st.h > hs[j * P + i]) { hs[j * P + i] = Math.floor(st.h); stL[j * P + i] = st; }
   }
   // per-cell surface description with smooth slopes
   const surf = new Array(P * P), snorm = new Float32Array(P * P * 3);
@@ -92,6 +95,7 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
     snorm[k * 3] = -gx * il; snorm[k * 3 + 1] = il; snorm[k * 3 + 2] = -gz * il;
     surf[k] = lodSurface(gen, x0 + (i - M + 0.5) * cell, z0 + (j - M + 0.5) * cell, hs[k] - 1, colsL[k], Math.hypot(gx, gz), colors, {});
     surf[k].slope = Math.hypot(gx, gz);
+    if (stL[k]) { const q = colors[stL[k].layer] || [130, 128, 124]; surf[k].col = [q[0], q[1], q[2]]; surf[k].layer = stL[k].layer; surf[k].mat = 0; surf[k].st = stL[k]; } // BX
     // baked horizon occlusion keeps gullies and cliff feet readable at a distance
     if (i >= M - 1 && j >= M - 1 && i <= N + M && j <= N + M) {
       let occ = 0;
@@ -156,7 +160,8 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
         const deep = top - (yt + yb) / 2;
         let color = s.col, layer = s.layer;
         const soft = tall <= cell * 1.25 || (s.slope < 1.25 && c.mesa < 0.4);
-        if (!soft && deep > 1.2) {
+        if (s.st) { layer = s.st.layer; color = colors[layer] || color; if (s.st.facade) { const band = Math.floor(yt / 4) & 1; color = [color[0] * (band ? 0.92 : 1.04), color[1] * (band ? 0.92 : 1.04), color[2] * (band ? 0.92 : 1.04)]; } } // BX: facades
+        else if (!soft && deep > 1.2) {
           const id = gen.strata(Math.floor(x0 + x + cell / 2), Math.floor((yt + yb) / 2), Math.floor(z0 + z + cell / 2), c);
           layer = BLOCKS[id].layers[2];
           color = colors[layer] || [120, 115, 105];

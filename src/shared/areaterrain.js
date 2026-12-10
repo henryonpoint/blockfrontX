@@ -187,7 +187,7 @@ Object.assign(WorldGen.prototype, {
         const west = sstep(-70, -130, du) * vw;
         h = lerp(h, Math.max(h * 0.25 + (SEA + 8) * 0.75, SEA + 6), west * sstep(560, 300, Math.abs(v)) * (1 - flood));
         const pyr = sstep(30, 0, rectDist(u, v, -250, -90, -150, 20)) * vw;
-        const tem = sstep(24, 0, rectDist(u, v, -95, -40, 95, 215)) * vw;
+        const tem = sstep(24, 0, rectDist(u, v, -132, -26, 108, 202)) * vw;
         const qua = sstep(50, 0, Math.hypot(u + 310, v - 120) - 60) * vw;
         if (pyr > 0) h = lerp(h, SEA + 8, pyr);
         if (tem > 0) h = lerp(h, SEA + 3, tem);
@@ -211,16 +211,16 @@ Object.assign(WorldGen.prototype, {
           if (prof < h) h = lerp(h, prof, along * w);
         } else if (u < -60) {
           // the reservoir basin behind the dam, closed upstream by a rising floor
-          const floor = SEA + 18 + Math.max(0, u + 130) * 0.55 + this.sD.n2(x / 29, z / 29) * 1.2;
+          const floor = SEA + 18 + Math.max(0, u + 130 + this.sD.n2(v / 31, 5.5) * 22) * 0.55 + this.sD.n2(x / 29, z / 29) * 1.2;
           const prof = floor + Math.max(0, dv - 46) * 1.25;
           const k = along * w;
           if (prof < h) h = lerp(h, prof, k);
           const WL = SEA + 44;
-          if (dv < 72 && k > 0.6) {
-            if (h < WL) o.wl = WL;
-            else if (dv > 50 && h < WL + 3) h = WL + 3;
-          }
-          if (dv >= 50 && dv < 90 && h < WL + 3 && k > 0.6) h = WL + 3;
+          // an organic shoreline: the banks wander, and rise as natural slopes rather than terraces
+          const dw = dv + this.sD.n2(u / 47, 3.7) * 11 + this.sD.n2(u / 13, 8.1) * 2.5 - Math.max(0, u + 120) * 0.25;
+          if (dw < 60 && k > 0.6 && h < WL) o.wl = WL;
+          if (dw >= 46 && dw < 95 && k > 0.6) { const bank = WL + 1 + (dw - 46) * 0.55 + this.sD.n2(x / 9, z / 9) * 1.2; if (h < bank) h = bank; }
+          if (o.wl && dw >= 46) o.wl = 0;
         }
         // the fortress peak: a crag lifted above the range with a level crown
         const fd = Math.hypot(u - 70, v + 40);
@@ -349,7 +349,11 @@ Object.assign(WorldGen.prototype, {
       }
       case 'ironcoast': return c.cliffK > 0 || c.beach > 0 ? null : c.village > 0.3 ? null : r < 0.006 ? 'oak' : null;
       case 'harbor': return c.urban > 0.3 ? null : undefined;
-      case 'frostspire': return c.h > SEA + 70 ? null : undefined;
+      case 'frostspire': {
+        if (c.wl || c.h > SEA + 70) return null;
+        if (c.au < -280 && Math.abs(c.av - frostValleyV(c.au)) < 26) return null;
+        return undefined;
+      }
     }
     return undefined;
   },
