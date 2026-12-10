@@ -24,6 +24,17 @@ const LAYER_DEFS = [
   ['iron', 1, 0, 0, 0.5, 0, 0.0], ['table_top', 1, 3, 0.012, 0.6, 0, 0.4], ['table_side', 1, 3, 0.015, 0.6, 0, 0.5],
   ['furnace_front', 1, 3, 0.04, 0.7, 0, 0.4], ['furnace_side', 1, 3, 0.04, 0.7, 0, 0.4], ['chest_wood', 1, 3, 0, 0.5, 0, 0.4],
   ['door', 1, 3, 0, 0.4, 0, 0.4], ['cloth', 1, 3, 0, 0, 0, 0.9], ['skin', 1, 3, 0, 0, 3, 0.2], ['leather', 1, 3, 0, 0, 0, 0.5],
+  // BX: era materials (opaque, before the cut-out layers)
+  ['brick', 1, 3, 0.04, 0.55, 0, 0.6], ['concrete', 3, 1, 0.02, 0.45, 0, 0.5], ['asphalt', 4, 2, 0.012, 0.15, 0, 0.35],
+  ['lane_z', 1, 3, 0.01, 0.12, 0, 0.35], ['lane_x', 1, 3, 0.01, 0.12, 0, 0.35], ['paint', 1, 3, 0.01, 0.12, 0, 0.3],
+  ['steel_beam', 1, 3, 0.03, 0.4, 0, 0.0], ['glass_curtain', 1, 3, 0.004, 0.08, 0, 0.0], ['lit_window', 1, 3, 0.012, 0.1, 0, 0.0],
+  ['sandbags', 1, 3, 0.09, 0.3, 0, 0.7], ['corrugated', 1, 3, 0.03, 0.3, 0, 0.0], ['sandstone_blocks', 1, 3, 0.05, 0.65, 0, 0.75],
+  ['painted_plaster', 1, 3, 0.02, 0.35, 0, 0.6], ['plaster', 3, 1, 0.025, 0.4, 0, 0.6], ['mudbrick', 1, 3, 0.035, 0.45, 0, 0.8],
+  ['gold_leaf', 1, 3, 0.01, 0.4, 0, 0.0], ['regolith', 3, 2, 0.03, 0.12, 0, 0.9], ['lunar_rock', 3, 2, 0.06, 0.5, 0, 0.3],
+  ['impact_glass', 2, 2, 0.03, 0.5, 0, 0.0], ['hull_panel', 1, 3, 0.012, 0.35, 0, 0.0], ['solar_panel', 1, 3, 0.006, 0.15, 0, 0.0],
+  ['packed_snow', 3, 2, 0.03, 0.3, 2, 0.2], ['rubble', 2, 2, 0.1, 0.25, 0, 0.5], ['container_red', 1, 3, 0.03, 0.35, 0, 0.0],
+  ['container_blue', 1, 3, 0.03, 0.35, 0, 0.0], ['container_green', 1, 3, 0.03, 0.35, 0, 0.0], ['roof_tile', 1, 3, 0.05, 0.45, 0, 0.6],
+  ['palm_bark', 1, 3, 0.06, 0.7, 0, 0.6],
   ['leaf_oak', 1, 3, 0, 0, 1, 0.2], ['leaf_birch', 1, 3, 0, 0, 1, 0.2], ['leaf_pine', 1, 3, 0, 0, 1, 0.2],
   ['leaf_blossom', 1, 3, 0, 0, 1, 0.2], ['leaf_willow', 1, 3, 0, 0, 1, 0.2],
   ['plant_grass', 1, 3, 0, 0, 1, 0.2], ['plant_fern', 1, 3, 0, 0, 1, 0.2], ['flower_red', 1, 3, 0, 0, 1, 0.2],
@@ -32,11 +43,13 @@ const LAYER_DEFS = [
   ['lily', 1, 3, 0, 0, 1, 0.0], ['mushroom_cap', 1, 3, 0, 0, 1, 0.3], ['mushroom_stem', 1, 3, 0, 0, 1, 0.5],
   ['glow_cap', 1, 3, 0, 0, 1, 0.1], ['crystal_azure', 1, 3, 0, 0, 4, 0.0], ['crystal_amber', 1, 3, 0, 0, 4, 0.0],
   ['seagrass', 1, 3, 0, 0, 1, 0.0], ['kelp', 1, 3, 0, 0, 1, 0.0], ['lava', 6, 1, 0, 0, 5, 0.0], ['charwood', 1, 3, 0, 0, 0, 0.3],
+  ['barbed_wire', 1, 3, 0, 0, 0, 0.0], ['leaf_palm', 1, 3, 0, 0, 1, 0.2], // BX: cut-outs
 ];
 const LAYER = {};
 LAYER_DEFS.forEach((d, i) => { LAYER[d[0]] = i; });
 const LAYER_COUNT = LAYER_DEFS.length;
 const FIRST_CUTOUT_LAYER = LAYER.leaf_oak;
+if (LAYER_COUNT > 127) throw new Error('distant terrain stores layers in 7 bits'); // BX
 
 // ---------------------------------------------------------------- blocks
 const BLOCKS = [];
@@ -147,6 +160,39 @@ defBlock('stone_slab', 'Ashlar Slab', { kind: 'slab', tex: 'stone_bricks', hardn
 defBlock('wood_slab', 'Oak Slab', { kind: 'slab', tex: 'oak_planks', hardness: 1.0, tool: 'axe', sound: 'wood' });
 defBlock('iron_block', 'Iron Block', { tex: 'iron', hardness: 3.0, tier: 2, sound: 'metal' });
 defBlock('campfire', 'Campfire', { kind: 'campfire', solid: false, tex: 'charwood', hardness: 0.6, tool: 'axe', sound: 'wood', emit: [14, 10, 5], group: 'functional' });
+
+// ---------------------------------------------------------------- BX: era blocks. hardness drives mining time and blast resistance
+const era = { group: 'era' };
+defBlock('brick', 'Facade Brick', { ...era, tex: 'brick', hardness: 2.2, tier: 1 });
+defBlock('concrete', 'Concrete', { ...era, tex: 'concrete', hardness: 3.2, tier: 1 });
+defBlock('asphalt', 'Asphalt', { ...era, tex: ['asphalt', 'concrete', 'concrete'], hardness: 1.8, tier: 1 });
+defBlock('lane_z', 'Lane Paint', { ...era, tex: ['lane_z', 'concrete', 'concrete'], hardness: 1.8, tier: 1, drop: 'asphalt' });
+defBlock('lane_x', 'Lane Paint (across)', { ...era, tex: ['lane_x', 'concrete', 'concrete'], hardness: 1.8, tier: 1, drop: 'asphalt' });
+defBlock('paint', 'Road Marking', { ...era, tex: ['paint', 'concrete', 'concrete'], hardness: 1.8, tier: 1, drop: 'asphalt' });
+defBlock('steel_beam', 'Steel Girder', { ...era, tex: 'steel_beam', hardness: 4.5, tier: 2, sound: 'metal' });
+defBlock('glass_curtain', 'Curtain Glass', { ...era, tex: 'glass_curtain', hardness: 0.6, tool: null, sound: 'glass', pane: true });
+defBlock('lit_window', 'Office Window', { ...era, tex: ['concrete', 'concrete', 'lit_window'], hardness: 0.6, tool: null, sound: 'glass', pane: true, emit: [5, 4, 2] });
+defBlock('sandbags', 'Sandbags', { ...era, tex: 'sandbags', hardness: 1.6, tool: 'shovel', sound: 'sand' });
+defBlock('corrugated', 'Corrugated Iron', { ...era, tex: 'corrugated', hardness: 1.3, sound: 'metal' });
+defBlock('barbed_wire', 'Barbed Wire', { ...era, kind: 'cross', solid: false, tex: 'barbed_wire', hardness: 0.3, tool: null, sound: 'metal', hazard: 1 });
+defBlock('sandstone_blocks', 'Dressed Sandstone', { ...era, tex: 'sandstone_blocks', hardness: 2.0, tier: 1 });
+defBlock('painted_plaster', 'Painted Plaster', { ...era, tex: 'painted_plaster', hardness: 1.2, tier: 1 });
+defBlock('plaster', 'Limewash Plaster', { ...era, tex: 'plaster', hardness: 1.2, tier: 1 });
+defBlock('mudbrick', 'Mudbrick', { ...era, tex: 'mudbrick', hardness: 1.0, tool: 'shovel', sound: 'gravel' });
+defBlock('gold_leaf', 'Gold Leaf', { ...era, tex: 'gold_leaf', hardness: 1.5, tier: 1, sound: 'metal' });
+defBlock('regolith', 'Regolith', { ...nat, tex: 'regolith', hardness: 0.6, tool: 'shovel', sound: 'sand' });
+defBlock('lunar_rock', 'Lunar Basalt', { ...nat, tex: 'lunar_rock', hardness: 2.4, tier: 1 });
+defBlock('impact_glass', 'Impact Glass', { ...nat, tex: 'impact_glass', hardness: 1.7, tier: 1, sound: 'glass' });
+defBlock('hull_panel', 'Hull Panel', { ...era, tex: 'hull_panel', hardness: 3.8, tier: 2, sound: 'metal' });
+defBlock('solar_panel', 'Solar Array', { ...era, tex: ['solar_panel', 'hull_panel', 'hull_panel'], hardness: 0.8, tool: null, sound: 'glass' });
+defBlock('packed_snow', 'Packed Snow', { ...nat, tex: 'packed_snow', hardness: 0.8, tool: 'shovel', sound: 'snow' });
+defBlock('rubble', 'Rubble', { ...era, tex: 'rubble', hardness: 1.0, tool: 'shovel', sound: 'gravel' });
+defBlock('container_red', 'Cargo Container', { ...era, tex: 'container_red', hardness: 2.6, tier: 1, sound: 'metal' });
+defBlock('container_blue', 'Cargo Container', { ...era, tex: 'container_blue', hardness: 2.6, tier: 1, sound: 'metal' });
+defBlock('container_green', 'Cargo Container', { ...era, tex: 'container_green', hardness: 2.6, tier: 1, sound: 'metal' });
+defBlock('roof_tile', 'Clay Roof Tiles', { ...era, tex: 'roof_tile', hardness: 1.0, tier: 1 });
+logDef('palm_log', 'Palm Trunk', 'palm_bark', 'cypress_end');
+leafDef('palm_leaves', 'Palm Fronds', 'leaf_palm', 2);
 
 const BLOCK_COUNT = BLOCKS.length;
 // fast lookup tables

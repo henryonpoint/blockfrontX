@@ -20,6 +20,7 @@ class WorldGen {
     this.features = features || {};
     this.villageCache = new Map();
     this.colCache = new Map();
+    this.areaInit(); // BX: region layer
   }
 
   // ---- raw column (no structures)
@@ -34,6 +35,9 @@ class WorldGen {
     // keep borders organic
     const bn = this.sD.n2(x / 64, z / 64) * 0.035 + this.sD.n2(x / 17, z / 17) * 0.012;
     temp += bn; hum -= bn;
+    // BX: areas bend the climate toward their own look (no-op in the Heartlands)
+    const AP = this.areaPre(x, z, cont, temp, hum);
+    cont = AP.cont; temp = AP.temp; hum = AP.hum;
 
     const inland = sstep(-0.07, 0.16, cont);
     let h = SEA + spline(CSPLINE, cont);
@@ -46,6 +50,7 @@ class WorldGen {
     // mountains
     let mm = sstep(0.03, 0.42, this.sM.fbm2(wx / 1050, wz / 1050, 3) * 1.5);
     mm *= sstep(-0.06, 0.2, cont) * (1 - 0.75 * sstep(0.12, 0.6, ero)) * (1 - desert * 0.85);
+    if (AP.a) mm = this.areaMM(AP, mm); // BX
     let ridge = 0;
     if (mm > 0.001) {
       ridge = erodedRidge(wx / 330, wz / 330, 6, this.seed + 401);
@@ -102,9 +107,13 @@ class WorldGen {
       }
     }
 
-    o.h = clamp(h, 6, WORLD_H - 24);
+    o.h = h;
     o.cont = cont; o.temp = temp; o.hum = hum; o.mm = mm; o.desert = desert; o.mesa = mesa; o.swamp = swamp;
     o.lake = lake; o.river = river; o.valley = valley; o.rn = rn; o.village = 0;
+    // BX: area landforms (plates, coasts, valleys, the dam basin)
+    o.area = null; o.aw = 0; o.urban = 0; o.wl = 0; o.flood = 0; o.beach = 0; o.island = 0; o.cliffK = 0;
+    if (AP.a) this.areaShape(x, z, o, AP);
+    o.h = clamp(o.h, 6, WORLD_H - 24);
     return o;
   }
 
@@ -135,6 +144,7 @@ class WorldGen {
       const z = Math.floor(gz * R + 90 + rand01(gx, gz, 7, this.seed) * (R - 180));
       const c = this.baseColumn(x, z, {});
       const bio = this.biomeOf(x, z, c);
+      if (c.area) { this.villageCache.set(key, null); return null; } // BX: no villages inside areas
       if ((bio === BIOME.MEADOW || bio === BIOME.FOREST || bio === BIOME.TAIGA || bio === BIOME.GROVE) && c.h > SEA + 2 && c.h < SEA + 30 && c.mm < 0.1) {
         let ok = true;
         for (let k = 0; k < 8 && ok; k++) {
@@ -358,11 +368,12 @@ class WorldGen {
         blocks[bidx(lx, y, lz)] = id;
       }
       // water
-      if (top < SEA) {
+      const WL = c.wl > SEA ? c.wl : SEA; // BX: raised lakes (the dam reservoir)
+      if (top < WL) {
         const frozen = c.temp < -0.3;
-        for (let y = SEA; y > top; y--) {
+        for (let y = WL; y > top; y--) {
           const i = bidx(lx, y, lz);
-          if (blocks[i] === 0) blocks[i] = (frozen && y === SEA && (c.h > SEA - 5 || this.sD.n2(x / 17, z / 17) > 0.15)) ? B.ice : B.water;
+          if (blocks[i] === 0) blocks[i] = (frozen && y === WL && WL === SEA && (c.h > SEA - 5 || this.sD.n2(x / 17, z / 17) > 0.15)) ? B.ice : B.water;
         }
       }
     }
@@ -374,6 +385,7 @@ class WorldGen {
     this.placeTrees(blocks, cx, cz);
     this.placeVillages(blocks, cx, cz);
     this.placeRuin(blocks, cx, cz);
+    this.placeAreas(blocks, cx, cz, cols); // BX: set pieces
     for (let lz = 0; lz < 16; lz++) for (let lx = 0; lx < 16; lx++) {
       blocks[bidx(lx, 0, lz)] = B.bedrock;
       if (rand01(x0 + lx, 1, z0 + lz, seed) < 0.55) blocks[bidx(lx, 1, lz)] = B.bedrock;
