@@ -5,5 +5,5 @@ export default async ({ page, url, ready, run, logs }) => {
   await ready();
   await page.waitForFunction(() => window.__ashlar && window.__ashlar.Game.state === 'playing', null, { timeout: 180000 });
   await page.waitForTimeout(3000);
-  console.log(await run(`return JSON.stringify({ state: G.state, area: A.Front.area, systems: A.Front.systems.map(s => s.name), pos: G.player.pos.toArray().map(v => +v.toFixed(1)), err: window.__lastError || null, stats: window.__stats() })`));
+  console.log(await run(`return JSON.stringify({ state: G.state, systems: (window.BX ? BX.systems.map(s => s.name) : []), veh: window.VEH ? Object.keys(VEH.types).length : 0, pos: G.player.pos.toArray().map(v => +v.toFixed(1)), err: window.__lastError || null, stats: window.__stats() })`));
 };
