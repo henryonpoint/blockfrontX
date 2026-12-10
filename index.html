@@ -21397,9 +21397,16 @@ const Cheats = {
   // ---------------------------------------------------------------- the system
   init() {
     window.Cheats = this; if (window.__ashlar) window.__ashlar.Cheats = this;
-    BX.cheats = this;
-    // the registry the combat agent fills in (they may create it first; this only adds it when missing)
-    if (!window.CHEATS && typeof CHEATS === 'undefined') window.CHEATS = { list: new Map(), add(name, desc, fn) { this.list.set(String(name).toLowerCase(), { desc, fn }); } };
+    // the registry is the combat module's (65_shop.js made it first): keep its list, flags and run intact and share its flags
+    let C = window.CHEATS || (typeof CHEATS !== 'undefined' ? CHEATS : null);
+    if (!C) C = window.CHEATS = { list: new Map(), flags: {}, add(name, desc, fn) { this.list.set(String(name).toLowerCase(), { desc, fn }); return this; } };
+    if (!C.flags) C.flags = {};
+    for (const k of Object.keys(this.flags)) if (C.flags[k] === undefined) C.flags[k] = this.flags[k];
+    this.flags = C.flags;
+    if (!BX.cheats || !(BX.cheats.list instanceof Map)) BX.cheats = C;
+    window.CHEAT = C.flags;
+    // typed commands from anywhere obey the online rule: the host decides whether cheats are allowed
+    if (C.run && !C._netGate) { const run0 = C.run; C._netGate = true; C.run = function (line) { if (!Cheats.allowed()) return 'Cheats are off in this online game.'; return run0.call(this, line); }; }
     this.build();
     addEventListener('keydown', (e) => {
       if (e.code !== 'Backquote' || e.repeat) return;
@@ -21416,7 +21423,7 @@ const Cheats = {
     if (!this.allowed()) {
       // the host turned cheats off: clear everything
       if (this.flags.god || this.flags.ammo || this.flags.money || this.flags.fly || this.mods.speed !== 1 || this.mods.jump !== 1 || this.mods.gravity !== 1 || this.slow !== 1) {
-        this.flags.god = this.flags.ammo = this.flags.money = false; if (this.flags.fly) { this.flags.fly = false; p.flying = false; }
+        this.flags.god = this.flags.ammo = this.flags.money = this.flags.bigboom = false; if (this.flags.fly) { this.flags.fly = false; p.flying = false; }
         this.mods.speed = this.mods.jump = this.mods.gravity = 1; this.slow = 1; BX.timeScale = 1; this.refresh();
       }
       return;
@@ -23213,14 +23220,14 @@ BX.register({ name: 'netchat', order: 71, init() { NetChat.init(); } });
 //   Weapons.remoteFire(ev) and BX.netExplode(ev) replace the fallback tracer and flash.
 // Damage: damageables for remote players exist on every machine (BX.damage works on them); the hit goes to the host,
 // which forwards it to the victim, whose own machine applies it (god mode and armour included) and reports the death.
-const NS = { PST: 20, SNAP: 21, EDIT: 22, EDITFIX: 23, NEED: 24, STATE: 25, READY: 26, VSPAWN: 27, VDEL: 28, SEAT: 29, SEATS: 30, DRIVE: 31, FX: 32, HIT: 33, DMG: 34, KILL: 35, CMD: 36, CFG: 37, ENV: 38, HASH: 39, TP: 40, START: 41, VDEAD: 42, VHIT: 43, DEATH: 44 };
+const NS = { PST: 20, SNAP: 21, EDIT: 22, EDITFIX: 23, NEED: 24, STATE: 25, READY: 26, VSPAWN: 27, VDEL: 28, SEAT: 29, SEATS: 30, DRIVE: 31, FX: 32, HIT: 33, DMG: 34, KILL: 35, CMD: 36, CFG: 37, ENV: 38, HASH: 39, TP: 40, START: 41, VDEAD: 42, VHIT: 43, DEATH: 44, SOLD: 45, BATTLE: 46, SHIT: 47 };
 const NS_WEATHER = ['clear', 'cloudy', 'rain', 'storm'];
 
 const NetSync = {
   NS, active: false, isHost: false, inMatch: false, nid: 0, cheatsAllowed: true, info: null, tick: 0, hideRemote: false, suppressPhysics: false,
   hseq: 0, lastHSeq: 0, pendingAcks: 0, outEdits: [], outLocal: [], cl: new Map(), live: new Set(), vmap: new Map(), nextVid: 1,
   seatTable: new Map(), joining: false, stats: { snapTx: 0, snapN: 0, snapMax: 0, editTx: 0, editRx: 0, pstTx: 0, fixes: 0, hashOk: 0, hashBad: 0, corrections: 0, vehN: 0 },
-  hashLast: null, _vd: { p: [0, 0, 0], q: [0, 0, 0, 1], lv: [0, 0, 0], av: [0, 0, 0], h: 0, d: 0, c: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], a: null }, hashBadRun: 0, lastDeath: null, _noFeed: false, _lastAttacker: null, envT: 0, hashT: 0, rejoin: 0, W: new NetW(2048), sim: null,
+  hashLast: null, battleT: 0, soldN: 0, _vd: { p: [0, 0, 0], q: [0, 0, 0, 1], lv: [0, 0, 0], av: [0, 0, 0], h: 0, d: 0, c: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], a: null }, hashBadRun: 0, lastDeath: null, _noFeed: false, _lastAttacker: null, envT: 0, hashT: 0, rejoin: 0, W: new NetW(2048), sim: null,
 
   // ---------------------------------------------------------------- lifecycle (used by the lobby)
   async hostGame(o = {}) {
@@ -23295,7 +23302,7 @@ const NetSync = {
     UI.showBusy('joining the match…');
     Game.createWorld(st.seed);
     if (st.edits) Game.world.loadEdits(st.edits);
-    Game.session = Object.assign(Game.session || {}, { online: true, area: st.area, match: st.match });
+    Game.session = Object.assign(Game.session || {}, { online: true, area: st.area, match: this.isHost ? st.match : null, netMatch: st.match });
     const [sx, sz] = this.spawnXZ(st.area, st.seed);
     await Game.enterWorld([sx, sz]);
     Game.mode = st.mode === 'creative' ? 'creative' : 'survival';
@@ -23392,6 +23399,7 @@ const NetSync = {
       const w = new NetW(16).f32(Game.time).u16(Game.day).u8(Math.max(0, NS_WEATHER.indexOf(Game.weather.kind)));
       NET.send(NS.ENV, w, { reliable: false });
     }
+    if (this.live.size) { if (this.tick % 4 === 0) this.sendSoldiers(); if (now - this.battleT > 1000) { this.battleT = now; this.sendBattle(); } }
     if (now - this.hashT > 3000 && this.live.size) { this.hashT = now; const w = new NetW(16).uv(this.hseq).u32(this.editHash()).uv(VEH.list.length); NET.send(NS.HASH, w, { reliable: false }); }
     // players that vanished
     for (const id of [...this.live]) if (!NET.peers.has(id)) { this.live.delete(id); this.cl.delete(id); }
@@ -23808,29 +23816,42 @@ const NetSync = {
 
   // ---------------------------------------------------------------- shots, blasts, damage, deaths
   fx: {
-    fire(origin, dir, weapon) { NetSync.sendFx(1, origin, dir, weapon || ''); },
-    explode(pos, power, src) { NetSync.sendFx(2, pos, null, '', power); },
+    fire(origin, dir, weapon) { NetSync.sendShot({ id: 0, kind: 'bullet', pos: [origin.x, origin.y, origin.z], dir: [dir.x, dir.y, dir.z], speed: 0, dmg: 0, team: 0, weapon: weapon || '', power: 0, fuse: -1 }); },
+    explode(pos, power) { NetSync.sendBlast({ pos: [pos.x, pos.y, pos.z], power: power || 1, seed: 0, team: 0, weapon: '' }); },
   },
-  sendFx(kind, a, b, weapon, power) {
-    if (!this.active || !this.inMatch) return;
-    const w = new NetW(48).u8(kind).uv(this.nid);
-    w.f32(a.x).f32(a.y).f32(a.z);
-    if (kind === 1) { w.f32(b.x).f32(b.y).f32(b.z).str(weapon || ''); } else w.f32(power || 1);
+  // a shot record from Ballistics (BX 'fire'): everyone else replays it as a visual projectile, the shooter's machine owns the hits
+  sendShot(r) {
+    if (!this.active || !this.inMatch || !this.live.size && this.isHost) return;
+    const w = new NetW(72).u8(1).uv(this.nid).uv(r.id || 0).str(r.kind || 'bullet');
+    w.f32(r.pos[0]).f32(r.pos[1]).f32(r.pos[2]).f32(r.dir[0]).f32(r.dir[1]).f32(r.dir[2]).f32(r.speed || 0).u8(r.team || 0).str(r.weapon || '').f32(r.power || 0).f32(r.fuse === undefined ? -1 : r.fuse);
+    NET.send(NS.FX, w, { reliable: false });
+  },
+  sendBlast(r) {
+    if (!this.active || !this.inMatch || !this.live.size && this.isHost) return;
+    const w = new NetW(40).u8(2).uv(this.nid).f32(r.pos[0]).f32(r.pos[1]).f32(r.pos[2]).f32(r.power || 1).u32(r.seed >>> 0).u8(r.team || 0).str(r.weapon || '');
     NET.send(NS.FX, w, { reliable: false });
   },
   onFX(from, r) {
     if (!this.inMatch) return;
-    const kind = r.u8(), nid = r.uv(), x = r.f32(), y = r.f32(), z = r.f32();
+    const kind = r.u8(), nid = r.uv();
     if (nid === this.nid) return;
     if (kind === 1) {
-      const dx = r.f32(), dy = r.f32(), dz = r.f32(), weapon = r.str();
-      const ev = { nid, weapon, origin: V3(x, y, z), dir: V3(dx, dy, dz) };
+      const id = r.uv(), ek = r.str(), px = r.f32(), py = r.f32(), pz = r.f32(), dx = r.f32(), dy = r.f32(), dz = r.f32(), speed = r.f32(), team = r.u8(), weapon = r.str(), power = r.f32(), fuse = r.f32();
+      const ev = { nid, weapon, origin: V3(px, py, pz), dir: V3(dx, dy, dz) };
       const rp = Remotes.get(nid); if (rp) rp.fireT = 0.15;
       BX.emit('netfire', ev);
-      if (window.Weapons && typeof Weapons.remoteFire === 'function') Weapons.remoteFire(ev); else this.fallbackTracer(ev);
+      if (window.Ballistics && typeof Ballistics.applyShot === 'function') {
+        this._replay = true;
+        try { Ballistics.applyShot({ id, kind: ek, pos: [px, py, pz], dir: [dx, dy, dz], speed, dmg: 0, team, weapon, power, fuse }, true); } catch (e) { console.warn('[net] shot replay', e); this.fallbackTracer(ev); }
+        this._replay = false;
+      } else if (window.Weapons && typeof Weapons.remoteFire === 'function') Weapons.remoteFire(ev); else this.fallbackTracer(ev);
     } else if (kind === 2) {
-      const power = r.f32();
-      this.fxExplodeLocal(V3(x, y, z), power, nid);
+      const x = r.f32(), y = r.f32(), z = r.f32(), power = r.f32(), seed = r.u32(), team = r.u8(), weapon = r.str();
+      if (window.Explosions && typeof BX.explode === 'function') {
+        BX.emit('netexplode', { pos: V3(x, y, z), power, nid });
+        // visuals only: the crater arrives as voxel edits, and the shooter's machine owns the damage
+        try { BX.explode(V3(x, y, z), power, null, { seed, remote: true, netEvent: true, noCarve: true, noDamage: true, weapon }); } catch (e) { this.fxExplodeLocal(V3(x, y, z), power, nid); }
+      } else this.fxExplodeLocal(V3(x, y, z), power, nid);
     }
   },
   fallbackTracer(ev) {
@@ -23845,6 +23866,67 @@ const NetSync = {
     if (typeof BX.netExplode === 'function') { BX.netExplode(ev); return; }
     for (let i = 0; i < 14 + power * 5; i++) { const d = V3(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5).normalize(); Effects.parts.push({ type: 1, p: pos.clone().addScaledVector(d, Math.random() * power * 0.4), v: d.multiplyScalar(3 + Math.random() * 6 * Math.sqrt(power)), s: 0.5 + Math.random() * power * 0.4, grow: 1.2, c: [40, 16, 4], a: 1, life: 0.25 + Math.random() * 0.35, age: 0, rot: 0, g: -2 }); }
     if (window.VAudio) VAudio.boom(pos, power);
+  },
+  // ---------------------------------------------------------------- soldiers and the battle (host runs them, clients mirror)
+  sendSoldiers() {
+    if (!window.Soldiers || typeof Soldiers.serialize !== 'function') return;
+    const rows = Soldiers.serialize();
+    if (!rows.length && !this.soldN) return;
+    this.soldN = rows.length;
+    const w = this.W; w.n = 0;
+    w.u8(NS.SOLD); w.uv(Math.min(rows.length, 60));
+    for (let i = 0; i < rows.length && i < 60; i++) {
+      const r = rows[i];
+      w.uv(r[0]).u8(r[1] | 0).str(String(r[2] || '')).str(String(r[3] || '')).sv(r[4] * 16).sv(r[5] * 16).sv(r[6] * 16);
+      w.u16((((r[7] % 6.2831853) + 6.2831853) % 6.2831853) / 6.2831853 * 65535).u8(Math.round(clamp(r[8] / 1.56, -1, 1) * 127) + 128).u8(clamp(Math.round(r[9]), 0, 255)).u8(r[10] | 0).u8(r[11] | 0);
+    }
+    NET.send(NS.SOLD, w.b.slice(1, w.n), { reliable: false });
+  },
+  onSOLD(from, r) {
+    if (this.isHost || !this.inMatch || !window.Soldiers || typeof Soldiers.applySnapshot !== 'function') return;
+    const n = r.uv(), rows = [];
+    for (let i = 0; i < n; i++) {
+      const id = r.uv(), team = r.u8(), cls = r.str(), era = r.str(), x = r.sv() / 16, y = r.sv() / 16, z = r.sv() / 16;
+      const yaw = r.u16() / 65535 * 6.2831853, pitch = (r.u8() - 128) / 127 * 1.56, hp = r.u8(), st = r.u8(), fl = r.u8();
+      rows.push([id, team, cls, era, x, y, z, yaw, pitch, hp, st, fl]);
+    }
+    Soldiers.applySnapshot(rows);
+  },
+  sendBattle() {
+    if (!window.Battle || typeof Battle.serialize !== 'function') return;
+    const s = Battle.serialize();
+    NET.send(NS.BATTLE, new NetW(256).json(s || {}), { reliable: false });
+  },
+  onBATTLE(from, r) {
+    if (this.isHost || !this.inMatch || !window.Battle) return;
+    const s = r.json();
+    this.battle = s && s.match ? s : null;
+    if (typeof Battle.applySnapshot === 'function' && Battle.active) Battle.applySnapshot(this.battle);
+    this.showBattle();
+  },
+  showBattle() {
+    const b = this.battle; if (Battle.active) return;
+    const el = this._bel || (this._bel = BX.hud.panel('bx-netbattle'));
+    if (!b) { el.style.display = 'none'; return; }
+    el.style.display = 'block';
+    el.style.cssText = 'position:absolute;top:44px;left:50%;transform:translateX(-50%);padding:4px 14px;border-radius:999px;background:rgba(14,18,22,.55);border:1px solid rgba(255,255,255,.14);font:600 13px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#eef0ec;pointer-events:none';
+    const t = b.t || [0, 0, 0, 0];
+    el.textContent = (b.match === 'tdm' ? 'Team deathmatch' : 'Conquest') + '   Larkspur ' + t[0] + '   Cinder ' + t[1];
+  },
+  // a client shot a soldier it only mirrors: the host owns the soldier, so the hit goes there
+  soldierHit(target, amount, kind, info) {
+    const w = new NetW(24).uv(target.id | 0).f32(amount).str(kind || 'shot').str(String((info && info.weapon) || ''));
+    NET.send(NS.SHIT, w, { to: 'host', reliable: true });
+  },
+  onSHIT(from, r) {
+    if (!this.isHost || !window.Soldiers) return;
+    const peer = NET.peers.get(from); if (!peer) return;
+    const id = r.uv(), n = r.f32(), kind = r.str(), wp = r.str();
+    if (!(n > 0) || n > 400) return;
+    const s = Soldiers.list.find((o) => o.id === id && !o.remote); if (!s) return;
+    const rp = this.ensureRemote(peer);
+    const src = rp && rp.damageable ? rp.damageable : { team: peer.team || 1, name: peer.name, isPlayer: false };
+    BX.damage(s, n, src, kind, { weapon: wp });
   },
   // damage to a remote player, called by the proxy damageable on the shooter's machine
   sendHit(rp, n, source, kind, info) {
@@ -23946,7 +24028,7 @@ const NetSync = {
     const on = (t, fn) => NET.on('msg:' + t, (from, r) => { try { fn.call(this, from, r); } catch (e) { console.error('NetSync msg ' + t, e); window.__lastError = String(e.stack || e); } });
     on(NS.PST, this.onPST); on(NS.SNAP, this.onSNAP); on(NS.EDIT, this.onEDIT); on(NS.EDITFIX, this.onEDITFIX); on(NS.NEED, this.onNEED); on(NS.STATE, this.onSTATE); on(NS.READY, this.onREADY);
     on(NS.VSPAWN, this.onVSPAWN); on(NS.VDEL, this.onVDEL); on(NS.SEAT, this.onSEAT); on(NS.SEATS, this.onSEATS); on(NS.DRIVE, this.onDRIVE); on(NS.FX, this.onFX); on(NS.HIT, this.onHIT); on(NS.DMG, this.onDMG);
-    on(NS.KILL, this.onKILL); on(NS.CMD, this.onCMD); on(NS.CFG, this.onCFG); on(NS.ENV, this.onENV); on(NS.HASH, this.onHASH); on(NS.TP, this.onTP); on(NS.START, this.onSTART); on(NS.VHIT, this.onVHIT); on(NS.DEATH, this.onDEATH);
+    on(NS.KILL, this.onKILL); on(NS.CMD, this.onCMD); on(NS.CFG, this.onCFG); on(NS.ENV, this.onENV); on(NS.HASH, this.onHASH); on(NS.TP, this.onTP); on(NS.START, this.onSTART); on(NS.VHIT, this.onVHIT); on(NS.DEATH, this.onDEATH); on(NS.SOLD, this.onSOLD); on(NS.BATTLE, this.onBATTLE); on(NS.SHIT, this.onSHIT);
     NET.on('roster', () => this.onRoster());
     NET.on('peerleave', (p) => { if (this.inMatch) this.dropRemote(p.netId); });
     NET.on('welcome', (o) => {
@@ -23958,12 +24040,20 @@ const NetSync = {
     NET.on('hostchange', () => { if (this.inMatch && !NET.isHost) { this.isHost = false; this.joining = false; this.pendingAcks = 0; setTimeout(() => this.requestState(), 600 + Math.random() * 400); } });
     NET.on('left', () => { if (this.active) this.cleanup(); });
     BX.on('edit', (e) => this.localEdit(e));
-    BX.on('explode', (pos, power) => { if (pos && pos.isVector3 && !this._fxMute) this.sendFx(2, pos, null, '', typeof power === 'number' ? power : 1); });
-    BX.on('fire', (a, b, c, d) => {
-      const vs = [a, b, c, d].filter((x) => x && x.isVector3); if (vs.length < 2) return;
-      const wp = [a, b, c, d].find((x) => typeof x === 'string') || (a && (a.weapon || a.id)) || '';
-      this.sendFx(1, vs[0], vs[1], String(wp));
-    });
+    // my shots and blasts, as plain records from the combat module (Ballistics.fire and Explosions.explode)
+    BX.on('fire', (rec) => { if (rec && rec.pos && rec.dir && !this._replay) this.sendShot(rec); });
+    BX.on('explode', (rec) => { if (rec && rec.pos && !this._fxMute) this.sendBlast(rec); });
+    // hits on soldiers that a client only mirrors go to the host
+    const dmg0 = BX.damage.bind(BX);
+    BX.damage = (target, amount, source, kind, info) => {
+      if (target && target.kind === 'soldier' && target.remote && this.active && this.inMatch && !this.isHost) {
+        if (!target.alive() || !(amount > 0) || target.civilian) return 0;
+        this.soldierHit(target, amount, kind, info); return amount;
+      }
+      return dmg0(target, amount, source, kind, info);
+    };
+    // a replayed projectile only draws its flight: the blast comes from the explode event, not from its own detonation
+    if (window.Explosions) { const ex0 = Explosions.explode.bind(Explosions); Explosions.explode = (pos, power, src, opts) => { if (opts && opts.remote && !opts.netEvent) return; return ex0(pos, power, src, opts); }; }
     // keep the kill feed from showing my own death twice
     const kill0 = BX.hud.kill.bind(BX.hud);
     BX.hud.kill = (a, b, c) => { if (!this._noFeed) kill0(a, b, c); };
