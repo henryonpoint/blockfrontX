@@ -1,0 +1,41 @@
+# BlockfrontX: working notes for Claude
+
+BlockfrontX is Henry's remix of ASHLAR (the photoreal voxel sandbox from `henryonpoint/agent-demos`,
+`prompts/ultra-realistic-blockworld/generations/sonnet-5.6-next`) with Blockfront (`henryonpoint/BlockFront`):
+open worlds, many areas, vehicles, weapons, battles, cheats and multiplayer, with ASHLAR's lighting and textures.
+The full brief is `prompt.md`. Read it.
+
+## Standing rules
+
+- Never use em dashes or double dashes in replies, docs, UI text or comments. Plain language.
+- Keep ASHLAR's beauty and structure: its renderer, materials, sky, water, lighting and post stack are the core.
+  Extend, do not rewrite. Never make the picture worse to add a feature; scale effects down only on Low and Medium.
+- Highly playable and smooth: High preset targets 60 fps at 1080p on a desktop GPU.
+- No Nazi symbols or real extremist insignia. Invented factions and insignia only.
+- Civilians, families and children are scenery and can never be harmed.
+- No blood or gore. Hits are dust, sparks, cloth puffs; defeated soldiers break into voxel shards that fade.
+- No movie, brand or trademark IP. Vehicles and weapons get invented names (historical silhouettes are fine).
+- UI fonts: system sans-serif only. No blocky, pixel, condensed or typewriter fonts.
+- Only runtime dependency: three.js 0.180.0 from jsdelivr via the import map. Everything else generated in code.
+- Say plainly what was tested and how. Do not claim a look was checked unless the picture was seen.
+- Commit as Henry `<henry@consultonpoint.com>` and end commit messages with the Co-Authored-By line for Claude.
+
+## Layout
+
+- `src/shared/*.js`: worker side (noise, blocks, world generation, mesher, level of detail, texture synthesis).
+  Concatenated in the order listed in `build.mjs`.
+- `src/main/NN_name.js`: main thread, concatenated in file-name order into one ES module (shared scope).
+- `src/page.html`, `src/style.css`: page shell.
+- `node build.mjs` writes `frontlines.html` and `index.html` (identical; `index.html` is what GitHub Pages serves).
+- `tools/play.mjs script.mjs`: drives the real game in headless Chrome. Scripts export
+  `default async ({ page, url, ready, run, shot, check, logs })`. `run(js)` evaluates with `A = window.__ashlar`,
+  `G = A.Game`. Env `Q` overrides the query string (default `test=1&preset=low`). Shots go to `shots/`.
+- `tools/ashlar-tests/`: ASHLAR's original play-test scripts (examples of how to drive the game).
+
+## Testing in the cloud container
+
+There is no GPU. Chrome falls back to llvmpipe (software): about 1 to 2 fps on Low at 960x540, and screenshots of
+the 3D view come out vertically flipped (UI is fine). That flip is a readback quirk of the software path, not a
+game bug, unless proven otherwise. So: test logic and gameplay by stepping the simulation through `run()`, keep
+screenshot checks few and small, and never judge frame rate here. Real performance is judged on a real GPU.
+Only 2 CPU cores: do not run more than one browser at a time if you can avoid it.
