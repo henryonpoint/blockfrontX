@@ -244,8 +244,6 @@ Object.assign(WorldGen.prototype, {
   moonTop(x, z) {
     const P = this.moonPlan();
     for (const dm of P.domes) { const d = Math.hypot(x - dm.x, z - dm.z); if (d < dm.r) return { h: P.H + Math.sqrt(dm.r * dm.r - d * d), layer: LAYER.glass_curtain }; }
-    const R = P.rail;
-    if (x >= R.x0 && x <= R.x1 && Math.abs(z - R.z) <= 1) { const t = (x - R.x0) / (R.x1 - R.x0); return { h: P.H + 4 + t * t * 46, layer: LAYER.steel_beam }; }
     const M = P.mine;
     if (x >= M.x + 84 && x <= M.x + 112 && Math.abs(z - M.z) <= 12) return { h: P.H + 11, layer: LAYER.hull_panel };
     return null;
