@@ -591,7 +591,9 @@ function areaSpawn(id, seed) {
   return areaToWorld(a, s[0], s[1]);
 }
 // spawn spots in area-local (u, v) coordinates, chosen beside each area's landmarks
-const AREA_SPAWN = { harbor: [-150, -20], ironcoast: [-60, 40], atoll: [-120, 60], dynasty: [-30, 10], frostspire: [-250, 6], moon: [0, -30] };
+const AREA_SPAWN = { harbor: [-150, -20], ironcoast: [-60, 40], atoll: [-120, 60], dynasty: [-30, 10], frostspire: [-330, 4], moon: [0, -30] };
+// where a new arrival looks first (area-local u, v): the beach, the city core, the runway, the pyramid, the dam
+const AREA_LOOK = { harbor: [-100, -40], ironcoast: [230, 0], atoll: [-284, 40], dynasty: [-170, -65], frostspire: [-256, 0] };
 
 // ---------------------------------------------------------------- world generation (pure & deterministic)
 const CSPLINE = [[-1, -38], [-0.42, -22], [-0.22, -9], [-0.11, -3], [-0.055, 1.4], [0.05, 4.5], [0.2, 9], [0.45, 17], [1, 28]];
@@ -818,6 +820,7 @@ class WorldGen {
     if (c.desert > 0.45 && y > 52) {
       const band = Math.floor(s / 2.4);
       const r = rand01(band, 3, 0, this.seed);
+      if (c.area === 'dynasty') return r < 0.45 ? B.sandstone : r < 0.75 ? B.pale_sandstone : r < 0.9 ? B.limestone : B.terracotta; // BX: golden river cliffs
       return r < 0.4 ? B.red_sandstone : r < 0.62 ? B.terracotta : r < 0.74 ? B.pale_sandstone : B.sandstone;
     }
     if (y < 13 + w) return B.basalt;
@@ -1936,6 +1939,8 @@ Object.assign(WorldGen.prototype, {
 // ---------------------------------------------------------------- BX: area queries usable from the main thread through Game.world.gen
 Object.assign(WorldGen.prototype, {
   areaDefs() { return AREAS; },
+  // the world point a new arrival in an area should face, or null
+  areaLookPoint(id) { const a = AREA[id], l = AREA_LOOK[id]; if (!a || !l || a.world) return null; buildAreas(this.seed); return areaToWorld(a, l[0], l[1]); },
   // which area a point belongs to: { id, name, era, w (0..1 strength), def }
   areaInfo(x, z) {
     if (this.isMoon) return { id: 'moon', name: AREA.moon.name, era: AREA.moon.era, w: 1, def: AREA.moon };
@@ -7943,7 +7948,7 @@ vec3 moonSkyColor(vec3 rd){
   float cover;
   vec3 e = earthDisc(rd, cover);
   float dayK = smoothstep(-0.05, 0.12, uSunDir.y);
-  vec3 col = starField(rd) * uStarGain * mix(1.4, 0.6, dayK);
+  vec3 col = starField(rd) * uStarGain * mix(1.2, 0.42, dayK);
   float ang = acos(clamp(dot(rd, uSunDir), -1.0, 1.0));
   const float SR = 0.0095;
   if (ang < SR * 1.1) { float x = ang / SR; col = uSunDisc * (0.6 + 0.4 * sqrt(max(0.0, 1.0 - x * x))) * smoothstep(1.06, 0.94, x); }
@@ -11586,6 +11591,11 @@ const Areas = {
       if (id === 'dynasty') wk = 'clear';
       if (WEATHER[wk] && Game.weather.kind !== wk && (prev || wk !== 'clear')) Game.setWeather(wk, !prev);
     }
+    // arriving in an area, you face its landmark
+    if (!prev && Game.player && Game.world.gen.areaLookPoint) {
+      const t = Game.world.gen.areaLookPoint(id), p = Game.player;
+      if (t) { p.yaw = p.camYaw = Math.atan2(-(t[0] - p.pos.x), -(t[1] - p.pos.z)); p.pitch = p.camPitch = 0.02; }
+    }
     // arriving on the Moon, you look up at the Earth
     if (id === 'moon' && !prev && Game.player) { const p = Game.player; p.yaw = p.camYaw = Math.atan2(-EARTH_DIR.x, -EARTH_DIR.z); p.pitch = p.camPitch = 0.22; }
     for (const fn of this._enter) { try { fn(id, prev); } catch (e) { console.error(e); } }
@@ -11618,9 +11628,11 @@ const Areas = {
       // vacuum: no fog, no haze, no volumetric light, hard contrast
       U.uFogDensity.value = 0; this._fogMul = 1; U.uHaze.value = 0; U.uCloudCover.value = 0;
       const v = Pipeline.volPass.u;
-      v.uVolDensity.value = 0; v.uForestHaze.value = 0; v.uGlow.value = 0;
-      G.tint.set(1, 1, 1.01); G.sat = 0.92; G.contrast = 1.1; G.bloom = 0.03;
-      G.expComp = 1.0; G.lift.set(0.001, 0.0012, 0.0018);
+      v.uVolDensity.value = 0; v.uForestHaze.value = 0; v.uGlow.value = 0; v.uCaveHaze.value = 0;
+      // the meter sees mostly black sky: hold the exposure down so the regolith is not blown out, and keep bloom
+      // small so the bright ground does not wash a glow over the black sky
+      G.tint.set(1, 1, 1.01); G.sat = 0.92; G.contrast = 1.12; G.bloom = 0.01;
+      G.expComp = 0.5; G.lift.set(0, 0, 0);
     }
   },
 
@@ -11629,12 +11641,12 @@ const Areas = {
     const p = this.bannerEl = BX.hud.panel('bx-area-banner');
     p.style.cssText = 'position:absolute;left:50%;top:12%;transform:translateX(-50%);text-align:center;pointer-events:none;opacity:0;transition:none;color:#f4efe4;text-shadow:0 2px 18px rgba(0,0,0,.55),0 1px 3px rgba(0,0,0,.5);font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;';
     this.bannerEra = el('div', null, p); this.bannerEra.style.cssText = 'font-size:14px;letter-spacing:.32em;text-transform:uppercase;opacity:.82;margin-bottom:8px;font-weight:500;';
-    this.bannerName = el('div', null, p); this.bannerName.style.cssText = 'font-size:44px;font-weight:300;letter-spacing:.04em;line-height:1.1;';
+    this.bannerName = el('div', null, p); this.bannerName.style.cssText = 'font-size:44px;font-weight:300;letter-spacing:.04em;line-height:1.1;white-space:nowrap;';
     const rule = el('div', null, p); rule.style.cssText = 'width:120px;height:1px;margin:14px auto 0;background:linear-gradient(90deg,transparent,rgba(244,239,228,.8),transparent);';
   },
   _showBanner(name, era) {
     if (!this.bannerEl) return;
-    this.bannerName.textContent = name; this.bannerEra.textContent = era;
+    this.bannerName.textContent = name; this.bannerEra.textContent = name.includes(era) ? '' : era;
     this._bannerT = 5.2;
   },
   _banner(dt) {
@@ -21749,16 +21761,16 @@ const UI = {
       .bx-title .btn[disabled] { opacity: .45; cursor: default; }
       .bx-title .title-foot { font-size: 13px; color: #cfd6d8bb; }
       .bx-new { width: min(1080px, 94vw); max-height: 92vh; overflow: auto; padding: 26px 30px 24px; }
-      .bx-new h2 { font-family: ${F}; font-weight: 400; font-size: 28px; letter-spacing: .01em; margin: 0 0 4px; }
+      .bx-new h2 { font-family: ${F}; font-weight: 400; font-size: 28px; letter-spacing: .01em; margin: 0 0 4px; text-transform: none; }
       .bx-new .lead { font-size: 15px; color: #c5ccce; margin-bottom: 18px; }
       .bx-new h3 { font-family: ${F}; font-size: 13px; letter-spacing: .14em; margin: 18px 0 10px; color: #b9c2c5; }
-      .bx-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
-      .bx-card { position: relative; text-align: left; padding: 14px 16px 15px; border-radius: 12px; border: 1px solid var(--line); background: rgba(20, 25, 30, .66); cursor: pointer; color: var(--ink); transition: border-color .15s, background .15s, transform .1s; min-height: 118px; }
+      .bx-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+      .bx-card { position: relative; text-align: left; padding: 14px 16px 15px; border-radius: 12px; border: 1px solid var(--line); background: rgba(20, 25, 30, .66); cursor: pointer; color: var(--ink); transition: border-color .15s, background .15s, transform .1s; min-height: 96px; padding: 11px 14px 12px; }
       .bx-card:hover { border-color: rgba(243, 223, 176, .45); background: rgba(44, 50, 56, .74); }
       .bx-card.sel { border-color: var(--gold-hi); box-shadow: 0 0 0 1px var(--gold-hi) inset, 0 0 22px rgba(243, 223, 176, .16); background: rgba(60, 54, 40, .62); }
       .bx-card .era { font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--gold); }
       .bx-card .nm { font-size: 19px; font-weight: 500; margin: 4px 0 6px; }
-      .bx-card .bl { font-size: 14px; line-height: 1.45; color: #c9d0d2; }
+      .bx-card .bl { font-size: 13.5px; line-height: 1.4; color: #c9d0d2; }
       .bx-card .sw { position: absolute; right: 12px; top: 12px; width: 34px; height: 8px; border-radius: 4px; }
       .bx-seg { display: flex; flex-wrap: wrap; gap: 8px; }
       .bx-seg button { font-family: ${F}; font-size: 15px; padding: 10px 15px; border-radius: 9px; border: 1px solid var(--line); background: rgba(20, 25, 30, .66); color: var(--ink); cursor: pointer; text-align: left; }

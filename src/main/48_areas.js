@@ -167,6 +167,11 @@ const Areas = {
       if (id === 'dynasty') wk = 'clear';
       if (WEATHER[wk] && Game.weather.kind !== wk && (prev || wk !== 'clear')) Game.setWeather(wk, !prev);
     }
+    // arriving in an area, you face its landmark
+    if (!prev && Game.player && Game.world.gen.areaLookPoint) {
+      const t = Game.world.gen.areaLookPoint(id), p = Game.player;
+      if (t) { p.yaw = p.camYaw = Math.atan2(-(t[0] - p.pos.x), -(t[1] - p.pos.z)); p.pitch = p.camPitch = 0.02; }
+    }
     // arriving on the Moon, you look up at the Earth
     if (id === 'moon' && !prev && Game.player) { const p = Game.player; p.yaw = p.camYaw = Math.atan2(-EARTH_DIR.x, -EARTH_DIR.z); p.pitch = p.camPitch = 0.22; }
     for (const fn of this._enter) { try { fn(id, prev); } catch (e) { console.error(e); } }
@@ -199,9 +204,11 @@ const Areas = {
       // vacuum: no fog, no haze, no volumetric light, hard contrast
       U.uFogDensity.value = 0; this._fogMul = 1; U.uHaze.value = 0; U.uCloudCover.value = 0;
       const v = Pipeline.volPass.u;
-      v.uVolDensity.value = 0; v.uForestHaze.value = 0; v.uGlow.value = 0;
-      G.tint.set(1, 1, 1.01); G.sat = 0.92; G.contrast = 1.1; G.bloom = 0.03;
-      G.expComp = 1.0; G.lift.set(0.001, 0.0012, 0.0018);
+      v.uVolDensity.value = 0; v.uForestHaze.value = 0; v.uGlow.value = 0; v.uCaveHaze.value = 0;
+      // the meter sees mostly black sky: hold the exposure down so the regolith is not blown out, and keep bloom
+      // small so the bright ground does not wash a glow over the black sky
+      G.tint.set(1, 1, 1.01); G.sat = 0.92; G.contrast = 1.12; G.bloom = 0.01;
+      G.expComp = 0.5; G.lift.set(0, 0, 0);
     }
   },
 
@@ -210,12 +217,12 @@ const Areas = {
     const p = this.bannerEl = BX.hud.panel('bx-area-banner');
     p.style.cssText = 'position:absolute;left:50%;top:12%;transform:translateX(-50%);text-align:center;pointer-events:none;opacity:0;transition:none;color:#f4efe4;text-shadow:0 2px 18px rgba(0,0,0,.55),0 1px 3px rgba(0,0,0,.5);font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;';
     this.bannerEra = el('div', null, p); this.bannerEra.style.cssText = 'font-size:14px;letter-spacing:.32em;text-transform:uppercase;opacity:.82;margin-bottom:8px;font-weight:500;';
-    this.bannerName = el('div', null, p); this.bannerName.style.cssText = 'font-size:44px;font-weight:300;letter-spacing:.04em;line-height:1.1;';
+    this.bannerName = el('div', null, p); this.bannerName.style.cssText = 'font-size:44px;font-weight:300;letter-spacing:.04em;line-height:1.1;white-space:nowrap;';
     const rule = el('div', null, p); rule.style.cssText = 'width:120px;height:1px;margin:14px auto 0;background:linear-gradient(90deg,transparent,rgba(244,239,228,.8),transparent);';
   },
   _showBanner(name, era) {
     if (!this.bannerEl) return;
-    this.bannerName.textContent = name; this.bannerEra.textContent = era;
+    this.bannerName.textContent = name; this.bannerEra.textContent = name.includes(era) ? '' : era;
     this._bannerT = 5.2;
   },
   _banner(dt) {

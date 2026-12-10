@@ -223,6 +223,7 @@ class WorldGen {
     if (c.desert > 0.45 && y > 52) {
       const band = Math.floor(s / 2.4);
       const r = rand01(band, 3, 0, this.seed);
+      if (c.area === 'dynasty') return r < 0.45 ? B.sandstone : r < 0.75 ? B.pale_sandstone : r < 0.9 ? B.limestone : B.terracotta; // BX: golden river cliffs
       return r < 0.4 ? B.red_sandstone : r < 0.62 ? B.terracotta : r < 0.74 ? B.pale_sandstone : B.sandstone;
     }
     if (y < 13 + w) return B.basalt;

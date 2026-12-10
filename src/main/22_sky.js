@@ -149,7 +149,7 @@ vec3 moonSkyColor(vec3 rd){
   float cover;
   vec3 e = earthDisc(rd, cover);
   float dayK = smoothstep(-0.05, 0.12, uSunDir.y);
-  vec3 col = starField(rd) * uStarGain * mix(1.4, 0.6, dayK);
+  vec3 col = starField(rd) * uStarGain * mix(1.2, 0.42, dayK);
   float ang = acos(clamp(dot(rd, uSunDir), -1.0, 1.0));
   const float SR = 0.0095;
   if (ang < SR * 1.1) { float x = ang / SR; col = uSunDisc * (0.6 + 0.4 * sqrt(max(0.0, 1.0 - x * x))) * smoothstep(1.06, 0.94, x); }
