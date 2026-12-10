@@ -2684,6 +2684,22 @@ Object.assign(WorldGen.prototype, {
     const P = this.icPlan(a);
     const bu = icBluffU(this, v);
     const gy = Math.floor(c.h);
+    // landing craft stranded at the waterline, ramps down on the sand
+    for (const lv of [-128, 34, 196]) {
+      const du = u - 268, dv = v - lv;
+      if (du >= -8 && du <= 9 && Math.abs(dv) <= 3) {
+        const rim = Math.abs(dv) === 3 || du === 9;
+        if (du < -3) { // the lowered ramp
+          const ry = SEA - 1 + Math.round((du + 8) * 0.5);
+          if (Math.abs(dv) <= 2) set(ry, B.container_green);
+          return;
+        }
+        set(SEA - 2, B.container_green);
+        for (let y = SEA - 1; y <= SEA + 2; y++) set(y, rim ? (y === SEA + 2 ? B.steel_beam : B.container_green) : (y <= SEA - 1 ? B.water : 0));
+        if (du === 8 && Math.abs(dv) <= 1) { set(SEA + 3, B.container_green); set(SEA + 4, B.steel_beam); }
+        return;
+      }
+    }
     // the beach: hedgehogs, stakes, wire at the shingle line
     if (u > bu + 26 && u < 266) {
       const cu = Math.floor((u - bu) / 8), cv = Math.floor(v / 7);
