@@ -1136,8 +1136,6 @@ const VEH = {
   },
 };
 window.VEH = VEH;
-// test builds: evaluate code inside this module's scope (hot patching physics from tools/tests/veh_lab.mjs)
-if (QS.get('test') === '1') window.__vehEval = (src) => eval(src);
 const VPhys = {};
 
 // ---------------------------------------------------------------- tyre and track marks: a ring buffer of dithered dark quads on the ground
