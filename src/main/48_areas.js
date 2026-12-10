@@ -203,7 +203,7 @@ const Areas = {
       // the meter sees mostly black sky: hold the exposure down so the regolith is not blown out, and keep bloom
       // small so the bright ground does not wash a glow over the black sky
       G.tint.set(1, 1, 1.01); G.sat = 0.92; G.contrast = 1.12; G.bloom = 0.01;
-      G.expComp = 0.7; G.lift.set(0, 0, 0);
+      G.expComp = 0.5; G.lift.set(0, 0, 0);
     }
   },
 
