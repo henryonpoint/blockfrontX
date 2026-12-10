@@ -117,11 +117,12 @@ Object.assign(WorldGen.prototype, {
       const tw = v < T.ax ? v - T.v0 : T.v1 - v;
       set(H, B.sandstone_blocks);
       for (let y = H + 1; y <= H + 22; y++) {
-        const k = Math.floor((y - H) / 6);
-        const inset = (u - (T.u1 - 6)) < k * 0 ? 1 : 0;
-        if (tw < k || inset) continue;
-        let id = u === T.u1 ? B.painted_plaster : B.sandstone_blocks;
-        if (gate) id = y >= H + 15 ? (u === T.u1 ? B.gold_leaf : B.sandstone_blocks) : 0;
+        const k = Math.floor((y - H) / 6), back = T.u1 - u;
+        // battered walls: the faces lean back as the towers rise, with a cornice at the top
+        const cornice = y === H + 22;
+        if (!gate && (tw < k - (cornice ? 1 : 0) || back < k - (cornice ? 1 : 0))) continue;
+        let id = back === k && !cornice ? B.painted_plaster : B.sandstone_blocks;
+        if (gate) id = y >= H + 15 ? (back === 0 ? B.gold_leaf : B.sandstone_blocks) : 0;
         if (gate && y > H + 17) id = 0;
         if (!gate && y === H + 22 - Math.floor(k / 2)) id = B.sandstone_blocks;
         set(y, id);
