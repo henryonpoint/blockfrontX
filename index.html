@@ -1983,6 +1983,7 @@ Object.assign(WorldGen.prototype, {
         if (y < SEA - 1) return n1 > 0.4 ? [B.gravel, B.sand, 2] : [B.sand, B.sand, 4];
         if (slope >= 1.6 && y > SEA + 2) return n2 > 0.25 ? [B.stone, 0, 0] : [B.limestone, 0, 0];
         if (c.crater > 0.15) return c.crater > 0.5 || n2 > 0.2 ? [B.scorched, B.dirt, 2] : [B.dirt, B.dirt, 3];
+        if (c.urban > 0.5 && Math.hypot(c.au - IC_TOWN[0], c.av - IC_TOWN[1]) < IC_TOWN_R) return [B.cobble, B.dirt, 2];
         if (y > SEA + 2) return n1 < -0.6 ? [B.moss_block, B.dirt, 3] : [B.grass, B.dirt, 3];
         return null;
       }
@@ -1999,12 +2000,14 @@ Object.assign(WorldGen.prototype, {
       }
       case 'atoll': {
         if (y < SEA - 1) return n1 > 0.62 ? [B.gravel, B.sand, 2] : [B.sand, B.sand, 4];
+        if (c.urban > 0.5) return [B.concrete, B.sand, 2];
         if (y <= SEA + 2.5 && slope < 1.6 && !(c.island > 0.97 && n1 > -0.25 && (c.au < -300 || c.av > 170 || c.av < -240))) return [B.sand, B.sand, 4];
         if (slope >= 1.75) return [B.basalt, 0, 0];
         return null;
       }
       case 'harbor': {
         if (y < SEA - 1) return n1 > 0.3 ? [B.mud, B.gravel, 2] : [B.gravel, B.gravel, 3];
+        if (c.urban > 0.5) return n2 > 0.3 ? [B.asphalt, B.concrete, 2] : [B.concrete, B.dirt, 2];
         return null;
       }
       case 'frostspire': {
@@ -4706,14 +4709,15 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
     const idx = j * P + i, c = colsL[idx];
     const x = (i - M) * cell, z = (j - M) * cell;
     const top = hs[idx];
-    if (top <= SEA) {
+    const WLc = c.wl > SEA ? c.wl : SEA; // BX: raised lakes (the dam reservoir) show their water far away too
+    if (top <= WLc && !stL[idx]) {
       const frozen = c.temp < -0.3 && c.h > SEA - 5;
       if (frozen) {
         const yw = SEA + 0.875;
         quadL([[x, yw, z + cell], [x + cell, yw, z + cell], [x + cell, yw, z], [x, yw, z]], [[0, 1, 0]], [colors[LAYER.ice]], 2, LAYER.ice);
       } else {
         const ocean = clamp(sstep(0.0, -0.12, c.cont), 0, 1) * 255, depth = clamp(SEA - top + 1, 1, 32);
-        for (const [vx, vz] of [[x, z + cell], [x + cell, z + cell], [x + cell, z], [x, z]]) water.v(vx, SEA + 0.875, vz, 0, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 255, 127.5, 127.5, ocean, 0, depth, 0);
+        for (const [vx, vz] of [[x, z + cell], [x + cell, z + cell], [x + cell, z], [x, z]]) water.v(vx, WLc + 0.875, vz, 0, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 255, 127.5, 127.5, ocean, 0, depth, 0);
       }
       continue;
     }

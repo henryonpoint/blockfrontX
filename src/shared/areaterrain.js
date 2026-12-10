@@ -291,6 +291,7 @@ Object.assign(WorldGen.prototype, {
         if (y < SEA - 1) return n1 > 0.4 ? [B.gravel, B.sand, 2] : [B.sand, B.sand, 4];
         if (slope >= 1.6 && y > SEA + 2) return n2 > 0.25 ? [B.stone, 0, 0] : [B.limestone, 0, 0];
         if (c.crater > 0.15) return c.crater > 0.5 || n2 > 0.2 ? [B.scorched, B.dirt, 2] : [B.dirt, B.dirt, 3];
+        if (c.urban > 0.5 && Math.hypot(c.au - IC_TOWN[0], c.av - IC_TOWN[1]) < IC_TOWN_R) return [B.cobble, B.dirt, 2];
         if (y > SEA + 2) return n1 < -0.6 ? [B.moss_block, B.dirt, 3] : [B.grass, B.dirt, 3];
         return null;
       }
@@ -307,12 +308,14 @@ Object.assign(WorldGen.prototype, {
       }
       case 'atoll': {
         if (y < SEA - 1) return n1 > 0.62 ? [B.gravel, B.sand, 2] : [B.sand, B.sand, 4];
+        if (c.urban > 0.5) return [B.concrete, B.sand, 2];
         if (y <= SEA + 2.5 && slope < 1.6 && !(c.island > 0.97 && n1 > -0.25 && (c.au < -300 || c.av > 170 || c.av < -240))) return [B.sand, B.sand, 4];
         if (slope >= 1.75) return [B.basalt, 0, 0];
         return null;
       }
       case 'harbor': {
         if (y < SEA - 1) return n1 > 0.3 ? [B.mud, B.gravel, 2] : [B.gravel, B.gravel, 3];
+        if (c.urban > 0.5) return n2 > 0.3 ? [B.asphalt, B.concrete, 2] : [B.concrete, B.dirt, 2];
         return null;
       }
       case 'frostspire': {

@@ -131,14 +131,15 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
     const idx = j * P + i, c = colsL[idx];
     const x = (i - M) * cell, z = (j - M) * cell;
     const top = hs[idx];
-    if (top <= SEA) {
+    const WLc = c.wl > SEA ? c.wl : SEA; // BX: raised lakes (the dam reservoir) show their water far away too
+    if (top <= WLc && !stL[idx]) {
       const frozen = c.temp < -0.3 && c.h > SEA - 5;
       if (frozen) {
         const yw = SEA + 0.875;
         quadL([[x, yw, z + cell], [x + cell, yw, z + cell], [x + cell, yw, z], [x, yw, z]], [[0, 1, 0]], [colors[LAYER.ice]], 2, LAYER.ice);
       } else {
         const ocean = clamp(sstep(0.0, -0.12, c.cont), 0, 1) * 255, depth = clamp(SEA - top + 1, 1, 32);
-        for (const [vx, vz] of [[x, z + cell], [x + cell, z + cell], [x + cell, z], [x, z]]) water.v(vx, SEA + 0.875, vz, 0, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 255, 127.5, 127.5, ocean, 0, depth, 0);
+        for (const [vx, vz] of [[x, z + cell], [x + cell, z + cell], [x + cell, z], [x, z]]) water.v(vx, WLc + 0.875, vz, 0, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 255, 127.5, 127.5, ocean, 0, depth, 0);
       }
       continue;
     }
