@@ -11455,6 +11455,7 @@ const VEH = {
       v.age += dt;
       const cx = Math.floor(v.pos.x), cz = Math.floor(v.pos.z);
       if (!world.isLoaded(cx, cz)) continue;
+      if (v.netProxy) { NetSync.proxyStep(v, dt); this._damageState(v, dt, world); this._visual(v, dt, world, cam); continue; } // BX: driven by the host over the network
       if (v.asleep) { if (v.driver || v.vel.lengthSq() > 0.01) v.asleep = false; else { this._visual(v, dt, world, cam); continue; } }
       if (!v.driver && v.ctl) { const c = v.ctl; c.throttle = 0; c.steer = 0; c.up = 0; c.down = 0; c.fire1 = 0; c.fire2 = 0; c.boost = 0; c.brake = v.dead ? 1 : 0.6; c.pitch = c.roll = c.yaw = c.rudder = 0; }
       for (let k = 0; k < steps; k++) {
@@ -11582,6 +11583,7 @@ const VEH = {
   // ---------------------------------------------------------------- damage
   hit(v, amount, point, src) {
     if (!v || amount <= 0) return;
+    if (v.netProxy) { NetSync.vehHit(v, amount, point, src); return; } // BX: the host applies vehicle damage
     if (v.dead) { v.health -= amount; return; }
     v.asleep = false;
     v.health -= amount * (v.def.armor || 1);
@@ -11703,9 +11705,9 @@ const VEH = {
     for (const s of v.seats) {
       s.fireCd -= dt;
       if (!s.weapons || v.dead) continue;
-      const ctl = s.occupant === 'player' ? v.ctl : null;
+      const ctl = s.occupant === 'player' ? v.ctl : s.netCtl && s.netOwner ? s.netCtl : null; // BX: a remote player in this seat
       // turrets and gun mounts follow the aim of whoever sits in this seat
-      if (s.turret) this._aimTurret(v, s, dt, s.occupant === 'player' ? v.ctl.aimDir : null);
+      if (s.turret) this._aimTurret(v, s, dt, s.occupant === 'player' ? v.ctl.aimDir : s.netCtl && s.netOwner ? s.netCtl.aimDir : null); // BX: remote gunners aim too
       if (!ctl) continue;
       for (let wi = 0; wi < s.weapons.length; wi++) {
         const w = s.weapons[wi];
@@ -15255,6 +15257,210 @@ const Cheats = {
 };
 BX.register({ name: 'cheats', order: 60, init() { Cheats.init(); }, fixed(dt) { Cheats.fixed(dt); } });
 
+// ─── 67_touch.js ───
+// ================================================================ touch controls for phones and tablets
+// Shown only on touch devices (a coarse pointer, or the first real touch), or with ?touch=1. Hidden with ?touch=0.
+// On foot: a floating move stick on the left half, look by dragging the right half, FIRE, AIM, JUMP, CROUCH, USE
+// (enter or leave a vehicle, use a block), tappable hotbar, and small chips for inventory, chat, cheats and pause.
+// In a vehicle the buttons change to GAS, BRAKE, UP, DOWN, BOOST, EXIT, VIEW and FIRE; the stick steers; dragging aims.
+// The controls drive the same state as the keyboard (Player.keys, Player.mouse) and mirror into BX.input, so every system works.
+// API (window.Touch): Touch.active, Touch.enable(bool), Touch.vibrate(ms)
+const Touch = {
+  active: false, forced: null, root: null, mode: '', stick: { id: null, ox: 0, oy: 0, x: 0, y: 0 }, look: { id: null, x: 0, y: 0 }, held: new Map(), btns: {},
+  CSS: `
+.bxt { position: fixed; inset: 0; z-index: 7; display: none; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+.bxt.show { display: block; }
+.bxt-pad { position: absolute; inset: 0; touch-action: none; }
+.bxt-base { position: absolute; width: 22vmin; height: 22vmin; margin: -11vmin 0 0 -11vmin; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .28); background: rgba(255, 255, 255, .06); pointer-events: none; }
+.bxt-base.idle { opacity: .55; }
+.bxt-knob { position: absolute; left: 50%; top: 50%; width: 9vmin; height: 9vmin; margin: -4.5vmin 0 0 -4.5vmin; border-radius: 50%; background: rgba(255, 255, 255, .26); border: 1px solid rgba(255, 255, 255, .4); }
+.bxt-b { position: absolute; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: rgba(18, 24, 30, .42); border: 2px solid rgba(255, 255, 255, .26); color: rgba(255, 255, 255, .88); font-weight: 700; font-size: 2.3vmin; letter-spacing: .06em; text-shadow: 0 1px 3px #000a; touch-action: none; backdrop-filter: blur(3px); }
+.bxt-b.down { background: rgba(217, 183, 120, .45); border-color: rgba(243, 223, 176, .8); transform: scale(.94); }
+.bxt-b.hide { display: none; }
+.bxt-b.chip { border-radius: 999px; width: auto; height: auto; padding: 1.4vmin 2.6vmin; font-size: 2.1vmin; }
+.bxt-chips { position: absolute; top: 1.6vmin; right: 1.6vmin; display: flex; gap: 1.2vmin; }
+.bxt-chips .bxt-b { position: static; }
+`,
+  detect() {
+    const q = QS.get('touch');
+    if (q === '0') return false;
+    if (q === '1') return true;
+    return !!(window.matchMedia && matchMedia('(pointer: coarse)').matches) || (navigator.maxTouchPoints > 1 && /Android|iPhone|iPad|Mobile|Tablet/i.test(navigator.userAgent));
+  },
+  enable(on) { this.active = !!on; this.forced = !!on; if (this.root) this.root.classList.toggle('show', this.active && this.visible()); },
+  visible() { return this.active && Game.state === 'playing' && !!Game.player && !Game.hideHud; },
+  vibrate(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* not supported */ } },
+
+  init() {
+    window.Touch = this; if (window.__ashlar) window.__ashlar.Touch = this;
+    this.active = this.detect();
+    const st = document.createElement('style'); st.textContent = this.CSS; document.head.appendChild(st);
+    const root = this.root = document.createElement('div'); root.className = 'bxt'; document.body.appendChild(root);
+    const pad = this.pad = document.createElement('div'); pad.className = 'bxt-pad'; root.appendChild(pad);
+    this.base = document.createElement('div'); this.base.className = 'bxt-base idle'; this.knob = document.createElement('div'); this.knob.className = 'bxt-knob'; this.base.appendChild(this.knob); root.appendChild(this.base);
+    this.placeBase(0.13 * innerWidth + 8, innerHeight - 0.2 * Math.min(innerWidth, innerHeight) - 8);
+    // buttons: name -> [label, css position, size (vmin), kind, key/handler]
+    const vm = (v) => v + 'vmin';
+    const B = (name, label, pos, size, o) => {
+      const e = document.createElement('div'); e.className = 'bxt-b' + (o.cls ? ' ' + o.cls : ''); e.textContent = label;
+      if (size) { e.style.width = e.style.height = vm(size); }
+      for (const k of Object.keys(pos)) e.style[k] = vm(pos[k]);
+      (o.parent || root).appendChild(e); this.btns[name] = e; this.bindButton(e, name, o); return e;
+    };
+    B('fire', 'FIRE', { right: 3, bottom: 14 }, 17, { mouse: 'left', both: true });
+    B('aim', 'AIM', { right: 22, bottom: 8 }, 11, { mouse: 'right' });
+    B('jump', 'JUMP', { right: 4, bottom: 33 }, 12, { key: 'Space', foot: true });
+    B('crouch', 'DUCK', { right: 19, bottom: 26 }, 10, { key: 'KeyC', foot: true });
+    B('use', 'USE', { right: 31, bottom: 14 }, 10, { tap: 'use', foot: true });
+    B('gas', 'GAS', { right: 22, bottom: 8 }, 11, { key: 'KeyW', veh: true });
+    B('brake', 'BRAKE', { right: 33, bottom: 7 }, 10, { key: 'KeyS', veh: true });
+    B('up', 'UP', { right: 4, bottom: 33 }, 11, { key: 'Space', veh: true });
+    B('down', 'DOWN', { right: 18, bottom: 28 }, 10, { key: 'KeyC', veh: true });
+    B('boost', 'BOOST', { right: 31, bottom: 22 }, 9, { key: 'ShiftLeft', veh: true });
+    B('exit', 'EXIT', { right: 33, bottom: 34 }, 9, { tap: 'exit', veh: true });
+    const chips = document.createElement('div'); chips.className = 'bxt-chips'; root.appendChild(chips);
+    B('view', 'VIEW', {}, 0, { cls: 'chip', parent: chips, tap: 'view', veh: true });
+    B('inv', 'PACK', {}, 0, { cls: 'chip', parent: chips, tap: 'inv', foot: true });
+    B('chat', 'CHAT', {}, 0, { cls: 'chip', parent: chips, tap: 'chat', net: true });
+    B('cheats', 'CHEATS', {}, 0, { cls: 'chip', parent: chips, tap: 'cheats' });
+    B('pause', 'MENU', {}, 0, { cls: 'chip', parent: chips, tap: 'pause' });
+    for (const b of Object.values(this.btns)) { b.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); }, { passive: false }); }
+    // the stick and the look area
+    pad.addEventListener('touchstart', (e) => this.padStart(e), { passive: false });
+    pad.addEventListener('touchmove', (e) => this.padMove(e), { passive: false });
+    pad.addEventListener('touchend', (e) => this.padEnd(e), { passive: false });
+    pad.addEventListener('touchcancel', (e) => this.padEnd(e), { passive: false });
+    // the first real touch turns the controls on even where the device says it has a mouse
+    addEventListener('touchstart', () => { if (!this.active && this.forced === null) { this.active = true; } }, { passive: true, once: true });
+    // tappable hotbar
+    if (UI.hotSlots) UI.hotSlots.forEach((s, i) => { s.style.pointerEvents = 'auto'; s.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); if (Game.player) Game.player.selected = i; }, { passive: false }); });
+    addEventListener('resize', () => this.placeBase(0.13 * innerWidth + 8, innerHeight - 0.2 * Math.min(innerWidth, innerHeight) - 8));
+  },
+  placeBase(x, y) { this.base.style.left = x + 'px'; this.base.style.top = y + 'px'; this.knob.style.transform = 'translate(0,0)'; },
+
+  // ---------------------------------------------------------------- buttons
+  press(code) {
+    const p = Game.player; if (!p) return;
+    p.keys.add(code); BX.input.keys.add(code); BX.input.pressedSet.add(code);
+    this.vibrate(8);
+  },
+  release(code) { const p = Game.player; if (p) p.keys.delete(code); BX.input.keys.delete(code); },
+  mouse(which, on) {
+    const p = Game.player; if (!p) return;
+    const code = which === 'left' ? 'Mouse0' : 'Mouse2';
+    if (on) { BX.input.keys.add(code); BX.input.pressedSet.add(code); if (which === 'left') p.attackCd = Math.min(p.attackCd, 0.05); else p.useCd = 0; this.vibrate(6); } else BX.input.keys.delete(code);
+    p.mouse[which] = on;
+  },
+  tap(name) {
+    const p = Game.player; if (!p) return;
+    this.vibrate(10);
+    if (name === 'use') { dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', key: 'e', bubbles: true })); dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyE', key: 'e', bubbles: true })); }
+    else if (name === 'exit') { if (window.VEH) VEH.exit(); }
+    else if (name === 'view') { if (window.VEH) VEH.camMode = VEH.camMode === 'chase' ? 'cockpit' : 'chase'; }
+    else if (name === 'inv') { p.keys.clear(); p.mouse.left = p.mouse.right = false; UI.openInventory(); }
+    else if (name === 'chat') { if (window.NetChat) NetChat.open(); }
+    else if (name === 'cheats') { if (window.Cheats) Cheats.toggle(); }
+    else if (name === 'pause') Game.pause();
+  },
+  bindButton(e, name, o) {
+    const id = { v: null };
+    e.addEventListener('touchstart', (ev) => {
+      ev.preventDefault(); ev.stopPropagation();
+      const t = ev.changedTouches[0]; id.v = t.identifier; e.classList.add('down');
+      if (o.key) this.press(o.key);
+      if (o.mouse) this.mouse(o.mouse, true);
+      if (o.tap) this.tap(o.tap);
+      if (o.both) { id.lx = t.clientX; id.ly = t.clientY; }
+    }, { passive: false });
+    e.addEventListener('touchmove', (ev) => {
+      ev.preventDefault(); ev.stopPropagation();
+      if (!o.both) return;
+      for (const t of ev.changedTouches) if (t.identifier === id.v) { this.lookBy(t.clientX - id.lx, t.clientY - id.ly); id.lx = t.clientX; id.ly = t.clientY; }
+    }, { passive: false });
+    const end = (ev) => {
+      ev.preventDefault(); ev.stopPropagation();
+      if (id.v === null) return; id.v = null; e.classList.remove('down');
+      if (o.key) this.release(o.key);
+      if (o.mouse) this.mouse(o.mouse, false);
+    };
+    e.addEventListener('touchend', end, { passive: false }); e.addEventListener('touchcancel', end, { passive: false });
+  },
+
+  // ---------------------------------------------------------------- stick and look
+  lookBy(dx, dy) {
+    const p = Game.player; if (!p) return;
+    if (window.VEH && VEH.seated) { VEH.mdx += dx * 1.5; VEH.mdy += dy * 1.5; }
+    else if (BX.input.mouseClaimed) { BX.input.mouseDX += dx * 1.7; BX.input.mouseDY += dy * 1.7; }
+    else p.look(dx * 1.7, dy * 1.7);
+  },
+  padStart(e) {
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      if (t.clientX < innerWidth * 0.42 && this.stick.id === null) {
+        const s = this.stick; s.id = t.identifier; s.ox = t.clientX; s.oy = t.clientY; s.x = s.y = 0;
+        this.base.classList.remove('idle'); this.placeBase(t.clientX, t.clientY);
+      } else if (this.look.id === null) { this.look.id = t.identifier; this.look.x = t.clientX; this.look.y = t.clientY; }
+    }
+  },
+  padMove(e) {
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      if (t.identifier === this.stick.id) {
+        const s = this.stick, max = Math.min(innerWidth, innerHeight) * 0.11;
+        let dx = t.clientX - s.ox, dy = t.clientY - s.oy; const d = Math.hypot(dx, dy);
+        if (d > max) { dx = dx / d * max; dy = dy / d * max; }
+        s.x = dx / max; s.y = dy / max; this.knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+      } else if (t.identifier === this.look.id) { this.lookBy(t.clientX - this.look.x, t.clientY - this.look.y); this.look.x = t.clientX; this.look.y = t.clientY; }
+    }
+  },
+  padEnd(e) {
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      if (t.identifier === this.stick.id) { const s = this.stick; s.id = null; s.x = s.y = 0; this.base.classList.add('idle'); this.placeBase(0.13 * innerWidth + 8, innerHeight - 0.2 * Math.min(innerWidth, innerHeight) - 8); }
+      if (t.identifier === this.look.id) this.look.id = null;
+    }
+  },
+  // the stick presses the movement keys
+  applyStick() {
+    const p = Game.player; if (!p) return;
+    const s = this.stick, dz = 0.28, on = (code, v) => { if (v) { p.keys.add(code); BX.input.keys.add(code); } else if (this._sk.has(code)) { p.keys.delete(code); BX.input.keys.delete(code); } if (v) this._sk.add(code); else this._sk.delete(code); };
+    this._sk = this._sk || new Set();
+    on('KeyW', s.y < -dz); on('KeyS', s.y > dz); on('KeyA', s.x < -dz); on('KeyD', s.x > dz);
+    const veh = !!(window.VEH && VEH.seated);
+    on('ShiftLeft', !veh && Math.hypot(s.x, s.y) > 0.95);
+  },
+
+  update() {
+    const show = this.visible();
+    if (show !== this._shown) { this._shown = show; this.root.classList.toggle('show', show); if (!show) this.releaseAll(); }
+    if (!show) return;
+    const veh = !!(window.VEH && VEH.seated), mode = veh ? 'veh' : 'foot';
+    if (mode !== this.mode) { this.releaseAll(); this.mode = mode; }
+    const net = !!(window.NetSync && NetSync.active);
+    for (const [name, b] of Object.entries(this.btns)) {
+      const o = b.className; // class list is cheap to compare, so only touch it on a change
+      let hide = false;
+      if (name === 'cheats' || name === 'pause' || name === 'fire') hide = false;
+      else if (name === 'aim') hide = veh;
+      else if (name === 'chat') hide = !net;
+      else if (['jump', 'crouch', 'use', 'inv'].includes(name)) hide = veh;
+      else if (['gas', 'brake', 'up', 'down', 'boost', 'exit', 'view'].includes(name)) hide = !veh;
+      if (hide !== (b._hide || false)) { b._hide = hide; b.classList.toggle('hide', hide); }
+    }
+    this.applyStick();
+  },
+  releaseAll() {
+    const p = Game.player;
+    for (const code of ['Space', 'KeyC', 'KeyW', 'KeyS', 'KeyA', 'KeyD', 'ShiftLeft']) { if (p) p.keys.delete(code); BX.input.keys.delete(code); }
+    if (this._sk) this._sk.clear();
+    if (p) { p.mouse.left = p.mouse.right = false; }
+    BX.input.keys.delete('Mouse0'); BX.input.keys.delete('Mouse2');
+    for (const b of Object.values(this.btns)) b.classList.remove('down');
+    this.stick.id = null; this.stick.x = this.stick.y = 0; this.look.id = null; this.knob.style.transform = 'translate(0,0)';
+  },
+};
+BX.register({ name: 'touch', order: 80, init() { Touch.init(); }, update() { Touch.update(); } });
+
 // ─── 70_ui.js ───
 // ================================================================ interface: title, HUD, inventory screens, menus
 const el = (tag, cls, parent, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; if (parent) parent.appendChild(e); return e; };
@@ -16101,7 +16307,7 @@ const NET = {
     if (this.active) this.leave();
     if (!(await this.connectBus())) throw new Error(this.note);
     const code = this.cleanCode(opts.code) || this.newCode();
-    this.room = { name: String(opts.name || this.name + "'s game").slice(0, 32), mode: opts.mode || 'survival', area: opts.area || 'heartlands', max: clamp(opts.max | 0 || 8, 2, 32), pub: opts.pub !== false, seed: opts.seed >>> 0 || ((Math.random() * 0xffffffff) >>> 0), cheats: opts.cheats || [] };
+    this.room = { name: String(opts.name || this.name + "'s game").slice(0, 32), mode: opts.mode || 'survival', area: opts.area || 'heartlands', max: clamp(opts.max | 0 || 8, 2, 32), pub: opts.pub !== false, seed: opts.seed >>> 0 || ((Math.random() * 0xffffffff) >>> 0), match: opts.match || 'free', cheatsOn: opts.cheatsOn !== false };
     this.isHost = true; this.hostId = this.myId; this.epoch = 1; this.joinOrder = 1; this.nextOrder = 2; this.phase = 'lobby';
     this.peers.clear(); this.peers.set(this.myId, this._me());
     this._enterRoom(code);
@@ -16429,6 +16635,1379 @@ const NET = {
     return { me: this.myId, host: this.hostId, isHost: this.isHost, code: this.code, epoch: this.epoch, status: this.status, phase: this.phase, peers: [...this.peers.values()].map((p) => [p.id, p.name, p.joinOrder, p.ping, p.transport]), links: [...this.links.values()].map((l) => ({ id: l.id, ping: l.ping, unacked: l.unacked.size, resends: l.resends, tr: l.transport })), tx: Math.round(this.stats.txRate), rx: Math.round(this.stats.rxRate), dup: this.stats.dup };
   },
 };
+
+// ─── 76_net_avatars.js ───
+// ================================================================ networking 2/4: remote players (avatar model, interpolation, name tags)
+// Remotes.map: netId -> RemotePlayer. NetSync (76_net_sync.js) feeds states in with RemotePlayer.push and the main loop
+// calls Remotes.update(dt) every frame. If the soldiers module offers Soldiers.createRemote(opts) it is used for the body:
+//   Soldiers.createRemote({ name, team }) -> { setPose({ x, y, z, yaw, pitch, speed, crouch, aiming, firing, dead, hit }), setVisible(bool), dispose() }
+// otherwise a placeholder soldier is built here with ModelBuilder and the skinned model material.
+const AV_BONES = [['root', -1, [0, 0.95, 0]], ['torso', 0, [0, 0.95, 0]], ['head', 1, [0, 1.55, 0]], ['armL', 1, [0.34, 1.46, 0]], ['armR', 1, [-0.34, 1.46, 0]], ['legL', 0, [0.12, 0.95, 0]], ['legR', 0, [-0.12, 0.95, 0]]];
+const AV_TEAM = { 0: [0.5, 0.52, 0.4], 1: [0.34, 0.5, 0.74], 2: [0.78, 0.4, 0.26], 3: [0.5, 0.5, 0.5] };
+const _avGeo = {};
+function avatarGeometry(team) {
+  const key = team in AV_TEAM ? team : 0;
+  if (_avGeo[key]) return _avGeo[key];
+  const R = rig(AV_BONES), I = R.ix, m = new ModelBuilder(), tc = AV_TEAM[key];
+  const dark = tc.map((c) => c * 0.62), pale = tc.map((c) => Math.min(1, c * 1.15 + 0.05));
+  const cloth = (bone, col, extra = {}) => Object.assign({ layer: LAYER.cloth, color: col, rough: 0.85, metal: 0, bone, uvScale: 1.6 }, extra);
+  const leather = (bone, extra = {}) => Object.assign({ layer: LAYER.leather, color: [0.36, 0.28, 0.2], rough: 0.7, metal: 0, bone, uvScale: 1.2 }, extra);
+  const skin = (bone) => ({ layer: LAYER.skin, color: [0.82, 0.62, 0.5], rough: 0.6, metal: 0, bone, uvScale: 1 });
+  const steel = (bone, extra = {}) => Object.assign({ layer: LAYER.iron, color: [0.3, 0.32, 0.3], rough: 0.5, metal: 0.55, bone, uvScale: 1 }, extra);
+  // torso, rig, belt, pack
+  m.box([0, 1.2, 0], [0.23, 0.3, 0.14], cloth(I.torso, tc));
+  m.box([0, 1.28, -0.125], [0.2, 0.14, 0.04], cloth(I.torso, dark));
+  m.box([0, 1.12, -0.13], [0.07, 0.07, 0.035], leather(I.torso));
+  m.box([0.1, 1.12, -0.13], [0.05, 0.07, 0.035], leather(I.torso));
+  m.box([-0.1, 1.12, -0.13], [0.05, 0.07, 0.035], leather(I.torso));
+  m.box([0, 0.95, 0], [0.245, 0.05, 0.155], leather(I.torso));
+  m.box([0, 1.26, 0.2], [0.17, 0.2, 0.08], cloth(I.torso, dark));
+  m.box([0, 1.4, 0.2], [0.14, 0.05, 0.085], cloth(I.torso, pale));
+  // head: face and a helmet in the team colour
+  m.ellipsoid([0, 1.68, -0.01], [0.115, 0.14, 0.125], 14, 10, skin(I.head));
+  m.ellipsoid([0, 1.735, 0.005], [0.15, 0.125, 0.165], 14, 10, steel(I.head, { color: tc.map((c) => c * 0.7) }));
+  m.box([0, 1.71, -0.14], [0.12, 0.02, 0.025], steel(I.head, { color: [0.12, 0.12, 0.12] }));
+  m.box([0, 1.56, 0], [0.05, 0.05, 0.05], skin(I.head));
+  // arms bent forward to hold the rifle, hands in skin
+  for (const [sx, bone] of [[1, I.armL], [-1, I.armR]]) {
+    m.tube([[0.34 * sx, 1.46, 0], [0.36 * sx, 1.25, -0.1], [0.2 * sx, 1.22, -0.34]], [0.068, 0.057, 0.05], 8, cloth(bone, tc));
+    m.ellipsoid([0.19 * sx, 1.22, -0.37], [0.045, 0.045, 0.05], 8, 6, skin(bone));
+    m.ellipsoid([0.34 * sx, 1.48, 0], [0.085, 0.07, 0.085], 8, 6, cloth(bone, dark));
+  }
+  // legs and boots
+  for (const [sx, bone] of [[1, I.legL], [-1, I.legR]]) {
+    m.tube([[0.12 * sx, 0.95, 0], [0.13 * sx, 0.52, -0.01], [0.13 * sx, 0.12, 0]], [0.095, 0.08, 0.07], 8, cloth(bone, dark));
+    m.box([0.13 * sx, 0.055, -0.035], [0.075, 0.055, 0.125], leather(bone, { color: [0.2, 0.16, 0.12] }));
+    m.box([0.13 * sx, 0.5, -0.07], [0.085, 0.07, 0.03], cloth(bone, tc.map((c) => c * 0.8)));
+  }
+  // a rifle across the chest
+  m.box([0, 1.22, -0.5], [0.03, 0.045, 0.34], steel(I.torso));
+  m.box([0, 1.2, -0.2], [0.032, 0.06, 0.12], leather(I.torso, { color: [0.3, 0.2, 0.12] }));
+  m.box([0, 1.27, -0.52], [0.014, 0.025, 0.1], steel(I.torso, { color: [0.15, 0.15, 0.15] }));
+  const out = { geo: m.geometry(true), R };
+  _avGeo[key] = out;
+  return out;
+}
+
+const _avM = new THREE.Matrix4(), _avM2 = new THREE.Matrix4(), _avE = new THREE.Euler(), _avV = new THREE.Vector3();
+class Avatar {
+  constructor(team) {
+    const sm = avatarGeometry(team); this.R = sm.R;
+    const g = new THREE.InstancedBufferGeometry();
+    for (const k of Object.keys(sm.geo.attributes)) g.setAttribute(k, sm.geo.attributes[k]);
+    g.setIndex(sm.geo.index);
+    g.setAttribute('iShell', new THREE.InstancedBufferAttribute(new Float32Array(1), 1));
+    g.instanceCount = 1; g.boundingSphere = new THREE.Sphere(V3(0, 1, 0), 2.2);
+    this.geo = g;
+    this.mat = makeModelMaterial({ skinned: true, matClass: 0 });
+    this.shadowMat = makeModelShadowMaterial({ skinned: true }, this.mat.uniforms);
+    this.mesh = new THREE.Mesh(g, this.mat); this.shadow = new THREE.Mesh(g, this.shadowMat);
+    for (const m of [this.mesh, this.shadow]) m.frustumCulled = false;
+    Pipeline.scenes.gbuf.add(this.mesh); Pipeline.scenes.shadow.add(this.shadow);
+    this.phase = 0; this.lightT = 0; this.dead = 0; this.visible = true;
+    const n = this.R.bones.length;
+    this.rot = Array.from({ length: n }, () => [0, 0, 0]); this.off = Array.from({ length: n }, () => [0, 0, 0]);
+  }
+  setVisible(v) { if (v === this.visible) return; this.visible = v; this.mesh.visible = this.shadow.visible = v; }
+  // pose: world position (feet), yaw, pitch, horizontal speed, crouch, aiming, firing, dead 0..1, hit 0..1
+  setPose(P, dt, world) {
+    const I = this.R.ix, rot = this.rot, off = this.off;
+    for (let i = 0; i < rot.length; i++) { rot[i][0] = rot[i][1] = rot[i][2] = 0; off[i][0] = off[i][1] = off[i][2] = 0; }
+    const k = clamp(P.speed / 4, 0, 1.5);
+    this.phase += dt * (3.2 + P.speed * 1.5) * (P.speed > 0.2 ? 1 : 0);
+    const s = Math.sin(this.phase), idle = Math.sin(performance.now() * 0.0015) * 0.012;
+    const air = P.air ? 0.7 : 1;
+    rot[I.legL][0] = s * 0.75 * k * air; rot[I.legR][0] = -s * 0.75 * k * air;
+    if (P.air) { rot[I.legL][0] = -0.5; rot[I.legR][0] = 0.3; }
+    if (P.crouch) { off[I.root][1] = -0.32; rot[I.torso][0] = -0.22; rot[I.legL][0] -= 0.5; rot[I.legR][0] -= 0.5; }
+    off[I.root][1] += Math.abs(Math.cos(this.phase)) * 0.035 * k + idle;
+    rot[I.torso][0] += P.pitch * 0.45 + (P.aiming ? 0.05 : 0);
+    rot[I.torso][1] = Math.sin(this.phase) * 0.08 * k;
+    rot[I.head][0] = P.pitch * 0.55; rot[I.head][1] = -rot[I.torso][1];
+    const kick = P.firing ? 0.06 : 0;
+    rot[I.armL][0] = kick; rot[I.armR][0] = kick;
+    // writes the bone matrices
+    const M = this.mat.uniforms.uBones.value, bones = this.R.bones;
+    for (let i = 0; i < bones.length; i++) {
+      const b = bones[i], pv = b.pivot, r = rot[i], o = off[i];
+      _avM.makeRotationFromEuler(_avE.set(r[0], r[1], r[2], 'YXZ'));
+      _avM.setPosition(pv[0] + o[0], pv[1] + o[1], pv[2] + o[2]);
+      _avM.multiply(_avM2.makeTranslation(-pv[0], -pv[1], -pv[2]));
+      if (b.parent >= 0) M[i].multiplyMatrices(M[b.parent], _avM); else M[i].copy(_avM);
+    }
+    const fall = P.dead ? smooth01(clamp(P.dead / 0.5, 0, 1)) : 0;
+    for (const m of [this.mesh, this.shadow]) {
+      m.position.set(P.x, P.y, P.z); m.rotation.set(0, P.yaw, 0, 'YXZ');
+      if (fall) { m.rotateX(-fall * 1.45); }
+      m.updateMatrixWorld();
+    }
+    const u = this.mat.uniforms;
+    u.uHit.value = P.hit || 0; u.uDissolve.value = P.dead ? clamp((P.dead - 0.6) / 1.2, 0, 1) : 0;
+    this.lightT -= dt;
+    if (this.lightT <= 0 && world) { this.lightT = 0.3; const l = world.getLight(Math.floor(P.x), P.y + 1.2, Math.floor(P.z)); u.uLight.value.set(l[0], l[1], l[2], l[3]); u.uWetness.value = U.uRain.value; }
+  }
+  dispose() {
+    Pipeline.scenes.gbuf.remove(this.mesh); Pipeline.scenes.shadow.remove(this.shadow);
+    this.mat.dispose(); this.shadowMat.dispose(); this.geo.dispose();
+  }
+}
+
+// ---------------------------------------------------------------- one remote player: interpolation buffer, avatar, damageable proxy, tag
+const RP_N = 10, RP_F = 11;   // buffer slots, floats per slot: t x y z yaw pitch vx vy vz flags health
+const RP_DELAY = 0.11;        // seconds of interpolation delay
+class RemotePlayer {
+  constructor(id, nid, name, team) {
+    this.id = id; this.nid = nid; this.name = name; this.team = team;
+    this.buf = new Float32Array(RP_N * RP_F); this.count = 0; this.head = 0; this.t0 = 0;
+    this.pos = V3(); this.vel = V3(); this.yaw = 0; this.pitch = 0; this.flags = 0; this.health = 20; this.seen = false;
+    this.alive = true; this.deadT = 0; this.hitT = 0; this.avatar = null; this.avatarTeam = -1; this.speed = 0; this.lastPos = V3(); this.shown = true;
+    this.tag = null; this.seatNid = 0; this.fireT = 0;
+    const me = this;
+    this.damageable = BX.registerDamageable({
+      kind: 'player', remote: true, nid, team, name, radius: 0.32, height: 1.8,
+      get pos() { return me.pos; }, get team() { return me.team; }, set team(v) { /* team comes from the roster */ }, get name() { return me.name; }, get height() { return me.flags & 2 ? 1.4 : 1.8; },
+      alive() { return me.alive && me.seen && !me.seatNid; },
+      damage(n, source, kind, info) { NetSync.sendHit(me, n, source, kind, info); me.hitT = 0.25; return false; },
+    });
+  }
+  // a state arrived at local time t (seconds)
+  push(t, x, y, z, yaw, pitch, vx, vy, vz, flags, health) {
+    const b = this.buf, i = this.head * RP_F;
+    b[i] = t; b[i + 1] = x; b[i + 2] = y; b[i + 3] = z; b[i + 4] = yaw; b[i + 5] = pitch; b[i + 6] = vx; b[i + 7] = vy; b[i + 8] = vz; b[i + 9] = flags; b[i + 10] = health;
+    this.head = (this.head + 1) % RP_N; if (this.count < RP_N) this.count++;
+    if (!this.seen) { this.seen = true; this.pos.set(x, y, z); }
+  }
+  // fill pos, yaw, pitch, vel, flags for render time t
+  sample(t) {
+    const n = this.count; if (!n) return;
+    const b = this.buf;
+    let a = -1, c = -1;
+    for (let k = 0; k < n; k++) {      // newest first
+      const idx = ((this.head - 1 - k + RP_N * 2) % RP_N) * RP_F;
+      if (b[idx] <= t) { a = idx; break; }
+      c = idx;
+    }
+    if (a < 0) a = c;          // before the oldest: hold it
+    const hi = this.head * RP_F;
+    if (c < 0 || a === c) {    // after the newest: extrapolate a little with the velocity
+      const dt = Math.min(0.15, Math.max(0, t - b[a]));
+      this.pos.set(b[a + 1] + b[a + 6] * dt, b[a + 2] + b[a + 7] * dt, b[a + 3] + b[a + 8] * dt);
+      this.yaw = b[a + 4]; this.pitch = b[a + 5]; this.vel.set(b[a + 6], b[a + 7], b[a + 8]); this.flags = b[a + 9] | 0; this.health = b[a + 10];
+      return;
+    }
+    const span = b[c] - b[a], f = span > 1e-4 ? clamp((t - b[a]) / span, 0, 1) : 1;
+    this.pos.set(lerp(b[a + 1], b[c + 1], f), lerp(b[a + 2], b[c + 2], f), lerp(b[a + 3], b[c + 3], f));
+    let dy = b[c + 4] - b[a + 4]; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
+    this.yaw = b[a + 4] + dy * f; this.pitch = lerp(b[a + 5], b[c + 5], f);
+    this.vel.set(b[c + 6], b[c + 7], b[c + 8]); this.flags = b[c + 9] | 0; this.health = b[c + 10];
+  }
+  dispose() {
+    BX.unregisterDamageable(this.damageable);
+    if (this.avatar) { this.avatar.dispose(); this.avatar = null; }
+    if (this.tag) { this.tag.remove(); this.tag = null; }
+  }
+}
+
+const Remotes = {
+  map: new Map(), tagLayer: null, soldierPath: false,
+  init() {
+    const css = document.createElement('style');
+    css.textContent = `.bx-tags { position: absolute; inset: 0; overflow: hidden; } .bx-tag { position: absolute; left: 0; top: 0; transform: translate(-50%, -100%); font: 600 13px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: #fff; text-shadow: 0 1px 3px #000, 0 0 6px #000a; white-space: nowrap; will-change: transform; padding: 0 2px; } .bx-tag i { display: block; height: 3px; border-radius: 2px; margin-top: 2px; background: rgba(255,255,255,.25); overflow: hidden; } .bx-tag i b { display: block; height: 100%; background: #7fe69a; }`;
+    document.head.appendChild(css);
+    this.tagLayer = BX.hud.panel('bx-tags'); this.tagLayer.className = 'bx-tags';
+  },
+  get(nid) { return this.map.get(nid); },
+  ensure(nid, id, name, team) {
+    let r = this.map.get(nid);
+    if (!r) { r = new RemotePlayer(id, nid, name, team); this.map.set(nid, r); }
+    else { r.id = id; r.name = name; if (r.team !== team) { r.team = team; r.damageable.team = team; } }
+    return r;
+  },
+  remove(nid) { const r = this.map.get(nid); if (r) { r.dispose(); this.map.delete(nid); } },
+  clear() { for (const r of this.map.values()) r.dispose(); this.map.clear(); },
+  update(dt, now) {
+    if (!Game.world || !this.map.size) return;
+    const world = Game.world, cam = Pipeline.camera, t = now - RP_DELAY;
+    const maxD = Math.min(Q.viewDist * 16, 320);
+    for (const r of this.map.values()) {
+      if (!r.seen) continue;
+      r.sample(t);
+      const fl = r.flags;
+      const wasAlive = r.alive; r.alive = !(fl & 16);
+      if (wasAlive && !r.alive) { r.deadT = 0.001; Entities.burst(world, V3(r.pos.x, r.pos.y + 1, r.pos.z), B.gravel, 14, 1.2); }
+      if (!r.alive) r.deadT += dt; else r.deadT = 0;
+      r.hitT = Math.max(0, r.hitT - dt);
+      r.seatNid = 0; // set by NetSync from the seat table
+      if (NetSync.seatOf) r.seatNid = NetSync.seatOf(r.nid);
+      const dx = r.pos.x - cam.position.x, dz = r.pos.z - cam.position.z, d2 = dx * dx + dz * dz;
+      const show = d2 < maxD * maxD && world.isLoaded(Math.floor(r.pos.x), Math.floor(r.pos.z)) && !r.seatNid && (r.alive || r.deadT < 1.9) && !NetSync.hideRemote;
+      // the body
+      if (show) {
+        if (!r.avatar || r.avatarTeam !== r.team) {
+          if (r.avatar) r.avatar.dispose();
+          const S = window.Soldiers;
+          r.avatar = S && typeof S.createRemote === 'function' ? S.createRemote({ name: r.name, team: r.team, nid: r.nid }) : new Avatar(r.team);
+          r.avatarTeam = r.team; r.custom = !(r.avatar instanceof Avatar);
+        }
+        const sp = Math.hypot(r.vel.x, r.vel.z);
+        const P = this._pose || (this._pose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, speed: 0, crouch: false, aiming: false, firing: false, dead: 0, hit: 0, air: false });
+        P.x = r.pos.x; P.y = r.pos.y; P.z = r.pos.z; P.yaw = r.yaw; P.pitch = r.pitch; P.speed = sp; P.crouch = !!(fl & 2); P.aiming = !!(fl & 32); P.firing = !!(fl & 64); P.dead = r.deadT; P.hit = clamp(r.hitT / 0.25, 0, 1); P.air = !(fl & 1) && !(fl & 8) && !(fl & 128);
+        r.avatar.setVisible(true);
+        if (r.custom) r.avatar.setPose(P); else r.avatar.setPose(P, dt, world);
+      } else if (r.avatar) r.avatar.setVisible(false);
+      // the name tag
+      let tag = r.tag;
+      if (show && r.alive && d2 < 150 * 150) {
+        if (!tag) { tag = r.tag = document.createElement('div'); tag.className = 'bx-tag'; tag.appendChild(document.createTextNode(r.name)); const bar = document.createElement('i'); bar.appendChild(document.createElement('b')); tag.appendChild(bar); this.tagLayer.appendChild(tag); tag.style.color = BX.teams[r.team] ? BX.teams[r.team].color : '#fff'; }
+        _avV.set(r.pos.x, r.pos.y + (fl & 2 ? 1.75 : 2.05), r.pos.z).project(cam);
+        if (_avV.z < 1 && _avV.z > -1 && Math.abs(_avV.x) < 1.1 && Math.abs(_avV.y) < 1.1) {
+          tag.style.display = '';
+          tag.style.transform = 'translate(' + ((_avV.x * 0.5 + 0.5) * innerWidth).toFixed(1) + 'px,' + ((-_avV.y * 0.5 + 0.5) * innerHeight).toFixed(1) + 'px) translate(-50%,-100%)';
+          const hp = Math.round(clamp(r.health / 20, 0, 1) * 20); if (tag._hp !== hp) { tag._hp = hp; tag.lastChild.firstChild.style.width = (hp * 5) + '%'; }
+          if (tag._nm !== r.name) { tag._nm = r.name; tag.firstChild.nodeValue = r.name; tag.style.color = BX.teams[r.team] ? BX.teams[r.team].color : '#fff'; }
+        } else tag.style.display = 'none';
+      } else if (tag) tag.style.display = 'none';
+    }
+  },
+};
+
+// ─── 76_net_chat.js ───
+// ================================================================ networking 4/4: text chat (Enter or T opens it while a room is active)
+// NetChat.open() / close() / say(text). Lines from NET 'chat' show in the lower left and fade; the last 40 are kept.
+const NetChat = {
+  root: null, log: null, input: null, open_: false, wasPlaying: false, lines: [],
+  CSS: `
+.nc { position: fixed; left: 16px; bottom: 210px; width: min(460px, 70vw); z-index: 8; pointer-events: none; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: #eef0ec; }
+.nc-log { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
+.nc-line { padding: 4px 10px; border-radius: 7px; background: rgba(14, 18, 22, .62); border: 1px solid rgba(255,255,255,.08); font-size: 14px; line-height: 1.35; text-shadow: 0 1px 3px #000a; transition: opacity .6s; word-break: break-word; }
+.nc-line b { font-weight: 600; margin-right: 6px; }
+.nc-line.old { opacity: 0; }
+.nc.open .nc-line.old { opacity: .85; }
+.nc-in { display: none; margin-top: 6px; pointer-events: auto; }
+.nc.open .nc-in { display: block; }
+.nc-in input { width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid rgba(217, 183, 120, .7); background: rgba(8, 11, 14, .86); color: #eef0ec; font: 500 14.5px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; outline: none; user-select: text; -webkit-user-select: text; }
+`,
+  init() {
+    const st = document.createElement('style'); st.textContent = this.CSS; document.head.appendChild(st);
+    const root = this.root = BX.hud.panel('nc'); root.className = 'nc';
+    this.log = document.createElement('div'); this.log.className = 'nc-log'; root.appendChild(this.log);
+    const box = document.createElement('div'); box.className = 'nc-in'; root.appendChild(box);
+    const inp = this.input = document.createElement('input'); inp.type = 'text'; inp.maxLength = 200; inp.placeholder = 'Say something to the room, Enter to send'; inp.autocomplete = 'off'; box.appendChild(inp);
+    inp.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') { const t = inp.value.trim(); inp.value = ''; if (t) this.say(t); this.close(); }
+      else if (e.key === 'Escape') { e.preventDefault(); this.close(); }
+    });
+    inp.addEventListener('keyup', (e) => e.stopPropagation());
+    addEventListener('keydown', (e) => {
+      if (!(e.code === 'Enter' || e.code === 'KeyT') || e.repeat || this.open_) return;
+      if (!window.NetSync || !NetSync.active || !NetSync.inMatch || !BX.live) return;
+      if (Game.state !== 'playing' || (window.VEH && VEH.seated && e.code === 'KeyT')) return;
+      const a = document.activeElement; if (a && /^(INPUT|TEXTAREA)$/.test(a.tagName)) return;
+      e.preventDefault(); e.stopImmediatePropagation(); this.open();
+    }, true);
+    NET.on('chat', (m) => this.add(m.name, m.team, m.text, m.id === NET.myId));
+    window.NetChat = this;
+  },
+  add(name, team, text, mine) {
+    const d = document.createElement('div'); d.className = 'nc-line';
+    const b = document.createElement('b'); b.textContent = name; b.style.color = BX.teams[team] ? BX.teams[team].color : '#d9b778';
+    d.appendChild(b); d.appendChild(document.createTextNode(text));
+    this.log.appendChild(d);
+    while (this.log.children.length > 40) this.log.removeChild(this.log.firstChild);
+    setTimeout(() => d.classList.add('old'), 9000);
+    if (window.Audio && Audio.play && !mine) { try { Audio.play('click', 0.35); } catch (e) { /* no sound yet */ } }
+  },
+  say(text) { if (NET.active) NET.chat(text); },
+  open() {
+    if (this.open_) return;
+    this.open_ = true; this.root.classList.add('open');
+    this.wasPlaying = Game.state === 'playing';
+    if (this.wasPlaying) { Game.state = 'screen'; Game.player.keys.clear(); Game.player.mouse.left = Game.player.mouse.right = false; Game.releaseMouse(); }
+    setTimeout(() => this.input.focus(), 0);
+  },
+  close() {
+    if (!this.open_) return;
+    this.open_ = false; this.root.classList.remove('open'); this.input.blur();
+    if (this.wasPlaying && Game.state === 'screen') { Game.state = 'playing'; Game.captureMouse(); }
+  },
+};
+BX.register({ name: 'netchat', order: 71, init() { NetChat.init(); } });
+
+// ─── 76_net_sync.js ───
+// ================================================================ networking 3/4: game sync on top of NET (host authoritative, 30 Hz)
+// NetSync turns a NET room into a shared match. Roles:
+//   host     runs the world rules: applies and orders every voxel edit, simulates every vehicle, validates movement,
+//            routes damage, and sends snapshots (players and vehicles, delta compressed, 15 Hz) to everyone
+//   clients  move themselves (client side prediction is plain local movement), send their state at 30 Hz, send voxel
+//            edits and vehicle seat inputs to the host, and interpolate everyone else about 110 ms behind
+// Everyone builds the same world from the room seed. Late joiners get the edited chunks (STATE), then READY replays
+// whatever changed meanwhile. Voxel edits are acknowledged and numbered by the host (hseq); an edit that lost a race
+// is answered with the host's value (EDITFIX). State hashes (edits, vehicle count) are compared every 3 s.
+//
+// Public API (window.NetSync):
+//   NetSync.hostGame(opts) -> code | join(code) | startMatch() (host) | leave()      used by the lobby (77_lobby.js)
+//   NetSync.active, isHost, inMatch, nid (my id in the room), cheatsAllowed, setCheatsAllowed(bool), players()
+//   NetSync.cheatCmd(kind, args)          time, weather, veh, bring: runs on the host when cheats are allowed
+//   NetSync.fx.fire(origin, dir, weaponId) / fx.explode(pos, power, src)   tell everyone to draw a shot or a blast
+//   NetSync.debugText()                   lines for the F3 overlay
+// Events others can listen to with BX.on:
+//   'netfire'    { nid, weapon, origin: Vector3, dir: Vector3 }       a remote shot: draw tracers and sound only
+//   'netexplode' { pos: Vector3, power, nid }                          a remote blast: visuals only (the crater arrives as edits)
+//   'netjoin' (name, nid) 'netleave' (name, nid) 'netkill' (killerName, victimName, how)
+// Hooks other systems can provide:  Soldiers.createRemote(opts) for avatars (see 76_net_avatars.js);
+//   Weapons.remoteFire(ev) and BX.netExplode(ev) replace the fallback tracer and flash.
+// Damage: damageables for remote players exist on every machine (BX.damage works on them); the hit goes to the host,
+// which forwards it to the victim, whose own machine applies it (god mode and armour included) and reports the death.
+const NS = { PST: 20, SNAP: 21, EDIT: 22, EDITFIX: 23, NEED: 24, STATE: 25, READY: 26, VSPAWN: 27, VDEL: 28, SEAT: 29, SEATS: 30, DRIVE: 31, FX: 32, HIT: 33, DMG: 34, KILL: 35, CMD: 36, CFG: 37, ENV: 38, HASH: 39, TP: 40, START: 41, VDEAD: 42, VHIT: 43, DEATH: 44 };
+const NS_WEATHER = ['clear', 'cloudy', 'rain', 'storm'];
+
+const NetSync = {
+  NS, active: false, isHost: false, inMatch: false, nid: 0, cheatsAllowed: true, info: null, tick: 0, hideRemote: false, suppressPhysics: false,
+  hseq: 0, lastHSeq: 0, pendingAcks: 0, outEdits: [], outLocal: [], cl: new Map(), live: new Set(), vmap: new Map(), nextVid: 1,
+  seatTable: new Map(), joining: false, stats: { snapTx: 0, snapN: 0, snapMax: 0, editTx: 0, editRx: 0, pstTx: 0, fixes: 0, hashOk: 0, hashBad: 0, corrections: 0, vehN: 0 },
+  hashLast: null, hashBadRun: 0, lastDeath: null, _noFeed: false, _lastAttacker: null, envT: 0, hashT: 0, rejoin: 0, W: new NetW(2048), sim: null,
+
+  // ---------------------------------------------------------------- lifecycle (used by the lobby)
+  async hostGame(o = {}) {
+    this.cheatsAllowed = o.cheats !== false;
+    const code = await NET.host({ name: o.name, mode: o.mode, area: o.area, max: o.max, pub: o.pub, seed: o.seed, match: o.match, cheatsOn: this.cheatsAllowed });
+    this.active = true; this.isHost = true; this.nid = NET.joinOrder; this.inMatch = false;
+    return code;
+  },
+  async join(code) {
+    await NET.join(code);
+    this.active = true; this.isHost = false; this.nid = NET.joinOrder; this.inMatch = false;
+    return true;
+  },
+  startMatch() {
+    if (!NET.isHost || !NET.active) return false;
+    NET.setPhase('playing');
+    NET._rosterDirty = true;
+    NET.send(NS.START, new NetW().json({}), { reliable: true });
+    this.enterMatch({ seed: NET.room.seed, area: NET.room.area, mode: NET.room.mode, match: NET.room.match, cheats: this.cheatsAllowed, hseq: 0, edits: null });
+    return true;
+  },
+  leave() {
+    if (!this.active && !NET.active) return;
+    this.cleanup();
+    NET.leave();
+  },
+  cleanup() {
+    Remotes.clear();
+    if (window.VEH) for (const v of VEH.list) { v.netProxy = false; }
+    this.vmap.clear(); this.cl.clear(); this.live.clear(); this.seatTable.clear(); this.outEdits.length = 0; this.outLocal.length = 0;
+    this.active = false; this.isHost = false; this.inMatch = false; this.joining = false; this.suppressPhysics = false; this.info = null; this.hseq = this.lastHSeq = this.pendingAcks = 0; this.nextVid = 1;
+    if (BX.player) BX.player.team = 1;
+  },
+  setCheatsAllowed(on) {
+    if (!this.isHost) return;
+    this.cheatsAllowed = !!on;
+    if (NET.room) NET.room.cheatsOn = !!on;
+    NET.send(NS.CFG, new NetW().u8(on ? 1 : 0), { reliable: true });
+    if (window.Cheats) Cheats.refresh();
+  },
+  players() {
+    const out = [];
+    for (const r of Remotes.map.values()) if (r.seen) out.push({ id: r.nid, name: r.name, pos: r.pos.clone(), team: r.team });
+    return out;
+  },
+  peerByNid(nid) { for (const p of NET.peers.values()) if (p.netId === nid) return p; return null; },
+  nameOf(nid) { const p = this.peerByNid(nid); return p ? p.name : 'Someone'; },
+  seatOf(nid) { return this.seatTable.get(nid) || 0; },
+
+  // ---------------------------------------------------------------- entering the shared world
+  requestState() {
+    if (this.joining || !this.active || this.isHost) return;
+    this.joining = true;
+    NET.send(NS.NEED, new NetW().u8(this.inMatch ? 1 : 0), { to: 'host', reliable: true });
+    clearTimeout(this._needT);
+    this._needT = setTimeout(() => { if (this.joining && !this.inMatch) { this.joining = false; this.requestState(); } }, 8000);
+  },
+  spawnXZ(area, seed) {
+    const g = Game.world.gen;
+    let xz = null;
+    if (area && area !== 'heartlands') { try { if (!_areaSrcSpawn) _areaSrcSpawn = new Function(SHARED_SRC + '\nreturn { areaSpawn };')(); xz = _areaSrcSpawn.areaSpawn(area, seed); } catch (e) { xz = null; } }
+    if (!xz) xz = Game.findSpawn(g);
+    const n = this.nid, a = n * 2.4, r = n > 1 ? 3 + (n >> 3) * 3 : 0;
+    return [Math.round(xz[0] + Math.cos(a) * r), Math.round(xz[1] + Math.sin(a) * r)];
+  },
+  async enterMatch(st) {
+    if (Game.starting) return; Game.starting = true;
+    Audio.init();
+    this.info = st; this.cheatsAllowed = st.cheats !== false;
+    Game.state = 'loading';
+    UI.showBusy('joining the match…');
+    Game.createWorld(st.seed);
+    if (st.edits) Game.world.loadEdits(st.edits);
+    Game.session = Object.assign(Game.session || {}, { online: true, area: st.area, match: st.match });
+    const [sx, sz] = this.spawnXZ(st.area, st.seed);
+    await Game.enterWorld([sx, sz]);
+    Game.mode = st.mode === 'creative' ? 'creative' : 'survival';
+    const p = Game.player = new Player();
+    p.mode = Game.mode; p.pos.copy(Game.safeStand(sx, sz)); p.spawn.copy(p.pos);
+    p.yaw = p.camYaw = 0; p.pitch = p.camPitch = -0.03;
+    if (Game.mode === 'creative') ['stone_bricks', 'oak_planks', 'oak_log', 'glass', 'torch', 'lamp', 'door', 'cobble', 'oak_leaves'].forEach((k, i) => { p.inventory.slots[i] = { k, n: 64 }; });
+    else { p.inventory.add('torch', 8); p.inventory.add('apple', 4); }
+    if (st.time !== undefined) { Game.time = st.time; Game.day = st.day || 1; } else { Game.time = 7.6; Game.day = 1; }
+    Game.stats = { broken: 0, placed: 0, crafted: 0, kills: 0 };
+    Game.setWeather(st.weather || 'clear', true);
+    Game.starting = false;
+    Game.begin();
+    UI.hint.textContent = 'Room ' + NET.code + '   Enter or T to chat   ` for the console'; UI.hint.style.opacity = 1; Game.hintT = 12;
+    const me = NET.peers.get(NET.myId); this.nid = me ? me.netId : NET.joinOrder;
+    BX.player.team = NET.team || 1;
+    this.inMatch = true; this.joining = false; this.lastHSeq = st.hseq || 0; this.hashLast = null;
+    this.suppressPhysics = !this.isHost;
+    if (this.isHost) { this.live.clear(); this.seedVehicles(); }
+    else NET.send(NS.READY, new NetW().uv(st.seq || 0), { to: 'host', reliable: true });
+    for (const peer of NET.peers.values()) if (peer.id !== NET.myId) this.ensureRemote(peer);
+    BX.emit('netstart', st);
+  },
+
+  // ---------------------------------------------------------------- remotes
+  ensureRemote(peer) {
+    if (!peer || peer.id === NET.myId) return null;
+    return Remotes.ensure(peer.netId, peer.id, peer.name, peer.team || 0);
+  },
+  onRoster() {
+    if (!this.active) return;
+    for (const peer of NET.peers.values()) if (peer.id !== NET.myId) { if (this.inMatch) this.ensureRemote(peer); }
+    // forget players who are gone
+    const ids = new Set(); for (const p of NET.peers.values()) ids.add(p.netId);
+    for (const nid of [...Remotes.map.keys()]) if (!ids.has(nid)) this.dropRemote(nid);
+    const me = NET.peers.get(NET.myId); if (me && this.inMatch && BX.player) BX.player.team = me.team || 1;
+  },
+  dropRemote(nid) {
+    const r = Remotes.get(nid); if (!r) return;
+    const name = r.name; Remotes.remove(nid);
+    // free their seats
+    this.seatTable.delete(nid);
+    if (this.isHost) for (const v of VEH.list) v.seats.forEach((s, i) => { if (s.netOwner === nid) this.setSeat(v, i, 0); });
+    for (const cs of this.cl.values()) cs.last.delete(nid);
+    BX.emit('netleave', name, nid); if (BX.hud.message) BX.hud.message(name + ' left the game');
+  },
+
+  // ---------------------------------------------------------------- the 30 Hz tick
+  fixed() {
+    if (!this.active || !this.inMatch || !Game.player || !Game.world) return;
+    this.tick++;
+    const p = Game.player;
+    // my death, reported once
+    if (p.dead && !this._wasDead) this.reportDeath();
+    this._wasDead = p.dead;
+    if (this.isHost) this.hostTick(); else this.clientTick();
+  },
+  writeState(w, nid, p, seatNid) {
+    // flags: 1 ground, 2 crouch, 4 sprint, 8 flying, 16 dead, 32 aim, 64 fire, 128 swim
+    const fl = (p.onGround ? 1 : 0) | (p.crouching ? 2 : 0) | (p.sprinting ? 4 : 0) | (p.flying ? 8 : 0) | (p.dead ? 16 : 0) | (p.mouse.right ? 32 : 0) | (p.mouse.left ? 64 : 0) | (p.inWater ? 128 : 0);
+    return fl;
+  },
+  clientTick() {
+    const p = Game.player, w = this.W; w.n = 0;
+    const fl = (p.onGround ? 1 : 0) | (p.crouching ? 2 : 0) | (p.sprinting ? 4 : 0) | (p.flying ? 8 : 0) | (p.dead ? 16 : 0) | (p.mouse.right ? 32 : 0) | (p.mouse.left ? 64 : 0) | (p.inWater ? 128 : 0);
+    w.u8(NS.PST); w.u8(fl); w.f32(p.pos.x); w.f32(p.pos.y); w.f32(p.pos.z);
+    w.u16(((p.yaw % 6.2831853) + 6.2831853) % 6.2831853 / 6.2831853 * 65535); w.u8(Math.round(clamp(p.pitch / 1.56, -1, 1) * 127) + 128);
+    w.u8(clamp(Math.round(p.vel.x * 4), -127, 127) + 128); w.u8(clamp(Math.round(p.vel.y * 4), -127, 127) + 128); w.u8(clamp(Math.round(p.vel.z * 4), -127, 127) + 128);
+    w.u8(clamp(Math.round(p.health * 10), 0, 255));
+    NET.send(w.b[0], w.b.subarray(1, w.n), { to: 'host', reliable: false });
+    this.stats.pstTx++;
+    if (this.outLocal.length) this.flushLocalEdits();
+    this.sendDrive();
+  },
+  flushLocalEdits() {
+    const list = this.outLocal, w = new NetW(8 + list.length * 12);
+    w.uv(0).uv(list.length);
+    for (const e of list) this.writeEdit(w, e);
+    list.length = 0;
+    this.pendingAcks++; this.stats.editTx += w.n;
+    NET.send(NS.EDIT, w, { to: 'host', reliable: true });
+  },
+  writeEdit(w, e) { w.sv(e.x).uv(e.y).sv(e.z).u16(e.v).u16(e.o || 0); },
+  readEdits(r, out) { const n = r.uv(); for (let i = 0; i < n; i++) { const x = r.sv(), y = r.uv(), z = r.sv(), v = r.u16(), o = r.u16(); out.push({ x, y, z, v, o }); } return out; },
+
+  // ---------------------------------------------------------------- host: tick
+  hostTick() {
+    this.scanVehicles();
+    if (this.outEdits.length) this.flushHostEdits();
+    if (this.tick % 2 === 0) this.sendSnapshots();
+    const now = performance.now();
+    if (now - this.envT > 1000) {
+      this.envT = now;
+      const w = new NetW(16).f32(Game.time).u16(Game.day).u8(Math.max(0, NS_WEATHER.indexOf(Game.weather.kind)));
+      NET.send(NS.ENV, w, { reliable: false });
+    }
+    if (now - this.hashT > 3000 && this.live.size) { this.hashT = now; const w = new NetW(16).uv(this.hseq).u32(this.editHash()).uv(VEH.list.length); NET.send(NS.HASH, w, { reliable: false }); }
+    // players that vanished
+    for (const id of [...this.live]) if (!NET.peers.has(id)) { this.live.delete(id); this.cl.delete(id); }
+  },
+  flushHostEdits() {
+    const list = this.outEdits;
+    this.hseq++;
+    const hs = this.hseq, bySkip = new Map();
+    for (const peerId of this.live) {
+      const w = new NetW(8 + list.length * 12); w.uv(hs);
+      let n = 0; for (const e of list) if (e.skip !== peerId) n++;
+      w.uv(n); for (const e of list) if (e.skip !== peerId) this.writeEdit(w, e);
+      this.stats.editTx += w.n;
+      NET.send(NS.EDIT, w, { to: peerId, reliable: true });
+    }
+    list.length = 0;
+  },
+  editHash() {
+    const w = Game.world; let h = 0;
+    for (const [key, m] of w.edits) {
+      let kh = 0; for (let i = 0; i < key.length; i++) kh = Math.imul(kh ^ key.charCodeAt(i), 16777619);
+      for (const [i, v] of m) h = (h + Math.imul((i * 0x9E3779B1) ^ (v * 0x85EBCA6B) ^ kh, 0xC2B2AE35)) | 0;
+    }
+    return h >>> 0;
+  },
+  // snapshots with delta compression: an entity is only sent when its quantised state changed, everything once a second
+  sendSnapshots() {
+    const p = Game.player, nowT = this.tick;
+    for (const peerId of this.live) {
+      const peer = NET.peers.get(peerId); if (!peer) continue;
+      const cs = this.cl.get(peerId); if (!cs) continue;
+      const w = this.W; w.n = 0; w.u8(NS.SNAP); w.u16(nowT);
+      const keyframe = (nowT + cs.phase) % 30 === 0;
+      const cnt = w.n; w.u8(0); let n = 0;
+      // players: me (the host) and every remote except the receiver
+      const q = this._q || (this._q = new Int32Array(12));
+      const add = (nid, fl, x, y, z, yaw, pitch, vx, vy, vz, hp) => {
+        q[0] = fl; q[1] = Math.round(x * 16); q[2] = Math.round(y * 16); q[3] = Math.round(z * 16); q[4] = Math.round(((yaw % 6.2831853) + 6.2831853) % 6.2831853 / 6.2831853 * 65535); q[5] = Math.round(clamp(pitch / 1.56, -1, 1) * 127);
+        q[6] = clamp(Math.round(vx * 4), -127, 127); q[7] = clamp(Math.round(vy * 4), -127, 127); q[8] = clamp(Math.round(vz * 4), -127, 127); q[9] = clamp(Math.round(hp * 10), 0, 255);
+        let last = cs.last.get(nid);
+        if (!last) cs.last.set(nid, last = new Int32Array(12));
+        let same = !keyframe; if (same) for (let i = 0; i < 10; i++) if (last[i] !== q[i]) { same = false; break; }
+        if (same) return;
+        if (w.n > 1150) return;
+        last.set(q);
+        w.uv(nid).u8(fl).u8(q[9]).sv(q[1]).sv(q[2]).sv(q[3]).u16(q[4]).u8(q[5] + 128).u8(q[6] + 128).u8(q[7] + 128).u8(q[8] + 128); n++;
+      };
+      if (peer.netId !== this.nid) {
+        const fl = (p.onGround ? 1 : 0) | (p.crouching ? 2 : 0) | (p.sprinting ? 4 : 0) | (p.flying ? 8 : 0) | (p.dead ? 16 : 0) | (p.mouse.right ? 32 : 0) | (p.mouse.left ? 64 : 0) | (p.inWater ? 128 : 0);
+        add(this.nid, fl, p.pos.x, p.pos.y, p.pos.z, p.yaw, p.pitch, p.vel.x, p.vel.y, p.vel.z, p.health);
+      }
+      for (const r of Remotes.map.values()) {
+        if (r.nid === peer.netId || !r.seen || !r.st) continue;
+        const s = r.st;
+        add(r.nid, s.fl, s.x, s.y, s.z, s.yaw, s.pitch, s.vx, s.vy, s.vz, s.hp);
+      }
+      w.b[cnt] = n;
+      // vehicles
+      const vq = this._vq || (this._vq = new Int32Array(24));
+      const vc = w.n; w.u8(0); let vn = 0;
+      const pp = peer.netId === this.nid ? p.pos : (Remotes.get(peer.netId) ? Remotes.get(peer.netId).pos : p.pos);
+      for (const v of VEH.list) {
+        if (!v.nid || w.n > 1170) continue;
+        const far = Math.abs(v.pos.x - pp.x) + Math.abs(v.pos.z - pp.z) > 420;
+        if (far && (nowT + v.nid) % 4 !== 0 && !keyframe) continue;
+        const qt = v.quat, sg = qt.w < 0 ? -1 : 1;
+        vq[0] = Math.round(v.pos.x * 16); vq[1] = Math.round(v.pos.y * 16); vq[2] = Math.round(v.pos.z * 16);
+        vq[3] = Math.round(qt.x * sg * 32767); vq[4] = Math.round(qt.y * sg * 32767); vq[5] = Math.round(qt.z * sg * 32767); vq[6] = Math.round(qt.w * sg * 32767);
+        vq[7] = Math.round(v.vel.x * 8); vq[8] = Math.round(v.vel.y * 8); vq[9] = Math.round(v.vel.z * 8);
+        const c = v.ctl;
+        vq[10] = clamp(Math.round(((c.fw !== undefined ? c.fw : c.throttle) || 0) * 100), -100, 100); vq[11] = clamp(Math.round(((c.st !== undefined ? c.st : c.steer) || 0) * 100), -100, 100); vq[12] = clamp(Math.round(((c.up || 0) - (c.down || 0)) * 100), -100, 100);
+        vq[13] = Math.round(clamp(v.health / v.maxHealth, 0, 1) * 255); vq[14] = (v.dead ? 1 : 0) | (v.onGround ? 2 : 0) | (v.lamps ? 4 : 0) | (c.boost ? 8 : 0);
+        const ts = v.seats.find((s) => s.turret);
+        vq[15] = ts ? Math.round(ts.aimYaw * 1000) : 0; vq[16] = ts ? Math.round(ts.aimPitch * 1000) : 0;
+        vq[17] = Math.round(clamp(v.throttleState || 0, 0, 1) * 255);
+        let last = cs.vlast.get(v.nid); if (!last) cs.vlast.set(v.nid, last = new Int32Array(24));
+        let same = !keyframe; if (same) for (let i = 0; i < 18; i++) if (last[i] !== vq[i]) { same = false; break; }
+        if (same) continue;
+        last.set(vq);
+        w.uv(v.nid).sv(vq[0]).sv(vq[1]).sv(vq[2]).u16(vq[3] + 32768).u16(vq[4] + 32768).u16(vq[5] + 32768).u16(vq[6] + 32768).sv(vq[7]).sv(vq[8]).sv(vq[9]).u8(vq[10] + 100).u8(vq[11] + 100).u8(vq[12] + 100).u8(vq[13]).u8(vq[14]).u16(vq[15] + 32768).u16(vq[16] + 32768).u8(vq[17]); vn++;
+      }
+      w.b[vc] = vn;
+      const bytes = w.n; this.stats.snapTx += bytes; this.stats.snapN++; this.stats.snapMax = Math.max(this.stats.snapMax, bytes);
+      NET.send(w.b[0], w.b.slice(1, w.n), { to: peerId, reliable: false });
+    }
+  },
+
+  // ---------------------------------------------------------------- receiving: player states and snapshots
+  onPST(from, r) {
+    if (!this.isHost || !this.inMatch) return;
+    const peer = NET.peers.get(from); if (!peer) return;
+    const rp = this.ensureRemote(peer); if (!rp) return;
+    const fl = r.u8(), x = r.f32(), y = r.f32(), z = r.f32(), yaw = r.u16() / 65535 * 6.2831853, pitch = (r.u8() - 128) / 127 * 1.56;
+    const vx = (r.u8() - 128) / 4, vy = (r.u8() - 128) / 4, vz = (r.u8() - 128) / 4, hp = r.u8() / 10;
+    const st = rp.st || (rp.st = { fl: 0, x: x, y: y, z: z, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0, hp: 20, t: performance.now(), gx: x, gy: y, gz: z });
+    // light validation: nobody walks 70 m in a second without a vehicle, flight or cheats
+    const now = performance.now(), dt = Math.max(0.02, (now - st.t) / 1000);
+    const seated = this.seatTable.get(rp.nid);
+    if (!seated && !this.cheatsAllowed && !(fl & 8) && st.valid) {
+      const d = Math.hypot(x - st.x, z - st.z) / dt, dy = (y - st.y) / dt;
+      if ((d > 70 || dy < -120 || dy > 90) && this.tick - (st.fixT || -99) > 30) {
+        st.fixT = this.tick; this.stats.corrections++;
+        NET.send(NS.TP, new NetW().f32(st.x).f32(st.y).f32(st.z), { to: from, reliable: true });
+        return;
+      }
+    }
+    st.valid = true;
+    st.fl = fl; st.x = x; st.y = y; st.z = z; st.yaw = yaw; st.pitch = pitch; st.vx = vx; st.vy = vy; st.vz = vz; st.hp = hp; st.t = now;
+    rp.push(now / 1000, x, y, z, yaw, pitch, vx, vy, vz, fl, hp);
+  },
+  onSNAP(from, r) {
+    if (this.isHost || !this.inMatch) return;
+    r.u16();
+    const now = performance.now() / 1000;
+    const np = r.u8();
+    for (let i = 0; i < np; i++) {
+      const nid = r.uv(), fl = r.u8(), hp = r.u8() / 10, x = r.sv() / 16, y = r.sv() / 16, z = r.sv() / 16, yaw = r.u16() / 65535 * 6.2831853, pitch = (r.u8() - 128) / 127 * 1.56;
+      const vx = (r.u8() - 128) / 4, vy = (r.u8() - 128) / 4, vz = (r.u8() - 128) / 4;
+      if (nid === this.nid) continue;
+      let rp = Remotes.get(nid);
+      if (!rp) { const peer = this.peerByNid(nid); if (!peer) continue; rp = this.ensureRemote(peer); }
+      rp.push(now, x, y, z, yaw, pitch, vx, vy, vz, fl, hp);
+    }
+    const nv = r.u8();
+    for (let i = 0; i < nv; i++) {
+      const nid = r.uv(), x = r.sv() / 16, y = r.sv() / 16, z = r.sv() / 16;
+      const qx = (r.u16() - 32768) / 32767, qy = (r.u16() - 32768) / 32767, qz = (r.u16() - 32768) / 32767, qw = (r.u16() - 32768) / 32767;
+      const vx = r.sv() / 8, vy = r.sv() / 8, vz = r.sv() / 8;
+      const fw = (r.u8() - 100) / 100, st = (r.u8() - 100) / 100, up = (r.u8() - 100) / 100, hp = r.u8() / 255, fl = r.u8();
+      const ay = (r.u16() - 32768) / 1000, ap = (r.u16() - 32768) / 1000, th = r.u8() / 255;
+      const v = this.vmap.get(nid); if (!v) continue;
+      const b = v.np || (v.np = { buf: new Float32Array(6 * 12), head: 0, count: 0 });
+      const o = b.head * 12;
+      b.buf[o] = now; b.buf[o + 1] = x; b.buf[o + 2] = y; b.buf[o + 3] = z; b.buf[o + 4] = qx; b.buf[o + 5] = qy; b.buf[o + 6] = qz; b.buf[o + 7] = qw; b.buf[o + 8] = vx; b.buf[o + 9] = vy; b.buf[o + 10] = vz;
+      b.head = (b.head + 1) % 6; if (b.count < 6) b.count++;
+      v.np.fw = fw; v.np.st = st; v.np.up = up; v.np.fl = fl; v.np.ay = ay; v.np.ap = ap; v.np.th = th;
+      v.health = hp * v.maxHealth;
+      if ((fl & 1) && !v.dead) this.markDead(v);
+    }
+  },
+  markDead(v) {
+    if (v.dead) return;
+    v.dead = true; v.health = 0; v.wreckT = 0; v.burnT = 22; v.look.damage = 0.15;
+    for (const s of v.seats) if (s.occupant !== 'player') s.occupant = null;
+    const c = v.toWorld(V3(0, (v.model.bbox.mn.y + v.model.bbox.mx.y) * 0.5, 0));
+    this.fxExplodeLocal(c, v.def.wreckPower || 3, 0);
+  },
+  // called by VEH.update for every vehicle driven by the host on someone else's machine
+  proxyStep(v, dt) {
+    const b = v.np; if (!b || !b.count) { v.syncVisual(0); return; }
+    const mine = VEH.seated && VEH.seated.v === v;
+    const now = performance.now() / 1000, t = now - (mine ? 0.02 : 0.1);
+    let a = -1, c = -1;
+    for (let k = 0; k < b.count; k++) {
+      const idx = ((b.head - 1 - k + 12) % 6) * 12;
+      if (b.buf[idx] <= t) { a = idx; break; }
+      c = idx;
+    }
+    if (a < 0) a = c;
+    const f = b.buf;
+    let px, py, pz, qx, qy, qz, qw;
+    if (c < 0 || c === a) {
+      const age = Math.min(0.25, Math.max(0, t - f[a]));
+      px = f[a + 1] + f[a + 8] * age; py = f[a + 2] + f[a + 9] * age; pz = f[a + 3] + f[a + 10] * age; qx = f[a + 4]; qy = f[a + 5]; qz = f[a + 6]; qw = f[a + 7];
+    } else {
+      const span = f[c] - f[a], k = span > 1e-4 ? clamp((t - f[a]) / span, 0, 1) : 1;
+      px = lerp(f[a + 1], f[c + 1], k); py = lerp(f[a + 2], f[c + 2], k); pz = lerp(f[a + 3], f[c + 3], k);
+      qx = lerp(f[a + 4], f[c + 4], k); qy = lerp(f[a + 5], f[c + 5], k); qz = lerp(f[a + 6], f[c + 6], k); qw = lerp(f[a + 7], f[c + 7], k);
+    }
+    const s = mine ? 1 - Math.exp(-dt * 18) : 1;
+    v.pos.x += (px - v.pos.x) * s; v.pos.y += (py - v.pos.y) * s; v.pos.z += (pz - v.pos.z) * s;
+    v.quat.set(qx, qy, qz, qw).normalize();
+    const n = (b.head - 1 + 6) % 6 * 12;
+    v.vel.set(f[n + 8], f[n + 9], f[n + 10]);
+    v.asleep = false; v.angVel.set(0, 0, 0);
+    const ctl = v.ctl;
+    if (!mine) { ctl.fw = b.fw; ctl.st = b.st; ctl.throttle = b.fw; ctl.steer = b.st; ctl.up = b.up > 0 ? 1 : 0; ctl.down = b.up < 0 ? 1 : 0; ctl.boost = b.fl & 8 ? 1 : 0; }
+    v.throttleState = b.th; v.onGround = !!(b.fl & 2); v.lamps = b.fl & 4 ? 1 : 0;
+    const ts = v.seats.find((q) => q.turret);
+    if (ts && !mine) {
+      ts.aimYaw = b.ay; ts.aimPitch = b.ap;
+      const t0 = ts.turret, yawNode = v.nodes[t0.yaw], pitchNode = t0.pitch ? v.nodes[t0.pitch] : null;
+      if (yawNode) for (const k of ['g', 's', 'gl']) {
+        if (!pitchNode || pitchNode === yawNode) yawNode[k].rotation.set(pitchNode ? ts.aimPitch : 0, ts.aimYaw + (t0.yawOffset || 0), 0, 'YXZ');
+        else { yawNode[k].rotation.set(0, ts.aimYaw + (t0.yawOffset || 0), 0); pitchNode[k].rotation.set(ts.aimPitch, 0, 0); }
+      }
+    }
+    v.syncVisual(0);
+  },
+
+  // ---------------------------------------------------------------- voxel edits
+  localEdit(e) {
+    if (!this.active || !this.inMatch || e.c === 'net') return;
+    if (this.isHost) this.outEdits.push({ x: e.x, y: e.y, z: e.z, v: e.v, o: e.o, skip: 0 });
+    else this.outLocal.push({ x: e.x, y: e.y, z: e.z, v: e.v, o: e.o });
+  },
+  // set a block from the network even when its chunk is not loaded yet (it is kept as an edit and applied at generation)
+  applyNet(x, y, z, v) {
+    const w = Game.world;
+    if (w.isLoaded(x, z)) { if ((w.getBlock(x, y, z)) !== v) BX.edit.set(x, y, z, v, 'net'); return; }
+    const key = chunkKey(x >> 4, z >> 4); let m = w.edits.get(key); if (!m) w.edits.set(key, m = new Map());
+    m.set(bidx(x & 15, y, z & 15), v);
+  },
+  onEDIT(from, r) {
+    if (!this.inMatch) return;
+    const hs = r.uv(), list = this.readEdits(r, []);
+    this.stats.editRx += list.length;
+    if (this.isHost) {
+      const peer = NET.peers.get(from); if (!peer) return;
+      const w = Game.world, fixes = [], acc = [];
+      for (const e of list) {
+        if (e.y <= 0 || e.y >= WORLD_H) continue;
+        if (w.isLoaded(e.x, e.z)) {
+          const cur = w.getBlock(e.x, e.y, e.z);
+          if (cur === e.v) continue;
+          if (cur !== e.o) { fixes.push({ x: e.x, y: e.y, z: e.z, v: cur, o: 0 }); const key = chunkKey(e.x >> 4, e.z >> 4); let m = w.edits.get(key); if (!m) w.edits.set(key, m = new Map()); m.set(bidx(e.x & 15, e.y, e.z & 15), cur); continue; }
+        }
+        this.applyNet(e.x, e.y, e.z, e.v);
+        acc.push({ x: e.x, y: e.y, z: e.z, v: e.v, o: e.o, skip: from });
+      }
+      this.hseq++;
+      const ack = new NetW(8 + fixes.length * 12).uv(this.hseq).uv(fixes.length); for (const f of fixes) this.writeEdit(ack, f);
+      this.stats.fixes += fixes.length;
+      NET.send(NS.EDITFIX, ack, { to: from, reliable: true });
+      for (const peerId of this.live) {
+        if (peerId === from) continue;
+        const wr = new NetW(8 + acc.length * 12).uv(this.hseq).uv(acc.length); for (const e of acc) this.writeEdit(wr, e);
+        NET.send(NS.EDIT, wr, { to: peerId, reliable: true });
+      }
+    } else {
+      for (const e of list) this.applyNet(e.x, e.y, e.z, e.v);
+      this.lastHSeq = Math.max(this.lastHSeq, hs);
+    }
+  },
+  onEDITFIX(from, r) {
+    if (this.isHost) return;
+    const hs = r.uv(), list = this.readEdits(r, []);
+    for (const e of list) this.applyNet(e.x, e.y, e.z, e.v);
+    this.pendingAcks = Math.max(0, this.pendingAcks - 1);
+    this.lastHSeq = Math.max(this.lastHSeq, hs);
+  },
+  onHASH(from, r) {
+    if (this.isHost || !this.inMatch) return;
+    const hs = r.uv(), hash = r.u32(), nveh = r.uv();
+    this.hashLast = { hs, hash, nveh };
+    if (hs !== this.lastHSeq || this.pendingAcks || this.outLocal.length) return;   // not at the same point yet
+    const mine = this.editHash();
+    if (mine === hash) { this.stats.hashOk++; this.hashBadRun = 0; }
+    else {
+      this.stats.hashBad++; this.hashBadRun++;
+      console.warn('[net] edit hash mismatch', mine, hash);
+      if (this.hashBadRun >= 2) { this.hashBadRun = 0; this.joining = false; this.requestState(); }
+    }
+  },
+
+  // ---------------------------------------------------------------- state for late joiners
+  encodeEdits(w) {
+    const E = Game.world.edits; let nc = 0;
+    for (const m of E.values()) if (m.size) nc++;
+    w.uv(nc);
+    for (const [key, m] of E) {
+      if (!m.size) continue;
+      const [cx, cz] = key.split(',').map(Number);
+      w.sv(cx).sv(cz).uv(m.size);
+      for (const [i, v] of m) w.uv(i).u16(v);
+    }
+  },
+  decodeEdits(r) {
+    const o = {}, nc = r.uv();
+    for (let c = 0; c < nc; c++) { const cx = r.sv(), cz = r.sv(), n = r.uv(), a = new Array(n * 2); for (let i = 0; i < n; i++) { a[i * 2] = r.uv(); a[i * 2 + 1] = r.u16(); } o[chunkKey(cx, cz)] = a; }
+    return o;
+  },
+  onNEED(from, r) {
+    if (!this.isHost || !this.inMatch) return;
+    const peer = NET.peers.get(from); if (!peer) return;
+    const inWorld = r.u8();
+    this.live.delete(from);
+    const w = new NetW(4096);
+    w.json({ seed: NET.room.seed, area: NET.room.area, mode: NET.room.mode, match: NET.room.match, cheats: this.cheatsAllowed, time: Game.time, day: Game.day, weather: Game.weather.kind, hseq: this.hseq, seq: BX.edit.seq, inWorld });
+    this.encodeEdits(w);
+    NET.send(NS.STATE, w, { to: from, reliable: true });
+  },
+  onSTATE(from, r) {
+    if (this.isHost) return;
+    const h = r.json(), edits = this.decodeEdits(r);
+    h.edits = edits;
+    if (this.inMatch && Game.world) {
+      // already playing (a resync after a hash mismatch or a host change): apply the host's edits absolutely
+      for (const key in edits) { const [cx, cz] = key.split(',').map(Number); const a = edits[key]; for (let i = 0; i < a.length; i += 2) { const idx = a[i], v = a[i + 1]; this.applyNet((cx << 4) | (idx & 15), idx >> 8, (cz << 4) | ((idx >> 4) & 15), v); } }
+      this.lastHSeq = h.hseq; this.joining = false; this.pendingAcks = 0;
+      NET.send(NS.READY, new NetW().uv(h.seq || 0), { to: 'host', reliable: true });
+      return;
+    }
+    this.enterMatch(h);
+  },
+  onREADY(from, r) {
+    if (!this.isHost) return;
+    const seq = r.uv(), peer = NET.peers.get(from); if (!peer) return;
+    // replay what changed since the state was cut, then add the vehicles
+    const list = [];
+    for (const e of BX.edit.since(seq)) list.push({ x: e.x, y: e.y, z: e.z, v: e.v, o: e.o });
+    const w = new NetW(16 + list.length * 12).uv(this.hseq).uv(list.length); for (const e of list) this.writeEdit(w, e);
+    NET.send(NS.EDIT, w, { to: from, reliable: true });
+    this.cl.set(from, { last: new Map(), vlast: new Map(), phase: (this.cl.size * 7) % 30 });
+    this.sendVehicleList(from);
+    this.live.add(from);
+    this.ensureRemote(peer);
+    BX.emit('netjoin', peer.name, peer.netId);
+    if (BX.hud.message) BX.hud.message(peer.name + ' joined the game');
+  },
+
+  // ---------------------------------------------------------------- vehicles
+  seedVehicles() { this.scanVehicles(); },
+  vrec(w, v) {
+    w.uv(v.nid).str(v.type).f32(v.pos.x).f32(v.pos.y).f32(v.pos.z).f32(v.quat.x).f32(v.quat.y).f32(v.quat.z).f32(v.quat.w).u8(v.team || 0).f32(v.health).u8(v.dead ? 1 : 0);
+    w.u8(v.seats.length); for (const s of v.seats) w.uv(s.netOwner || 0);
+  },
+  sendVehicleList(to) {
+    const w = new NetW(512); w.u8(1).uv(VEH.list.filter((v) => v.nid).length);
+    for (const v of VEH.list) if (v.nid) this.vrec(w, v);
+    NET.send(NS.VSPAWN, w, { to, reliable: true });
+  },
+  scanVehicles() {
+    if (!window.VEH) return;
+    for (const v of VEH.list) {
+      if (!v.nid) {
+        v.nid = this.nextVid++; this.vmap.set(v.nid, v);
+        for (const s of v.seats) if (s.occupant === 'player') s.netOwner = this.nid;
+        if (this.live.size) { const w = new NetW(128); w.u8(0).uv(1); this.vrec(w, v); NET.send(NS.VSPAWN, w, { reliable: true }); }
+      }
+    }
+    if (this.vmap.size > VEH.list.length) {
+      for (const [nid, v] of [...this.vmap]) if (!VEH.list.includes(v)) {
+        this.vmap.delete(nid);
+        for (const s of v.seats) if (s.netOwner) this.seatTable.delete(s.netOwner);
+        NET.send(NS.VDEL, new NetW(8).uv(nid), { reliable: true });
+      }
+    }
+    this.stats.vehN = VEH.list.length;
+  },
+  onVSPAWN(from, r) {
+    if (this.isHost || !this.inMatch) return;
+    const full = r.u8(), n = r.uv(), seen = new Set();
+    for (let i = 0; i < n; i++) {
+      const nid = r.uv(), type = r.str(), x = r.f32(), y = r.f32(), z = r.f32(), qx = r.f32(), qy = r.f32(), qz = r.f32(), qw = r.f32(), team = r.u8(), hp = r.f32(), dead = r.u8(), ns = r.u8();
+      const owners = []; for (let k = 0; k < ns; k++) owners.push(r.uv());
+      seen.add(nid);
+      let v = this.vmap.get(nid);
+      if (!v) {
+        if (!VEH.types[type]) continue;
+        v = VEH.spawn(type, [x, y, z], 0, { team }); v.quat.set(qx, qy, qz, qw); v.nid = nid; v.netProxy = true; this.vmap.set(nid, v); v.syncVisual(0);
+      }
+      v.health = hp; if (dead) this.markDeadQuiet(v);
+      owners.forEach((o, k) => this.applySeat(v, k, o));
+    }
+    if (full) for (const [nid, v] of [...this.vmap]) if (!seen.has(nid)) { this.vmap.delete(nid); VEH.remove(v); }
+  },
+  markDeadQuiet(v) { v.dead = true; v.health = 0; v.look.damage = 0.4; },
+  onVDEL(from, r) {
+    if (this.isHost) return;
+    const nid = r.uv(), v = this.vmap.get(nid); if (!v) return;
+    this.vmap.delete(nid); VEH.remove(v);
+  },
+  // seat bookkeeping on every machine: s.netOwner is the netId of the occupant, s.occupant is what VEH looks at
+  applySeat(v, i, owner) {
+    const s = v.seats[i]; if (!s) return;
+    const prev = s.netOwner || 0;
+    if (prev && prev !== owner) this.seatTable.delete(prev);
+    s.netOwner = owner;
+    if (owner) this.seatTable.set(owner, v.nid);
+    if (owner === this.nid) { if (!s.occupant) s.occupant = 'player'; }
+    else if (owner) s.occupant = 'net:' + owner;
+    else if (s.occupant !== 'player' || prev !== this.nid) { s.occupant = null; }
+    if (!owner) s.netCtl = null;
+    else if (owner !== this.nid && this.isHost) s.netCtl = s.netCtl || { fire1: 0, fire2: 0, aimDir: V3(0, 0, -1) };
+  },
+  setSeat(v, i, owner) {
+    this.applySeat(v, i, owner);
+    const w = new NetW(12).uv(v.nid).u8(i).uv(owner);
+    NET.send(NS.SEATS, w, { reliable: true });
+  },
+  onSEAT(from, r) {
+    if (!this.isHost) return;
+    const peer = NET.peers.get(from); if (!peer) return;
+    const vnid = r.uv(), i = r.u8(), enter = r.u8(), v = this.vmap.get(vnid);
+    if (!v || !v.seats[i]) return;
+    const s = v.seats[i];
+    if (enter) {
+      if (v.dead || (s.netOwner && s.netOwner !== peer.netId) || (s.occupant && !s.netOwner)) { NET.send(NS.SEATS, new NetW(12).uv(vnid).u8(i).uv(s.netOwner || 0xfffffff), { to: from, reliable: true }); return; }
+      // a player in one seat of this vehicle moves out of any other seat first
+      v.seats.forEach((q, k) => { if (q.netOwner === peer.netId && k !== i) this.setSeat(v, k, 0); });
+      this.setSeat(v, i, peer.netId);
+      v.asleep = false;
+    } else if (s.netOwner === peer.netId) this.setSeat(v, i, 0);
+  },
+  onSEATS(from, r) {
+    if (this.isHost) return;
+    const vnid = r.uv(), i = r.u8(), owner = r.uv(), v = this.vmap.get(vnid); if (!v) return;
+    if (owner === 0xfffffff) { if (VEH.seated && VEH.seated.v === v && VEH.seated.seat.index === i) { VEH.seated.seat.netOwner = 0; VEH.exit(true); UI.toast('That seat is taken'); } return; }
+    this.applySeat(v, i, owner);
+  },
+  // local player enters or leaves a vehicle (VEH.onEnter and VEH.onExit)
+  localSeat(v, seat, enter) {
+    if (!this.active || !this.inMatch || !v.nid) return;
+    if (this.isHost) {
+      if (enter) { v.seats.forEach((q, k) => { if (q.netOwner === this.nid && k !== seat.index) this.setSeat(v, k, 0); }); this.setSeat(v, seat.index, this.nid); }
+      else v.seats.forEach((q, k) => { if (q.netOwner === this.nid) this.setSeat(v, k, 0); });
+    } else {
+      if (enter) { this.applySeat(v, seat.index, this.nid); NET.send(NS.SEAT, new NetW(8).uv(v.nid).u8(seat.index).u8(1), { to: 'host', reliable: true }); }
+      else { v.seats.forEach((q, k) => { if (q.netOwner === this.nid) { q.netOwner = 0; this.seatTable.delete(this.nid); NET.send(NS.SEAT, new NetW(8).uv(v.nid).u8(k).u8(0), { to: 'host', reliable: true }); } }); }
+    }
+  },
+  sendDrive() {
+    const sd = VEH.seated; if (!sd || !sd.v.nid || this.isHost) return;
+    const c = sd.v.ctl, w = this.W; w.n = 0;
+    const ad = c.aimDir || V3(0, 0, -1);
+    w.u8(NS.DRIVE); w.uv(sd.v.nid); w.u8(sd.seat.index);
+    w.u8(Math.round((c.fw || 0) + 1)); w.u8(Math.round((c.st || 0) + 1)); w.u8((c.up ? 1 : 0) | (c.down ? 2 : 0) | (c.boost ? 4 : 0) | (c.fire1 ? 8 : 0) | (c.fire2 ? 16 : 0)); w.u8(Math.round((c.zx || 0) + 1)); w.u8(Math.round((c.qe || 0) + 1));
+    w.u16(Math.round((Math.atan2(-ad.x, -ad.z) + Math.PI) / 6.2831853 * 65535)); w.u16(Math.round((Math.asin(clamp(ad.y, -1, 1)) + 1.6) / 3.2 * 65535));
+    NET.send(w.b[0], w.b.subarray(1, w.n), { to: 'host', reliable: false });
+  },
+  onDRIVE(from, r) {
+    if (!this.isHost) return;
+    const peer = NET.peers.get(from); if (!peer) return;
+    const vnid = r.uv(), si = r.u8(), v = this.vmap.get(vnid); if (!v || !v.seats[si] || v.seats[si].netOwner !== peer.netId) return;
+    const fw = r.u8() - 1, st = r.u8() - 1, bits = r.u8(), zx = r.u8() - 1, qe = r.u8() - 1;
+    const yaw = r.u16() / 65535 * 6.2831853 - Math.PI, pitch = r.u16() / 65535 * 3.2 - 1.6;
+    const s = v.seats[si], nc = s.netCtl || (s.netCtl = { fire1: 0, fire2: 0, aimDir: V3(0, 0, -1) });
+    nc.fw = fw; nc.st = st; nc.up = bits & 1 ? 1 : 0; nc.down = bits & 2 ? 1 : 0; nc.boost = bits & 4 ? 1 : 0; nc.fire1 = bits & 8 ? 1 : 0; nc.fire2 = bits & 16 ? 1 : 0; nc.zx = zx; nc.qe = qe;
+    vDir(yaw, pitch, nc.aimDir);
+    nc.t = performance.now();
+  },
+  // every rendered frame on the host: feed remote drivers' inputs to the vehicle
+  driveRemote() {
+    for (const v of VEH.list) {
+      const s0 = v.seats[0]; if (!s0 || !s0.netOwner || s0.netOwner === this.nid || !s0.netCtl) continue;
+      const nc = s0.netCtl, c = v.ctl;
+      if (performance.now() - (nc.t || 0) > 600) { nc.fw = nc.st = nc.up = nc.down = nc.boost = nc.fire1 = nc.fire2 = 0; }
+      c.fw = nc.fw || 0; c.st = nc.st || 0; c.up = nc.up || 0; c.down = nc.down || 0; c.boost = nc.boost || 0; c.zx = nc.zx || 0; c.qe = nc.qe || 0; c.fire1 = nc.fire1 || 0; c.fire2 = nc.fire2 || 0;
+      c.aimDir = nc.aimDir;
+      if (v.phys.controls) v.phys.controls(v, c, VEH);
+    }
+  },
+  vehHit(v, amount, point, src) {
+    if (this.isHost) return;
+    NET.send(NS.VHIT, new NetW(16).uv(v.nid).f32(amount).f32(point ? point.x : v.pos.x).f32(point ? point.y : v.pos.y).f32(point ? point.z : v.pos.z), { to: 'host', reliable: true });
+  },
+  onVHIT(from, r) {
+    if (!this.isHost) return;
+    const v = this.vmap.get(r.uv()), amount = r.f32(), pt = V3(r.f32(), r.f32(), r.f32());
+    if (v && amount > 0 && amount < 5000) VEH.hit(v, amount, pt, { name: this.nameOf((NET.peers.get(from) || {}).netId) });
+  },
+
+  // ---------------------------------------------------------------- shots, blasts, damage, deaths
+  fx: {
+    fire(origin, dir, weapon) { NetSync.sendFx(1, origin, dir, weapon || ''); },
+    explode(pos, power, src) { NetSync.sendFx(2, pos, null, '', power); },
+  },
+  sendFx(kind, a, b, weapon, power) {
+    if (!this.active || !this.inMatch) return;
+    const w = new NetW(48).u8(kind).uv(this.nid);
+    w.f32(a.x).f32(a.y).f32(a.z);
+    if (kind === 1) { w.f32(b.x).f32(b.y).f32(b.z).str(weapon || ''); } else w.f32(power || 1);
+    NET.send(NS.FX, w, { reliable: false });
+  },
+  onFX(from, r) {
+    if (!this.inMatch) return;
+    const kind = r.u8(), nid = r.uv(), x = r.f32(), y = r.f32(), z = r.f32();
+    if (nid === this.nid) return;
+    if (kind === 1) {
+      const dx = r.f32(), dy = r.f32(), dz = r.f32(), weapon = r.str();
+      const ev = { nid, weapon, origin: V3(x, y, z), dir: V3(dx, dy, dz) };
+      const rp = Remotes.get(nid); if (rp) rp.fireT = 0.15;
+      BX.emit('netfire', ev);
+      if (window.Weapons && typeof Weapons.remoteFire === 'function') Weapons.remoteFire(ev); else this.fallbackTracer(ev);
+    } else if (kind === 2) {
+      const power = r.f32();
+      this.fxExplodeLocal(V3(x, y, z), power, nid);
+    }
+  },
+  fallbackTracer(ev) {
+    const d = ev.dir.clone().normalize();
+    Effects.parts.push({ type: 1, p: ev.origin.clone().addScaledVector(d, 0.8), v: d.clone().multiplyScalar(220), s: 0.05, grow: 0, c: [60, 48, 20], a: 1, life: 0.3, age: 0, rot: 0, g: 0 });
+    for (let i = 0; i < 3; i++) Effects.parts.push({ type: 1, p: ev.origin.clone().addScaledVector(d, 0.7), v: d.clone().multiplyScalar(2 + Math.random() * 3).add(V3((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2)), s: 0.1, grow: 0.5, c: [40, 26, 8], a: 1, life: 0.06, age: 0, rot: 0, g: 0 });
+    if (window.VAudio) VAudio.gun(ev.origin, 'bullet', 0.7);
+  },
+  fxExplodeLocal(pos, power, nid) {
+    const ev = { pos, power, nid };
+    BX.emit('netexplode', ev);
+    if (typeof BX.netExplode === 'function') { BX.netExplode(ev); return; }
+    for (let i = 0; i < 14 + power * 5; i++) { const d = V3(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5).normalize(); Effects.parts.push({ type: 1, p: pos.clone().addScaledVector(d, Math.random() * power * 0.4), v: d.multiplyScalar(3 + Math.random() * 6 * Math.sqrt(power)), s: 0.5 + Math.random() * power * 0.4, grow: 1.2, c: [40, 16, 4], a: 1, life: 0.25 + Math.random() * 0.35, age: 0, rot: 0, g: -2 }); }
+    if (window.VAudio) VAudio.boom(pos, power);
+  },
+  // damage to a remote player, called by the proxy damageable on the shooter's machine
+  sendHit(rp, n, source, kind, info) {
+    const wp = (info && info.weapon) || '';
+    if (this.isHost) { this.forwardDamage(rp.nid, this.nid, n, kind || 'shot', String(wp)); return; }
+    NET.send(NS.HIT, new NetW(32).uv(rp.nid).f32(n).str(kind || 'shot').str(String(wp)), { to: 'host', reliable: true });
+  },
+  onHIT(from, r) {
+    if (!this.isHost) return;
+    const peer = NET.peers.get(from); if (!peer) return;
+    const victim = r.uv(), n = r.f32(), kind = r.str(), wp = r.str();
+    if (!(n > 0) || n > 400) return;
+    this.forwardDamage(victim, peer.netId, n, kind, wp);
+  },
+  forwardDamage(victimNid, attackerNid, n, kind, wp) {
+    if (victimNid === this.nid) { this.applyDamage(attackerNid, n, kind, wp); return; }
+    const vp = this.peerByNid(victimNid); if (!vp) return;
+    NET.send(NS.DMG, new NetW(32).uv(attackerNid).f32(n).str(kind).str(wp), { to: vp.id, reliable: true });
+  },
+  onDMG(from, r) { this.applyDamage(r.uv(), r.f32(), r.str(), r.str()); },
+  applyDamage(attackerNid, n, kind, wp) {
+    if (!Game.player || Game.player.dead) return;
+    const src = Remotes.get(attackerNid);
+    this._lastAttacker = { nid: attackerNid, t: performance.now(), how: wp || kind };
+    this._noFeed = true;
+    try { BX.damage(BX.player, n, src ? src.damageable : null, kind, { weapon: wp, from: src ? src.pos : null }); } finally { this._noFeed = false; }
+  },
+  reportDeath() {
+    const la = this._lastAttacker && performance.now() - this._lastAttacker.t < 8000 ? this._lastAttacker : null;
+    const killer = la ? la.nid : 0, how = la ? la.how : (Game.player.deathCause || 'fall');
+    if (this.isHost) this.handleDeath(this.nid, killer, how);
+    else NET.send(NS.DEATH, new NetW(16).uv(killer).str(how), { to: 'host', reliable: true });
+  },
+  onDEATH(from, r) { if (!this.isHost) return; const peer = NET.peers.get(from); if (peer) this.handleDeath(peer.netId, r.uv(), r.str()); },
+  handleDeath(victimNid, killerNid, how) {
+    const vp = this.peerByNid(victimNid), kp = killerNid ? this.peerByNid(killerNid) : null;
+    if (!vp) return;
+    NET.setScore(vp.id, { d: (vp.d | 0) + 1 });
+    if (kp && kp.id !== vp.id) NET.setScore(kp.id, { k: (kp.k | 0) + 1, score: (kp.score | 0) + 100 });
+    NET.send(NS.KILL, new NetW(32).uv(killerNid).uv(victimNid).str(how), { reliable: true });
+    this.showKill(killerNid, victimNid, how);
+  },
+  onKILL(from, r) { if (!this.isHost) this.showKill(r.uv(), r.uv(), r.str()); },
+  showKill(killerNid, victimNid, how) {
+    const kn = killerNid ? this.nameOf(killerNid) : 'The world', vn = this.nameOf(victimNid);
+    BX.hud.kill(kn, vn, how);
+    BX.emit('netkill', kn, vn, how);
+  },
+
+  // ---------------------------------------------------------------- cheat commands and settings
+  cheatCmd(kind, args) {
+    if (!this.active) { if (window.Cheats) Cheats.applyWorld(kind, args); return; }
+    if (this.isHost) { this.runCmd(this.nid, kind, args); return; }
+    NET.send(NS.CMD, new NetW(64).json({ k: kind, a: args }), { to: 'host', reliable: true });
+  },
+  runCmd(nid, kind, a) {
+    if (!this.cheatsAllowed) return;
+    if (kind === 'bring') {
+      const tp = this.peerByNid(a[0]); if (!tp) return;
+      if (tp.id === NET.myId) { if (window.Cheats) Cheats.teleport(a[1], a[3], a[2]); return; }
+      NET.send(NS.TP, new NetW(16).f32(a[1]).f32(a[2]).f32(a[3]), { to: tp.id, reliable: true });
+    } else if (window.Cheats) Cheats.applyWorld(kind, a);
+  },
+  onCMD(from, r) { if (!this.isHost) return; const peer = NET.peers.get(from); if (!peer) return; const o = r.json(); this.runCmd(peer.netId, o.k, o.a || []); },
+  onCFG(from, r) { if (this.isHost) return; this.cheatsAllowed = !!r.u8(); if (NET.room) NET.room.cheatsOn = this.cheatsAllowed; if (window.Cheats) Cheats.refresh(); BX.hud.message('The host turned cheats ' + (this.cheatsAllowed ? 'on' : 'off')); },
+  onTP(from, r) {
+    const x = r.f32(), y = r.f32(), z = r.f32(), p = Game.player; if (!p || !this.inMatch) return;
+    if (VEH.seated) VEH.exit(true);
+    p.pos.set(x, y, z); p.vel.set(0, 0, 0); p.peakY = null;
+  },
+  onENV(from, r) {
+    if (this.isHost || !this.inMatch) return;
+    const t = r.f32(), day = r.u16(), wk = NS_WEATHER[r.u8()];
+    let d = t - Game.time; if (d > 12) d -= 24; if (d < -12) d += 24;
+    if (Math.abs(d) > 0.08) Game.time = ((t % 24) + 24) % 24; Game.day = day;
+    if (wk && Game.weather.kind !== wk) Game.setWeather(wk, false);
+  },
+  onSTART() { if (!this.isHost) { this.joining = false; this.requestState(); } },
+
+  // ---------------------------------------------------------------- debug readout for F3
+  debugText() {
+    if (!this.active) return '';
+    const s = this.stats, st = NET.stats, L = [];
+    L.push(`net ${this.isHost ? 'HOST' : 'client'} room ${NET.code}  ${NET.transportLabel()}  players ${NET.peers.size}`);
+    L.push(`tx ${(st.txRate / 1024).toFixed(1)} KB/s  rx ${(st.rxRate / 1024).toFixed(1)} KB/s  ping ${NET.isHost ? [...NET.peers.values()].filter((p) => p.id !== NET.myId).map((p) => p.ping | 0).join('/') : NET.pingTo()} ms`);
+    L.push(`hseq ${this.lastHSeq || this.hseq}  edit hash ok ${s.hashOk} bad ${s.hashBad}  fixes ${s.fixes}  vehicles ${VEH.list.length}  snap avg ${s.snapN ? (s.snapTx / s.snapN) | 0 : 0} B max ${s.snapMax} B`);
+    return L.join('\n');
+  },
+
+  // ---------------------------------------------------------------- per frame
+  update(dt) {
+    if (!this.active || !this.inMatch) return;
+    if (this.isHost) this.driveRemote();
+    Remotes.update(dt, performance.now() / 1000);
+  },
+  init() {
+    window.NetSync = this; window.Remotes = Remotes; if (window.__ashlar) { window.__ashlar.NetSync = this; window.__ashlar.NET = NET; window.__ashlar.Remotes = Remotes; }
+    Remotes.init();
+    const on = (t, fn) => NET.on('msg:' + t, (from, r) => { try { fn.call(this, from, r); } catch (e) { console.error('NetSync msg ' + t, e); window.__lastError = String(e.stack || e); } });
+    on(NS.PST, this.onPST); on(NS.SNAP, this.onSNAP); on(NS.EDIT, this.onEDIT); on(NS.EDITFIX, this.onEDITFIX); on(NS.NEED, this.onNEED); on(NS.STATE, this.onSTATE); on(NS.READY, this.onREADY);
+    on(NS.VSPAWN, this.onVSPAWN); on(NS.VDEL, this.onVDEL); on(NS.SEAT, this.onSEAT); on(NS.SEATS, this.onSEATS); on(NS.DRIVE, this.onDRIVE); on(NS.FX, this.onFX); on(NS.HIT, this.onHIT); on(NS.DMG, this.onDMG);
+    on(NS.KILL, this.onKILL); on(NS.CMD, this.onCMD); on(NS.CFG, this.onCFG); on(NS.ENV, this.onENV); on(NS.HASH, this.onHASH); on(NS.TP, this.onTP); on(NS.START, this.onSTART); on(NS.VHIT, this.onVHIT); on(NS.DEATH, this.onDEATH);
+    NET.on('roster', () => this.onRoster());
+    NET.on('peerleave', (p) => { if (this.inMatch) this.dropRemote(p.netId); });
+    NET.on('welcome', (o) => {
+      this.active = true; this.isHost = false; this.nid = NET.joinOrder; this.cheatsAllowed = o.room.cheatsOn !== false;
+      if (o.phase === 'playing' && !this.inMatch) this.requestState();
+    });
+    NET.on('phase', (ph) => { if (ph === 'playing' && !NET.isHost && !this.inMatch) this.requestState(); });
+    NET.on('host', (on2) => { if (on2) { this.isHost = true; this.nid = NET.joinOrder; if (this.inMatch) this.becomeHost(); } });
+    NET.on('hostchange', () => { if (this.inMatch && !NET.isHost) { this.isHost = false; this.joining = false; this.pendingAcks = 0; setTimeout(() => this.requestState(), 600 + Math.random() * 400); } });
+    NET.on('left', () => { if (this.active) this.cleanup(); });
+    BX.on('edit', (e) => this.localEdit(e));
+    BX.on('explode', (pos, power) => { if (pos && pos.isVector3 && !this._fxMute) this.sendFx(2, pos, null, '', typeof power === 'number' ? power : 1); });
+    BX.on('fire', (a, b, c, d) => {
+      const vs = [a, b, c, d].filter((x) => x && x.isVector3); if (vs.length < 2) return;
+      const wp = [a, b, c, d].find((x) => typeof x === 'string') || (a && (a.weapon || a.id)) || '';
+      this.sendFx(1, vs[0], vs[1], String(wp));
+    });
+    // keep the kill feed from showing my own death twice
+    const kill0 = BX.hud.kill.bind(BX.hud);
+    BX.hud.kill = (a, b, c) => { if (!this._noFeed) kill0(a, b, c); };
+    // vehicle seats
+    const onEnter0 = VEH.onEnter, onExit0 = VEH.onExit;
+    VEH.onEnter = (v, seat) => { if (onEnter0) onEnter0(v, seat); this.localSeat(v, seat, true); };
+    VEH.onExit = (v) => { if (onExit0) onExit0(v); this.localSeat(v, null, false); };
+    // clients do not run the world physics (the host does and sends the edits)
+    const tp0 = World.prototype.tickPhysics;
+    World.prototype.tickPhysics = function (a, b, c) { if (NetSync.suppressPhysics) { this.fluid.clear(); return; } return tp0.call(this, a, b, c); };
+    // leaving to the title leaves the room
+    const st0 = Game.showTitle.bind(Game);
+    Game.showTitle = function () { if (NetSync.active) NetSync.leave(); return st0(); };
+    // the F3 overlay
+    const ud0 = UI.updateDebug.bind(UI);
+    UI.updateDebug = function (game, stats) { ud0(game, stats); if (UI.debug && game.player && NetSync.active) UI.debugEl.textContent += '\n' + NetSync.debugText(); };
+  },
+  becomeHost() {
+    // this machine takes over the simulation: its copies of the vehicles become the real ones
+    this.hseq = this.lastHSeq; this.live.clear(); this.cl.clear(); this.outLocal.length = 0; this.pendingAcks = 0; this.suppressPhysics = false;
+    let max = 0; for (const [nid, v] of this.vmap) { v.netProxy = false; v.np = null; v.asleep = false; max = Math.max(max, nid); }
+    this.nextVid = max + 1;
+    for (const v of VEH.list) v.seats.forEach((s) => { if (s.netOwner && s.netOwner !== this.nid) s.netCtl = s.netCtl || { fire1: 0, fire2: 0, aimDir: V3(0, 0, -1) }; });
+    BX.hud.message('You are now the host');
+    if (window.Cheats) Cheats.refresh();
+  },
+};
+let _areaSrcSpawn = null;
+BX.register({ name: 'netsync', order: 70, init() { NetSync.init(); }, fixed() { NetSync.fixed(); }, update(dt) { NetSync.update(dt); } });
+
+// ─── 77_lobby.js ───
+// ================================================================ online lobby: public rooms, host, join by code, teams, ready, start
+// Lobby.open()   show the lobby from the title screen (also adds a "Play online" button to the title menu)
+// Lobby.close()  Lobby.joinCode(code)  Lobby.state ('menu' | 'room' | 'closed')
+// In the pause menu, an "Invite friends" entry shows the room code while a room is active.
+const Lobby = {
+  state: 'closed', root: null, box: null, rooms: [], listing: false, msg: '', msgBad: false, form: null, rosterT: 0,
+  CSS: `
+.bxl { position: fixed; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center; background: radial-gradient(120% 100% at 30% 40%, rgba(8, 12, 16, .78), rgba(4, 6, 8, .93)); font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: #eef0ec; }
+.bxl.show { display: flex; }
+.bxl-box { width: min(980px, 96vw); max-height: 92vh; overflow: auto; background: rgba(14, 18, 22, .78); border: 1px solid rgba(255, 255, 255, .11); border-radius: 16px; padding: 22px 26px 24px; backdrop-filter: blur(12px); box-shadow: 0 24px 80px #000a; }
+.bxl h1 { font: 600 24px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; letter-spacing: .01em; margin: 0 0 4px; }
+.bxl h2 { font: 600 12px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: #d9b778; margin: 0 0 10px; }
+.bxl .sub { color: #9aa6aa; font-size: 13px; margin-bottom: 14px; }
+.bxl-cols { display: grid; grid-template-columns: 1.15fr 1fr; gap: 22px; }
+@media (max-width: 760px) { .bxl-cols { grid-template-columns: 1fr; } }
+.bxl-card { background: rgba(255, 255, 255, .035); border: 1px solid rgba(255, 255, 255, .08); border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
+.bxl label { display: block; font-size: 12.5px; color: #aab5ba; margin: 9px 0 4px; }
+.bxl input[type=text], .bxl select { width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, .16); background: rgba(6, 9, 12, .75); color: #eef0ec; font: 500 14.5px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; outline: none; user-select: text; -webkit-user-select: text; }
+.bxl input[type=text]:focus, .bxl select:focus { border-color: #d9b778; }
+.bxl select option { background: #12181d; }
+.bxl .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.bxl .row > * { flex: 0 0 auto; }
+.bxl .grow { flex: 1 1 auto !important; }
+.bxl button { font: 600 14px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: #eef0ec; background: rgba(40, 50, 62, .85); border: 1px solid rgba(255, 255, 255, .15); border-radius: 9px; padding: 9px 16px; cursor: pointer; transition: background .12s; }
+.bxl button:hover { background: rgba(64, 78, 96, .92); }
+.bxl button.go { background: linear-gradient(180deg, #d9b778, #b8935a); color: #1a1408; border-color: #e8cf9c; }
+.bxl button.go:hover { background: linear-gradient(180deg, #f0d196, #c9a367); }
+.bxl button.on { background: rgba(46, 125, 74, .88); border-color: #5fcf8a; }
+.bxl button[disabled] { opacity: .45; cursor: default; }
+.bxl-rooms { display: flex; flex-direction: column; gap: 6px; min-height: 60px; }
+.bxl-room { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 9px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .07); }
+.bxl-room b { font-weight: 600; } .bxl-room span { color: #9aa6aa; font-size: 12.5px; }
+.bxl-room .grow { min-width: 0; }
+.bxl-empty { color: #8a969b; font-size: 13.5px; padding: 8px 2px; }
+.bxl-status { margin-top: 10px; font-size: 13px; min-height: 18px; color: #9fe0b0; }
+.bxl-status.bad { color: #ffb4a8; }
+.bxl-code { font: 700 46px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; letter-spacing: .28em; padding-left: .28em; color: #f3dfb0; }
+.bxl-pl { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 9px; background: rgba(255, 255, 255, .04); margin-bottom: 6px; }
+.bxl-pl .dot { width: 11px; height: 11px; border-radius: 50%; background: #666; flex: 0 0 auto; }
+.bxl-pl .dot.ready { background: #5fcf8a; }
+.bxl-pl .nm { flex: 1 1 auto; font-weight: 600; } .bxl-pl .meta { color: #9aa6aa; font-size: 12.5px; }
+.bxl-tag { padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid rgba(255,255,255,.2); }
+.bxl-chk { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 14px; color: #dfe5e3; cursor: pointer; }
+.bxl-chk input { width: 17px; height: 17px; accent-color: #d9b778; }
+`,
+  init() {
+    window.Lobby = this; if (window.__ashlar) window.__ashlar.Lobby = this;
+    const st = document.createElement('style'); st.textContent = this.CSS; document.head.appendChild(st);
+    this.root = document.createElement('div'); this.root.className = 'bxl';
+    this.root.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.code === 'Escape') this.back(); });
+    this.root.addEventListener('keyup', (e) => e.stopPropagation());
+    this.box = document.createElement('div'); this.box.className = 'bxl-box'; this.root.appendChild(this.box);
+    document.body.appendChild(this.root);
+    let nm = ''; try { nm = localStorage.getItem('bfx.name') || ''; } catch (e) { /* no storage */ }
+    if (!nm) nm = 'Player' + (100 + Math.floor(Math.random() * 900));
+    NET.setMe({ name: nm });
+    NET.on('roster', () => { if (this.state === 'room') this.renderRoomSoon(); });
+    NET.on('status', (s, note) => { if (this.state === 'menu' && this.statusEl && !this.msg) this.statusEl.textContent = note || ''; });
+    NET.on('phase', () => { if (this.state === 'room') this.renderRoomSoon(); });
+    BX.on('netstart', () => this.close());
+    NET.on('left', () => { if (this.state === 'room') { this.state = 'menu'; this.render(); } });
+    // a button on the title menu, and an invite entry in the pause menu
+    const showTitle0 = UI.showTitle.bind(UI);
+    UI.showTitle = (game) => { showTitle0(game); this.addTitleButton(); };
+    const showPause0 = UI.showPause.bind(UI);
+    UI.showPause = (game) => { showPause0(game); this.addPauseEntry(); };
+    if (Game.state === 'title') this.addTitleButton();
+  },
+  addTitleButton() {
+    const menu = UI.layer && UI.layer.querySelector('.title-panel .menu');
+    if (!menu || menu.querySelector('.bxl-btn')) return;
+    const btns = menu.querySelectorAll('button'), anchor = [...btns].find((b) => /Settings/.test(b.textContent));
+    const b = UI.button(menu, 'Play online', () => this.open(), 'bxl-btn');
+    if (anchor) menu.insertBefore(b, anchor);
+  },
+  addPauseEntry() {
+    const menu = UI.layer && UI.layer.querySelector('.menu-panel .menu');
+    if (!menu || menu.querySelector('.bxl-btn')) return;
+    if (!NET.active) return;
+    const b = UI.button(menu, 'Invite friends  ·  room ' + NET.code, () => {
+      try { navigator.clipboard && navigator.clipboard.writeText(NET.code); } catch (e) { /* ignore */ }
+      UI.toast('Room code ' + NET.code + ' (copied). Friends join from Play online.', 4);
+    }, 'bxl-btn');
+    menu.insertBefore(b, menu.children[1] || null);
+  },
+
+  // ---------------------------------------------------------------- show and hide
+  open() {
+    if (!this.root) return;
+    if (Game.state !== 'title') return;
+    this.state = NET.active ? 'room' : 'menu'; this.msg = '';
+    this.root.classList.add('show'); this.render();
+    if (this.state === 'menu') this.refreshRooms();
+  },
+  close() { this.state = 'closed'; this.root.classList.remove('show'); },
+  back() {
+    if (this.state === 'room') { NetSync.leave(); this.state = 'menu'; this.msg = ''; this.render(); this.refreshRooms(); }
+    else this.close();
+  },
+  mk(tag, cls, parent, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; if (parent) parent.appendChild(e); return e; },
+  setMsg(t, bad) { this.msg = t; this.msgBad = !!bad; if (this.statusEl) { this.statusEl.textContent = t; this.statusEl.classList.toggle('bad', !!bad); } },
+  render() { if (this.state === 'room') this.renderRoom(); else this.renderMenu(); },
+  renderRoomSoon() { const now = performance.now(); if (now - this.rosterT < 120) { clearTimeout(this._rt); this._rt = setTimeout(() => this.renderRoom(), 130); return; } this.rosterT = now; this.renderRoom(); },
+  areaOptions() { try { const a = areaTable(1234); const out = []; for (const q of a) out.push([q.id, q.name]); return out; } catch (e) { return [['heartlands', 'The Heartlands']]; } },
+  matchOptions() {
+    const B = window.Battle; let l = B && (B.modes || B.matches);
+    if (typeof l === 'function') l = l.call(B);
+    const out = [['free', 'Free roam']];
+    if (l) { if (Array.isArray(l)) for (const m of l) out.push(typeof m === 'string' ? [m, m] : [m.id, m.name || m.id]); else for (const k of Object.keys(l)) out.push([k, l[k].name || k]); }
+    return out;
+  },
+
+  // ---------------------------------------------------------------- the first screen
+  renderMenu() {
+    const box = this.box, mk = this.mk; box.textContent = '';
+    const top = mk('div', 'row', box);
+    const h = mk('div', 'grow', top); mk('h1', null, h, 'Play online'); mk('div', 'sub', h, 'Host a room for your friends, join one with its 4 character code, or pick a public game.');
+    const cl = mk('button', null, top, 'Back'); cl.onclick = () => this.close();
+    const cols = mk('div', 'bxl-cols', box), L = mk('div', null, cols), R = mk('div', null, cols);
+    // left: name, rooms, code
+    let c = mk('div', 'bxl-card', L); mk('h2', null, c, 'Your name');
+    const nm = mk('input', null, c); nm.type = 'text'; nm.maxLength = 18; nm.value = NET.name; nm.spellcheck = false;
+    nm.onchange = () => { NET.setMe({ name: nm.value }); try { localStorage.setItem('bfx.name', NET.name); } catch (e) { /* ignore */ } nm.value = NET.name; };
+    c = mk('div', 'bxl-card', L);
+    const hr = mk('div', 'row', c); const hh = mk('h2', 'grow', hr, 'Public games'); hh.style.margin = '0';
+    const rf = mk('button', null, hr, 'Refresh'); rf.onclick = () => this.refreshRooms();
+    this.roomsEl = mk('div', 'bxl-rooms', c); this.roomsEl.style.marginTop = '10px';
+    this.drawRooms();
+    c = mk('div', 'bxl-card', L); mk('h2', null, c, 'Join with a code');
+    const jr = mk('div', 'row', c);
+    const ci = mk('input', 'grow', jr); ci.type = 'text'; ci.maxLength = 4; ci.placeholder = 'ABCD'; ci.style.textTransform = 'uppercase'; ci.style.letterSpacing = '.3em'; ci.style.fontSize = '18px'; ci.spellcheck = false;
+    const jb = mk('button', 'go', jr, 'Join'); jb.onclick = () => this.joinCode(ci.value);
+    ci.addEventListener('keydown', (e) => { if (e.key === 'Enter') this.joinCode(ci.value); });
+    // right: host
+    c = mk('div', 'bxl-card', R); mk('h2', null, c, 'Host a game');
+    const f = this.form = this.form || { name: '', area: 'heartlands', match: 'free', mode: 'survival', max: 8, pub: true, cheats: true };
+    const sel = (label, key, opts) => { mk('label', null, c, label); const s = mk('select', null, c); for (const [v, t] of opts) { const o = mk('option', null, s, t); o.value = v; } s.value = f[key]; s.onchange = () => { f[key] = s.value; }; return s; };
+    mk('label', null, c, 'Room name'); const rn = mk('input', null, c); rn.type = 'text'; rn.maxLength = 28; rn.placeholder = NET.name + "'s game"; rn.value = f.name; rn.oninput = () => { f.name = rn.value; };
+    sel('Area', 'area', this.areaOptions()); sel('Match', 'match', this.matchOptions());
+    sel('World', 'mode', [['survival', 'Survival'], ['creative', 'Creative']]);
+    sel('Players (up to)', 'max', [2, 4, 6, 8, 12, 16].map((n) => [n, String(n)]));
+    const chk = (label, key) => { const l = mk('label', 'bxl-chk', c); const i = mk('input', null, l); i.type = 'checkbox'; i.checked = f[key]; i.onchange = () => { f[key] = i.checked; }; mk('span', null, l, label); };
+    chk('Public game (listed for everyone)', 'pub'); chk('Allow cheats (the ` console)', 'cheats');
+    const hb = mk('button', 'go', c, 'Host game'); hb.style.marginTop = '14px'; hb.style.width = '100%';
+    hb.onclick = () => this.hostNow();
+    this.statusEl = mk('div', 'bxl-status', box, this.msg || (NET.note || ''));
+    this.statusEl.classList.toggle('bad', this.msgBad);
+    const t = mk('div', 'sub', box, 'Connection: ' + (NET.cfg.transport || (NET.cfg.relay ? 'relay' : 'public MQTT brokers, then WebRTC direct')) + (NET.cfg.simLatency ? '  (simulated ' + NET.cfg.simLatency + ' ms, ' + Math.round(NET.cfg.simLoss * 100) + '% loss)' : '')); t.style.marginTop = '6px';
+  },
+  async refreshRooms() {
+    if (this.listing || this.state !== 'menu') return;
+    this.listing = true; this.setMsg('Looking for public games…');
+    try { this.rooms = await NET.listRooms(2200); this.setMsg(this.rooms.length ? '' : (NET.status === 'failed' ? NET.note : 'No public games right now. Host one!'), NET.status === 'failed'); } catch (e) { this.setMsg('Could not look for games: ' + e.message, true); }
+    this.listing = false;
+    if (this.state === 'menu') this.drawRooms();
+  },
+  drawRooms() {
+    const el = this.roomsEl; if (!el) return; el.textContent = '';
+    if (!this.rooms.length) { this.mk('div', 'bxl-empty', el, this.listing ? 'Looking…' : 'Nothing listed yet.'); return; }
+    for (const r of this.rooms) {
+      const d = this.mk('div', 'bxl-room', el), g = this.mk('div', 'grow', d);
+      this.mk('b', null, g, r.name); const s = this.mk('div', null, g); s.appendChild(document.createElement('span')).textContent = (this.areaName(r.area)) + '  ·  ' + r.n + ' of ' + r.max + '  ·  host ' + r.host + (r.phase === 'playing' ? '  ·  in progress' : '');
+      const b = this.mk('button', 'go', d, 'Join'); b.onclick = () => this.joinCode(r.code);
+    }
+  },
+  areaName(id) { const o = this.areaOptions().find((q) => q[0] === id); return o ? o[1] : id; },
+  async hostNow() {
+    const f = this.form;
+    this.setMsg('Opening the room…');
+    try {
+      const seed = (Math.random() * 0xffffffff) >>> 0;
+      await NetSync.hostGame({ name: f.name.trim() || undefined, area: f.area, match: f.match, mode: f.mode, max: +f.max, pub: f.pub, cheats: f.cheats, seed });
+      NET.setMe({ team: 1, ready: true });
+      this.state = 'room'; this.msg = ''; this.renderRoom();
+    } catch (e) { this.setMsg(e.message, true); }
+  },
+  async joinCode(code) {
+    code = NET.cleanCode(code);
+    if (code.length !== 4) { this.setMsg('Room codes are 4 letters or numbers.', true); return; }
+    this.setMsg('Joining ' + code + '…');
+    try {
+      await NetSync.join(code);
+      const counts = { 1: 0, 2: 0 }; for (const p of NET.peers.values()) if (counts[p.team] !== undefined) counts[p.team]++;
+      NET.setMe({ team: counts[1] <= counts[2] ? 1 : 2, ready: false });
+      this.state = 'room'; this.msg = ''; this.renderRoom();
+    } catch (e) { this.setMsg(e.message, true); }
+  },
+
+  // ---------------------------------------------------------------- inside a room
+  renderRoom() {
+    if (this.state !== 'room') return;
+    const box = this.box, mk = this.mk; box.textContent = '';
+    const room = NET.room || {}, host = NET.isHost;
+    const top = mk('div', 'row', box);
+    const h = mk('div', 'grow', top); mk('h1', null, h, room.name || 'Room'); mk('div', 'sub', h, this.areaName(room.area) + '  ·  ' + (room.mode === 'creative' ? 'Creative' : 'Survival') + '  ·  ' + (room.pub ? 'public' : 'private') + '  ·  cheats ' + (NetSync.cheatsAllowed ? 'allowed' : 'off'));
+    const lv = mk('button', null, top, 'Leave'); lv.onclick = () => this.back();
+    const cols = mk('div', 'bxl-cols', box), L = mk('div', null, cols), R = mk('div', null, cols);
+    let c = mk('div', 'bxl-card', L); mk('h2', null, c, 'Room code'); mk('div', 'bxl-code', c, NET.code);
+    mk('div', 'sub', c, 'Tell your friends: Play online, then type this code.');
+    const cp = mk('button', null, c, 'Copy code'); cp.onclick = () => { try { navigator.clipboard.writeText(NET.code); this.setMsg('Code copied'); } catch (e) { this.setMsg('Code is ' + NET.code); } };
+    if (host) {
+      mk('label', 'bxl-chk', c); const l = c.lastChild; const i = mk('input', null, l); i.type = 'checkbox'; i.checked = NetSync.cheatsAllowed; i.onchange = () => { NetSync.setCheatsAllowed(i.checked); }; mk('span', null, l, 'Allow cheats for everyone');
+    }
+    c = mk('div', 'bxl-card', L); mk('h2', null, c, 'Your team');
+    const tr = mk('div', 'row', c);
+    for (const t of [1, 2]) { const b = mk('button', NET.team === t ? 'on' : '', tr, BX.teams[t].name); b.style.borderColor = BX.teams[t].color; b.onclick = () => { NET.setMe({ team: t }); this.renderRoom(); }; }
+    const rb = mk('button', NET.ready ? 'on' : 'go', c, NET.ready ? 'Ready (tap to wait)' : 'Ready'); rb.style.marginTop = '10px'; rb.style.width = '100%';
+    rb.onclick = () => { NET.setMe({ ready: !NET.ready }); this.renderRoom(); };
+    c = mk('div', 'bxl-card', R); mk('h2', null, c, 'Players  ' + NET.peers.size + ' of ' + (room.max || '?'));
+    const list = [...NET.peers.values()].sort((a, b) => a.joinOrder - b.joinOrder);
+    for (const p of list) {
+      const d = mk('div', 'bxl-pl', c); mk('span', 'dot' + (p.ready ? ' ready' : ''), d);
+      mk('span', 'nm', d, p.name + (p.id === NET.myId ? '  (you)' : '') + (p.id === NET.hostId ? '  · host' : ''));
+      const tg = mk('span', 'bxl-tag', d, p.team && BX.teams[p.team] ? BX.teams[p.team].name : 'No team'); if (BX.teams[p.team]) { tg.style.color = BX.teams[p.team].color; tg.style.borderColor = BX.teams[p.team].color; }
+      mk('span', 'meta', d, p.id === NET.myId ? '' : (p.ping | 0) + ' ms');
+    }
+    if (host) {
+      const sb = mk('button', 'go', R, 'Start the match'); sb.style.width = '100%'; sb.style.padding = '13px';
+      sb.onclick = () => { this.setMsg('Starting…'); NetSync.startMatch(); };
+      const waiting = list.filter((p) => !p.ready).length; mk('div', 'sub', R, waiting ? waiting + ' not ready yet. You can start any time.' : 'Everyone is ready.').style.marginTop = '8px';
+    } else mk('div', 'sub', R, 'Waiting for the host to start. You can change team and ready up.');
+    this.statusEl = mk('div', 'bxl-status', box, this.msg || (NET.transportLabel() + '  ·  ' + (host ? 'you are the host' : 'ping to host ' + NET.pingTo() + ' ms')));
+    this.statusEl.classList.toggle('bad', this.msgBad);
+  },
+  joinFromQuery() {
+    const j = QS.get('join'); if (j) setTimeout(() => this.joinCode(j), 0);
+  },
+};
+BX.register({ name: 'lobby', order: 72, init() { Lobby.init(); } });
 
 // ─── 80_audio.js ───
 // ================================================================ synthesised sound: every noise, call and echo is generated live

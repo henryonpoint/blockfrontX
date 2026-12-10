@@ -438,6 +438,7 @@ const VEH = {
       v.age += dt;
       const cx = Math.floor(v.pos.x), cz = Math.floor(v.pos.z);
       if (!world.isLoaded(cx, cz)) continue;
+      if (v.netProxy) { NetSync.proxyStep(v, dt); this._damageState(v, dt, world); this._visual(v, dt, world, cam); continue; } // BX: driven by the host over the network
       if (v.asleep) { if (v.driver || v.vel.lengthSq() > 0.01) v.asleep = false; else { this._visual(v, dt, world, cam); continue; } }
       if (!v.driver && v.ctl) { const c = v.ctl; c.throttle = 0; c.steer = 0; c.up = 0; c.down = 0; c.fire1 = 0; c.fire2 = 0; c.boost = 0; c.brake = v.dead ? 1 : 0.6; c.pitch = c.roll = c.yaw = c.rudder = 0; }
       for (let k = 0; k < steps; k++) {
@@ -565,6 +566,7 @@ const VEH = {
   // ---------------------------------------------------------------- damage
   hit(v, amount, point, src) {
     if (!v || amount <= 0) return;
+    if (v.netProxy) { NetSync.vehHit(v, amount, point, src); return; } // BX: the host applies vehicle damage
     if (v.dead) { v.health -= amount; return; }
     v.asleep = false;
     v.health -= amount * (v.def.armor || 1);
@@ -686,9 +688,9 @@ const VEH = {
     for (const s of v.seats) {
       s.fireCd -= dt;
       if (!s.weapons || v.dead) continue;
-      const ctl = s.occupant === 'player' ? v.ctl : null;
+      const ctl = s.occupant === 'player' ? v.ctl : s.netCtl && s.netOwner ? s.netCtl : null; // BX: a remote player in this seat
       // turrets and gun mounts follow the aim of whoever sits in this seat
-      if (s.turret) this._aimTurret(v, s, dt, s.occupant === 'player' ? v.ctl.aimDir : null);
+      if (s.turret) this._aimTurret(v, s, dt, s.occupant === 'player' ? v.ctl.aimDir : s.netCtl && s.netOwner ? s.netCtl.aimDir : null); // BX: remote gunners aim too
       if (!ctl) continue;
       for (let wi = 0; wi < s.weapons.length; wi++) {
         const w = s.weapons[wi];

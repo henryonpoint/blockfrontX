@@ -1,0 +1,106 @@
+// Two game pages in one browser (BroadcastChannel transport): host in one, join from the other, then check that
+// movement, a voxel edit, a vehicle (spawn, enter, drive), chat, a hit and cheat rules reach the other side, with
+// simulated latency and loss. Usage (about 5 minutes on the software renderer):
+//   flock /tmp/bfx-browser.lock env Q='test=1&preset=low&net=local&netsim=150,5' node tools/play.mjs tools/tests/net_game.mjs --w 480 --h 300
+export default async ({ page, url, ready, logs }) => {
+  const ctx = page.context();
+  const B = await ctx.newPage();
+  B.on('console', (m) => { const t = m.text(); if (!/X3595|X4000/.test(t)) logs.push('[B ' + m.type() + '] ' + t.slice(0, 600)); });
+  B.on('pageerror', (e) => logs.push('[B pageerror] ' + e.message + '\n' + (e.stack || '').slice(0, 600)));
+  const q = process.env.Q || 'test=1&preset=low&net=local&netsim=150,5';
+  const ev = (pg, js) => pg.evaluate(`(async()=>{ const A = window.__ashlar, G = A.Game; const wait=(ms)=>new Promise(r=>setTimeout(r,ms)); ${js} })()`);
+  const results = [];
+  const check = (name, ok, extra) => { results.push([name, !!ok]); console.log((ok ? '  PASS ' : '  FAIL ') + name + (extra !== undefined ? '  ' + JSON.stringify(extra) : '')); };
+  const until = async (pg, expr, ms, label) => { const t0 = Date.now(); for (;;) { const v = await ev(pg, 'return (' + expr + ')'); if (v) return v; if (Date.now() - t0 > ms) { console.log('  timeout waiting for ' + label); return false; } await new Promise((r) => setTimeout(r, 400)); } };
+
+  await Promise.all([page.goto(url(q)), B.goto(url(q))]);
+  await Promise.all([ready(), B.waitForFunction(() => window.__ready === true || window.__fatal, null, { timeout: 240000 })]);
+  console.log('both pages booted');
+  // host in A, join in B
+  const code = await ev(page, 'const c = await NetSync.hostGame({ name: "Alpha test", area: "heartlands", mode: "creative", max: 4, pub: false, cheats: true, seed: 4242 }); NET.setMe({ name: "Alice", team: 1, ready: true }); return c;');
+  check('host created a room', /^[A-Z0-9]{4}$/.test(code), code);
+  const joined = await ev(B, `try { await NetSync.join(${JSON.stringify(code)}); NET.setMe({ name: "Bob", team: 2, ready: true }); return true; } catch (e) { return String(e.message); }`);
+  check('client joined by code', joined === true, joined);
+  check('roster shows two players on the host', await until(page, 'NET.peers.size === 2', 15000, 'roster'));
+  // start
+  await ev(page, 'NetSync.startMatch(); return 1');
+  check('both enter the match', (await until(page, 'NetSync.inMatch && G.state === "playing"', 200000, 'A playing')) && (await until(B, 'NetSync.inMatch && G.state === "playing"', 200000, 'B playing')));
+  await new Promise((r) => setTimeout(r, 4000));
+  check('host sees client as live', await until(page, 'NetSync.live.size === 1', 20000, 'live'));
+  // spread them so avatars are visible, make the world quiet
+  await ev(page, 'A.Creatures.enabled = false; return 1'); await ev(B, 'A.Creatures.enabled = false; return 1');
+
+  // movement: A walks, B sees it; B walks, A sees it
+  await ev(page, 'const p = G.player; p.pos.x += 6; p.yaw = 1.2; window.__ax = p.pos.x; window.__az = p.pos.z; return 1');
+  await ev(B, 'const p = G.player; p.pos.z += 6; p.yaw = -0.7; window.__bx = p.pos.x; window.__bz = p.pos.z; return 1');
+  const ax = await ev(page, 'return [G.player.pos.x, G.player.pos.y, G.player.pos.z]'), bx = await ev(B, 'return [G.player.pos.x, G.player.pos.y, G.player.pos.z]');
+  await new Promise((r) => setTimeout(r, 3500));
+  const seenA = await ev(B, 'const r = [...Remotes.map.values()][0]; return r ? [r.pos.x, r.pos.y, r.pos.z, r.name, r.team] : null');
+  const seenB = await ev(page, 'const r = [...Remotes.map.values()][0]; return r ? [r.pos.x, r.pos.y, r.pos.z, r.name, r.team] : null');
+  check('client sees the host player move', seenA && Math.hypot(seenA[0] - ax[0], seenA[2] - ax[2]) < 1.5 && seenA[3] === 'Alice', { seen: seenA, real: ax });
+  check('host sees the client player move', seenB && Math.hypot(seenB[0] - bx[0], seenB[2] - bx[2]) < 1.5 && seenB[3] === 'Bob', { seen: seenB, real: bx });
+  check('avatars exist', (await ev(B, 'const r=[...Remotes.map.values()][0]; return !!(r && r.avatar)')) && (await ev(page, 'const r=[...Remotes.map.values()][0]; return !!(r && r.avatar)')));
+
+  // voxel edits both ways, near each player, plus a conflict
+  const pa = await ev(page, 'const p = G.player; return [Math.floor(p.pos.x) + 3, Math.floor(p.pos.y) + 4, Math.floor(p.pos.z)]');
+  await ev(page, `BX.edit.set(${pa[0]}, ${pa[1]}, ${pa[2]}, A.B.stone_bricks, 'test'); return 1`);
+  const pb = await ev(B, 'const p = G.player; return [Math.floor(p.pos.x) + 3, Math.floor(p.pos.y) + 5, Math.floor(p.pos.z)]');
+  await ev(B, `BX.edit.set(${pb[0]}, ${pb[1]}, ${pb[2]}, A.B.glass, 'test'); return 1`);
+  await new Promise((r) => setTimeout(r, 3500));
+  const e1 = await ev(B, `return G.world.getBlock(${pa[0]}, ${pa[1]}, ${pa[2]}) & 255`), e2 = await ev(page, `return G.world.getBlock(${pb[0]}, ${pb[1]}, ${pb[2]}) & 255`);
+  const ids = await ev(page, 'return [A.B.stone_bricks, A.B.glass]');
+  check('host edit reaches the client', e1 === ids[0], e1);
+  check('client edit reaches the host', e2 === ids[1], e2);
+  // both edit the same cell at once: the host wins on both sides
+  const cell = [pa[0], pa[1] + 2, pa[2] + 1];
+  await Promise.all([ev(page, `BX.edit.set(${cell.join(',')}, A.B.stone_bricks, 'test'); return 1`), ev(B, `BX.edit.set(${cell.join(',')}, A.B.glass, 'test'); return 1`)]);
+  await new Promise((r) => setTimeout(r, 4000));
+  const ca = await ev(page, `return G.world.getBlock(${cell.join(',')})`), cb = await ev(B, `return G.world.getBlock(${cell.join(',')})`);
+  check('a simultaneous edit ends the same on both sides', ca === cb, [ca, cb]);
+  // hashes
+  await new Promise((r) => setTimeout(r, 7000));
+  const hs = await ev(B, 'return NetSync.stats'); check('edit hashes match', hs.hashOk >= 1 && hs.hashBad === 0, hs);
+
+  // vehicle: spawn on the host, appears on the client, client drives it
+  await ev(page, `const p = G.player; const v = VEH.spawn('jeep', [p.pos.x + 8, p.pos.y + 3, p.pos.z + 8], 0); window.__veh = v; return 1`);
+  check('vehicle appears on the client', await until(B, 'VEH.list.length === 1 && VEH.list[0].netProxy', 25000, 'vehicle'));
+  await ev(B, `const p = G.player, v = VEH.list[0]; p.pos.set(v.pos.x - 3, v.pos.y + 1, v.pos.z); await wait(2500); VEH.enter(v, 0); return !!VEH.seated`);
+  check('client sits in the vehicle (host sees the seat)', await until(page, 'window.__veh.seats[0].netOwner > 0 && window.__veh.seats[0].occupant && window.__veh.seats[0].occupant !== "player"', 20000, 'seat'));
+  const v0 = await ev(page, 'return [__veh.pos.x, __veh.pos.z]');
+  await ev(B, `G.player.keys.add('KeyW'); return 1`);
+  await new Promise((r) => setTimeout(r, 9000));
+  const v1 = await ev(page, 'return [__veh.pos.x, __veh.pos.z, __veh.vel.length()]');
+  const v1b = await ev(B, 'return [VEH.list[0].pos.x, VEH.list[0].pos.z]');
+  check('the client drives the host vehicle', Math.hypot(v1[0] - v0[0], v1[1] - v0[1]) > 3, { start: v0, end: v1 });
+  check('the client sees it move too', Math.hypot(v1b[0] - v1[0], v1b[1] - v1[1]) < 6, { host: v1, client: v1b });
+  await ev(B, `G.player.keys.delete('KeyW'); VEH.exit(true); return 1`);
+  check('leaving frees the seat', await until(page, 'window.__veh.seats[0].netOwner === 0', 15000, 'seat free'));
+
+  // chat
+  await ev(page, 'window.__chat = []; NET.on("chat", (m) => window.__chat.push(m.text)); return 1');
+  await ev(B, 'NetChat.say("hello from Bob"); return 1');
+  check('chat reaches the host', await until(page, '__chat.includes("hello from Bob")', 12000, 'chat'));
+
+  // damage: B shoots A's proxy, A's health drops and the kill is counted
+  await ev(page, 'window.__hp0 = G.player.health; G.player.mode = "survival"; return 1');
+  await ev(B, `const r = [...Remotes.map.values()][0]; BX.damage(r.damageable, 5, BX.player, 'shot', { weapon: 'test' }); return 1`);
+  check('a hit on a remote player lands on its owner', await until(page, 'G.player.health < __hp0', 15000, 'damage'));
+  await ev(B, `const r = [...Remotes.map.values()][0]; BX.damage(r.damageable, 99, BX.player, 'shot', { weapon: 'test' }); return 1`);
+  check('a death is counted on the host', await until(page, 'G.player.dead && [...NET.peers.values()].some((p) => p.k === 1)', 15000, 'kill'));
+
+  // cheat rules: host turns cheats off, the client console refuses
+  await ev(page, 'NetSync.setCheatsAllowed(false); return 1');
+  check('cheats off reaches the client', await until(B, 'NetSync.cheatsAllowed === false', 10000, 'cfg'));
+  check('client console refuses while off', (await ev(B, 'Cheats.setFlag("god", true); return Cheats.flags.god')) === false);
+  await ev(page, 'NetSync.setCheatsAllowed(true); return 1');
+  check('cheats on again', await until(B, 'NetSync.cheatsAllowed === true', 10000, 'cfg2'));
+  check('client god mode works when allowed', (await ev(B, 'Cheats.setFlag("god", true); return Cheats.flags.god')) === true);
+
+  const dbgA = await ev(page, 'return NetSync.debugText()'), dbgB = await ev(B, 'return NetSync.debugText()');
+  console.log(dbgA + '\n' + dbgB);
+  const errA = await ev(page, 'return window.__lastError || null'), errB = await ev(B, 'return window.__lastError || null');
+  check('no loop errors', !errA && !errB, [errA, errB]);
+  const bad = results.filter((r) => !r[1]);
+  console.log(bad.length ? 'FAILED ' + bad.length + ' of ' + results.length : 'ALL ' + results.length + ' PASSED');
+  await B.close();
+};
