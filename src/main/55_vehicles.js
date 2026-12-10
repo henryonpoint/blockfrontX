@@ -5,6 +5,7 @@
 // Everything is driven from Game.tick through VEH.update (see the "BX:" lines in 60_player.js and 85_game.js).
 const VUP = V3(0, 1, 0);
 // parts that never take part in collisions or hit boxes: spinning blades, landing gear, the parachute
+const V_AIR = { plane: 1, heli: 1, rocket: 1, lander: 1 };
 const V_PROBE_SKIP = /^(prop\d|rotor\d?|tail|chute|gear)$/;
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler(), _m4 = new THREE.Matrix4();
 const _v1 = V3(), _v2 = V3(), _v3 = V3(), _v4 = V3(), _v5 = V3(), _vc = V3(), _vn = V3();
@@ -86,6 +87,15 @@ function vSwell(x, z, t, amp) {
   return h - 0.02;
 }
 
+// static share of the weight each contact point carries: the points ahead of and behind the centre of mass split it
+// by the lever rule, so a tail wheel or a far rear axle is not loaded like a main wheel (returns fractions summing to 1)
+function vLoads(pts, comZ) {
+  const F = pts.filter((p) => p.z <= comZ), R = pts.filter((p) => p.z > comZ);
+  if (!F.length || !R.length) return pts.map(() => 1 / pts.length);
+  const zf = F.reduce((a, p) => a + p.z, 0) / F.length, zr = R.reduce((a, p) => a + p.z, 0) / R.length;
+  const ff = clamp((zr - comZ) / (zr - zf), 0.08, 0.92);
+  return pts.map((p) => (p.z <= comZ ? ff / F.length : (1 - ff) / R.length));
+}
 class Vehicle {
   constructor(type, def, pos, yaw, opts = {}) {
     this.type = type; this.def = def; this.id = ++VEH._id; this.team = opts.team || 0;
@@ -94,9 +104,10 @@ class Vehicle {
     this.mass = def.mass; const I = def.inertia || [def.mass, def.mass, def.mass];
     this.invI = V3(1 / I[0], 1 / I[1], 1 / I[2]);
     this.maxHealth = def.health; this.health = def.health; this.dead = false; this.wreckT = 0; this.burnT = 0;
-    this.seats = def.seats.map((s, i) => Object.assign({ index: i, occupant: null, fireCd: 0, aimYaw: 0, aimPitch: 0, weapon: 0 }, s));
-    this.ctl = { throttle: 0, steer: 0, up: 0, down: 0, boost: 0, brake: 0, fire1: 0, fire2: 0, roll: 0, pitch: 0, yaw: 0, rudder: 0 };
-    this.sleep = 0; this.asleep = false; this.age = 0; this.lastHitBy = null; this.onGround = false; this.submerged = 0;
+    this.seats = def.seats.map((s, i) => Object.assign({ index: i, occupant: null, fireCd: 0, aimYaw: 0, aimPitch: 0, weapon: 0, ai: null, inp: { fire1: 0, fire2: 0, aimDir: V3(0, 0, -1), aim: false, player: false } }, s, { weapons: s.weapons ? s.weapons.map((w) => Object.assign({}, w)) : null }));
+    this.ctl = { throttle: 0, steer: 0, up: 0, down: 0, boost: 0, brake: 0, roll: 0, pitch: 0, yaw: 0, rudder: 0, fw: 0, st: 0, zx: 0, aimYaw: undefined, aimPitch: 0, aimDir: V3(0, 0, -1) };
+    this.ai = null;
+    this.sleep = 0; this.asleep = false; this.age = 0; this.lastGroundY = -1e9; this.flown = false; this.lastHitBy = null; this.onGround = false; this.submerged = 0;
     this.rpm = 0; this.load = 0; this.throttleState = 0; this.lamps = 0; this.gear = 1; this.ammo = {};
     this.look = { light: V4(0, 0, 0, 1), paintA: V3(), paintB: V3(), paintC: V3(), wear: def.wear !== undefined ? def.wear : 0.45, dirt: def.dirt !== undefined ? def.dirt : 0.45, damage: 0, camo: def.camo || 0, trackL: 0, trackR: 0, seed: (this.id * 7.31) % 10, lamps: 0, hit: 0, exposed: 1, snow: 0 };
     const pal = (opts.paint || def.paint || [[0.32, 0.34, 0.22], [0.24, 0.22, 0.15], [0.12, 0.12, 0.1]]);
@@ -433,7 +444,9 @@ const VEH = {
     if (code === 'KeyL') { v.lamps = v.lamps ? 0 : 1; return true; }
     if (/^Digit[1-9]$/.test(code)) { this.switchSeat(Number(code.slice(5)) - 1); return true; }
     if (v.phys.onKey && v.phys.onKey(v, code, this.seated.seat)) return true;
-    return code !== 'KeyJ';
+    // every other key stays with the vehicle (no weather, dropping items or flying toggles while seated);
+    // the console key still reaches the cheat console
+    return code !== 'Backquote';
   },
 
   // ---------------------------------------------------------------- per frame
@@ -450,6 +463,7 @@ const VEH = {
       if (this.mdx || this.mdy) { this.freeLook.yaw = clamp(this.freeLook.yaw - this.mdx * s, -2.6, 2.6); this.freeLook.pitch = clamp(this.freeLook.pitch - this.mdy * s, -0.9, 0.8); this.freeLook.t = 0; }
       this.freeLook.t += dt;
       this.mdx = this.mdy = 0;
+      this.frameDt = dt;
       this._readControls(p);
     }
     // fixed sub-steps keep stiff springs stable at any frame rate
@@ -458,9 +472,11 @@ const VEH = {
     for (const v of this.list) {
       v.age += dt;
       const cx = Math.floor(v.pos.x), cz = Math.floor(v.pos.z);
-      if (!world.isLoaded(cx, cz)) continue;
+      // parked vehicles wait for their chunk; anything in the air keeps flying over terrain still streaming in
+      if (!world.isLoaded(cx, cz)) { if (v.onGround || v.asleep || !V_AIR[v.def.phys] || !v.flown || v.pos.y < v.lastGroundY + 3) { if (this.seated && this.seated.v === v) this._visual(v, dt, world, cam); continue; } }
+      else { if (!v.onGround && v.speed > 8) v.flown = true; if ((v.age * 4 | 0) !== ((v.age - dt) * 4 | 0)) v.lastGroundY = world.surfaceY(cx, cz); }
       if (v.asleep) { if (v.driver || v.vel.lengthSq() > 0.01) v.asleep = false; else { this._visual(v, dt, world, cam); continue; } }
-      if (!v.driver && v.ctl) { const c = v.ctl; c.throttle = 0; c.steer = 0; c.up = 0; c.down = 0; c.fire1 = 0; c.fire2 = 0; c.boost = 0; c.brake = v.dead ? 1 : 0.6; c.pitch = c.roll = c.yaw = c.rudder = 0; }
+      this._seatInputs(v, dt);
       for (let k = 0; k < steps; k++) {
         v.addForce(_v1.set(0, -9.81 * v.mass * this.gravityScale * (v.def.gravity !== undefined ? v.def.gravity : 1), 0));
         v.phys.step(v, h, world);
@@ -483,19 +499,87 @@ const VEH = {
     this._updateHud(dt);
     this.shakeAmt = Math.max(0, this.shakeAmt - dt * 2.5);
   },
+  // the player's keys and mouse become raw inputs for their seat; the driver's seat also steers the vehicle
   _readControls(p) {
-    const { v, seat } = this.seated, K = p.keys, c = v.ctl;
-    const fw = (K.has('KeyW') || K.has('ArrowUp') ? 1 : 0) - (K.has('KeyS') || K.has('ArrowDown') ? 1 : 0);
-    const st = (K.has('KeyD') || K.has('ArrowRight') ? 1 : 0) - (K.has('KeyA') || K.has('ArrowLeft') ? 1 : 0);
-    c.fw = fw; c.st = st;
+    const { v, seat } = this.seated, K = p.keys, c = this._raw || (this._raw = { aimDir: V3() });
+    c.fw = (K.has('KeyW') || K.has('ArrowUp') ? 1 : 0) - (K.has('KeyS') || K.has('ArrowDown') ? 1 : 0);
+    c.st = (K.has('KeyD') || K.has('ArrowRight') ? 1 : 0) - (K.has('KeyA') || K.has('ArrowLeft') ? 1 : 0);
     c.up = K.has('Space') ? 1 : 0; c.down = K.has('KeyC') || K.has('ControlLeft') ? 1 : 0;
     c.boost = K.has('ShiftLeft') || K.has('ShiftRight') ? 1 : 0;
-    c.fire1 = p.mouse.left ? 1 : 0; c.fire2 = p.mouse.right ? 1 : 0;
     c.zx = (K.has('KeyX') ? 1 : 0) - (K.has('KeyZ') ? 1 : 0);
-    c.qe = (K.has('KeyQ') ? 1 : 0) - (K.has('KeyR') ? 1 : 0);
-    c.aimDir = vDir(this.aim.yaw, this.aim.pitch, c.aimDir || V3());
-    if (seat.index !== 0) { c.fw = 0; c.st = 0; c.up = 0; c.down = 0; c.boost = 0; }
-    if (seat.index === 0 && v.phys.controls) v.phys.controls(v, c, this);
+    c.aimYaw = this.aim.yaw; c.aimPitch = this.aim.pitch;
+    vDir(c.aimYaw, c.aimPitch, c.aimDir);
+    // creative time skip (T) does nothing while seated
+    K.delete('KeyT');
+    const inp = seat.inp;
+    inp.fire1 = p.mouse.left ? 1 : 0; inp.fire2 = p.mouse.right ? 1 : 0; inp.aimDir.copy(c.aimDir); inp.player = true;
+    if (seat.index === 0) this._drive(v, c, this.flightMode);
+  },
+  _drive(v, c, mode) {
+    const ctl = v.ctl;
+    ctl.fw = c.fw; ctl.st = c.st; ctl.zx = c.zx || 0; ctl.up = c.up; ctl.down = c.down; ctl.boost = c.boost;
+    ctl.aimYaw = c.aimYaw; ctl.aimPitch = c.aimPitch; ctl.aimDir.copy(c.aimDir);
+    if (v.phys.controls) v.phys.controls(v, c, mode);
+  },
+  /*
+    AI driving. A seat taken with VEH.enterAI(v, seatIndex, occupant) is driven by v.ai (the driver's seat) or by
+    seat.ai (any other seat, falling back to v.ai.fire for gunners). Fields, all optional:
+      throttle  -1..1   ground: drive and reverse; boats: propeller; planes: 0..1 absolute throttle;
+                        helicopters and the lander: forward (+) or back (-) tilt
+      steer     -1..1   ground and boats: wheel or rudder, right positive; planes: rudder;
+                        helicopters and the lander: sideways tilt, right positive
+      brake     bool    wheel brakes (ground and planes)
+      collective -1..1  helicopters and the lander: climb (+) or sink (-); submarine: surface (+) or dive (-)
+      pitch, roll, yaw  -1..1 direct plane surfaces, used when direct is true (otherwise planes fly toward the aim)
+      direct    bool    planes: fly with pitch, roll, yaw instead of the aim point
+      aimYaw, aimPitch  radians, world frame: where turrets and guns point; planes fly toward it; helicopters face it
+      fire, fire2  bool  primary and secondary weapons of that seat
+      boost     bool    afterburner or boost
+  */
+  _seatInputs(v, dt) {
+    const drv = v.seats[0].occupant, ctl = v.ctl;
+    if (drv && drv !== 'player' && v.ai && !v.dead) {
+      const a = v.ai, c = this._aiRaw || (this._aiRaw = { aimDir: V3() });
+      c.fw = a.throttle || 0; c.st = a.steer || 0; c.zx = a.roll || 0; c.boost = a.boost ? 1 : 0;
+      const col = a.collective || 0;
+      c.up = Math.max(a.brake ? 1 : 0, col > 0 ? col : 0); c.down = col < 0 ? -col : 0;
+      c.aimYaw = a.aimYaw !== undefined ? a.aimYaw : v.yaw; c.aimPitch = a.aimPitch !== undefined ? a.aimPitch : 0;
+      vDir(c.aimYaw, c.aimPitch, c.aimDir);
+      c.pitch = a.pitch || 0; c.roll = a.roll || 0; c.yaw = a.yaw || 0;
+      this.frameDt = this.frameDt || dt;
+      this._drive(v, c, a.direct ? 'direct' : 'ai');
+    } else if (drv !== 'player') {
+      ctl.throttle = 0; ctl.steer = 0; ctl.fw = 0; ctl.st = 0; ctl.zx = 0; ctl.up = 0; ctl.down = 0; ctl.boost = 0; ctl.brake = v.dead ? 1 : 0.6; ctl.pitch = ctl.roll = ctl.yaw = ctl.rudder = 0; ctl.aimYaw = undefined;
+      if (v.state.thr !== undefined && !drv && v.def.phys === 'plane') v.state.thr = Math.max(0, v.state.thr - dt * 0.3);
+    }
+    for (const s of v.seats) {
+      const o = s.occupant, inp = s.inp;
+      if (o === 'player') continue;
+      inp.player = false;
+      const a = o ? (s.index === 0 ? v.ai : s.ai || null) : null;
+      if (!a || v.dead) { inp.fire1 = inp.fire2 = 0; inp.aim = false; continue; }
+      inp.fire1 = a.fire ? 1 : 0; inp.fire2 = a.fire2 ? 1 : 0;
+      if (a.aimYaw !== undefined) { vDir(a.aimYaw, a.aimPitch || 0, inp.aimDir); inp.aim = true; } else inp.aim = false;
+    }
+  },
+  // hand a seat to a non-player occupant (a soldier, a script); returns false if the seat is taken
+  enterAI(v, seatIndex = 0, occupant = 'ai') {
+    if (!v || v.dead) return false;
+    const s = v.seats[seatIndex];
+    if (!s || s.occupant) return false;
+    s.occupant = occupant || 'ai';
+    v.asleep = false; v.sleep = 0;
+    if (seatIndex === 0 && !v.ai) v.ai = {};
+    if (v.phys.onEnter) v.phys.onEnter(v, s);
+    if (this.onEnter) this.onEnter(v, s, occupant);
+    return true;
+  },
+  exitAI(v, occupant) {
+    if (!v) return false;
+    let done = false;
+    for (const s of v.seats) if (s.occupant && s.occupant !== 'player' && (occupant === undefined || s.occupant === occupant)) { s.occupant = null; s.ai = null; done = true; }
+    if (done && this.onExit) this.onExit(v, occupant);
+    return done;
   },
 
   // ---------------------------------------------------------------- collision against blocks
@@ -733,10 +817,11 @@ const VEH = {
     for (const s of v.seats) {
       s.fireCd -= dt;
       if (!s.weapons || v.dead) continue;
-      const ctl = s.occupant === 'player' ? v.ctl : null;
+      const inp = s.inp;
       // turrets and gun mounts follow the aim of whoever sits in this seat
-      if (s.turret) this._aimTurret(v, s, dt, s.occupant === 'player' ? v.ctl.aimDir : null);
-      if (!ctl) continue;
+      if (s.turret) this._aimTurret(v, s, dt, s.occupant && (inp.player || inp.aim) ? inp.aimDir : null);
+      if (!s.occupant) continue;
+      const ctl = inp;
       for (let wi = 0; wi < s.weapons.length; wi++) {
         const w = s.weapons[wi];
         const pressed = w.button === 2 ? ctl.fire2 : ctl.fire1;

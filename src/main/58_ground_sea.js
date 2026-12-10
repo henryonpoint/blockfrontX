@@ -21,6 +21,9 @@ VPhys.wheeled = {
     const n = d.wheels.length;
     d.kSpring = d.kSpring || (d.mass * 9.81 / (n * 0.4 * d.susp));
     d.cDamp = d.cDamp || (2 * (d.phys === 'tracked' ? 0.75 : 0.5) * Math.sqrt(d.kSpring * d.mass / n));
+    // each wheel's spring is sized for the weight it actually carries, so the hull sits level
+    const loads = vLoads(d.wheels, v.comL.z);
+    v.state.k = loads.map((f) => d.kSpring * f * n); v.state.c = loads.map((f) => d.cDamp * Math.sqrt(f * n));
     d.nDrive = d.wheels.filter((w) => w.drive).length || 1;
     let zs = 0, zn = 0; for (const w of d.wheels) if (w.steer) { zs += w.z; zn++; }
     const zr = d.wheels.filter((w) => !w.steer).reduce((a, w) => a + w.z, 0) / Math.max(1, d.wheels.filter((w) => !w.steer).length);
@@ -72,9 +75,10 @@ VPhys.wheeled = {
       s.comp = len - t;
       s.id = world.getId(hit.x, hit.y, hit.z);
       // spring and damper, then a stiff bump stop once the travel is used up
-      let N = d.kSpring * Math.min(s.comp, d.susp) + d.cDamp * clamp((s.comp - s.prev) / h, -6, 6);
+      const kS = st.k[i];
+      let N = kS * Math.min(s.comp, d.susp) + st.c[i] * clamp((s.comp - s.prev) / h, -6, 6);
       if (s.comp > d.susp) {
-        N += Math.min(d.kSpring * 9 * (s.comp - d.susp), v.mass / nW * 9.81 * VEH.gravityScale);
+        N += Math.min(kS * 9 * (s.comp - d.susp), v.mass / nW * 9.81 * VEH.gravityScale);
         // a leading wheel pressed up by a block: the hull climbs (see below) rather than pitching over the edge
         if (dirS && (w.z - v.comL.z) * -dirS > 0 && s.comp - d.susp > rise) rise = s.comp - d.susp;
       }
