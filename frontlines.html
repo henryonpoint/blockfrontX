@@ -20994,6 +20994,7 @@ class Brain {
     for (const t of Ballistics.targets) {
       if (!t.alive() || t.civilian || t.team === s.team || t.team === 0 || t.kind === 'creature' && t.team !== 3) continue;
       if (t.isPlayer && (Game.player.mode !== 'survival' || (window.VEH && VEH.seated))) continue;
+      if (t.kind === 'creature' && s.team === 2 && window.HordeMode && HordeMode.active) continue; // BX: the Cinder Pact and the horde do not fight each other
       const d = Math.hypot(t.pos.x - s.pos.x, t.pos.z - s.pos.z);
       if (d < range) cand.push([d, t]);
     }
@@ -21002,7 +21003,10 @@ class Brain {
       const [d, t] = cand[i];
       // a cone of attention ahead, all round when close
       const ang = Math.atan2(t.pos.x - s.pos.x, t.pos.z - s.pos.z) - s.yaw;
-      const front = Math.cos(ang) > -0.2 || d < 12 || this.target === t;
+      // BX: wider attention while holding or moving, and gunfire nearby gives a shooter away (defenders were blind to attackers)
+      const wide = this.mode === 'move' || this.mode === 'idle' ? -0.55 : -0.2;
+      const loud = t.firedT !== undefined && now - t.firedT < 1.5 && d < 70;
+      const front = Math.cos(ang) > wide || d < 14 || this.target === t || loud;
       if (!front) continue;
       if (this.canSee(t)) { const score = d * (t === this.target ? 0.6 : 1) * (t.isPlayer ? 0.85 : 1); if (score < bd) { bd = score; best = t; } }
     }
@@ -21092,7 +21096,7 @@ class Brain {
     } else if (mode === 'move') {
       const goal = this._formationGoal();
       if (goal.distanceTo(s.pos) > 3) { wish = this._toward(goal, dt); speed = this.objectiveRun ? 5.2 : 4.4; }
-      else { this._idleLook(dt); crouch = this.objectiveHold && Math.sin(now * 0.3 + s.id) > 0.3; }
+      else { this._holdLook(dt); crouch = this.objectiveHold && Math.sin(now * 0.3 + s.id) > 0.3; }
       if (wish) this._faceMove(dt);
     } else {
       if (!this.wander || this.wander.distanceTo(s.pos) < 1.5 || Math.random() < 0.002) this.wander = V3(s.pos.x + (Math.random() - 0.5) * 14, s.pos.y, s.pos.z + (Math.random() - 0.5) * 14);
@@ -21126,6 +21130,18 @@ class Brain {
     this.aimErr = Math.abs(d);
   }
   _faceMove(dt) { const s = this.s; if (s.speedNow > 0.5) { const want = Math.atan2(s.vel.x, s.vel.z); let d = want - s.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); s.yaw += d * (1 - Math.exp(-dt * 6)); } s.pitch *= 0.9; }
+  // BX: a soldier holding ground watches where the enemy comes from (last contact, else the enemy base) and sweeps
+  _holdLook(dt) {
+    const s = this.s, now = BX.simTime;
+    let th = null;
+    if (now - this.seenT < 25) th = this.lastSeen;
+    else if (window.Battle && Battle.active && Battle.bases) th = Battle.bases[3 - s.team];
+    if (window.HordeMode && HordeMode.active && HordeMode.threat) th = HordeMode.threat;
+    if (!th) return this._idleLook(dt);
+    const want = Math.atan2(th.x - s.pos.x, th.z - s.pos.z) + Math.sin(now * 0.5 + s.id * 1.7) * 0.9;
+    let d = want - s.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+    s.yaw += d * (1 - Math.exp(-dt * 2.5)); s.pitch *= 0.95;
+  }
   _idleLook(dt) { const s = this.s; s.yaw += Math.sin(BX.simTime * 0.4 + s.id) * dt * 0.4; s.pitch *= 0.95; }
   _shoot(t, d, dt) {
     const s = this.s, D = this.D, w = s.weapon;
@@ -21134,7 +21150,8 @@ class Brain {
     if (d > (w.range || 60) * 1.8) return;
     // error shrinks while tracking, grows with distance, movement and the target's speed
     const tv = t.vel ? Math.hypot(t.vel.x, t.vel.z) : 0;
-    let err = D.err * (1 + 2.2 * Math.exp(-this.trackT / 1.4)) * (s.speedNow > 1 ? 1.8 : 1) * (s.crouching ? 0.8 : 1) + tv * 0.004;
+    s.firedT = BX.simTime; // BX: gunfire gives the shooter away to enemies nearby
+    let err = D.err * (1 + 1.6 * Math.exp(-this.trackT / 1.0)) * (s.speedNow > 1 ? 1.8 : 1) * (s.crouching ? 0.8 : 1) + tv * 0.004;
     if (t.isPlayer && Game.player.crouching) err *= 1.25;
     if (w.kind === 'bow') err *= 0.8;
     const aimPt = _av2.set(t.pos.x, t.pos.y + (t.height || 1.7) * (0.55 + Math.random() * 0.25), t.pos.z);
@@ -22701,6 +22718,689 @@ const Touch = {
 };
 BX.register({ name: 'touch', order: 80, init() { Touch.init(); }, update() { Touch.update(); } });
 
+// ─── 68_buildbattle.js ───
+// ================================================================ Build and Battle: fortify your half against the clock, then fight through it
+/*
+  BuildBattle API (window.BuildBattle, also window.__ashlar.BuildBattle)
+    BuildBattle.start(opts)       opts = { buildTime (s, default 240), budget (blocks, default 900), perTeam }
+                                  Starts automatically when Game.session.match (or ?match=) is 'buildbattle'.
+                                  Runs a Conquest round through Battle with a build phase in front of it.
+    BuildBattle.stop()            end the mode (also stops the battle)
+    BuildBattle.skip()            end the build phase now (key N during the build)
+    BuildBattle.active, .phase ('build' | 'battle' | 'off'), .timeLeft, .budget, .spent
+    BuildBattle.side(pos)         signed distance from the dividing line (negative on the Larkspur Accord side)
+    BuildBattle.stamp(key, x, z, dir, team, opts) -> blocks placed now, or with opts.plan the op list
+    BuildBattle.PREFABS           prefab table: sandwall, nest, trench, bunker, tower (also hotbar items bb_<key>)
+  During the build phase: the player builds in creative style (instant break, flight) inside a block budget, only on
+  their own half; a shimmering line down the middle stops soldiers, vehicles and shots from crossing; capture and
+  tickets are frozen. AI work parties (engineers lead and build fastest) raise walls, trenches, nests, bunkers and a
+  watchtower on their side. Then the line drops and the round is a normal Conquest fight: vehicles and explosives
+  tear into what was built. The world is not reset between rounds: the next round builds among the ruins.
+  Events: BX 'buildphase' ({ phase }) when the phase changes.
+*/
+const BB_PREFABS = {
+  // each returns ops [f, r, dy, blockKey or 0 to dig]; f points at the enemy, r to the right, dy above the ground
+  sandwall: { name: 'Sandbag Wall', desc: 'Seven sandbags wide, two high', ops() { const o = []; for (let r = -3; r <= 3; r++) for (let y = 0; y < 2; y++) o.push([0, r, y, 'sandbags']); return o; } },
+  nest: { name: 'Gun Nest', desc: 'A ring of sandbags open at the back', ops() { const o = []; for (let f = -2; f <= 2; f++) for (let r = -2; r <= 2; r++) { if (Math.max(Math.abs(f), Math.abs(r)) !== 2 || (f === -2 && Math.abs(r) <= 1)) continue; o.push([f, r, 0, 'sandbags']); if (f > -2) o.push([f, r, 1, 'sandbags']); } return o; } },
+  trench: { name: 'Trench', desc: 'Dug two deep with a sandbag lip', ops() { const o = []; for (let r = -4; r <= 4; r++) { for (const f of [0, 1]) for (const y of [0, -1, -2]) o.push([f, r, y, 0]); o.push([2, r, 0, 'sandbags']); } return o; } },
+  bunker: { name: 'Bunker', desc: 'Concrete box with a firing slit', ops() {
+    const o = [];
+    for (let f = -2; f <= 2; f++) for (let r = -2; r <= 2; r++) {
+      const edge = Math.abs(f) === 2 || Math.abs(r) === 2;
+      for (let y = 0; y < 3; y++) {
+        const slit = f === 2 && Math.abs(r) <= 1 && y === 1, door = f === -2 && r === 0 && y < 2;
+        o.push([f, r, y, edge && !slit && !door ? 'concrete' : 0]);
+      }
+      o.push([f, r, 3, 'concrete']);
+    }
+    return o;
+  } },
+  tower: { name: 'Watchtower', desc: 'Log posts, a plank deck, a ladder', ops() {
+    const o = [];
+    for (const f of [-1, 1]) for (const r of [-1, 1]) for (let y = 0; y < 5; y++) o.push([f, r, y, 'oak_log']);
+    for (let f = -1; f <= 1; f++) for (let r = -1; r <= 1; r++) o.push([f, r, 5, 'oak_planks']);
+    for (let f = -1; f <= 1; f++) for (let r = -1; r <= 1; r++) if ((Math.abs(f) === 1 || Math.abs(r) === 1) && !(f === -1 && r === -1)) o.push([f, r, 6, 'sandbags']);
+    for (let y = 0; y < 6; y++) o.push([-2, -1, y, 'ladder']);
+    return o;
+  } },
+};
+const BB_KIT = ['sandbags', 'concrete', 'oak_planks', 'glass', 'ladder', 'door'];
+for (const [k, p] of Object.entries(BB_PREFABS)) defItem('bb_' + k, p.name, { type: 'prefab', prefab: k, stack: 1, group: 'functional', dropScale: 0.6 });
+
+const _bbv = V3();
+const BuildBattle = {
+  name: 'buildbattle', order: 61,
+  active: false, phase: 'off', timeLeft: 0, budget: 0, spent: 0, cfg: null, jobs: null, _autoKey: null, PREFABS: BB_PREFABS,
+  init() {
+    window.BuildBattle = this; if (window.__ashlar) window.__ashlar.BuildBattle = this;
+    // AI soldiers build instead of fighting during the build phase
+    const think0 = Brain.prototype.think;
+    Brain.prototype.think = function (dt) { if (BuildBattle.phase === 'build' && this.s.battle) return BuildBattle._work(this, dt); return think0.call(this, dt); };
+    // the player's building: budget and own half only (creative mode would otherwise be unlimited)
+    const place0 = Player.prototype.placeBlock, break0 = Player.prototype.breakBlock;
+    Player.prototype.placeBlock = function (hit, item, game) {
+      if (BuildBattle.phase !== 'build') return place0.call(this, hit, item, game);
+      const x = hit.x + hit.nx + 0.5, z = hit.z + hit.nz + 0.5;
+      if (!BuildBattle._mine(x, z, 1)) { BuildBattle._warn('Build on your own half'); return false; }
+      if (BuildBattle.spent >= BuildBattle.budget) { BuildBattle._warn('Block budget used up'); return false; }
+      const ok = place0.call(this, hit, item, game);
+      if (ok !== false) BuildBattle.spent++;
+      return ok;
+    };
+    Player.prototype.breakBlock = function (hit, game, drops) {
+      if (BuildBattle.phase === 'build' && !BuildBattle._mine(hit.x + 0.5, hit.z + 0.5, 1)) { BuildBattle._warn('The other half is off limits until the battle'); return; }
+      return break0.call(this, hit, game, drops);
+    };
+    // nobody gets hurt while building
+    const dmg0 = BX.damage;
+    BX.damage = function (target, amount, source, kind, info) {
+      if (BuildBattle.phase === 'build' && target && (target.isPlayer || target.battle)) return 0;
+      return dmg0.call(this, target, amount, source, kind, info);
+    };
+    // the next round of a Build and Battle starts with a new build phase on the same ground
+    const next0 = Battle._nextRound;
+    Battle._nextRound = function () { if (BuildBattle.active) return BuildBattle._nextRound(); return next0.call(this); };
+    const stop0 = Battle.stop;
+    Battle.stop = function (silent) { const r = stop0.call(this, silent); if (BuildBattle.active && !BuildBattle._restarting) BuildBattle._off(); return r; };
+    addEventListener('keydown', (e) => { if (e.code === 'KeyN' && this.phase === 'build' && Game.state === 'playing' && !e.repeat) this.skip(); });
+    this._css();
+  },
+  _autoStart() {
+    if (!Game.player || Game.state !== 'playing' || !Game.world) return;
+    const key = Game.world.seed + ':' + (Game.player.spawn ? Game.player.spawn.x : 0);
+    if (this._autoKey === key) return;
+    this._autoKey = key;
+    const m = (Game.session && Game.session.match) || QS.get('match');
+    if (m === 'buildbattle') this.start();
+  },
+  // ---------------------------------------------------------------- the round
+  start(o = {}) {
+    const p = Game.player; if (!p || !Game.world) return false;
+    this.cfg = Object.assign({ buildTime: +(QS.get('buildtime') || 240), budget: 900 }, this.cfg && this.cfg.keep ? this.cfg : {}, o);
+    if (!this.origin) this.origin = { pos: p.pos.clone(), yaw: p.yaw };
+    this.active = true;
+    this._restarting = true;
+    const ok = Battle.start('conquest', { perTeam: this.cfg.perTeam });
+    this._restarting = false;
+    if (!ok) { this.active = false; return false; }
+    this.phase = 'build'; this.timeLeft = this.cfg.buildTime; this.budget = this.cfg.budget; this.spent = 0;
+    const b1 = Battle.bases[1], b2 = Battle.bases[2];
+    this.mid = V3((b1.x + b2.x) / 2, (b1.y + b2.y) / 2, (b1.z + b2.z) / 2);
+    const nx = b2.x - b1.x, nz = b2.z - b1.z, l = Math.hypot(nx, nz) || 1;
+    this.n = { x: nx / l, z: nz / l }; this.half = l / 2;
+    this.dir = [Math.abs(this.n.x) > Math.abs(this.n.z) ? (this.n.x > 0 ? 1 : 3) : (this.n.z > 0 ? 0 : 2)][0];
+    this.frozen = { pts: Battle.points.map((pt) => [pt.owner, pt.progress]), tk: [Battle.teams[1].tickets, Battle.teams[2].tickets] };
+    this._plan();
+    // the player builds in creative style with the build kit on the hotbar (Battle saved the real hotbar)
+    if (Battle.state !== 'live') Battle.deploy('engineer', 0);
+    this._kit();
+    this._hud(true);
+    BX.hud.message('Build phase: fortify your half. The line drops when the clock runs out.', { color: '#e8e0c0', time: 7 });
+    BX.emit('buildphase', { phase: 'build' });
+    return true;
+  },
+  _kit() {
+    const p = Game.player; if (!p) return;
+    p.mode = 'creative'; Game.mode = 'creative';
+    const kit = [...BB_KIT.slice(0, 5), 'bb_sandwall', 'bb_nest', 'bb_bunker', 'bb_tower'];
+    for (let i = 0; i < 9; i++) p.inventory.slots[i] = { k: kit[i], n: ITEMS[kit[i]].stack };
+    // the rest of the kit waits in the backpack
+    const extra = ['door', 'bb_trench', 'stone_bricks', 'oak_log', 'barbed_wire'];
+    for (let i = 0, j = 9; i < extra.length && j < p.inventory.slots.length; j++) if (!p.inventory.slots[j]) { if (ITEMS[extra[i]]) p.inventory.slots[j] = { k: extra[i], n: ITEMS[extra[i]].stack }; i++; }
+    p.inventory.version++; p.selected = 5;
+  },
+  skip() { if (this.phase === 'build') this.timeLeft = 0; },
+  _battle() {
+    this.phase = 'battle';
+    const p = Game.player;
+    if (p) { p.mode = 'survival'; Game.mode = 'survival'; p.flying = false; }
+    // the frozen capture state is final; the fight starts now
+    Battle.time = 0;
+    for (const s of Soldiers.list) if (s.battle && s.brain) { s.brain.path = null; s.brain.mode = 'idle'; }
+    if (Game.testMode && !QS.get('deployui')) Battle.deploy(Battle.playerCls || 'assault', 0);
+    else { Battle.state = 'deploy'; Battle._deployScreen(); }
+    BX.hud.message('Battle! The line is down.', { color: '#ffd28a', time: 6 });
+    if (Audio.ready) { Audio.tone({ freq: 392, gain: 0.1, decay: 0.5 }); Audio.tone({ freq: 523, gain: 0.1, decay: 0.6, delay: 0.18 }); Audio.tone({ freq: 784, gain: 0.09, decay: 0.9, delay: 0.36 }); }
+    BX.emit('buildphase', { phase: 'battle' });
+  },
+  _nextRound() {
+    const p = Game.player;
+    this._restarting = true;
+    Battle.stop(false);
+    this._restarting = false;
+    if (p) { if (p.dead) { p.dead = false; p.health = 20; } p.pos.copy(Game.safeStand(Math.floor(this.origin.pos.x), Math.floor(this.origin.pos.z))); p.yaw = this.origin.yaw; }
+    this.start();
+  },
+  stop() { if (!this.active) return; this._off(); Battle.stop(); },
+  _off() { this.active = false; this.phase = 'off'; this.jobs = null; this.origin = null; this._hud(false); const p = Game.player; if (p && p.mode === 'creative' && Battle.saved) { p.mode = 'survival'; Game.mode = 'survival'; } },
+  fixed(dt) {
+    if (!this.active) { this._autoStart(); return; }
+    if (!Battle.active) { this._off(); return; }
+    if (this.phase !== 'build') return;
+    this.timeLeft -= dt;
+    // capture and tickets stay frozen while building
+    Battle.points.forEach((pt, i) => { const f = this.frozen.pts[i]; if (f) { pt.owner = f[0]; pt.progress = f[1]; } });
+    Battle.teams[1].tickets = this.frozen.tk[0]; Battle.teams[2].tickets = this.frozen.tk[1];
+    // nobody crosses the line: soldiers, the player, vehicles and shots
+    for (const s of Soldiers.list) if (s.battle && !s.dead) this._keep(s.pos, s.vel, s.team);
+    const p = Game.player;
+    if (p && !p.dead) this._keep(p.pos, p.vel, 1);
+    if (window.VEH) for (const v of VEH.list) { const team = VEH.seated && VEH.seated.v === v ? 1 : v.team; if (team === 1 || team === 2) this._keep(v.pos, v.vel, team, 3); }
+    for (const pr of Ballistics.active) if (pr.active && !pr.visual && Math.sign(this.side(pr.prev)) !== Math.sign(this.side(pr.pos))) { pr.life = 0; pr.fuse = -1; }
+    if (this.timeLeft <= 0) this._battle();
+  },
+  side(pos) { return (pos.x - this.mid.x) * this.n.x + (pos.z - this.mid.z) * this.n.z; },
+  _mine(x, z, team, margin = 0.5) { const s = (x - this.mid.x) * this.n.x + (z - this.mid.z) * this.n.z; return team === 1 ? s < -margin : s > margin; },
+  _keep(pos, vel, team, margin = 0.8) {
+    const s = this.side(pos), sg = team === 1 ? 1 : -1, over = s * sg + margin;
+    if (over <= 0) return;
+    pos.x -= this.n.x * over * sg; pos.z -= this.n.z * over * sg;
+    if (vel) { const vn = vel.x * this.n.x + vel.z * this.n.z; if (vn * sg > 0) { vel.x -= this.n.x * vn; vel.z -= this.n.z * vn; } }
+  },
+  _warn(t) { const now = performance.now(); if (now - (this._warnT || 0) > 1500) { this._warnT = now; BX.hud.message(t, { color: '#ffb08a', time: 2.5 }); } },
+
+  // ---------------------------------------------------------------- prefabs on the voxel grid
+  // column ground near a reference height: the top of solid, non plant blocks with air above
+  ground(x, z, refY) {
+    const w = Game.world;
+    for (let y = Math.floor(refY) + 8; y > Math.floor(refY) - 14; y--) {
+      const id = w.getId(x, y - 1, z);
+      if (T_SOLID[id] && T_KIND[id] !== KIND.cross && T_KIND[id] !== KIND.leaves && id !== B.water) return y;
+    }
+    return Math.floor(refY);
+  },
+  // world cells for a prefab at (x, z) facing dir (0 +z, 1 -x, 2 -z, 3 +x as the player's own facing codes)
+  plan(key, x, z, dir, refY) {
+    const P = BB_PREFABS[key]; if (!P) return [];
+    const F = [[0, 1], [1, 0], [0, -1], [-1, 0]][dir & 3], R = [-F[1], F[0]];
+    const out = [], gcache = new Map();
+    for (const [f, r, dy, k] of P.ops()) {
+      const bx = Math.floor(x) + F[0] * f + R[0] * r, bz = Math.floor(z) + F[1] * f + R[1] * r;
+      const ck = bx + ',' + bz; let g = gcache.get(ck);
+      if (g === undefined) { g = this.ground(bx, bz, refY); gcache.set(ck, g); }
+      let meta = 0;
+      if (k === 'ladder') { const sx = bx + F[0], sz = bz + F[1]; meta = LADDER_DIR.findIndex((d) => d[0] === sx - bx && d[1] === sz - bz); if (meta < 0) meta = 0; }
+      if (k === 'oak_log') meta = 0;
+      out.push({ x: bx, y: g + dy, z: bz, v: k ? B[k] | (meta << 8) : 0, dig: !k });
+    }
+    // build from the bottom up, digging first
+    out.sort((a, b) => (b.dig - a.dig) || (a.y - b.y));
+    return out;
+  },
+  cost(ops) { let n = 0; for (const o of ops) n += o.dig ? 0.25 : 1; return Math.ceil(n); },
+  // can this op go in now? never inside a person, never over bedrock or protected blocks
+  _canPut(o) {
+    const w = Game.world, cur = w.getId(o.x, o.y, o.z);
+    if (o.y <= 1 || o.y >= WORLD_H - 1) return false;
+    if (o.dig) return cur !== 0 && cur !== B.bedrock && cur !== B.water && BLOCKS[cur].hardness !== Infinity;
+    if (cur !== 0 && !BLOCKS[cur].replaceable) return false;
+    for (const t of Ballistics.targets || []) { const p = t.pos; if (Math.abs(p.x - o.x - 0.5) < 0.8 && Math.abs(p.z - o.z - 0.5) < 0.8 && o.y >= Math.floor(p.y) - 0.1 && o.y < p.y + (t.height || 1.8)) return false; }
+    return true;
+  },
+  _put(o, cause = 'buildbattle') { if (!this._canPut(o)) return false; BX.edit.set(o.x, o.y, o.z, o.v, cause); return true; },
+  stamp(key, x, z, dir, team, opts = {}) {
+    const ops = this.plan(key, x, z, dir, opts.refY !== undefined ? opts.refY : Game.player ? Game.player.pos.y : 64);
+    if (opts.plan) return ops;
+    let n = 0;
+    BX.edit.batch(opts.cause || 'buildbattle', () => { for (const o of ops) if (this._put(o, opts.cause || 'buildbattle')) n++; });
+    return n;
+  },
+  // the player's prefab under the crosshair (long reach while building)
+  _aim() {
+    const p = Game.player, it = p && p.heldDef;
+    if (!it || it.type !== 'prefab' || this.phase !== 'build' || Game.state !== 'playing') return null;
+    const hit = Game.world.raycast(p.eyePos(), p.lookDir(), 28);
+    if (!hit) return null;
+    const x = hit.x + hit.nx, z = hit.z + hit.nz;
+    const d = p.lookDir(), dir = Math.abs(d.x) > Math.abs(d.z) ? (d.x > 0 ? 3 : 1) : (d.z > 0 ? 0 : 2);
+    const key = it.prefab + ':' + x + ':' + z + ':' + dir + ':' + (hit.y + hit.ny);
+    if (!this._aimC || this._aimC.key !== key || BX.edit.seq !== this._aimC.seq) {
+      const ops = this.plan(it.prefab, x + 0.5, z + 0.5, dir, hit.y + hit.ny + 1);
+      const own = ops.every((o) => this._mine(o.x + 0.5, o.z + 0.5, 1, 0.2));
+      this._aimC = { key, seq: BX.edit.seq, ops, x, z, dir, refY: hit.y + hit.ny + 1, own, cost: this.cost(ops), prefab: it.prefab };
+    }
+    return this._aimC;
+  },
+  update(dt) {
+    if (!this.active) return;
+    this._updateHud();
+    const p = Game.player;
+    this._placeCd = Math.max(0, (this._placeCd || 0) - dt);
+    const a = this._aim();
+    if (a && p.mouse && p.mouse.right && this._placeCd <= 0) {
+      this._placeCd = 0.45;
+      if (!a.own) this._warn('Build on your own half');
+      else if (this.spent + a.cost > this.budget) this._warn('Not enough budget for a ' + BB_PREFABS[a.prefab].name.toLowerCase());
+      else { const n = this.stamp(a.prefab, a.x + 0.5, a.z + 0.5, a.dir, 1, { refY: a.refY }); this.spent += Math.min(a.cost, Math.ceil(n * a.cost / Math.max(1, a.ops.length))); if (n) { Audio.place(a.prefab === 'bunker' ? 'stone' : 'cloth'); Viewmodel.place(); } }
+    }
+  },
+  particles(push, dt, t, cam) {
+    if (!this.active || this.phase !== 'build') return;
+    // the line: a soft shimmering curtain along the middle, only near the camera
+    const px = -this.n.z, pz = this.n.x;
+    const along = (cam.x - this.mid.x) * px + (cam.z - this.mid.z) * pz;
+    const across = Math.abs((cam.x - this.mid.x) * this.n.x + (cam.z - this.mid.z) * this.n.z);
+    if (across < 140) {
+      const w = Game.world;
+      if (!this._lineY || t - this._lineT > 2) { this._lineT = t; this._lineY = new Map(); }
+      for (let i = -48; i <= 48; i++) {
+        const u = Math.round(along) + i * 1.5, x = this.mid.x + px * u, z = this.mid.z + pz * u;
+        let gy = this._lineY.get(i + Math.round(along / 1.5) * 1000);
+        if (gy === undefined) { gy = w.roofAt(x, z); this._lineY.set(i + Math.round(along / 1.5) * 1000, gy); }
+        for (let k = 0; k < 4; k++) {
+          const y = gy + 0.3 + k * 1.6 + ((t * 0.6 + i * 0.37 + k * 0.5) % 1.6);
+          const fade = 1 - k / 4, s = 0.5 + 0.5 * Math.sin(t * 2.2 + i * 0.7 + k);
+          push(1, x, y, z, 0.07, 1.6 * fade * s, 1.25 * fade * s, 0.55 * fade * s, 0.55, 0, 1, i * 4 + k);
+        }
+      }
+    }
+    // the prefab ghost: a glowing dot in every cell it would fill
+    const a = this._aim();
+    if (a) {
+      const ok = a.own && this.spent + a.cost <= this.budget;
+      const c = ok ? [0.4, 1.5, 0.6] : [1.6, 0.35, 0.25];
+      a.ops.forEach((o, i) => { if (!o.dig) push(1, o.x + 0.5, o.y + 0.5, o.z + 0.5, 0.06, c[0], c[1], c[2], 0.9, 0, 1, i); });
+    }
+  },
+  itemModel(mb, key) {
+    const it = ITEMS[key]; if (!it || it.type !== 'prefab') return false;
+    const bag = (c, h) => mb.box(c, h, { layer: LAYER.sandbags, color: [1, 1, 1], uvScale: 1 });
+    const crete = (c, h) => mb.box(c, h, { layer: LAYER.concrete, color: [1, 1, 1], uvScale: 1 });
+    const wood = (c, h) => mb.box(c, h, { layer: LAYER.oak_planks, color: [1, 1, 1], uvScale: 1 });
+    const bark = (c, h) => mb.box(c, h, { layer: LAYER.oak_bark, color: [1, 1, 1], uvScale: 1 });
+    switch (it.prefab) {
+      case 'sandwall': for (let r = 0; r < 3; r++) for (let i = 0; i < 4 - (r & 1); i++) bag([-0.33 + i * 0.22 + (r & 1) * 0.11, -0.25 + r * 0.17, 0], [0.105, 0.08, 0.14]); break;
+      case 'nest': for (let i = 0; i < 9; i++) { const a = -0.3 + i * (Math.PI + 0.6) / 8; bag([Math.cos(a) * 0.34, -0.22 + (i % 2) * 0.03, -Math.sin(a) * 0.3], [0.1, 0.08, 0.1]); bag([Math.cos(a) * 0.34, -0.06, -Math.sin(a) * 0.3], [0.09, 0.07, 0.09]); } break;
+      case 'trench': mb.box([0, -0.3, 0], [0.45, 0.08, 0.3], { layer: LAYER.dirt, color: [1, 1, 1], uvScale: 1 }); for (let i = 0; i < 4; i++) bag([-0.33 + i * 0.22, -0.14, -0.2], [0.1, 0.07, 0.09]); break;
+      case 'bunker': crete([0, -0.12, 0], [0.4, 0.22, 0.34]); crete([0, 0.14, 0], [0.44, 0.05, 0.38]); mb.box([0, -0.06, 0.345], [0.26, 0.035, 0.01], { color: [0.03, 0.03, 0.03], rough: 1, metal: 0 }); break;
+      case 'tower': for (const x of [-0.2, 0.2]) for (const z of [-0.2, 0.2]) bark([x, -0.12, z], [0.04, 0.32, 0.04]); wood([0, 0.22, 0], [0.27, 0.035, 0.27]); for (const x of [-0.22, 0.22]) bag([x, 0.3, 0], [0.05, 0.045, 0.25]); bag([0, 0.3, 0.22], [0.2, 0.045, 0.05]); break;
+      default: return false;
+    }
+    return true;
+  },
+
+  // ---------------------------------------------------------------- AI work parties
+  _plan() {
+    this.jobs = { 1: [], 2: [] };
+    for (const team of [1, 2]) {
+      const sg = team === 1 ? -1 : 1, base = Battle.bases[team];
+      const fx = -sg * this.n.x, fz = -sg * this.n.z, rx = -fz, rz = fx; // forward toward the enemy
+      const dir = Math.abs(fx) > Math.abs(fz) ? (fx > 0 ? 3 : 1) : (fz > 0 ? 0 : 2);
+      const at = (s, u) => [this.mid.x + sg * this.n.x * s + rx * u, this.mid.z + sg * this.n.z * s + rz * u];
+      const add = (key, xz, prio, d = dir) => { if (this._mine(xz[0], xz[1], team, 3)) this.jobs[team].push({ key, x: xz[0], z: xz[1], dir: d, prio, ops: null, i: 0, owner: null }); };
+      // the front: a wall line, gun nests and trenches behind the dividing line
+      for (const u of [-21, -7, 7, 21]) add('sandwall', at(8, u), 1);
+      add('nest', at(10, 0), 2);
+      for (const u of [-14, 14]) add('trench', at(12, u), 3);
+      // the points this side holds get a bunker facing the enemy and a nest
+      for (const pt of Battle.points) if (!pt.hidden && this._mine(pt.pos.x, pt.pos.z, team, 6)) { add('bunker', [pt.pos.x + fx * 6, pt.pos.z + fz * 6], 2); add('nest', [pt.pos.x - rx * 7, pt.pos.z - rz * 7], 4); }
+      add('tower', [base.x + fx * 9 + rx * 8, base.z + fz * 9 + rz * 8], 5);
+      for (const u of [-28, 28]) add('nest', at(16, u), 6);
+      this.jobs[team].sort((a, b) => a.prio - b.prio);
+    }
+  },
+  _job(s) {
+    const list = this.jobs && this.jobs[s.team]; if (!list) return null;
+    if (s._bbJob && !s._bbJob.done) return s._bbJob;
+    // the nearest unfinished job, preferring ones nobody works on and higher priority
+    let best = null, bs = 1e9;
+    for (const j of list) { if (j.done) continue; const crew = Soldiers.list.filter((o) => o._bbJob === j && !o.dead).length; const sc = j.prio * 12 + Math.hypot(j.x - s.pos.x, j.z - s.pos.z) + crew * 25; if (sc < bs) { bs = sc; best = j; } }
+    s._bbJob = best;
+    return best;
+  },
+  _work(br, dt) {
+    const s = br.s;
+    if (s.inVehicle) return;
+    s.aiming = false; s.crouching = false;
+    br.lookT -= dt; br.repathT -= dt;
+    const j = s.cls === 'recon' ? null : this._job(s);
+    let goal = null, wish = null, speed = 0, jump = false;
+    if (j) {
+      if (!j.ops) j.ops = this.plan(j.key, j.x, j.z, j.dir, s.pos.y);
+      while (j.i < j.ops.length && !this._canPut(j.ops[j.i]) && !this._blockedByPerson(j.ops[j.i])) j.i++;
+      if (j.i >= j.ops.length) { j.done = true; s._bbJob = null; }
+      else {
+        const o = j.ops[j.i];
+        goal = _bbv.set(o.x + 0.5, o.y, o.z + 0.5);
+        const d = Math.hypot(goal.x - s.pos.x, goal.z - s.pos.z);
+        if (d > 3.6) { wish = br._toward(goal, dt); speed = 4.4; br._faceMove(dt); }
+        else {
+          br._face(goal, 0.5, dt, 6);
+          s._bbT = (s._bbT || 0) - dt;
+          if (s._bbT <= 0) {
+            s._bbT = s.cls === 'engineer' ? 0.22 : 0.42;
+            if (this._put(o)) { s.swingT = 0; if (Math.random() < 0.3) Entities.burst(Game.world, V3(o.x + 0.5, o.y + 0.5, o.z + 0.5), o.v & 255 || B.dirt, 3, 0.2); }
+            j.i++;
+          }
+          // step out of the cell being filled
+          if (Math.abs(s.pos.x - goal.x) < 0.9 && Math.abs(s.pos.z - goal.z) < 0.9) { wish = _bbv.set(s.pos.x - goal.x + 0.01, 0, s.pos.z - goal.z); speed = 2.5; }
+        }
+      }
+    }
+    if (!j || j.done) {
+      // watch the line from cover a little behind it
+      const sg = s.team === 1 ? -1 : 1, u = ((s.id * 7) % 50) - 25;
+      const gx = this.mid.x + sg * this.n.x * 6 - this.n.z * u, gz = this.mid.z + sg * this.n.z * 6 + this.n.x * u;
+      goal = _bbv.set(gx, s.pos.y, gz);
+      if (Math.hypot(gx - s.pos.x, gz - s.pos.z) > 3) { wish = br._toward(goal, dt); speed = 3.6; br._faceMove(dt); }
+      else br._holdLook(dt);
+    }
+    let wx = 0, wz = 0;
+    if (wish) { const l = Math.hypot(wish.x, wish.z) || 1; wx = wish.x / l; wz = wish.z / l; }
+    if (br._jumpNext) { jump = true; br._jumpNext = false; }
+    const wall = s.physics(dt, wx, wz, speed, jump);
+    if (wish && wall && s.onGround) br._jumpNext = true;
+    // unstick
+    br.stuckT += dt;
+    if (br.stuckT > 1.5) { const moved = Math.hypot(s.pos.x - br.lastPos.x, s.pos.z - br.lastPos.z); if (wish && moved < 0.3) { br.path = null; br._jumpNext = true; s._bbStuck = (s._bbStuck || 0) + 1; if (s._bbStuck > 4 && j) { j.i++; s._bbStuck = 0; } } else s._bbStuck = 0; br.lastPos.copy(s.pos); br.stuckT = 0; }
+  },
+  _blockedByPerson(o) { if (o.dig) return false; const w = Game.world, cur = w.getId(o.x, o.y, o.z); if (cur !== 0 && !BLOCKS[cur].replaceable) return false; return true; },
+
+  // ---------------------------------------------------------------- HUD
+  _css() {
+    const css = document.createElement('style');
+    css.textContent = `
+.bbx { position: absolute; left: 50%; top: 84px; transform: translateX(-50%); padding: 8px 16px; border-radius: 12px; background: rgba(14,18,22,.62); border: 1px solid rgba(255,255,255,.1); backdrop-filter: blur(6px); text-align: center; font-size: 14px; color: #eef0ec; display: none; min-width: 300px; }
+.bbx b { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; display: block; color: #f2e2b0; }
+.bbx .bud { margin-top: 4px; font-variant-numeric: tabular-nums; }
+.bbx .bar { height: 5px; border-radius: 3px; background: rgba(255,255,255,.12); overflow: hidden; margin: 5px 0 3px; }
+.bbx .bar u { display: block; height: 100%; background: #d9c58e; }
+.bbx small { color: #aab4b4; font-size: 12.5px; }
+`;
+    document.head.appendChild(css);
+  },
+  _hud(on) {
+    if (!this.hudEl) { this.hudEl = BX.hud.panel('bbx'); this.hudEl.className = 'bbx'; this.hudEl.innerHTML = '<span>Build phase</span><b class="t"></b><div class="bud"></div><div class="bar"><u></u></div><small class="hint"></small>'; }
+    this.hudEl.style.display = on ? 'block' : 'none';
+  },
+  _updateHud() {
+    const h = this.hudEl; if (!h) return;
+    const on = this.phase === 'build';
+    if (h.style.display !== (on ? 'block' : 'none')) h.style.display = on ? 'block' : 'none';
+    if (!on) return;
+    const t = Math.max(0, Math.ceil(this.timeLeft)), left = Math.max(0, this.budget - this.spent);
+    const key = t + '|' + left + '|' + (this._aimC && this._aim() ? this._aimC.prefab : '');
+    if (key === this._hk) return; this._hk = key;
+    h.querySelector('.t').textContent = Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
+    h.querySelector('.bud').textContent = left + ' of ' + this.budget + ' blocks left';
+    h.querySelector('u').style.width = (left / this.budget * 100) + '%';
+    const a = this._aim();
+    h.querySelector('.hint').textContent = a ? `${BB_PREFABS[a.prefab].name}: ${a.cost} blocks. Right click to build.` : 'Fortify your half. Prefabs are in slots 6 to 9. Press N to start early.';
+  },
+};
+BX.register(BuildBattle);
+
+// ─── 69_horde.js ───
+// ================================================================ Horde: hold the camp through the night against rising waves
+/*
+  HordeMode API (window.HordeMode, also window.__ashlar.HordeMode)
+    HordeMode.start(opts)        opts = { allies (default 4), lives (3), buildTime (s between waves, 30), firstWait (s, 20) }
+                                 Starts automatically when Game.session.match (or ?match=) is 'horde'.
+    HordeMode.stop()             end the run (restores time, creature spawning and the hotbar)
+    HordeMode.active, .wave, .state ('build' | 'wave' | 'over'), .score, .lives, .left (enemies still to beat)
+    HordeMode.center             the camp everyone defends (Vector3)
+    HordeMode.threat             where the enemy is massing (allies watch it)
+    HordeMode.nextWave()         skip the build break (key N)
+  Waves mix ASHLAR's night creatures (Gloamstalkers and Hollow Lanterns, stronger every wave) with Cinder Pact
+  soldiers from wave 2. The night is held for the whole run. Between waves there is build time: the player gets
+  sandbags and planks, the prefab tools from Build and Battle, ammunition and a few grenades, and fallen allies
+  return. Creatures hunt the player and the allied Larkspur soldiers. Score: 50 a creature, 100 a soldier,
+  250 times the wave number for each wave cleared. Three lives; then the round end screen. Best score is saved.
+  Events: BX 'horde' ({ type: 'wave' | 'cleared' | 'over', wave, score }).
+*/
+const HordeMode = {
+  name: 'horde', order: 62,
+  active: false, state: 'off', wave: 0, score: 0, lives: 3, left: 0, center: null, threat: null, cfg: null,
+  enemies: [], creatures: [], allies: [], queue: [], _autoKey: null, budget: 0, spent: 0,
+  init() {
+    window.HordeMode = this; if (window.__ashlar) window.__ashlar.HordeMode = this;
+    // horde creatures hunt the player or an allied soldier, whoever is closer, and never wander off
+    const think0 = Creatures.think;
+    Creatures.think = function (c, dt, game, dp) {
+      if (!c.horde || !HordeMode.active) return think0.call(this, c, dt, game, dp);
+      c.lostT = 0;
+      const prey = HordeMode._prey(c);
+      if (!prey || prey.isPlayer) return think0.call(this, c, dt, game, dp < 26 ? dp : 35);
+      const px = c._proxy || (c._proxy = { pos: null, dead: false, mode: 'survival', crouching: false });
+      px.pos = prey.pos; px.dead = false;
+      const g = c._g || (c._g = { world: game.world, player: px, damagePlayer: (n) => { const t = c._preyNow; if (t && t.alive()) BX.damage(t, n * 6, BX._creature(c), 'melee', { weapon: c.spec.name, from: c.pos.clone(), point: V3(t.pos.x, t.pos.y + 1.1, t.pos.z) }); } });
+      g.world = game.world; c._preyNow = prey;
+      const d = c.pos.distanceTo(prey.pos);
+      return think0.call(this, c, dt, g, d < 26 ? d : 35);
+    };
+    // dying in the horde costs a life and respawns at camp
+    const onDeath0 = Game.onDeath;
+    Game.onDeath = function () { if (HordeMode.active && HordeMode.state !== 'over') return HordeMode._playerDied(); return onDeath0.call(this); };
+    BX.on('kill', (target, source) => { if (this.active && target && target.horde && target.team === 2) { this.score += 100; this.kills++; } });
+    addEventListener('keydown', (e) => { if (e.code === 'KeyN' && this.active && this.state === 'build' && Game.state === 'playing' && !e.repeat) this.nextWave(); });
+    this._css();
+  },
+  _autoStart() {
+    if (!Game.player || Game.state !== 'playing' || !Game.world) return;
+    const key = Game.world.seed + ':' + (Game.player.spawn ? Game.player.spawn.x : 0);
+    if (this._autoKey === key) return;
+    this._autoKey = key;
+    const m = (Game.session && Game.session.match) || QS.get('match');
+    if (m === 'horde') this.start();
+  },
+  start(o = {}) {
+    const p = Game.player; if (!p || !Game.world) return false;
+    if (this.active) this.stop(true);
+    if (window.Battle && Battle.active) Battle.stop(true);
+    this.cfg = Object.assign({ allies: 4, lives: 3, buildTime: +(QS.get('buildtime') || 30), firstWait: +(QS.get('buildtime') || 20) }, o);
+    this.active = true; this.state = 'build'; this.wave = 0; this.score = 0; this.kills = 0; this.lives = this.cfg.lives; this.timer = this.cfg.firstWait;
+    this.center = Game.safeStand(Math.floor(p.pos.x), Math.floor(p.pos.z));
+    this.era = Weapons.currentEra();
+    this.saved = { slots: p.inventory.slots.map((s) => s && Object.assign({}, s)), mode: p.mode, flying: p.flying, spawn: p.spawn.clone(), creatures: Creatures.enabled, time: Game.time };
+    if (p.mode !== 'survival') { p.mode = 'survival'; Game.mode = 'survival'; p.flying = false; }
+    p.spawn.copy(this.center);
+    Creatures.enabled = false;
+    for (const c of [...Creatures.list]) if (c.spec.hostile) { c.dispose(); Creatures.list.splice(Creatures.list.indexOf(c), 1); }
+    Game.time = 21.6;
+    this.squad = { id: 900, team: 1, members: [], objective: this.center, objIdx: -1 };
+    this.enemies = []; this.creatures = []; this.allies = []; this.queue = [];
+    this._loadout(true);
+    this._topAllies();
+    this._hud(true);
+    BX.hud.message('Horde: hold the camp until dawn never comes. Build now; the first wave is coming.', { color: '#e8e0c0', time: 7 });
+    return true;
+  },
+  stop(silent) {
+    if (!this.active) return;
+    this.active = false; this.state = 'off';
+    for (const s of [...this.enemies, ...this.allies]) if (Soldiers.list.includes(s)) Soldiers.remove(s);
+    for (const c of this.creatures) { const i = Creatures.list.indexOf(c); if (i >= 0) { c.dispose(); Creatures.list.splice(i, 1); } }
+    this.enemies = []; this.allies = []; this.creatures = []; this.queue = [];
+    const p = Game.player, sv = this.saved;
+    if (p && sv) { Creatures.enabled = sv.creatures; if (!silent) { for (let i = 0; i < p.inventory.slots.length; i++) p.inventory.slots[i] = sv.slots[i] || null; p.inventory.version++; p.mode = sv.mode; Game.mode = sv.mode; p.flying = sv.flying; } p.spawn.copy(sv.spawn); }
+    this.saved = null;
+    this._hud(false);
+    if (window.Battle) Battle._closeOverlay();
+  },
+  nextWave() { if (this.state === 'build') this.timer = 0; },
+  // weapons for the era, plus building stock for the break
+  _loadout(first) {
+    const p = Game.player;
+    if (first) {
+      for (let i = 0; i < 9; i++) p.inventory.slots[i] = null;
+      const lo = (LOADOUTS[this.era] || LOADOUTS.ww2).assault.slice();
+      const extra = { ww2: 'hadley', modern: 'buzzsaw', ancient: 'longbow', moon: 'corona' }[this.era];
+      if (extra && WEAPONS[extra] && !lo.includes(extra)) lo.splice(1, 0, extra);
+      lo.slice(0, 4).forEach((k, i) => Weapons.give(k, i));
+    }
+    const put = (k, n) => { if (!ITEMS[k]) return; const inv = p.inventory; let slot = inv.slots.findIndex((s) => s && s.k === k); if (slot < 0) slot = inv.slots.findIndex((s, i) => i >= 4 && !s); if (slot < 0) return; const s = inv.slots[slot]; inv.slots[slot] = { k, n: Math.min(ITEMS[k].stack, (s ? s.n : 0) + n) }; };
+    put(this.era === 'ancient' ? 'mudbrick' : 'sandbags', 48); put('oak_planks', 32); put('bb_sandwall', 1); put('bb_nest', 1);
+    for (const k of Object.keys(Weapons.ammo || {})) Weapons.refill(k);
+    p.inventory.version++;
+    this.budget = 60 + this.wave * 12; this.spent = 0; // prefab blocks this break
+  },
+  _topAllies() {
+    this.allies = this.allies.filter((s) => !s.dead && Soldiers.list.includes(s));
+    this.squad.members = this.allies;
+    const cls = ['support', 'assault', 'medic', 'engineer', 'recon', 'assault'];
+    for (let i = this.allies.length; i < this.cfg.allies; i++) {
+      const a = (i / this.cfg.allies) * 6.283, at = Game.safeStand(Math.floor(this.center.x + Math.cos(a) * 4), Math.floor(this.center.z + Math.sin(a) * 4));
+      const s = Soldiers.spawn(1, cls[i % cls.length], at, { era: this.era, squad: this.squad, yaw: a });
+      new Brain(s); s.horde = true; s.brain.home = this.center.clone();
+      s.brain.objective = this.center; s.brain.objectiveHold = true; s.brain.objectiveRun = false;
+      this.allies.push(s);
+    }
+  },
+  // ---------------------------------------------------------------- waves
+  _startWave() {
+    this.wave++; this.state = 'wave';
+    const n = this.wave, crit = n % 5 === 0;
+    const creatures = Math.min(40, 4 + n * 2 + (crit ? 6 : 0)), soldiers = n < 2 ? 0 : Math.min(14, Math.floor((n - 1) * 1.3));
+    this.queue = [];
+    for (let i = 0; i < creatures; i++) this.queue.push({ kind: 'creature', type: Math.random() < (crit ? 0.5 : 0.72) ? 'gloamstalker' : 'hollowlantern', t: i * 0.9 });
+    for (let i = 0; i < soldiers; i++) this.queue.push({ kind: 'soldier', t: 4 + i * 1.6 });
+    this.queue.sort((a, b) => a.t - b.t);
+    this.waveT = 0; this.left = this.queue.length;
+    this.dir = Math.random() * 6.283; // the main thrust comes from one side
+    BX.hud.message(crit ? `Wave ${n}: a rift surge!` : `Wave ${n}`, { color: '#ff9a6a', time: 4 });
+    if (Audio.ready) { Audio.tone({ freq: 196, gain: 0.12, decay: 1.2 }); Audio.tone({ freq: 147, gain: 0.1, decay: 1.6, delay: 0.25 }); }
+    BX.emit('horde', { type: 'wave', wave: n, score: this.score });
+  },
+  _spawnPoint(r0, r1) {
+    const w = Game.world;
+    for (let k = 0; k < 14; k++) {
+      const a = this.dir + (Math.random() - 0.5) * (k < 7 ? 2.2 : 6.283), r = r0 + Math.random() * (r1 - r0);
+      const x = Math.floor(this.center.x + Math.cos(a) * r), z = Math.floor(this.center.z + Math.sin(a) * r);
+      if (!w.isLoaded(x, z)) continue;
+      const s = Creatures.standable(w, x, z, this.center.y + 2, 18);
+      if (!s || T_KIND[s.below] === KIND.leaves || s.below === B.water) continue;
+      return V3(x + 0.5, s.y, z + 0.5);
+    }
+    return null;
+  },
+  _spawnOne(q) {
+    if (q.kind === 'creature') {
+      if (this.creatures.filter((c) => c.state !== 'dying').length >= ({ low: 14, medium: 18 }[Q.name] || 24)) return false;
+      const at = this._spawnPoint(30, 46); if (!at) return false;
+      const c = Creatures.spawn(q.type, at.x, at.y, at.z);
+      c.horde = true; c.health = c.spec.hp * (1 + 0.14 * (this.wave - 1)); c.state = 'chase';
+      this.creatures.push(c);
+      Effects.ember(V3(at.x, at.y + 1, at.z), [1, 0.4, 0.15]);
+    } else {
+      const at = this._spawnPoint(42, 58); if (!at) return false;
+      const cls = ['assault', 'assault', 'medic', 'support', 'engineer', 'recon'][Math.floor(Math.random() * 6)];
+      const s = Soldiers.spawn(2, cls, at, { era: this.era, yaw: Math.atan2(this.center.x - at.x, this.center.z - at.z) });
+      new Brain(s); s.horde = true; s.brain.home = at.clone();
+      s.brain.objective = this.center; s.brain.objectiveRun = true; s.brain.objectiveHold = false;
+      this.enemies.push(s);
+    }
+    return true;
+  },
+  _prey(c) {
+    const p = Game.player;
+    let best = p && !p.dead && p.mode === 'survival' ? BX.player : null, bd = best ? c.pos.distanceTo(p.pos) : 1e9;
+    for (const s of this.allies) { if (s.dead || s.inVehicle) continue; const d = c.pos.distanceTo(s.pos) * 1.15; if (d < bd) { bd = d; best = s; } }
+    return best;
+  },
+  fixed(dt) {
+    if (!this.active) { this._autoStart(); return; }
+    if (!Game.player || !Game.world) { this.stop(true); return; }
+    if (window.Battle && Battle.active) { this.stop(true); return; }
+    Game.time = 21.6; // the night holds
+    this.allies = this.allies.filter((s) => Soldiers.list.includes(s));
+    this.enemies = this.enemies.filter((s) => Soldiers.list.includes(s));
+    // creature deaths
+    for (let i = this.creatures.length - 1; i >= 0; i--) {
+      const c = this.creatures[i];
+      if (c.state === 'dying' && !c._counted) { c._counted = true; this.score += 50; this.kills++; }
+      if (!Creatures.list.includes(c)) { if (!c._counted) { c._counted = true; } this.creatures.splice(i, 1); }
+    }
+    // where the enemy is: allies watch that way
+    let sx = 0, sz = 0, n = 0;
+    for (const c of this.creatures) if (c.state !== 'dying') { sx += c.pos.x; sz += c.pos.z; n++; }
+    for (const s of this.enemies) if (!s.dead) { sx += s.pos.x; sz += s.pos.z; n++; }
+    this.threat = n ? (this.threat || V3()).set(sx / n, this.center.y, sz / n) : null;
+    if (this.state === 'build') {
+      this.timer -= dt;
+      if (this.timer <= 0) this._startWave();
+    } else if (this.state === 'wave') {
+      this.waveT += dt;
+      while (this.queue.length && this.queue[0].t <= this.waveT) { if (!this._spawnOne(this.queue[0])) { this.queue[0].t += 1.5; this.queue.sort((a, b) => a.t - b.t); break; } this.queue.shift(); }
+      const alive = this.creatures.filter((c) => c.state !== 'dying').length + this.enemies.filter((s) => !s.dead).length;
+      this.left = alive + this.queue.length;
+      // stragglers that wandered far are pulled back toward the camp
+      for (const s of this.enemies) if (!s.dead && s.brain) s.brain.objective = this.center;
+      if (this.left === 0) {
+        const bonus = 250 * this.wave; this.score += bonus;
+        BX.hud.message(`Wave ${this.wave} cleared  +${bonus}`, { color: '#bfe6a0', time: 4 });
+        BX.emit('horde', { type: 'cleared', wave: this.wave, score: this.score });
+        if (window.Shop) Shop.award('capture');
+        this.state = 'build'; this.timer = this.cfg.buildTime;
+        this._loadout(false); this._topAllies();
+      }
+    } else if (this.state === 'over') return;
+    if (this.state !== 'over' && this._respawnT !== undefined) { this._respawnT -= dt; if (this._respawnT <= 0) { this._respawnT = undefined; this._respawn(); } }
+  },
+  _playerDied() {
+    this.lives--;
+    Game.releaseMouse();
+    if (this.lives <= 0) { this._over(); return; }
+    BX.hud.message(`You fell. ${this.lives} ${this.lives === 1 ? 'life' : 'lives'} left.`, { color: '#ffb08a', time: 4 });
+    this._respawnT = 4;
+  },
+  _respawn() {
+    const p = Game.player; if (!p) return;
+    p.spawn.copy(this.center); p.respawn();
+    if (Game.state === 'dead' || Game.state === 'playing') { Game.state = 'playing'; UI.clearLayer(); UI.screen = null; UI.setHUD(true); Game.captureMouse(); }
+  },
+  _over() {
+    this.state = 'over';
+    const KEY = 'bfx.horde.best', best = Math.max(+(localStorage.getItem(KEY) || 0), this.score);
+    try { localStorage.setItem(KEY, String(best)); } catch (e) { /* storage unavailable */ }
+    BX.emit('horde', { type: 'over', wave: this.wave, score: this.score });
+    if (window.Shop) Shop.award('loss');
+    const html = `<h1>The camp has fallen</h1><p class="sub">You held out to wave ${this.wave}.</p>
+      <table class="bxb-board"><tr><th>Score</th><th>Enemies beaten</th><th>Waves cleared</th><th>Best score</th></tr><tr class="me"><td>${this.score}</td><td>${this.kills}</td><td>${Math.max(0, this.wave - 1)}</td><td>${best}</td></tr></table>
+      <div class="row"><button data-a="leave">Leave</button><button class="go" data-a="again">Play again</button></div>`;
+    Battle._overlay(html, (a) => {
+      Battle._closeOverlay();
+      const p = Game.player;
+      const at = this.center.clone();
+      this.stop(false);
+      if (p) { p.spawn.copy(at); p.respawn(); Game.begin ? Game.begin() : null; }
+      if (a === 'again') this.start();
+    });
+  },
+  // ---------------------------------------------------------------- HUD
+  _css() {
+    const css = document.createElement('style');
+    css.textContent = `
+.hdx { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); display: none; gap: 18px; align-items: center; padding: 8px 18px; border-radius: 12px; background: rgba(14,18,22,.6); border: 1px solid rgba(255,255,255,.1); backdrop-filter: blur(6px); font-size: 14px; color: #eef0ec; }
+.hdx div { display: flex; flex-direction: column; align-items: center; min-width: 64px; }
+.hdx b { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.hdx span { color: #aab4b4; font-size: 12.5px; }
+.hdx .w b { color: #ffb08a; }
+.hdx-sub { position: absolute; left: 50%; top: 74px; transform: translateX(-50%); padding: 6px 14px; border-radius: 10px; background: rgba(14,18,22,.58); font-size: 13.5px; color: #e8e0c0; display: none; text-align: center; }
+`;
+    document.head.appendChild(css);
+  },
+  _hud(on) {
+    if (!this.hudEl) {
+      this.hudEl = BX.hud.panel('hdx'); this.hudEl.className = 'hdx';
+      this.hudEl.innerHTML = '<div class="w"><b class="wv"></b><span>wave</span></div><div><b class="lf"></b><span>left</span></div><div><b class="sc"></b><span>score</span></div><div><b class="lv"></b><span>lives</span></div><div><b class="al"></b><span>allies</span></div>';
+      this.subEl = BX.hud.panel('hdx-sub'); this.subEl.className = 'hdx-sub';
+    }
+    this.hudEl.style.display = on ? 'flex' : 'none'; this.subEl.style.display = on ? 'block' : 'none';
+  },
+  update() {
+    if (!this.active || !this.hudEl) return;
+    const allies = this.allies.filter((s) => !s.dead).length;
+    const t = Math.max(0, Math.ceil(this.timer || 0));
+    const key = [this.wave, this.left, this.score, this.lives, allies, this.state, t].join('|');
+    if (key === this._hk) return; this._hk = key;
+    const q = (c, v) => { this.hudEl.querySelector(c).textContent = v; };
+    q('.wv', this.wave || '-'); q('.lf', this.state === 'wave' ? this.left : 0); q('.sc', this.score); q('.lv', this.lives); q('.al', allies);
+    this.subEl.textContent = this.state === 'build' ? `Build time ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}. Fortify the camp. Press N for the next wave.` : this.state === 'wave' ? 'Hold the camp' : '';
+    this.subEl.style.display = this.state === 'over' ? 'none' : 'block';
+  },
+};
+BX.register(HordeMode);
+
 // ─── 70_ui.js ───
 // ================================================================ interface: title, HUD, inventory screens, menus
 const el = (tag, cls, parent, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; if (parent) parent.appendChild(e); return e; };
@@ -22888,6 +23588,7 @@ const UI = {
       ['conquest', 'survival', 'Conquest', 'Capture and hold the flags'],
       ['tdm', 'survival', 'Team deathmatch', 'Two factions, first to the score'],
       ['buildbattle', 'survival', 'Build and Battle', 'Fortify first, then fight'],
+      ['horde', 'survival', 'Horde', 'Hold the camp against waves of the night'], // BX: Horde mode (69_horde.js)
     ];
     const segEls = [];
     for (const [m, mode, label, sub] of matches) {

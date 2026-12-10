@@ -184,6 +184,7 @@ const UI = {
       ['conquest', 'survival', 'Conquest', 'Capture and hold the flags'],
       ['tdm', 'survival', 'Team deathmatch', 'Two factions, first to the score'],
       ['buildbattle', 'survival', 'Build and Battle', 'Fortify first, then fight'],
+      ['horde', 'survival', 'Horde', 'Hold the camp against waves of the night'], // BX: Horde mode (69_horde.js)
     ];
     const segEls = [];
     for (const [m, mode, label, sub] of matches) {
