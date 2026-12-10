@@ -18781,10 +18781,10 @@ const Collapse = {
 BX.register(Collapse);
 
 // vehicles' own blasts route through BX.explode (VEH.explode checks for it); a world reset clears everything here
-{
+BX.register({ name: 'combat-reset', init() {
   const dispose0 = Game.disposeWorld;
   Game.disposeWorld = function () { for (const s of [Ballistics, Explosions, Fire, Collapse]) { try { s.reset(); } catch (e) { /* not ready yet */ } } if (window.Soldiers) try { Soldiers.reset(); } catch (e) { /* not ready */ } if (window.Battle) try { Battle.stop(true); } catch (e) { /* not ready */ } return dispose0.call(this); };
-}
+} });
 
 // ─── 62c_gunkit.js ───
 // ================================================================ gun kit: procedural weapon models, hands and sleeves
