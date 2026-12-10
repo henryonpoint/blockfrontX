@@ -35,7 +35,7 @@ const Shop = {
     this.load();
     this._css();
     addEventListener('keydown', (e) => {
-      if (e.code === 'Escape' && this.ov) { this.close(); return; }
+      if (e.code === 'Escape' && this.ov) { e.stopImmediatePropagation(); this.close(); return; } // Escape closes the shop without also pausing
       if (e.code !== 'KeyB' || e.repeat) return;
       if (this.ov) { this.close(); return; }
       if (Game.state === 'playing' && Game.player && !BX.input.claimed) this.open();
