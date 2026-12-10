@@ -4706,10 +4706,32 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
     const il = 1 / (Math.hypot(n[0], n[1], n[2]) || 1);
     return { c: [c[0] / w, c[1] / w, c[2] / w], n: [n[0] * il, n[1] * il, n[2] * il] };
   };
+  // BX: steep natural ground (cliffs, crags, crater walls) becomes a continuous sloped surface instead of
+  // cell-sized stair steps; flat ground keeps ASHLAR's blocky look
+  const sm = new Uint8Array(P * P);
+  for (let k = P; k < P * P - P; k++) if (surf[k] && !stL[k] && hs[k] > SEA + 2 && surf[k].slope > 1.1 && !(colsL[k].urban > 0.3)) sm[k] = 1;
+  const ch = (i, j) => { const b = j * P + i; return (Math.max(hs[b], SEA) + Math.max(hs[b - 1], SEA) + Math.max(hs[b - P], SEA) + Math.max(hs[b - P - 1], SEA)) * 0.25; };
   for (let j = M; j < N + M; j++) for (let i = M; i < N + M; i++) {
     const idx = j * P + i, c = colsL[idx];
     const x = (i - M) * cell, z = (j - M) * cell;
     const top = hs[idx];
+    if (sm[idx]) {
+      const s = surf[idx];
+      const a = corner(i, j + 1), b = corner(i + 1, j + 1), d = corner(i + 1, j), e = corner(i, j);
+      const ya = ch(i, j + 1), yb = ch(i + 1, j + 1), yd = ch(i + 1, j), ye = ch(i, j);
+      quadL([[x, ya, z + cell], [x + cell, yb, z + cell], [x + cell, yd, z], [x, ye, z]], [a.n, b.n, d.n, e.n], [a.c, b.c, d.c, e.c], 0, s.layer);
+      const rockId = gen.strata(Math.floor(x0 + x + cell / 2), Math.floor(top - 6), Math.floor(z0 + z + cell / 2), c), rl = BLOCKS[rockId].layers[2], rc = colors[rl] || s.col;
+      const edges = [[idx + 1, [1, 0, 0], [x + cell, z + cell], [x + cell, z], yb, yd, i === N + M - 1], [idx - 1, [-1, 0, 0], [x, z], [x, z + cell], ye, ya, i === M],
+        [idx + P, [0, 0, 1], [x, z + cell], [x + cell, z + cell], ya, yb, j === N + M - 1], [idx - P, [0, 0, -1], [x + cell, z], [x, z], yd, ye, j === M]];
+      for (const [ni, n, p0, p1, y0, y1, edgeI] of edges) {
+        if (sm[ni] && !edgeI) continue;
+        let bot = Math.min(hs[ni] <= SEA ? SEA - 1 : hs[ni], y0, y1);
+        if (edgeI) bot = Math.min(bot, Math.min(y0, y1) - cell * 1.5);
+        if (bot >= Math.max(y0, y1) - 0.01) continue;
+        quadL([[p0[0], bot, p0[1]], [p1[0], bot, p1[1]], [p1[0], y1, p1[1]], [p0[0], y0, p0[1]]], [n], [rc], 0, rl);
+      }
+      continue;
+    }
     const WLc = c.wl > SEA ? c.wl : SEA; // BX: raised lakes (the dam reservoir) show their water far away too
     if (top <= WLc && !stL[idx]) {
       const frozen = c.temp < -0.3 && c.h > SEA - 5;
@@ -4730,6 +4752,10 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
     const sn = [snorm[idx * 3], snorm[idx * 3 + 1], snorm[idx * 3 + 2]];
     for (const [ni, n] of nbs) {
       let low = hs[ni] <= SEA ? SEA - 1 : hs[ni];
+      if (sm[ni]) { // BX: meet the sloped neighbour's edge
+        const ea = n[0] === 1 ? [ch(i + 1, j), ch(i + 1, j + 1)] : n[0] === -1 ? [ch(i, j), ch(i, j + 1)] : n[2] === 1 ? [ch(i, j + 1), ch(i + 1, j + 1)] : [ch(i, j), ch(i + 1, j)];
+        low = Math.min(low, ea[0], ea[1]);
+      }
       const edgeI = (n[0] === 1 && i === N + M - 1) || (n[0] === -1 && i === M) || (n[2] === 1 && j === N + M - 1) || (n[2] === -1 && j === M);
       if (edgeI) low = Math.min(low, top - cell * 1.5);
       if (low >= top) continue;
