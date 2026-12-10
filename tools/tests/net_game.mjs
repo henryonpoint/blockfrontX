@@ -8,23 +8,27 @@ export default async ({ page, url, ready, logs }) => {
   B.on('console', (m) => { const t = m.text(); if (!/X3595|X4000/.test(t)) logs.push('[B ' + m.type() + '] ' + t.slice(0, 600)); });
   B.on('pageerror', (e) => logs.push('[B pageerror] ' + e.message + '\n' + (e.stack || '').slice(0, 600)));
   const q = process.env.Q || 'test=1&preset=low&net=local&netsim=150,5';
-  const ev = (pg, js) => pg.evaluate(`(async()=>{ const A = window.__ashlar, G = A.Game; const wait=(ms)=>new Promise(r=>setTimeout(r,ms)); ${js} })()`);
+  const ev = (pg, js) => pg.evaluate(`(async()=>{ const A = window.__ashlar, G = A.Game, NET = A.NET, BX = A.BX, NetSync = window.NetSync, Remotes = window.Remotes, VEH = window.VEH, NetChat = window.NetChat, Cheats = window.Cheats; const wait=(ms)=>new Promise(r=>setTimeout(r,ms)); ${js} })()`);
   const results = [];
   const check = (name, ok, extra) => { results.push([name, !!ok]); console.log((ok ? '  PASS ' : '  FAIL ') + name + (extra !== undefined ? '  ' + JSON.stringify(extra) : '')); };
   const until = async (pg, expr, ms, label) => { const t0 = Date.now(); for (;;) { const v = await ev(pg, 'return (' + expr + ')'); if (v) return v; if (Date.now() - t0 > ms) { console.log('  timeout waiting for ' + label); return false; } await new Promise((r) => setTimeout(r, 400)); } };
 
-  await Promise.all([page.goto(url(q)), B.goto(url(q))]);
-  await Promise.all([ready(), B.waitForFunction(() => window.__ready === true || window.__fatal, null, { timeout: 240000 })]);
+  const rd = (pg) => pg.waitForFunction(() => window.__ready === true || window.__fatal, null, { timeout: 400000 });
+  await page.goto(url(q)); await rd(page);
+  await B.goto(url(q)); await rd(B);
   console.log('both pages booted');
   // host in A, join in B
   const code = await ev(page, 'const c = await NetSync.hostGame({ name: "Alpha test", area: "heartlands", mode: "creative", max: 4, pub: false, cheats: true, seed: 4242 }); NET.setMe({ name: "Alice", team: 1, ready: true }); return c;');
   check('host created a room', /^[A-Z0-9]{4}$/.test(code), code);
   const joined = await ev(B, `try { await NetSync.join(${JSON.stringify(code)}); NET.setMe({ name: "Bob", team: 2, ready: true }); return true; } catch (e) { return String(e.message); }`);
   check('client joined by code', joined === true, joined);
+  if (joined !== true) { const dump = 'return JSON.stringify({kind: NET.busKind, cfg: NET.cfg.transport, code: NET.code, host: NET.isHost, active: NET.active, myId: NET.myId, status: NET.status, note: NET.note, stats: NET.stats, peers: NET.peers.size})'; console.log('A ' + await ev(page, dump)); console.log('B ' + await ev(B, dump)); }
   check('roster shows two players on the host', await until(page, 'NET.peers.size === 2', 15000, 'roster'));
   // start
   await ev(page, 'NetSync.startMatch(); return 1');
-  check('both enter the match', (await until(page, 'NetSync.inMatch && G.state === "playing"', 200000, 'A playing')) && (await until(B, 'NetSync.inMatch && G.state === "playing"', 200000, 'B playing')));
+  const bothIn = (await until(page, 'NetSync.inMatch && G.state === "playing"', 150000, 'A playing')) && (await until(B, 'NetSync.inMatch && G.state === "playing"', 200000, 'B playing'));
+  check('both enter the match', bothIn);
+  if (!bothIn) { const dump = 'return JSON.stringify({state: G.state, starting: G.starting, active: NetSync.active, netActive: NET.active, nsHost: NetSync.isHost, netHost: NET.isHost, netStatus: NET.status, note: NET.note, inMatch: NetSync.inMatch, joining: NetSync.joining, phase: NET.phase, hasPlayer: !!G.player, stats: NET.stats, err: window.__lastError || null})'; console.log('A ' + await ev(page, dump)); console.log('B ' + await ev(B, dump)); console.log(logs.slice(-12).join('\n')); process.exit(1); }
   await new Promise((r) => setTimeout(r, 4000));
   check('host sees client as live', await until(page, 'NetSync.live.size === 1', 20000, 'live'));
   // spread them so avatars are visible, make the world quiet

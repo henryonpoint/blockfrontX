@@ -16325,7 +16325,7 @@ const NET = {
     this.setStatus('joining', 'Looking for room ' + code + '...');
     const ok = await new Promise((res) => {
       this._joinRes = res; this._helloT = 0;
-      setTimeout(() => { if (this._joinRes === res) { this._joinRes = null; res('No room ' + code + ' answered. Check the code, and that you use the same connection type as the host.'); } }, 9000);
+      setTimeout(() => { if (this._joinRes === res) { this._joinRes = null; res('No room ' + code + ' answered. Check the code, and that you use the same connection type as the host.'); } }, 20000);
     });
     if (ok !== true) { this.leave(); this.setStatus('failed', ok); throw new Error(ok); }
     return true;
@@ -16990,6 +16990,7 @@ const NetSync = {
   },
   leave() {
     if (!this.active && !NET.active) return;
+    console.warn('[net] leaving the room', String(new Error().stack).split('\n').slice(2, 5).join(' | '));
     this.cleanup();
     NET.leave();
   },

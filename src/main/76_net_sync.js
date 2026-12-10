@@ -53,6 +53,7 @@ const NetSync = {
   },
   leave() {
     if (!this.active && !NET.active) return;
+    console.warn('[net] leaving the room', String(new Error().stack).split('\n').slice(2, 5).join(' | '));
     this.cleanup();
     NET.leave();
   },
@@ -801,7 +802,7 @@ const NetSync = {
       if (o.phase === 'playing' && !this.inMatch) this.requestState();
     });
     NET.on('phase', (ph) => { if (ph === 'playing' && !NET.isHost && !this.inMatch) this.requestState(); });
-    NET.on('host', (on2) => { if (on2) { this.isHost = true; this.nid = NET.joinOrder; if (this.inMatch) this.becomeHost(); } });
+    NET.on('host', (on2) => { if (on2) { this.isHost = true; this.nid = NET.joinOrder; if (this.inMatch) this.becomeHost(); } else this.isHost = false; });
     NET.on('hostchange', () => { if (this.inMatch && !NET.isHost) { this.isHost = false; this.joining = false; this.pendingAcks = 0; setTimeout(() => this.requestState(), 600 + Math.random() * 400); } });
     NET.on('left', () => { if (this.active) this.cleanup(); });
     BX.on('edit', (e) => this.localEdit(e));
