@@ -169,6 +169,7 @@ VPhys.wheeled = {
       } else s.lastMark = null;
     }
     if (d.phys === 'tracked') { v.look.trackL = st.trackL || 0; v.look.trackR = st.trackR || 0; }
+    if (v.roadNodes.length) for (const n of v.roadNodes) { const s = n.w.side < 0 ? (st.trackL || v.look.trackL || 0) : (st.trackR || v.look.trackR || 0); n.m.rotation.x = n.sm.rotation.x = -s / n.w.r * (n.w.x < 0 ? -1 : 1); }
     else if (d.halfTrack) { const sp = v.vel.dot(v.fwd(_v2)) * dt; v.look.trackL += sp; v.look.trackR += sp; }
     v.look.dirt = Math.min(0.9, v.look.dirt + (v.speed > 3 ? dt * 0.002 : 0));
     // exhaust puffs at idle and under load

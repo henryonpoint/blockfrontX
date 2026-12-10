@@ -160,6 +160,16 @@ class Vehicle {
       this.root.add(node.g); this.sroot.add(node.s);
       this.wheelNodes.push(node);
     }
+    // road wheels of tracked vehicles: one shared unit wheel geometry, scaled per wheel, spun from the track speed
+    this.roadNodes = [];
+    if (M.roadWheel) for (const w of this.def.wheels) {
+      if (!w.road) continue;
+      const m = new THREE.Mesh(M.roadWheel.full, VMat.mat); m.userData.full = M.roadWheel.full; m.userData.lod = M.roadWheel.lod; VMat.bindMesh(m, this.look, V3(w.x, w.y, w.z));
+      const sm = new THREE.Mesh(M.roadWheel.lod, VMat.shadowMat);
+      for (const o of [m, sm]) { o.position.set(w.x, w.y, w.z); o.scale.setScalar(w.r); if (w.x < 0) o.rotation.y = Math.PI; }
+      this.root.add(m); this.sroot.add(sm); this.meshes.push(m);
+      this.roadNodes.push({ m, sm, w });
+    }
     // instrument needles over every dial the model registered
     this.needles = (M.gauges || []).map((gd) => {
       const m = new THREE.Mesh(VEH._needleFor(gd.r), VMat.mat); VMat.bindMesh(m, this.look);
@@ -251,6 +261,7 @@ const VEH = {
     const out = { body: src.vb.build(), parts: {}, wheel: null, src };
     for (const [k, p] of Object.entries(src.parts || {})) out.parts[k] = { built: p.vb.build(), at: p.at, parent: p.parent };
     if (src.wheels && !def.wheels) def.wheels = src.wheels;
+    if (src.wheels && src.wheels.some((w) => w.road)) { const rv = new VB(); vRoadWheel(rv, 1); out.roadWheel = rv.build(); }
     if (src.wheels && src.wheels.length) {
       const wv = new VB();
       if (src.wheelFn) src.wheelFn(wv); else if (src.meshWheels) meshWheelModel(wv, src.wheelR, src.wheelW); else if (!src.tracked) wheelModel(wv, src.wheelR || 0.4, src.wheelW || 0.25, {});

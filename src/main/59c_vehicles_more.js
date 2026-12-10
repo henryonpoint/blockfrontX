@@ -9,9 +9,9 @@ function vRunningGear(vb, o) {
   const wheels = [];
   for (let i = 0; i < n; i++) {
     const z = lerp(z0, z1, i / (n - 1));
-    vb.lathe([[r, -0.13], [r, 0.13]], 16, { kind: VK.tyre, py: 0 }, [tx, H + 0.02, z], [0, Math.PI / 2, 0]);
-    for (const e of [-1, 1]) vb.lathe([[r * 0.84, e * 0.135], [r * 0.34, e * 0.15], [0.001, e * 0.165]], 12, { kind: VK.paint, py: -1 }, [tx, H + 0.02, z], [0, Math.PI / 2, 0]);
-    wheels.push({ x: tx, y: H + 0.02, z, r, w: half * 2, steer: 0, drive: 1, side: s });
+    // road wheels spin as separate meshes (see roadWheels), unless the caller wants them drawn into the hull
+    if (o.static) vRoadWheel(vb, r, [tx, H + 0.02, z]);
+    wheels.push({ x: tx, y: H + 0.02, z, r, w: half * 2, steer: 0, drive: 1, side: s, road: !o.static });
   }
   const zf = z0 - r * 1.6, zr = z1 + r * 1.5;
   vb.lathe([[r, -0.12], [r, 0.12]], 12, { kind: VK.steel, color: [0.2, 0.2, 0.19] }, [tx, H + r * 1.3, zf], [0, Math.PI / 2, 0]);
@@ -34,6 +34,12 @@ function vRunningGear(vb, o) {
     acc += len;
   }
   return wheels;
+}
+// one rubber-rimmed road wheel with dished hubs, axle along X
+function vRoadWheel(vb, r, c = [0, 0, 0]) {
+  vb.lathe([[r, -0.13], [r, 0.13]], 16, { kind: VK.tyre, py: 0 }, c, [0, Math.PI / 2, 0]);
+  for (const e of [-1, 1]) vb.lathe([[r * 0.84, e * 0.135], [r * 0.34, e * 0.15], [0.001, e * 0.165]], 12, { kind: VK.paint, py: -1 }, c, [0, Math.PI / 2, 0]);
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; vb.box([0.16, Math.cos(a) * r * 0.55, Math.sin(a) * r * 0.55], [0.012, 0.025, 0.025], { kind: VK.steel, color: [0.3, 0.3, 0.28], detail: true }); }
 }
 // a gun tube with a muzzle brake along -Z from the origin
 function vGunTube(vb, len, r, o = {}) {
