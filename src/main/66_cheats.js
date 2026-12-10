@@ -1,0 +1,423 @@
+// ================================================================ cheat console: god mode, vehicles, weapons, teleport, time, a command line
+// Open with the backquote key (the key left of 1) or the CHEATS button on touch screens. Solo, cheats always work.
+// Online, the host decides with the "Allow cheats" switch (NetSync.cheatsAllowed, sent to everyone).
+//
+// Public API (window.Cheats, window.CHEATS, window.BX.cheats):
+//   Cheats.open() / close() / toggle()      the panel
+//   Cheats.run(line) -> string              run one typed command ("help" lists them)
+//   Cheats.allowed()                        true when cheats may be used right now
+//   BX.cheats.flags                         { god, ammo, money, fly }, BX.cheatFlag(name) reads them
+//   BX.cheats.mods                          { speed, jump, gravity } multipliers read by Player (see cheatMod below)
+//   Cheats.teleport(x, z, y?)               move the player (leaves a vehicle first, waits for the chunk to load)
+//   Cheats.dropVehicle(type)                spawn next to the player (online the host makes it for everyone)
+//   Cheats.areas()                          [{id, name, x, z}] centres of the areas for the current seed
+//   window.CHEATS = { list: Map(name -> {desc, fn}), add(name, desc, fn) }   the combat agent registers commands here;
+//       fn(args: string[]) may return a string that is shown in the console. They appear in the panel and on the command line.
+// Other systems can read the flags: BX.cheatFlag('ammo') means "never run out of ammo", BX.cheatFlag('money') "never short of money".
+// Weapons, when it exists: Weapons.list (array, Map or object of {id, name}) and Weapons.give(id); Weapons.refill() is called each tick under endless ammo.
+
+// the multipliers read by Player.update (one hook line each there); 1 when the console is not active
+function cheatMod(name) { return window.BX && BX.cheats ? BX.cheats.mods[name] || 1 : 1; }
+
+// the area table (centres follow the seed). The shared source also runs here so this works whatever else is exported.
+let _areaSrc = null;
+function areaTable(seed) {
+  try {
+    if (window.Areas && typeof Areas.list === 'function') { const l = Areas.list(seed); if (l && l.length) return l; }
+    if (!_areaSrc) _areaSrc = new Function(SHARED_SRC + '\nreturn { AREAS, buildAreas };')();
+    return _areaSrc.buildAreas(seed >>> 0).filter((a) => !a.world).map((a) => ({ id: a.id, name: a.name, x: a.x, z: a.z }));
+  } catch (e) { return [{ id: 'heartlands', name: 'The Heartlands', x: 0, z: 0 }]; }
+}
+
+const Cheats = {
+  flags: { god: false, ammo: false, money: false, fly: false },
+  mods: { speed: 1, jump: 1, gravity: 1 },
+  slow: 1, opened: false, built: false, pending: null, root: null, els: {},
+  CSS: `
+.bxc { position: fixed; inset: 0; z-index: 40; display: none; align-items: center; justify-content: center; background: rgba(5, 8, 11, .5); backdrop-filter: blur(3px); font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: #eef0ec; user-select: none; -webkit-user-select: none; }
+.bxc.show { display: flex; }
+.bxc-box { width: min(880px, 95vw); max-height: 90vh; overflow: auto; background: rgba(14, 18, 22, .88); border: 1px solid rgba(255, 255, 255, .12); border-radius: 14px; padding: 18px 22px 20px; box-shadow: 0 20px 70px #000a; backdrop-filter: blur(10px); }
+.bxc-head { display: flex; align-items: baseline; gap: 12px; }
+.bxc-head h2 { font: 600 20px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; letter-spacing: .02em; text-transform: none; margin: 0; }
+.bxc-head .sub { flex: 1; font-size: 12.5px; color: #9aa6aa; }
+.bxc h3 { font: 600 11.5px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #d9b778; margin: 16px 0 7px; }
+.bxc-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.bxc button { font: 500 13.5px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: #eef0ec; background: rgba(36, 44, 54, .8); border: 1px solid rgba(255, 255, 255, .13); border-radius: 8px; padding: 7px 12px; cursor: pointer; transition: background .12s, border-color .12s; }
+.bxc button:hover { background: rgba(58, 70, 86, .9); }
+.bxc button.on { background: rgba(46, 125, 74, .85); border-color: #5fcf8a; }
+.bxc button.off { opacity: .4; cursor: default; }
+.bxc button.close { margin-left: auto; }
+.bxc label { font-size: 12.5px; color: #b8c2c8; display: inline-flex; align-items: center; gap: 6px; }
+.bxc input[type=text] { width: 100%; padding: 10px 12px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, .16); background: rgba(6, 9, 12, .8); color: #eef0ec; font: 500 14.5px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; outline: none; user-select: text; -webkit-user-select: text; }
+.bxc input[type=text]:focus { border-color: #d9b778; }
+.bxc input[type=range] { width: 150px; }
+.bxc-out { margin-top: 7px; min-height: 20px; color: #9fe0b0; font-size: 13px; white-space: pre-wrap; }
+.bxc-warn { margin-top: 8px; color: #ffb4a8; font-size: 13px; }
+.bxc-tag { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); padding: 3px 11px; border-radius: 999px; background: rgba(14, 18, 22, .6); border: 1px solid rgba(217, 183, 120, .5); color: #f3dfb0; font-size: 12px; letter-spacing: .06em; display: none; }
+`,
+
+  // ---------------------------------------------------------------- rules
+  net() { return !!(window.NetSync && NetSync.active); },
+  allowed() { return !this.net() || !!NetSync.cheatsAllowed; },
+  need() { if (this.allowed()) return true; this.say('Cheats are off in this online game. The host can turn them on.', true); return false; },
+  say(t, bad) { if (this.els.out) { this.els.out.textContent = t; this.els.out.style.color = bad ? '#ffb4a8' : '#9fe0b0'; } if (!this.opened && window.UI && UI.toast) UI.toast(t); },
+  emit(name, arg) { BX.emit('cheat', name, arg); },
+
+  // ---------------------------------------------------------------- toggles
+  setFlag(name, on) {
+    if (!this.need()) return false;
+    this.flags[name] = on === undefined ? !this.flags[name] : !!on;
+    if (name === 'fly' && Game.player) { Game.player.flying = this.flags.fly; Game.player.vel.y = 0; }
+    this.emit(name, this.flags[name]);
+    this.refresh();
+    return true;
+  },
+  setMod(name, v) { if (!this.need()) return; this.mods[name] = v; this.emit(name, v); this.refresh(); },
+  setSlow(v) {
+    if (this.net()) { this.say('Slow motion is only for solo play.', true); return; }
+    if (!this.need()) return;
+    this.slow = v; BX.timeScale = v; this.emit('slow', v); this.refresh();
+  },
+  heal() { if (!this.need()) return; const p = Game.player; if (p) { p.health = 20; p.hunger = 20; p.air = 10; p.dead = false; } this.emit('heal'); this.say('Healed'); },
+
+  // ---------------------------------------------------------------- teleport
+  teleport(x, z, y) {
+    if (!this.need()) return false;
+    const p = Game.player; if (!p) return false;
+    if (window.VEH && VEH.seated) VEH.exit(true);
+    x = Math.round(x); z = Math.round(z);
+    const w = Game.world;
+    if (y !== undefined && isFinite(y)) { p.pos.set(x + 0.5, y, z + 0.5); p.vel.set(0, 0, 0); p.peakY = null; this.pending = null; }
+    else {
+      const h = Math.max(SEA, w.gen.col(x, z).h);
+      p.pos.set(x + 0.5, h + 3, z + 0.5); p.vel.set(0, 0, 0); p.peakY = null;
+      this.pending = { x, z, t: 0 };
+    }
+    this.emit('teleport', [x, z]);
+    this.say('Teleported to ' + x + ', ' + z);
+    return true;
+  },
+  // wait for the chunk, then stand on solid ground
+  settle(dt) {
+    const P = this.pending; if (!P) return;
+    const p = Game.player, w = Game.world;
+    P.t += dt;
+    if (!p || !w) { this.pending = null; return; }
+    if (w.isLoaded(P.x, P.z)) { p.pos.copy(Game.safeStand(P.x, P.z)); p.vel.set(0, 0, 0); p.peakY = null; this.pending = null; }
+    else { p.vel.set(0, 0, 0); p.peakY = null; if (P.t > 40) this.pending = null; }
+  },
+  areas() { return areaTable(Game.world ? Game.world.seed : 0); },
+  goArea(id) {
+    if (!this.need()) return;
+    if (id === 'moon') {
+      if (window.Areas && typeof Areas.travel === 'function') { this.close(); Areas.travel('moon'); this.say('Off to the Moon'); }
+      else this.say('The Moon is not in this build yet.', true);
+      return;
+    }
+    const a = this.areas().find((q) => q.id === id);
+    if (!a) { this.say('No area called ' + id, true); return; }
+    this.teleport(a.x, a.z);
+  },
+  players() { return window.NetSync && NetSync.active ? NetSync.players() : []; },
+  findPlayer(name) { const n = String(name || '').toLowerCase(); return this.players().find((q) => q.name.toLowerCase().startsWith(n)); },
+  goPlayer(q) { if (q && q.pos) this.teleport(q.pos.x + 2, q.pos.z + 2, q.pos.y + 0.2); },
+  bringPlayer(q) {
+    if (!this.need() || !q) return;
+    const p = Game.player;
+    NetSync.cheatCmd('bring', [q.id, p.pos.x + 2, p.pos.y + 0.2, p.pos.z + 2]);
+    this.say('Bringing ' + q.name + ' to you');
+  },
+
+  // ---------------------------------------------------------------- vehicles
+  vehicleTypes() {
+    if (!window.VEH) return [];
+    return Object.keys(VEH.types).map((k) => ({ id: k, name: VEH.types[k].name || k, phys: VEH.types[k].phys }));
+  },
+  // a safe spot a few steps in front of the player; boats look for open water nearby
+  spawnSpot(type) {
+    const p = Game.player, w = Game.world, def = VEH.types[type], phys = def.phys;
+    const d = p.lookDir(); d.y = 0; if (d.lengthSq() < 1e-4) d.set(0, 0, -1); d.normalize();
+    const dist = phys === 'plane' ? 24 : phys === 'rocket' || phys === 'boat' ? 16 : 9;
+    let x = p.pos.x + d.x * dist, z = p.pos.z + d.z * dist, y = null;
+    const waterTop = (qx, qz) => { for (let yy = WORLD_H - 1; yy > 0; yy--) { const id = w.getId(Math.floor(qx), yy, Math.floor(qz)); if (id === B.water) return yy; if (T_SOLID[id] && T_KIND[id] !== KIND.leaves) return -1; } return -1; };
+    if (phys === 'boat') {
+      let best = null, bd = 1e9;
+      for (let r = 6; r <= 70; r += 6) for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * 6.283, qx = p.pos.x + Math.cos(a) * r, qz = p.pos.z + Math.sin(a) * r;
+        if (!w.isLoaded(Math.floor(qx), Math.floor(qz))) continue;
+        let deep = true; for (const [ox, oz] of [[4, 0], [-4, 0], [0, 4], [0, -4]]) if (waterTop(qx + ox, qz + oz) < 0) deep = false;
+        if (deep && r < bd) { bd = r; best = [qx, qz]; }
+      }
+      if (best) { x = best[0]; z = best[1]; const t = waterTop(x, z); y = t + 0.875 + (def.spawnY || 0) * 0.2; }
+    }
+    if (y === null) y = w.surfaceY(Math.floor(x), Math.floor(z)) + 1 + (def.spawnY || 0.5) + (phys === 'heli' || phys === 'plane' ? 0.2 : 0);
+    return { x, y, z, yaw: p.yaw, water: phys === 'boat' && bd < 1e9 };
+  },
+  dropVehicle(type) {
+    if (!window.VEH || !VEH.types[type]) { this.say('No vehicle called ' + type, true); return null; }
+    if (!this.need() || !Game.player) return null;
+    const s = this.spawnSpot(type);
+    this.emit('vehicle', type);
+    if (this.net()) { NetSync.cheatCmd('veh', [type, s.x, s.y, s.z, s.yaw]); this.say('Dropped a ' + VEH.types[type].name); return null; }
+    const v = VEH.spawn(type, [s.x, s.y, s.z], s.yaw);
+    this.say('Dropped a ' + VEH.types[type].name + (VEH.types[type].phys === 'boat' && !s.water ? ' (no water close by, so it is on land)' : ''));
+    return v;
+  },
+
+  // ---------------------------------------------------------------- weapons
+  weaponList() {
+    const W = window.Weapons || (typeof Weapons !== 'undefined' ? Weapons : null);
+    if (!W) return [];
+    let l = W.list || W.defs || W.types || W.all;
+    if (typeof l === 'function') l = l.call(W);
+    if (!l) return [];
+    const out = [];
+    const norm = (k, v) => out.push({ id: v && (v.id || v.key) || k, name: v && v.name || String(k) });
+    if (l instanceof Map) l.forEach((v, k) => norm(k, v)); else if (Array.isArray(l)) l.forEach((v, i) => norm(typeof v === 'string' ? v : i, typeof v === 'string' ? { name: v, id: v } : v)); else Object.keys(l).forEach((k) => norm(k, l[k]));
+    return out;
+  },
+  give(id) {
+    if (!this.need()) return;
+    const W = window.Weapons || (typeof Weapons !== 'undefined' ? Weapons : null);
+    if (!W || typeof W.give !== 'function') { this.say('Weapons are not in this build yet.', true); return; }
+    const l = this.weaponList(), q = String(id).toLowerCase();
+    const hit = l.find((w) => String(w.id).toLowerCase() === q) || l.find((w) => w.name.toLowerCase().startsWith(q)) || l.find((w) => w.name.toLowerCase().includes(q));
+    W.give(hit ? hit.id : id);
+    this.emit('give', id);
+    this.say('You have the ' + (hit ? hit.name : id));
+  },
+  registry() { return window.CHEATS || (typeof CHEATS !== 'undefined' ? CHEATS : null); },
+
+  // ---------------------------------------------------------------- world
+  weather(kind) {
+    if (!this.need()) return;
+    if (!WEATHER[kind]) { this.say('Weather: ' + Object.keys(WEATHER).join(', '), true); return; }
+    if (this.net() && !NetSync.isHost) NetSync.cheatCmd('weather', [kind]); else Game.setWeather(kind, true);
+    this.say('Weather: ' + kind);
+  },
+  setTime(h) {
+    if (!this.need()) return;
+    h = ((h % 24) + 24) % 24;
+    if (this.net() && !NetSync.isHost) NetSync.cheatCmd('time', [h]); else Game.time = h;
+    this.say('The time is ' + Math.floor(h) + ':' + String(Math.floor((h % 1) * 60)).padStart(2, '0'));
+  },
+  // run on the host for requests that clients send (and on a solo player)
+  applyWorld(kind, a) {
+    if (kind === 'time') Game.time = ((+a[0] % 24) + 24) % 24;
+    else if (kind === 'weather') { if (WEATHER[a[0]]) Game.setWeather(a[0], true); }
+    else if (kind === 'veh') { if (window.VEH && VEH.types[a[0]]) VEH.spawn(a[0], [+a[1], +a[2], +a[3]], +a[4] || 0); }
+  },
+  spawnCreature(type) {
+    if (!this.need()) return;
+    if (!SPECIES[type]) { this.say('Creatures: ' + Object.keys(SPECIES).join(', '), true); return; }
+    const p = Game.player, d = p.lookDir(); d.y = 0; d.normalize();
+    const x = p.pos.x + d.x * 6, z = p.pos.z + d.z * 6;
+    Creatures.spawn(type, x, Game.world.surfaceY(Math.floor(x), Math.floor(z)) + 1, z);
+    this.say('A ' + SPECIES[type].name + ' appears');
+  },
+
+  // ---------------------------------------------------------------- command line
+  cmds: null,
+  buildCmds() {
+    const C = new Map(), me = this;
+    const add = (n, d, fn) => C.set(n, { desc: d, fn });
+    const onoff = (a) => (a === undefined ? undefined : /^(on|1|true|yes)$/i.test(a) ? true : /^(off|0|false|no)$/i.test(a) ? false : undefined);
+    add('help', 'list the commands', () => 'Commands: ' + [...C.keys(), ...(me.registry() ? [...me.registry().list.keys()] : [])].join(', '));
+    add('god', 'god mode [on|off]', (a) => (me.setFlag('god', onoff(a[0])) ? 'God mode ' + (me.flags.god ? 'on' : 'off') : ''));
+    add('ammo', 'endless ammo [on|off]', (a) => (me.setFlag('ammo', onoff(a[0])) ? 'Endless ammo ' + (me.flags.ammo ? 'on' : 'off') : ''));
+    add('money', 'endless money [on|off]', (a) => (me.setFlag('money', onoff(a[0])) ? 'Endless money ' + (me.flags.money ? 'on' : 'off') : ''));
+    add('cash', 'cash [amount]: add money', (a) => { if (!me.need()) return ''; const n = Math.min(1e7, Math.max(0, parseInt(a[0], 10) || 10000)); me.emit('cash', n); BX.money = (BX.money || 0) + n; return '+$' + n; });
+    add('heal', 'full health', () => { me.heal(); return ''; });
+    add('fly', 'fly mode [on|off] (Space up, C down)', (a) => (me.setFlag('fly', onoff(a[0])) ? 'Fly mode ' + (me.flags.fly ? 'on' : 'off') : ''));
+    add('speed', 'speed <1..10>: run faster', (a) => { me.setMod('speed', clamp(parseFloat(a[0]) || 1, 0.2, 10)); return 'Speed x' + me.mods.speed; });
+    add('jump', 'jump <1..8>: jump higher', (a) => { me.setMod('jump', clamp(parseFloat(a[0]) || 1, 0.3, 8)); return 'Jump x' + me.mods.jump; });
+    add('gravity', 'gravity <0.05..3>: 1 is normal', (a) => { me.setMod('gravity', clamp(parseFloat(a[0]) || 1, 0.05, 3)); return 'Gravity x' + me.mods.gravity; });
+    add('slow', 'slow <0.1..1>: slow motion', (a) => { me.setSlow(clamp(parseFloat(a[0]) || 1, 0.1, 1)); return ''; });
+    add('time', 'time <0..24>: hour of the day', (a) => { me.setTime(parseFloat(a[0])); return ''; });
+    add('weather', 'weather <clear|cloudy|rain|storm>', (a) => { me.weather((a[0] || '').toLowerCase()); return ''; });
+    add('give', 'give <weapon>', (a) => { me.give(a.join(' ')); return ''; });
+    add('weapons', 'list weapons', () => me.weaponList().map((w) => w.id).join(', ') || 'No weapons yet');
+    add('spawn', 'spawn <vehicle>: drop it next to you', (a) => { me.dropVehicle((a[0] || '').toLowerCase()); return ''; });
+    add('vehicles', 'list vehicles', () => me.vehicleTypes().map((v) => v.id).join(', '));
+    add('creature', 'creature <type>: spawn one', (a) => { me.spawnCreature((a[0] || '').toLowerCase()); return ''; });
+    add('tp', 'tp <x> <z>, tp <player>, or tp <area>', (a) => {
+      if (a.length >= 2 && !isNaN(+a[0]) && !isNaN(+a[1])) { me.teleport(+a[0], +a[1], a[2] !== undefined ? +a[2] : undefined); return ''; }
+      const ar = me.areas().find((q) => q.id === (a[0] || '').toLowerCase() || q.name.toLowerCase().startsWith((a[0] || '').toLowerCase()));
+      if (ar) { me.goArea(ar.id); return ''; }
+      if ((a[0] || '').toLowerCase() === 'moon') { me.goArea('moon'); return ''; }
+      const q = me.findPlayer(a[0]); if (q) { me.goPlayer(q); return ''; }
+      return 'No place or player called ' + (a[0] || '');
+    });
+    add('bring', 'bring <player> to you', (a) => { const q = me.findPlayer(a[0]); if (q) me.bringPlayer(q); else return 'No player called ' + (a[0] || ''); return ''; });
+    add('where', 'show your position', () => { const p = Game.player.pos; return 'x ' + p.x.toFixed(1) + '  y ' + p.y.toFixed(1) + '  z ' + p.z.toFixed(1); });
+    add('areas', 'list the area centres', () => me.areas().map((a) => a.id + ' ' + a.x + ' ' + a.z).join('\n'));
+    return C;
+  },
+  run(line) {
+    if (!this.cmds) this.cmds = this.buildCmds();
+    const parts = String(line || '').trim().split(/\s+/), c = (parts.shift() || '').toLowerCase();
+    if (!c) return '';
+    const own = this.cmds.get(c), reg = this.registry(), ext = reg && reg.list ? reg.list.get(c) : null;
+    let res = '';
+    try {
+      if (own) res = own.fn(parts);
+      else if (ext) { if (!this.need()) return ''; res = ext.fn(parts); }
+      else res = 'Unknown command. Type help';
+    } catch (e) { console.error(e); res = 'That did not work: ' + e.message; }
+    if (typeof res === 'string' && res) this.say(res);
+    return res || '';
+  },
+
+  // ---------------------------------------------------------------- panel
+  build() {
+    if (this.built) return; this.built = true;
+    const st = document.createElement('style'); st.textContent = this.CSS; document.head.appendChild(st);
+    const root = this.root = document.createElement('div'); root.className = 'bxc';
+    root.addEventListener('mousedown', (e) => { if (e.target === root) this.close(); });
+    root.addEventListener('keydown', (e) => { if (e.code === 'Escape' || e.code === 'Backquote') { e.preventDefault(); e.stopPropagation(); this.close(); return; } e.stopPropagation(); });
+    root.addEventListener('keyup', (e) => e.stopPropagation());
+    const box = this.box = document.createElement('div'); box.className = 'bxc-box'; root.appendChild(box);
+    document.body.appendChild(root);
+    this.tag = document.createElement('div'); this.tag.className = 'bxc-tag'; BX.hud.root.appendChild(this.tag);
+    this.tag.style.pointerEvents = 'none';
+  },
+  mk(tag, cls, parent, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; if (parent) parent.appendChild(e); return e; },
+  render() {
+    const box = this.box, mk = this.mk;
+    box.textContent = '';
+    this.togs = [];
+    const ok = this.allowed(), net = this.net(), host = net && NetSync.isHost;
+    const head = mk('div', 'bxc-head', box);
+    mk('h2', null, head, 'Console');
+    mk('div', 'sub', head, net ? (ok ? 'Cheats are on in this online game.' : 'Online: cheats are off unless the host turns them on.') : 'Cheats and tools, any time. Press ` to close.');
+    const cl = mk('button', 'close', head, 'Close'); cl.onclick = () => this.close();
+    const btn = (parent, label, fn, opt = {}) => {
+      const b = mk('button', opt.cls || '', parent, label);
+      if (opt.dis) b.classList.add('off');
+      b.onclick = () => { if (opt.dis) { this.need(); return; } fn(); };
+      if (opt.get) this.togs.push([b, opt.get]);
+      return b;
+    };
+    if (host) { const r = mk('div', 'bxc-row', box); r.style.marginTop = '10px'; btn(r, NetSync.cheatsAllowed ? 'Cheats allowed for everyone' : 'Allow cheats for everyone', () => { NetSync.setCheatsAllowed(!NetSync.cheatsAllowed); this.refresh(); }, { get: () => NetSync.cheatsAllowed }); }
+    mk('h3', null, box, 'Cheats');
+    let r = mk('div', 'bxc-row', box);
+    btn(r, 'God mode', () => this.setFlag('god'), { dis: !ok, get: () => this.flags.god });
+    btn(r, 'Endless ammo', () => this.setFlag('ammo'), { dis: !ok, get: () => this.flags.ammo });
+    btn(r, 'Endless money', () => this.setFlag('money'), { dis: !ok, get: () => this.flags.money });
+    btn(r, 'Heal', () => this.heal(), { dis: !ok });
+    mk('h3', null, box, 'Movement');
+    r = mk('div', 'bxc-row', box);
+    btn(r, 'Fly (Space up, C down)', () => this.setFlag('fly'), { dis: !ok, get: () => this.flags.fly });
+    btn(r, 'Super speed', () => this.setMod('speed', this.mods.speed > 1 ? 1 : 3), { dis: !ok, get: () => this.mods.speed > 1 });
+    btn(r, 'Big jump', () => this.setMod('jump', this.mods.jump > 1 ? 1 : 2.6), { dis: !ok, get: () => this.mods.jump > 1 });
+    btn(r, 'Low gravity', () => this.setMod('gravity', this.mods.gravity < 1 ? 1 : 0.28), { dis: !ok, get: () => this.mods.gravity < 1 });
+    btn(r, 'Slow motion', () => this.setSlow(this.slow < 1 ? 1 : 0.35), { dis: !ok || net, get: () => this.slow < 1 });
+    const ws = this.weaponList(), reg = this.registry();
+    if (ws.length) { mk('h3', null, box, 'Weapons'); r = mk('div', 'bxc-row', box); for (const w of ws) btn(r, w.name, () => this.give(w.id), { dis: !ok }); }
+    if (reg && reg.list && reg.list.size) {
+      mk('h3', null, box, 'More commands'); r = mk('div', 'bxc-row', box);
+      for (const [n, c] of reg.list) { const b = btn(r, n, () => this.run(n), { dis: !ok }); b.title = c.desc || ''; }
+    }
+    const vs = this.vehicleTypes();
+    if (vs.length) {
+      mk('h3', null, box, 'Drop a vehicle next to you');
+      const groups = [['Ground', ['wheeled', 'tracked']], ['Air', ['plane', 'heli']], ['Sea', ['boat']], ['Space', ['rocket', 'lander']]];
+      for (const [gn, kinds] of groups) {
+        const l = vs.filter((v) => kinds.includes(v.phys)); if (!l.length) continue;
+        r = mk('div', 'bxc-row', box); r.style.marginBottom = '5px';
+        const lb = mk('label', null, r, gn); lb.style.width = '58px';
+        for (const v of l) btn(r, v.name, () => this.dropVehicle(v.id), { dis: !ok });
+      }
+      const other = vs.filter((v) => !groups.some((g) => g[1].includes(v.phys)));
+      if (other.length) { r = mk('div', 'bxc-row', box); for (const v of other) btn(r, v.name, () => this.dropVehicle(v.id), { dis: !ok }); }
+    }
+    mk('h3', null, box, 'Teleport');
+    r = mk('div', 'bxc-row', box);
+    for (const a of this.areas()) btn(r, a.name, () => this.goArea(a.id), { dis: !ok });
+    btn(r, 'The Moon', () => this.goArea('moon'), { dis: !ok || !(window.Areas && Areas.travel) });
+    const xz = mk('div', 'bxc-row', box); xz.style.marginTop = '6px';
+    mk('label', null, xz, 'x');
+    const ix = mk('input', null, xz); ix.type = 'text'; ix.style.width = '90px'; ix.placeholder = '0';
+    mk('label', null, xz, 'z');
+    const iz = mk('input', null, xz); iz.type = 'text'; iz.style.width = '90px'; iz.placeholder = '0';
+    btn(xz, 'Go', () => { const x = parseFloat(ix.value), z = parseFloat(iz.value); if (isNaN(x) || isNaN(z)) this.say('Type an x and a z', true); else this.teleport(x, z); }, { dis: !ok });
+    const pl = this.players();
+    if (pl.length) { r = mk('div', 'bxc-row', box); r.style.marginTop = '6px'; for (const q of pl) { btn(r, 'Go to ' + q.name, () => this.goPlayer(q), { dis: !ok }); btn(r, 'Bring ' + q.name, () => this.bringPlayer(q), { dis: !ok }); } }
+    mk('h3', null, box, 'World');
+    r = mk('div', 'bxc-row', box);
+    for (const [n, h] of [['Dawn', 6], ['Noon', 12], ['Dusk', 18.5], ['Midnight', 0]]) btn(r, n, () => this.setTime(h), { dis: !ok });
+    for (const k of Object.keys(WEATHER)) btn(r, k[0].toUpperCase() + k.slice(1), () => this.weather(k), { dis: !ok });
+    mk('h3', null, box, 'Creatures');
+    r = mk('div', 'bxc-row', box);
+    for (const k of Object.keys(SPECIES)) btn(r, SPECIES[k].name, () => this.spawnCreature(k), { dis: !ok });
+    mk('h3', null, box, 'Command line');
+    const inp = this.els.inp = mk('input', null, box); inp.type = 'text'; inp.placeholder = 'Type a command (help lists them) and press Enter'; inp.autocomplete = 'off'; inp.spellcheck = false;
+    inp.style.width = '100%';
+    const hist = this.hist || (this.hist = []); let hi = 0;
+    inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { if (inp.value.trim()) { hist.push(inp.value); hi = hist.length; } this.run(inp.value); inp.value = ''; }
+      else if (e.key === 'ArrowUp') { if (hi > 0) inp.value = hist[--hi]; e.preventDefault(); }
+      else if (e.key === 'ArrowDown') { inp.value = hi < hist.length - 1 ? hist[++hi] : ''; hi = Math.min(hi, hist.length); e.preventDefault(); }
+    });
+    this.els.out = mk('div', 'bxc-out', box);
+    this.refresh();
+  },
+  refresh() {
+    for (const [b, get] of this.togs || []) b.classList.toggle('on', !!get());
+    const on = [this.flags.god && 'GOD', this.flags.ammo && 'AMMO', this.flags.money && 'MONEY', this.flags.fly && 'FLY', this.mods.speed > 1 && 'SPEED', this.mods.jump > 1 && 'JUMP', this.mods.gravity < 1 && 'LOW GRAVITY', this.slow < 1 && 'SLOW'].filter(Boolean);
+    if (this.tag) { const show = on.length && this.allowed(); this.tag.style.display = show ? 'block' : 'none'; if (show) this.tag.textContent = on.join(' · ') + ' (cheats)'; }
+  },
+
+  // ---------------------------------------------------------------- open and close
+  open() {
+    if (this.opened || !Game.player || !BX.live) return;
+    this.build();
+    this.render();
+    this.opened = true;
+    this.wasPlaying = Game.state === 'playing';
+    if (this.wasPlaying) { Game.state = 'screen'; Game.player.keys.clear(); Game.player.mouse.left = Game.player.mouse.right = false; Game.releaseMouse(); }
+    this.root.classList.add('show');
+    setTimeout(() => { if (this.els.inp && !(window.Touch && Touch.active)) this.els.inp.focus(); }, 0);
+  },
+  close() {
+    if (!this.opened) return;
+    this.opened = false; this.root.classList.remove('show');
+    if (document.activeElement && this.root.contains(document.activeElement)) document.activeElement.blur();
+    if (this.wasPlaying && Game.state === 'screen') { Game.state = 'playing'; Game.captureMouse(); }
+    this.refresh();
+  },
+  toggle() { if (this.opened) this.close(); else this.open(); },
+
+  // ---------------------------------------------------------------- the system
+  init() {
+    window.Cheats = this; if (window.__ashlar) window.__ashlar.Cheats = this;
+    BX.cheats = this;
+    // the registry the combat agent fills in (they may create it first; this only adds it when missing)
+    if (!window.CHEATS && typeof CHEATS === 'undefined') window.CHEATS = { list: new Map(), add(name, desc, fn) { this.list.set(String(name).toLowerCase(), { desc, fn }); } };
+    this.build();
+    addEventListener('keydown', (e) => {
+      if (e.code !== 'Backquote' || e.repeat) return;
+      const a = document.activeElement;
+      if (a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && !this.root.contains(a)) return;
+      if (!this.opened && !BX.live) return;
+      e.preventDefault(); e.stopImmediatePropagation(); this.toggle();
+    }, true);
+    addEventListener('keydown', (e) => { if (this.opened && e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); this.close(); } }, true);
+  },
+  fixed(dt) {
+    const p = Game.player; if (!p) return;
+    this.settle(dt);
+    if (!this.allowed()) {
+      // the host turned cheats off: clear everything
+      if (this.flags.god || this.flags.ammo || this.flags.money || this.flags.fly || this.mods.speed !== 1 || this.mods.jump !== 1 || this.mods.gravity !== 1 || this.slow !== 1) {
+        this.flags.god = this.flags.ammo = this.flags.money = false; if (this.flags.fly) { this.flags.fly = false; p.flying = false; }
+        this.mods.speed = this.mods.jump = this.mods.gravity = 1; this.slow = 1; BX.timeScale = 1; this.refresh();
+      }
+      return;
+    }
+    if (this.flags.god && !p.dead) { p.health = 20; p.hunger = Math.max(p.hunger, 10); p.air = 10; }
+    if (this.flags.ammo) { const W = window.Weapons || (typeof Weapons !== 'undefined' ? Weapons : null); if (W && typeof W.refill === 'function') W.refill(); }
+    if (this.flags.fly && !p.flying && !(window.VEH && VEH.seated)) p.flying = true;
+  },
+};
+BX.register({ name: 'cheats', order: 60, init() { Cheats.init(); }, fixed(dt) { Cheats.fixed(dt); } });
