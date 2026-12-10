@@ -8,7 +8,7 @@ export default async ({ page, url, ready, logs }) => {
   B.on('console', (m) => { const t = m.text(); if (!/X3595|X4000/.test(t)) logs.push('[B ' + m.type() + '] ' + t.slice(0, 600)); });
   B.on('pageerror', (e) => logs.push('[B pageerror] ' + e.message + '\n' + (e.stack || '').slice(0, 600)));
   const q = process.env.Q || 'test=1&preset=low&net=local&netsim=150,5';
-  const ev = (pg, js) => pg.evaluate(`(async()=>{ const A = window.__ashlar, G = A.Game, NET = A.NET, BX = A.BX, NetSync = window.NetSync, Remotes = window.Remotes, VEH = window.VEH, NetChat = window.NetChat, Cheats = window.Cheats; const wait=(ms)=>new Promise(r=>setTimeout(r,ms)); ${js} })()`);
+  const ev = (pg, js) => pg.evaluate(`(async()=>{ const A = window.__ashlar, G = A.Game, Soldiers = A.Soldiers, Ballistics = A.Ballistics, NET = A.NET, BX = A.BX, NetSync = window.NetSync, Remotes = window.Remotes, VEH = window.VEH, NetChat = window.NetChat, Cheats = window.Cheats; const wait=(ms)=>new Promise(r=>setTimeout(r,ms)); ${js} })()`);
   const results = [];
   const check = (name, ok, extra) => { results.push([name, !!ok]); console.log((ok ? '  PASS ' : '  FAIL ') + name + (extra !== undefined ? '  ' + JSON.stringify(extra) : '')); };
   const until = async (pg, expr, ms, label) => { const t0 = Date.now(); for (;;) { const v = await ev(pg, 'return (' + expr + ')'); if (v) return v; if (Date.now() - t0 > ms) { console.log('  timeout waiting for ' + label); return false; } await new Promise((r) => setTimeout(r, 400)); } };
@@ -91,6 +91,19 @@ export default async ({ page, url, ready, logs }) => {
   check('a hit on a remote player lands on its owner', await until(page, 'G.player.health < __hp0', 15000, 'damage'));
   await ev(B, `const r = [...Remotes.map.values()][0]; BX.damage(r.damageable, 99, BX.player, 'shot', { weapon: 'test' }); return 1`);
   check('a death is counted on the host', await until(page, 'G.player.dead && [...NET.peers.values()].some((p) => p.k === 1)', 15000, 'kill'));
+
+  // shared cheat registry, soldiers, shots, blasts
+  check('the cheat console shares the combat registry', await ev(page, 'return !!(window.CHEATS && CHEATS.list.has("god") && Cheats.flags === CHEATS.flags && BX.cheats === CHEATS)'));
+  await ev(B, 'window.__nf = 0; window.__ne = 0; BX.on("netfire", () => window.__nf++); BX.on("netexplode", () => window.__ne++); return 1');
+  await ev(page, 'const p = G.player; window.__sol = Soldiers.spawn(2, "assault", new A.THREE.Vector3(p.pos.x - 6, p.pos.y, p.pos.z - 6), { era: "ww2" }); return 1');
+  check('a host soldier appears on the client as a mirror', await until(B, 'Soldiers.list.some((s) => s.remote)', 30000, 'soldier'));
+  await ev(page, 'const p = G.player; Ballistics.fire({ kind: "bullet", pos: p.pos.clone().add(new A.THREE.Vector3(0, 1.5, 0)), dir: new A.THREE.Vector3(1, 0, 0), speed: 300, dmg: 1, team: 1, weapon: "test" }); return 1');
+  check('a shot reaches the other side', await until(B, '__nf >= 1', 15000, 'netfire'));
+  await ev(page, 'const p = G.player; BX.explode(new A.THREE.Vector3(p.pos.x + 12, p.pos.y + 6, p.pos.z), 0.6, BX.player, { noCarve: true, noDamage: true }); return 1');
+  check('a blast reaches the other side', await until(B, '__ne >= 1', 15000, 'netexplode'));
+  const hp0 = await ev(page, 'return __sol.hp');
+  await ev(B, 'const s = Soldiers.list.find((o) => o.remote); BX.damage(s, 4, BX.player, "shot", { weapon: "test" }); return 1');
+  check('a client hit on a mirrored soldier lands on the host soldier', await until(page, '__sol.hp < ' + hp0, 15000, 'soldier hp'));
 
   // cheat rules: host turns cheats off, the client console refuses
   await ev(page, 'NetSync.setCheatsAllowed(false); return 1');
