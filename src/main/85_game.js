@@ -18,6 +18,7 @@ const Game = {
   // ---------------------------------------------------------------- world lifecycle
   disposeWorld() {
     if (this.world) this.world.dispose();
+    if (window.VEH) VEH.reset(); // BX: vehicles belong to the world
     Entities.reset(); Creatures.reset(); Effects.reset();
     this.world = null; this.player = null; this.chests.clear(); this.furnaces.clear();
   },
@@ -349,6 +350,7 @@ const Game = {
       Entities.update(dt, w, p, p.inventory, () => Audio.play('pickup', 0.7));
       Creatures.update(dt, this.clock, this);
       p.applyCamera(cam, dt, this.clock);
+      if (window.VEH) VEH.update(dt, this); // BX: vehicles, their cameras and projectiles
       BX.hook('camera', cam, dt); // BX: shake, aim FOV, recoil
       this.autosaveT += dt; if (this.autosaveT > 45 && !p.dead) { this.autosaveT = 0; this.save(); }
       if (this.hintT > 0) { this.hintT -= dt; if (this.hintT <= 0) UI.hint.style.opacity = 0; }
@@ -364,6 +366,7 @@ const Game = {
     w.updateGrass(cam.position);
     U.uPlayerPos.value.copy(p ? p.pos : V3(0, -999, 0));
     const lights = this.gatherLights(this.clock);
+    if (window.VEH) VEH.addLights(lights); // BX: fires, plumes, flashes and lamps from vehicles
     let held = null;
     if (p && this.state !== 'title') {
       Viewmodel.update(frozen ? 0 : dt, this.clock, p, w, cam);
@@ -377,7 +380,7 @@ const Game = {
   },
   render(dt) {
     const p = this.player;
-    const vm = !!p && !p.dead && !this.hideHud && this.state !== 'title' && this.state !== 'loading';
+    const vm = !!p && !p.dead && !this.hideHud && this.state !== 'title' && this.state !== 'loading' && !(window.VEH && VEH.seated); // BX: no hand while seated
     Pipeline.renderFrame(dt, { viewmodel: vm, effects: (d) => Effects.bind(d) });
   },
 
@@ -394,6 +397,7 @@ const Game = {
       if (['Space', 'Tab', 'ControlLeft'].includes(e.code) || e.ctrlKey) e.preventDefault();
       if (e.repeat) return;
       p.keys.add(e.code);
+      if (window.VEH && VEH.onKey(e.code, p)) return; // BX: E enters or leaves the nearest vehicle; seated keys go to it
       p.onKey(e.code, performance.now() / 1000);
       if (e.code === 'KeyE') { p.keys.clear(); p.mouse.left = p.mouse.right = false; UI.openInventory(); }
       else if (/^Digit[1-9]$/.test(e.code)) p.selected = Number(e.code.slice(5)) - 1;
