@@ -477,7 +477,8 @@ const Soldiers = {
       if ((this.animN + s.id) % every === 0) s.animate(dt * every, t);
       // smooth facing
       let dy = s.yaw - s.bodyYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); s.bodyYaw += dy * (1 - Math.exp(-dt * 10));
-      for (const m of [s.mesh, s.shadow]) { m.position.copy(s.pos); m.rotation.set(0, s.bodyYaw, 0); m.updateMatrixWorld(); }
+      s.mesh.position.copy(s.pos); s.mesh.rotation.set(0, s.bodyYaw, 0); s.mesh.updateMatrixWorld();
+      if (s.shadow.visible) { s.shadow.position.copy(s.pos); s.shadow.rotation.copy(s.mesh.rotation); s.shadow.updateMatrixWorld(); }
       const l = w.getLight(Math.floor(s.pos.x), s.pos.y + 1.2, Math.floor(s.pos.z)), k = 1 - Math.exp(-dt * 6);
       s.light.x = lerp(s.light.x, l[0], k); s.light.y = lerp(s.light.y, l[1], k); s.light.z = lerp(s.light.z, l[2], k); s.light.w = lerp(s.light.w, l[3], k);
       const u = s.mat.uniforms;

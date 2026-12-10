@@ -231,7 +231,10 @@ const Areas = {
     this._bannerT = Math.max(0, this._bannerT - dt);
     const t = this._bannerT, a = t <= 0 ? 0 : Math.min(1, (5.2 - t) / 0.9, t / 1.4);
     const hide = Game.state !== 'playing' && Game.state !== 'screen';
-    this.bannerEl.style.opacity = hide ? 0 : a.toFixed(3);
+    const op = hide ? '0' : a.toFixed(3);
+    if (op === this._bannerOp) return; // nothing to restyle while the banner is hidden or still
+    this._bannerOp = op;
+    this.bannerEl.style.opacity = op;
     this.bannerEl.style.transform = `translateX(-50%) translateY(${((1 - a) * -6).toFixed(1)}px)`;
   },
 };

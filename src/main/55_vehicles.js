@@ -1119,41 +1119,49 @@ const VEH = {
     this.aimEl = document.createElement('div'); this.aimEl.id = 'veh-aim'; ui.appendChild(this.aimEl);
     this.pipEl = document.createElement('div'); this.pipEl.id = 'veh-pip'; ui.appendChild(this.pipEl);
   },
+  // per frame HUD: cached nodes, and every write skips an unchanged value (no style or layout work for nothing)
+  _hs(n, k, v) { const c = n._bxs || (n._bxs = {}); if (c[k] !== v) { c[k] = v; n.style[k] = v; } },
+  _ht(n, v, html) { v = String(v); if (n._bxt !== v) { n._bxt = v; if (html) n.innerHTML = v; else n.textContent = v; } },
   _updateHud(dt) {
     if (!this.hudEl) return;
+    const S = this._hs, T = this._ht;
     const show = !!this.seated && !window.__ashlar.Game.hideHud;
-    this.hudEl.style.display = show ? '' : 'none';
-    this.aimEl.style.display = 'none'; this.pipEl.style.display = 'none';
-    if (!show) return;
-    const { v, seat } = this.seated, q = this.hudQ;
-    q('.vh-name').textContent = v.def.name; q('.vh-role').textContent = seat.role + (v.seats.length > 1 ? '  ' + (seat.index + 1) + '/' + v.seats.length : '');
-    const air = ['plane', 'heli', 'rocket', 'lander'].includes(v.def.phys);
-    const spd = v.speed * 3.6;
-    q('.vh-spd').textContent = Math.round(spd);
-    q('.vh-altw').style.display = air || v.def.phys === 'boat' ? '' : 'none';
-    const g = window.__ashlar.Game;
-    const ground = v.def.phys === 'boat' ? (v.def.hull && v.def.hull.sub ? -(v.depth || 0) : 0) : v.pos.y - (g.world.surfaceY(Math.floor(v.pos.x), Math.floor(v.pos.z)) + 1);
-    q('.vh-alt').textContent = Math.round(v.def.phys === 'rocket' ? v.pos.y : ground);
-    const hd = ((-v.yaw * 180 / Math.PI) % 360 + 360) % 360;
-    q('.vh-hdg').textContent = String(Math.round(hd) % 360).padStart(3, '0'); q('.vh-hdgl').textContent = 'heading ' + ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(hd / 45) % 8];
-    q('.vh-thr').style.width = Math.round(clamp(Math.abs(v.throttleState), 0, 1) * 100) + '%';
-    q('.vh-hp').style.width = Math.round(clamp(v.health / v.maxHealth, 0, 1) * 100) + '%';
-    q('.vh-hp').style.background = v.health / v.maxHealth < 0.3 ? '#ff8a5a' : '#e9e4d6';
-    const info = v.phys.hudInfo ? v.phys.hudInfo(v, seat) : '';
-    const wi = seat.weapons ? seat.weapons.map((w) => w.label + (w.ammo !== undefined ? ' ' + (v.ammo[w.name] !== undefined ? v.ammo[w.name] : w.ammo) : '')).join(' · ') : '';
-    q('.vh-info').innerHTML = [info, wi].filter(Boolean).join('<br>');
-    // aim circle where the view points, pipper where the guns point
-    const cam = Pipeline.camera;
-    const proj = (p) => { const s = p.clone().project(cam); return s.z < 1 ? [(s.x * 0.5 + 0.5) * innerWidth, (-s.y * 0.5 + 0.5) * innerHeight] : null; };
-    const aimMode = seat.turret || (v.def.phys === 'plane' && this.flightMode !== 'classic') || v.def.phys === 'heli';
-    if (aimMode && this.camMode === 'chase') { const a = proj(cam.position.clone().addScaledVector(vDir(this.aim.yaw, this.aim.pitch, _v1), 400)); if (a) { this.aimEl.style.display = ''; this.aimEl.style.left = a[0] + 'px'; this.aimEl.style.top = a[1] + 'px'; } }
-    const w = seat.weapons && seat.weapons[0];
-    if (w) {
-      const node = w.part ? v.nodes[w.part] : null;
-      const m = w.muzzles[0]; const mp = V3(m[0], m[1], m[2]); let dir = V3(0, 0, -1);
-      if (node) { node.g.updateMatrixWorld(true); mp.applyMatrix4(node.g.matrixWorld); dir.transformDirection(node.g.matrixWorld); } else { v.toWorld(mp, mp); v.dirWorld(dir, dir); }
-      if (!w.dropDir) { const a = proj(mp.addScaledVector(dir, w.kind === 'shell' ? 300 : 250)); if (a) { this.pipEl.style.display = ''; this.pipEl.style.left = a[0] + 'px'; this.pipEl.style.top = a[1] + 'px'; } }
+    S(this.hudEl, 'display', show ? '' : 'none');
+    let aimAt = null, pipAt = null;
+    if (show) {
+      const { v, seat } = this.seated;
+      const N = this._hn || (this._hn = Object.fromEntries(['.vh-name', '.vh-role', '.vh-spd', '.vh-altw', '.vh-alt', '.vh-hdg', '.vh-hdgl', '.vh-thr', '.vh-hp', '.vh-info'].map((k) => [k, this.hudQ(k)])));
+      T(N['.vh-name'], v.def.name); T(N['.vh-role'], seat.role + (v.seats.length > 1 ? '  ' + (seat.index + 1) + '/' + v.seats.length : ''));
+      const air = V_AIR[v.def.phys] === 1;
+      const spd = v.speed * 3.6;
+      T(N['.vh-spd'], Math.round(spd));
+      S(N['.vh-altw'], 'display', air || v.def.phys === 'boat' ? '' : 'none');
+      const g = window.__ashlar.Game;
+      const ground = v.def.phys === 'boat' ? (v.def.hull && v.def.hull.sub ? -(v.depth || 0) : 0) : v.pos.y - (g.world.surfaceY(Math.floor(v.pos.x), Math.floor(v.pos.z)) + 1);
+      T(N['.vh-alt'], Math.round(v.def.phys === 'rocket' ? v.pos.y : ground));
+      const hd = ((-v.yaw * 180 / Math.PI) % 360 + 360) % 360;
+      T(N['.vh-hdg'], String(Math.round(hd) % 360).padStart(3, '0')); T(N['.vh-hdgl'], 'heading ' + ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(hd / 45) % 8]);
+      S(N['.vh-thr'], 'width', Math.round(clamp(Math.abs(v.throttleState), 0, 1) * 100) + '%');
+      S(N['.vh-hp'], 'width', Math.round(clamp(v.health / v.maxHealth, 0, 1) * 100) + '%');
+      S(N['.vh-hp'], 'background', v.health / v.maxHealth < 0.3 ? '#ff8a5a' : '#e9e4d6');
+      const info = v.phys.hudInfo ? v.phys.hudInfo(v, seat) : '';
+      const wi = seat.weapons ? seat.weapons.map((w) => w.label + (w.ammo !== undefined ? ' ' + (v.ammo[w.name] !== undefined ? v.ammo[w.name] : w.ammo) : '')).join(' · ') : '';
+      T(N['.vh-info'], (info && wi) ? info + '<br>' + wi : info || wi, true);
+      // aim circle where the view points, pipper where the guns point
+      const cam = Pipeline.camera;
+      const proj = (p) => { const s = p.project(cam); return s.z < 1 ? [Math.round((s.x * 0.5 + 0.5) * innerWidth), Math.round((-s.y * 0.5 + 0.5) * innerHeight)] : null; };
+      const aimMode = seat.turret || (v.def.phys === 'plane' && this.flightMode !== 'classic') || v.def.phys === 'heli';
+      if (aimMode && this.camMode === 'chase') aimAt = proj(_v2.copy(cam.position).addScaledVector(vDir(this.aim.yaw, this.aim.pitch, _v1), 400));
+      const w = seat.weapons && seat.weapons[0];
+      if (w && !w.dropDir) {
+        const node = w.part ? v.nodes[w.part] : null;
+        const m = w.muzzles[0]; const mp = _v3.set(m[0], m[1], m[2]), dir = _v4.set(0, 0, -1);
+        if (node) { node.g.updateMatrixWorld(true); mp.applyMatrix4(node.g.matrixWorld); dir.transformDirection(node.g.matrixWorld); } else { v.toWorld(mp, mp); v.dirWorld(dir, dir); }
+        pipAt = proj(mp.addScaledVector(dir, w.kind === 'shell' ? 300 : 250));
+      }
     }
+    S(this.aimEl, 'display', aimAt ? '' : 'none'); if (aimAt) { S(this.aimEl, 'left', aimAt[0] + 'px'); S(this.aimEl, 'top', aimAt[1] + 'px'); }
+    S(this.pipEl, 'display', pipAt ? '' : 'none'); if (pipAt) { S(this.pipEl, 'left', pipAt[0] + 'px'); S(this.pipEl, 'top', pipAt[1] + 'px'); }
   },
 };
 window.VEH = VEH;
