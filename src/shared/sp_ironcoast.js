@@ -144,8 +144,8 @@ Object.assign(WorldGen.prototype, {
     if (u > bu + 26 && u < 266) {
       const cu = Math.floor((u - bu) / 8), cv = Math.floor(v / 7);
       const k = rand01(cu, cv, 41, this.seed);
-      const band = cu >= 6 && cu <= 13;
-      if (band && k < 0.62) {
+      const band = cu === 7 || cu === 9 || cu === 11 || (cu === 13 && (cv & 1));
+      if (band && k < 0.55) {
         const ou = Math.round(bu + cu * 8 + 4 + (rand01(cu, cv, 42, this.seed) - 0.5) * 3), ov = cv * 7 + 3 + Math.round((rand01(cu, cv, 43, this.seed) - 0.5) * 2);
         const du = u - ou, dv = v - ov, top = Math.max(gy, SEA - 2);
         if (k < 0.44) {

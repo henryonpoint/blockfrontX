@@ -77,6 +77,7 @@ const Game = {
     UI.showBusy('cutting terrain…');
     const px = saved ? saved.player.pos[0] : spawnXZ[0], pz = saved ? saved.player.pos[2] : spawnXZ[1];
     const near = Math.min(5, Q.viewDist);
+    Pipeline.camera.position.set(px, Math.max(Pipeline.camera.position.y, SEA + 20), pz); // BX: stream around the destination, not the old camera spot
     const startT = performance.now();
     for (;;) {
       this.world.update(px, pz, near, 0, 0); this.world.applyPending(60);

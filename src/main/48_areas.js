@@ -143,6 +143,12 @@ const Areas = {
       this._pendingT += dt;
       if (this._pendingT > (this._cur ? 0.8 : 0)) this._entered(id, info);
     } else this._pending = null;
+    // Harbor City at night: the rain comes in over the towers (wet streets under the lit windows)
+    const night = U.uNight.value;
+    if (this._cur === 'harbor' && night > 0.6 && !this._harborNight && !this.isMoon) {
+      this._harborNight = true;
+      if (Game.weather.kind === 'clear' || Game.weather.kind === 'cloudy') Game.setWeather(Math.random() < 0.3 ? 'storm' : 'rain', false);
+    } else if (night < 0.2) this._harborNight = false;
     // ASHLAR's biome titles stay quiet inside the areas, which carry their own names
     if (id !== 'heartlands' && window.UI) { UI.lastBiome = Game.biome; UI.biomePending = 0; }
     this._banner(dt);
