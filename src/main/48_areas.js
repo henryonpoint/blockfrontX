@@ -51,6 +51,22 @@ const Areas = {
     if (typeof Creatures !== 'undefined' && Creatures.trySpawn) { const ts = Creatures.trySpawn; Creatures.trySpawn = function (...a) { if (self.isMoon) return; return ts.apply(this, a); }; }
     if (typeof VEH !== 'undefined') VEH.onReachOrbit = () => { this.travel(this.isMoon ? 'heartlands' : 'moon'); };
     this._buildBanner();
+    this._titleView();
+  },
+  // the live title view looks across the great river at the pyramid in the evening light
+  _titleView() {
+    try {
+      const g = new WorldGen(TITLE_VIEW.seed, {});
+      const d = g.areaDefs().find((a) => a.id === 'dynasty');
+      const w = (u, v) => [d.x + u * d.dirX - v * d.dirZ, d.z + u * d.dirZ + v * d.dirX];
+      const [cx, cz] = w(96, 92), [tx, tz] = w(-140, -30);
+      const cy = Math.max(SEA + 2, g.column(cx, cz, {}).h) + 15;
+      const dx = tx - cx, dz = tz - cz;
+      TITLE_VIEW.pos = [cx, cy, cz];
+      TITLE_VIEW.yaw = Math.atan2(-dx, -dz);
+      TITLE_VIEW.pitch = Math.atan2(SEA + 26 - cy, Math.hypot(dx, dz));
+      TITLE_VIEW.time = 17.25;
+    } catch (e) { console.error('title view', e); }
   },
 
   // ---------------------------------------------------------------- queries
