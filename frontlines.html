@@ -4,11 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
-<<<<<<< HEAD
 <title>Blockfront X</title>
-=======
-<title>BlockfrontX: one world torn open by time</title>
->>>>>>> quality
 <style>
 :root { --ink: #eef0ec; --mute: #9aa6aa; --gold: #d9b778; --gold-hi: #f3dfb0; --glass: rgba(14, 18, 22, .74); --line: rgba(255, 255, 255, .10); --slot: 52px; }
 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -150,12 +146,7 @@ kbd { justify-self: start; font-size: 12px; padding: 3px 9px; border-radius: 5px
 <div id="ui"></div>
 <div id="loading">
   <div class="load-box">
-<<<<<<< HEAD
-    <div class="wordmark">Blockfront X</div>
-=======
-    <div class="wordmark" style="letter-spacing: .14em; padding-left: .14em;">Blockfront<b style="font-weight: 600; color: #f3dfb0;">X</b></div>
-    <div class="tagline">one world torn open by time</div>
->>>>>>> quality
+    <div class="wordmark" style="letter-spacing: .14em; padding-left: .14em;">Blockfront <b style="font-weight: 600; color: #f3dfb0;">X</b></div>
     <div class="load-bar"><i id="load-fill"></i></div>
     <div id="load-text">preparing</div>
   </div>
@@ -27095,7 +27086,7 @@ function fatal(msg) {
 async function boot() {
   const fill = document.getElementById('load-fill'), text = document.getElementById('load-text');
   const probe = document.createElement('canvas').getContext('webgl2');
-  if (!probe || !probe.getExtension('EXT_color_buffer_float')) { fatal('BlockfrontX needs WebGL 2 with floating point render targets.'); return; }
+  if (!probe || !probe.getExtension('EXT_color_buffer_float')) { fatal('Blockfront X needs WebGL 2 with floating point render targets.'); return; }
   renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: DEMO, stencil: false });
   renderer.autoClear = false; renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   renderer.setPixelRatio(1); renderer.info.autoReset = false;

@@ -11,7 +11,7 @@ function fatal(msg) {
 async function boot() {
   const fill = document.getElementById('load-fill'), text = document.getElementById('load-text');
   const probe = document.createElement('canvas').getContext('webgl2');
-  if (!probe || !probe.getExtension('EXT_color_buffer_float')) { fatal('BlockfrontX needs WebGL 2 with floating point render targets.'); return; }
+  if (!probe || !probe.getExtension('EXT_color_buffer_float')) { fatal('Blockfront X needs WebGL 2 with floating point render targets.'); return; }
   renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: DEMO, stencil: false });
   renderer.autoClear = false; renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   renderer.setPixelRatio(1); renderer.info.autoReset = false;
