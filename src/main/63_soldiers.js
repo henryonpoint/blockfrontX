@@ -151,9 +151,10 @@ const SoldierModels = {
       const g = GK.build(d.model);
       const pv = SOLDIER_RIG.bones[SB.gun].pivot;
       let m;
-      if (d.kind === 'melee' || d.kind === 'throw' || d.kind === 'c4') m = gkMatrix(pv[0], pv[1], pv[2], g.rh.axisZ ? 0 : -1.2, 0, 0);
-      else if (g.bow) m = gkMatrix(pv[0] + 0.2, pv[1] + 0.05, pv[2] + 0.1, 0, 0, 0.25);
-      else m = gkMatrix(pv[0], pv[1], pv[2], 0, 0, 0);
+      // the gun frame points its barrel down -Z; soldiers face +Z, so turn it around
+      if (d.kind === 'melee' || d.kind === 'throw' || d.kind === 'c4') m = gkMatrix(pv[0], pv[1], pv[2], g.rh.axisZ ? 0 : -1.2, Math.PI, 0);
+      else if (g.bow) m = gkMatrix(pv[0] + 0.2, pv[1] + 0.05, pv[2] + 0.1, 0, Math.PI, 0.25);
+      else m = gkMatrix(pv[0], pv[1], pv[2], 0, Math.PI, 0);
       for (const part of [g.body, g.mag, g.bolt, g.extra]) if (part && part.n && !(part === g.extra && g.shield)) mbAppend(mb, part, m, SB.gun);
       if (g.shield) mbAppend(mb, g.extra, gkMatrix(0.36, 1.05, 0.12, 0, Math.PI / 2 + 0.2, 0, 0.9), SB.foreL);
     }

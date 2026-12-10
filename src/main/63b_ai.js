@@ -155,6 +155,9 @@ class Brain {
     // slow regeneration out of contact, faster near a medic
     if (now - s.lastHitT > 7 && s.hp < s.maxHp) s.hp = Math.min(s.maxHp, s.hp + dt * 4);
     if (s.cls === 'medic') { this.healT -= dt; if (this.healT <= 0) { this.healT = 1; for (const o of Soldiers.list) if (o !== s && !o.dead && o.team === s.team && o.hp < o.maxHp && o.pos.distanceTo(s.pos) < 7) o.hp = Math.min(o.maxHp, o.hp + 8); if (s.team === 1 && Game.player && !Game.player.dead && Game.player.pos.distanceTo(s.pos) < 7 && Game.player.health < 20) Game.player.health = Math.min(20, Game.player.health + 1); } }
+    // engineers patch up friendly vehicles, support soldiers hand out ammunition
+    if (s.cls === 'engineer' && window.VEH) for (const v of VEH.list) if (!v.dead && v.team === s.team && v.health < v.maxHealth && v.pos.distanceTo(s.pos) < 6) v.health = Math.min(v.maxHealth, v.health + v.maxHealth * 0.02 * dt);
+    if (s.cls === 'support' && s.team === 1) { this.ammoT = (this.ammoT || 0) - dt; if (this.ammoT <= 0) { this.ammoT = 3; const p = Game.player, d = Weapons.held(); if (p && d && !p.dead && p.pos.distanceTo(s.pos) < 6 && d.reserve) { const a = Weapons.ammoOf(d.key); if (a.reserve < d.reserve) { a.reserve = Math.min(d.reserve, a.reserve + Math.max(1, d.mag)); Weapons.popup('Ammo from ' + s.name.split(' ')[0]); } } } }
     const t = this.target && this.target.alive() ? this.target : null;
     const visible = t && now - this.seenT < 0.6;
     const vt = this.targetVeh;

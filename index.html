@@ -15368,10 +15368,15 @@ const Weapons = {
     if (info.bow) {
       const dr = st.draw;
       vm.rarm.position.set(0, 0, dr * 0.48);
-      // the string pulls back to a V with the hand
-      if (vm.extra) { vm.extra.scale.set(1, 1, 1); vm.extra.rotation.set(Math.atan2(dr * 0.48, 0.72), 0, 0); }
-      if (vm.bolt) vm.bolt.rotation.set(-Math.atan2(dr * 0.48, 0.72), 0, 0);
-      if (vm.extra) vm.extra.position.set(0, 0, 0);
+      // the string pulls back to a V with the hand: each half turns about its bow tip
+      const D = dr * 0.48;
+      for (const [mesh, ty] of [[vm.extra, 0.72], [vm.bolt, -0.72]]) {
+        if (!mesh) continue;
+        const th = ty > 0 ? -Math.atan2(D, 0.72) : Math.atan2(D, 0.72), k = Math.hypot(0.72, D) / 0.72;
+        const c = Math.cos(th), sn = Math.sin(th), tz = 0.02;
+        mesh.rotation.set(th, 0, 0); mesh.scale.set(1, k, 1);
+        mesh.position.set(0, ty - (ty * k * c - tz * sn), tz - (ty * k * sn + tz * c));
+      }
       if (vm.mag) vm.mag.position.set(0.012, 0.0, dr * 0.48 + 0.02);
     } else if (vm.extra && info.spinAt) { this._spinA = (this._spinA || 0) + dt * st.spin * 40; vm.extra.position.fromArray(info.spinAt); vm.extra.rotation.set(0, 0, this._spinA); }
     else if (vm.extra && info.shield) { vm.extra.position.set(-0.32 + (this.blocking ? 0.18 : 0), -0.1, -0.15); vm.extra.rotation.set(0, this.blocking ? 0.2 : 0.7, 0); }
@@ -15533,7 +15538,7 @@ const Ballistics = {
     p.dmg = o.dmg || 0; p.src = o.src || null; p.team = o.team !== undefined ? o.team : (o.src && o.src.team) || 0; p.weapon = o.weapon || '';
     p.grav = o.grav === undefined ? 1 : o.grav; p.power = o.power || 0; p.pen = o.pen === undefined ? 1 : o.pen;
     p.age = 0; p.life = K.life; p.fuse = o.fuse === undefined ? -1 : o.fuse; p.stuck = false; p.stuckTo = null; p.bounces = 0; p.tracer = o.tracer !== false && !!K.tracer;
-    p.travel = 0; p.smokeT = 0; p.armed = false;
+    p.travel = 0; p.smokeT = 0; p.armed = false; p.visual = !!o.visual; p.wet = false;
     if (o.muzzle) p.vis.subVectors(o.muzzle, o.pos); else p.vis.set(0, 0, 0);
     p.mesh = K.mesh ? this._mesh(K.mesh) : null;
     p.spin = V3((Math.random() - 0.5) * 18, (Math.random() - 0.5) * 18, (Math.random() - 0.5) * 18); p.rot = V3();
@@ -15723,11 +15728,11 @@ const Ballistics = {
   },
   _explodeAt(p, at) {
     if (p.kind === 'plasma') { for (let i = 0; i < 16; i++) Effects.parts.push({ type: 1, p: at.clone(), v: V3(Math.random() - 0.5, Math.random() - 0.3, Math.random() - 0.5).multiplyScalar(9), s: 0.06, grow: -0.05, c: [30, 9, 24], a: 1, life: 0.3 + Math.random() * 0.4, age: 0, rot: 0, g: 3 }); }
-    Explosions.explode(at.clone(), p.power || 1, p.src, { weapon: this._wname(p) });
+    Explosions.explode(at.clone(), p.power || 1, p.src, { weapon: this._wname(p), noCarve: p.visual, noDamage: p.visual, remote: p.visual });
   },
   _fuse(p) {
     if (p.kind === 'smoke') { Explosions.smokeScreen(p.pos.clone()); return; }
-    if (p.kind === 'grenade' || p.kind === 'c4' || p.K.explode) Explosions.explode(p.pos.clone().add(V3(0, 0.15, 0)), p.power || 1, p.src, { weapon: this._wname(p) });
+    if (p.kind === 'grenade' || p.kind === 'c4' || p.K.explode) Explosions.explode(p.pos.clone().add(V3(0, 0.15, 0)), p.power || 1, p.src, { weapon: this._wname(p), noCarve: p.visual, noDamage: p.visual, remote: p.visual });
   },
   _breakGlass(x, y, z, id) {
     const w = Game.world, c = V3(x + 0.5, y + 0.5, z + 0.5);
@@ -15821,7 +15826,8 @@ const Ballistics = {
   },
   // ---------------------------------------------------------------- network
   serialize() { return this.active.filter((p) => p.active && (p.K.bounce || p.kind === 'c4' || p.K.explode)).map((p) => ({ id: p.id, kind: p.kind, pos: p.pos.toArray(), vel: p.vel.toArray(), fuse: p.fuse, team: p.team, power: p.power, stuck: p.stuck })); },
-  applyShot(s) { return this.fire({ id: s.id, kind: s.kind, pos: V3().fromArray(s.pos), dir: V3().fromArray(s.dir), speed: s.speed, dmg: s.dmg, team: s.team, weapon: s.weapon, power: s.power, fuse: s.fuse >= 0 ? s.fuse : undefined, src: null, remote: true }); },
+  // replay a shot record from the network; visual = true draws it without damage (when the host owns hits)
+  applyShot(s, visual) { return this.fire({ id: s.id, kind: s.kind, pos: V3().fromArray(s.pos), dir: V3().fromArray(s.dir), speed: s.speed, dmg: visual ? 0 : s.dmg, team: s.team, weapon: s.weapon, power: s.power, fuse: s.fuse >= 0 ? s.fuse : undefined, src: null, remote: true, visual: !!visual }); },
 };
 const _bv1 = V3(), _bv2 = V3(), _bv3 = V3(), _bv4 = V3(), _bv5 = V3(), _bvZ = V3(0, 0, -1);
 // how blocks answer a round: 0 nothing, 1 foliage and glass (pass), 2 timber (punch through), 3 stops, 4 dense but thin (sandbags, dirt)
@@ -16357,13 +16363,16 @@ const GK = {
     return { hand: skin, nail, cuff: { layer: LAYER.cloth, color: team === 2 ? [0.4, 0.33, 0.25] : [0.3, 0.33, 0.27], rough: 0.95, metal: 0, uvScale: 3 }, sleeve: { layer: LAYER.cloth, color: team === 2 ? [0.46, 0.38, 0.28] : [0.36, 0.39, 0.3], rough: 0.95, metal: 0, uvScale: 2.6 }, band: { layer: LAYER.cloth, color: tc, rough: 0.9, metal: 0, uvScale: 4 }, fold: true, skin: true };
   },
   // a hand placed in the gun frame: pos, grip axis (local Y) and palm direction (local +X), forearm direction, all world-ish vectors
-  hand(style, pos, axis, palm, arm, rb, team) {
-    const y = V3(...axis).normalize(), x0 = V3(...palm);
-    const x = x0.addScaledVector(y, -x0.dot(y)).normalize();
+  hand(style, pos, axis, palm, arm, rb, team, mirror) {
+    // mirror makes a left hand: the right hand geometry reflected across its local X
+    const y = V3(...axis).normalize(), p0 = V3(...palm);
+    const p = p0.addScaledVector(y, -p0.dot(y)).normalize();
+    const x = mirror ? p.clone().negate() : p;
     const z = V3().crossVectors(x, y);
     const m = new THREE.Matrix4().makeBasis(x, y, z).setPosition(pos[0], pos[1], pos[2]);
+    if (mirror) m.multiply(new THREE.Matrix4().makeScale(-1, 1, 1));
     const a = V3(...arm).normalize();
-    const local = [a.dot(x), a.dot(y), a.dot(z)];
+    const local = [a.dot(x) * (mirror ? -1 : 1), a.dot(y), a.dot(z)];
     const mb = new ModelBuilder();
     this.handInto(mb, style, local, rb, team);
     return { mb, m };
@@ -16881,9 +16890,10 @@ const SoldierModels = {
       const g = GK.build(d.model);
       const pv = SOLDIER_RIG.bones[SB.gun].pivot;
       let m;
-      if (d.kind === 'melee' || d.kind === 'throw' || d.kind === 'c4') m = gkMatrix(pv[0], pv[1], pv[2], g.rh.axisZ ? 0 : -1.2, 0, 0);
-      else if (g.bow) m = gkMatrix(pv[0] + 0.2, pv[1] + 0.05, pv[2] + 0.1, 0, 0, 0.25);
-      else m = gkMatrix(pv[0], pv[1], pv[2], 0, 0, 0);
+      // the gun frame points its barrel down -Z; soldiers face +Z, so turn it around
+      if (d.kind === 'melee' || d.kind === 'throw' || d.kind === 'c4') m = gkMatrix(pv[0], pv[1], pv[2], g.rh.axisZ ? 0 : -1.2, Math.PI, 0);
+      else if (g.bow) m = gkMatrix(pv[0] + 0.2, pv[1] + 0.05, pv[2] + 0.1, 0, Math.PI, 0.25);
+      else m = gkMatrix(pv[0], pv[1], pv[2], 0, Math.PI, 0);
       for (const part of [g.body, g.mag, g.bolt, g.extra]) if (part && part.n && !(part === g.extra && g.shield)) mbAppend(mb, part, m, SB.gun);
       if (g.shield) mbAppend(mb, g.extra, gkMatrix(0.36, 1.05, 0.12, 0, Math.PI / 2 + 0.2, 0, 0.9), SB.foreL);
     }
@@ -17399,6 +17409,9 @@ class Brain {
     // slow regeneration out of contact, faster near a medic
     if (now - s.lastHitT > 7 && s.hp < s.maxHp) s.hp = Math.min(s.maxHp, s.hp + dt * 4);
     if (s.cls === 'medic') { this.healT -= dt; if (this.healT <= 0) { this.healT = 1; for (const o of Soldiers.list) if (o !== s && !o.dead && o.team === s.team && o.hp < o.maxHp && o.pos.distanceTo(s.pos) < 7) o.hp = Math.min(o.maxHp, o.hp + 8); if (s.team === 1 && Game.player && !Game.player.dead && Game.player.pos.distanceTo(s.pos) < 7 && Game.player.health < 20) Game.player.health = Math.min(20, Game.player.health + 1); } }
+    // engineers patch up friendly vehicles, support soldiers hand out ammunition
+    if (s.cls === 'engineer' && window.VEH) for (const v of VEH.list) if (!v.dead && v.team === s.team && v.health < v.maxHealth && v.pos.distanceTo(s.pos) < 6) v.health = Math.min(v.maxHealth, v.health + v.maxHealth * 0.02 * dt);
+    if (s.cls === 'support' && s.team === 1) { this.ammoT = (this.ammoT || 0) - dt; if (this.ammoT <= 0) { this.ammoT = 3; const p = Game.player, d = Weapons.held(); if (p && d && !p.dead && p.pos.distanceTo(s.pos) < 6 && d.reserve) { const a = Weapons.ammoOf(d.key); if (a.reserve < d.reserve) { a.reserve = Math.min(d.reserve, a.reserve + Math.max(1, d.mag)); Weapons.popup('Ammo from ' + s.name.split(' ')[0]); } } } }
     const t = this.target && this.target.alive() ? this.target : null;
     const visible = t && now - this.seenT < 0.6;
     const vt = this.targetVeh;
@@ -17910,6 +17923,11 @@ const Battle = {
         else if (o2 > o1) this.teams[1].tickets = Math.max(0, this.teams[1].tickets - (o2 - o1));
       }
     }
+    // the player's class perks: engineers repair friendly vehicles with G, medics heal teammates nearby
+    if (this.state === 'live' && P && !P.dead) {
+      if (this.playerCls === 'engineer' && window.VEH && BX.input.down('use')) { const v = VEH.nearest(P.pos, 4); if (v && v.team === 1 && v.health < v.maxHealth) { v.health = Math.min(v.maxHealth, v.health + v.maxHealth * 0.08 * dt); if (Math.random() < dt * 6) Ballistics._sparks(v.pos.clone().add(V3(0, 1, 0)), V3(0, 1, 0), 2); } }
+      if (this.playerCls === 'medic') for (const s of all) if (!s.dead && s.team === 1 && s.hp < s.maxHp && s.pos.distanceTo(P.pos) < 6) s.hp = Math.min(s.maxHp, s.hp + 6 * dt);
+    }
     // squad orders every two seconds
     this._orderT = (this._orderT || 0) - dt;
     if (this._orderT <= 0) { this._orderT = 2; this._orders(); }
@@ -18053,9 +18071,11 @@ const Battle = {
       const c = pt.owner === 1 ? [0.35, 0.65, 1.4] : pt.owner === 2 ? [1.4, 0.6, 0.22] : [1, 1, 0.95];
       const blink = pt.contested ? 0.5 + 0.5 * Math.sin(t * 8) : 1;
       const prog = Math.abs(pt.progress), side = pt.progress >= 0 ? [0.35, 0.65, 1.4] : [1.4, 0.6, 0.22];
+      // ring heights are cached and refreshed now and then (the ground can be blown away)
+      if (!pt.ringY || t - pt.ringT > 3) { pt.ringT = t; pt.ringY = pt.ringY || new Float32Array(n); for (let i = 0; i < n; i++) { const a = (i / n) * 6.283; pt.ringY[i] = Game.world.roofAt(pt.pos.x + Math.cos(a) * pt.radius, pt.pos.z + Math.sin(a) * pt.radius); } }
       for (let i = 0; i < n; i++) {
         const a = (i / n) * 6.283, x = pt.pos.x + Math.cos(a) * pt.radius, z = pt.pos.z + Math.sin(a) * pt.radius;
-        const y = Game.world.roofAt(x, z);
+        const y = pt.ringY[i];
         const lit = (i / n) <= prog;
         const col = pt.owner ? c : lit ? side : c;
         const k = (lit || pt.owner ? 2.6 : 0.9) * blink;
@@ -18247,6 +18267,7 @@ const Shop = {
     this.load();
     this._css();
     addEventListener('keydown', (e) => {
+      if (e.code === 'Escape' && this.ov) { this.close(); return; }
       if (e.code !== 'KeyB' || e.repeat) return;
       if (this.ov) { this.close(); return; }
       if (Game.state === 'playing' && Game.player && !BX.input.claimed) this.open();

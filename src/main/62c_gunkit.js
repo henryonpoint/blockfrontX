@@ -158,13 +158,16 @@ const GK = {
     return { hand: skin, nail, cuff: { layer: LAYER.cloth, color: team === 2 ? [0.4, 0.33, 0.25] : [0.3, 0.33, 0.27], rough: 0.95, metal: 0, uvScale: 3 }, sleeve: { layer: LAYER.cloth, color: team === 2 ? [0.46, 0.38, 0.28] : [0.36, 0.39, 0.3], rough: 0.95, metal: 0, uvScale: 2.6 }, band: { layer: LAYER.cloth, color: tc, rough: 0.9, metal: 0, uvScale: 4 }, fold: true, skin: true };
   },
   // a hand placed in the gun frame: pos, grip axis (local Y) and palm direction (local +X), forearm direction, all world-ish vectors
-  hand(style, pos, axis, palm, arm, rb, team) {
-    const y = V3(...axis).normalize(), x0 = V3(...palm);
-    const x = x0.addScaledVector(y, -x0.dot(y)).normalize();
+  hand(style, pos, axis, palm, arm, rb, team, mirror) {
+    // mirror makes a left hand: the right hand geometry reflected across its local X
+    const y = V3(...axis).normalize(), p0 = V3(...palm);
+    const p = p0.addScaledVector(y, -p0.dot(y)).normalize();
+    const x = mirror ? p.clone().negate() : p;
     const z = V3().crossVectors(x, y);
     const m = new THREE.Matrix4().makeBasis(x, y, z).setPosition(pos[0], pos[1], pos[2]);
+    if (mirror) m.multiply(new THREE.Matrix4().makeScale(-1, 1, 1));
     const a = V3(...arm).normalize();
-    const local = [a.dot(x), a.dot(y), a.dot(z)];
+    const local = [a.dot(x) * (mirror ? -1 : 1), a.dot(y), a.dot(z)];
     const mb = new ModelBuilder();
     this.handInto(mb, style, local, rb, team);
     return { mb, m };

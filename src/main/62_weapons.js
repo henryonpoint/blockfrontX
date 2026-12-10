@@ -537,10 +537,15 @@ const Weapons = {
     if (info.bow) {
       const dr = st.draw;
       vm.rarm.position.set(0, 0, dr * 0.48);
-      // the string pulls back to a V with the hand
-      if (vm.extra) { vm.extra.scale.set(1, 1, 1); vm.extra.rotation.set(Math.atan2(dr * 0.48, 0.72), 0, 0); }
-      if (vm.bolt) vm.bolt.rotation.set(-Math.atan2(dr * 0.48, 0.72), 0, 0);
-      if (vm.extra) vm.extra.position.set(0, 0, 0);
+      // the string pulls back to a V with the hand: each half turns about its bow tip
+      const D = dr * 0.48;
+      for (const [mesh, ty] of [[vm.extra, 0.72], [vm.bolt, -0.72]]) {
+        if (!mesh) continue;
+        const th = ty > 0 ? -Math.atan2(D, 0.72) : Math.atan2(D, 0.72), k = Math.hypot(0.72, D) / 0.72;
+        const c = Math.cos(th), sn = Math.sin(th), tz = 0.02;
+        mesh.rotation.set(th, 0, 0); mesh.scale.set(1, k, 1);
+        mesh.position.set(0, ty - (ty * k * c - tz * sn), tz - (ty * k * sn + tz * c));
+      }
       if (vm.mag) vm.mag.position.set(0.012, 0.0, dr * 0.48 + 0.02);
     } else if (vm.extra && info.spinAt) { this._spinA = (this._spinA || 0) + dt * st.spin * 40; vm.extra.position.fromArray(info.spinAt); vm.extra.rotation.set(0, 0, this._spinA); }
     else if (vm.extra && info.shield) { vm.extra.position.set(-0.32 + (this.blocking ? 0.18 : 0), -0.1, -0.15); vm.extra.rotation.set(0, this.blocking ? 0.2 : 0.7, 0); }
