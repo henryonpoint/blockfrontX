@@ -29,6 +29,14 @@ const Battle = {
       if (e.code === 'Tab') { e.preventDefault(); this._scoreboard(true); }
     });
     addEventListener('keyup', (e) => { if (e.code === 'Tab') this._scoreboard(false); });
+    // Escape on the deploy screen opens the pause menu on top of it; the deploy screen comes back on resume
+    addEventListener('keydown', (e) => {
+      if (e.code !== 'Escape' || !this.ov || Game.state !== 'playing') return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      this._closeOverlay();
+      if (this.state === 'deploy') this._deployT = 0.05;
+      Game.pause();
+    }, true);
   },
   // ---------------------------------------------------------------- set up
   _autoStart() {
@@ -96,6 +104,8 @@ const Battle = {
     if (p.mode !== 'survival') { p.mode = 'survival'; Game.mode = 'survival'; p.flying = false; }
     this.player = { kills: 0, deaths: 0, score: 0, captures: 0 };
     this._hud();
+    // battle controls replace the survival tips
+    UI.hint.textContent = 'Left mouse fire · right mouse aim · R reload · 1 to 9 weapons and blocks\nTab scores · B quartermaster · E enter vehicles · ` console'; UI.hint.style.opacity = 1; Game.hintT = 16;
     BX.hud.message((match === 'conquest' ? 'Conquest' : 'Team Deathmatch') + ': ' + BX.teams[1].name + ' against ' + BX.teams[2].name, { color: '#e8e0c0', time: 6 });
     if (Game.testMode && !QS.get('deployui')) this.deploy('assault', 0);
     else this._deployScreen();

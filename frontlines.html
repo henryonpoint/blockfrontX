@@ -4,7 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
+<<<<<<< HEAD
 <title>Blockfront X</title>
+=======
+<title>BlockfrontX: one world torn open by time</title>
+>>>>>>> quality
 <style>
 :root { --ink: #eef0ec; --mute: #9aa6aa; --gold: #d9b778; --gold-hi: #f3dfb0; --glass: rgba(14, 18, 22, .74); --line: rgba(255, 255, 255, .10); --slot: 52px; }
 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -146,7 +150,12 @@ kbd { justify-self: start; font-size: 12px; padding: 3px 9px; border-radius: 5px
 <div id="ui"></div>
 <div id="loading">
   <div class="load-box">
+<<<<<<< HEAD
     <div class="wordmark">Blockfront X</div>
+=======
+    <div class="wordmark" style="letter-spacing: .14em; padding-left: .14em;">Blockfront<b style="font-weight: 600; color: #f3dfb0;">X</b></div>
+    <div class="tagline">one world torn open by time</div>
+>>>>>>> quality
     <div class="load-bar"><i id="load-fill"></i></div>
     <div id="load-text">preparing</div>
   </div>
@@ -11573,7 +11582,8 @@ const Areas = {
       if (Game.weather.kind === 'clear' || Game.weather.kind === 'cloudy') Game.setWeather(Math.random() < 0.3 ? 'storm' : 'rain', false);
     } else if (night < 0.2) this._harborNight = false;
     // ASHLAR's biome titles stay quiet inside the areas, which carry their own names
-    if (id !== 'heartlands' && window.UI) { UI.lastBiome = Game.biome; UI.biomePending = 0; }
+    // (also near an area border, while the area banner shows, and in battles, so the two titles never overlap)
+    if ((id !== 'heartlands' || info.w > 0.05 || this._bannerT > 0 || (window.Battle && Battle.active)) && window.UI) { UI.lastBiome = Game.biome; UI.biomePending = 0; }
     this._banner(dt);
   },
   _entered(id, info) {
@@ -14145,8 +14155,6 @@ const VEH = {
   },
 };
 window.VEH = VEH;
-// test builds: evaluate code inside this module's scope (hot patching physics from tools/tests/veh_lab.mjs)
-if (QS.get('test') === '1') window.__vehEval = (src) => eval(src);
 const VPhys = {};
 
 // ---------------------------------------------------------------- tyre and track marks: a ring buffer of dithered dark quads on the ground
@@ -16562,12 +16570,14 @@ const V_ALIAS = {
 
 // ---------------------------------------------------------------- placement helpers
 // top of the ground column near y (the first solid block with two free blocks above it), or null
+const vPassable = (id) => !id || !T_SOLID[id] || T_KIND[id] === KIND.cross || T_KIND[id] === KIND.leaves;
 function vGroundAt(world, x, z, yHint, down = 14, up = 8) {
   const bx = Math.floor(x), bz = Math.floor(z);
   if (!world.isLoaded(bx, bz)) return null;
   for (let y = Math.floor(yHint) + up; y > Math.floor(yHint) - down; y--) {
     const id = world.getId(bx, y, bz);
-    if (id && T_SOLID[id] && T_KIND[id] !== KIND.cross && !world.getId(bx, y + 1, bz) && !world.getId(bx, y + 2, bz)) return y + 1;
+    // leaves are not ground (vehicles crush them), and grass, flowers and leaves above the ground do not block it
+    if (id && T_SOLID[id] && T_KIND[id] !== KIND.cross && T_KIND[id] !== KIND.leaves && vPassable(world.getId(bx, y + 1, bz)) && vPassable(world.getId(bx, y + 2, bz))) return y + 1;
     if (id === B.water) return null;
   }
   return null;
@@ -18156,10 +18166,11 @@ const Weapons = {
   ERAS: { ancient: [], ww2: [], modern: [], moon: [] },
   eraOf(e) { return e === 'Ancient' ? 'ancient' : e === 'Modern' ? 'modern' : e === 'Future' ? 'moon' : 'ww2'; },
   currentEra() {
+    // AREA lives in the worker side source only, so read the era from the run time area table (48_areas.js)
     try {
       const s = Game.session; let id = s && s.area;
-      if (!id && Game.player && typeof areaAt === 'function') id = areaAt(Game.player.pos.x, Game.player.pos.z, Game.world ? Game.world.seed : undefined).id;
-      const a = id && typeof AREA !== 'undefined' ? AREA[id] : null;
+      if (!id && window.Areas && Areas.current) id = Areas.current();
+      const a = id && typeof AREA_BLURBS !== 'undefined' ? AREA_BLURBS[id] : null;
       return a ? this.eraOf(a.era) : 'ww2';
     } catch (e) { return 'ww2'; }
   },
@@ -20945,6 +20956,14 @@ const Battle = {
       if (e.code === 'Tab') { e.preventDefault(); this._scoreboard(true); }
     });
     addEventListener('keyup', (e) => { if (e.code === 'Tab') this._scoreboard(false); });
+    // Escape on the deploy screen opens the pause menu on top of it; the deploy screen comes back on resume
+    addEventListener('keydown', (e) => {
+      if (e.code !== 'Escape' || !this.ov || Game.state !== 'playing') return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      this._closeOverlay();
+      if (this.state === 'deploy') this._deployT = 0.05;
+      Game.pause();
+    }, true);
   },
   // ---------------------------------------------------------------- set up
   _autoStart() {
@@ -21012,6 +21031,8 @@ const Battle = {
     if (p.mode !== 'survival') { p.mode = 'survival'; Game.mode = 'survival'; p.flying = false; }
     this.player = { kills: 0, deaths: 0, score: 0, captures: 0 };
     this._hud();
+    // battle controls replace the survival tips
+    UI.hint.textContent = 'Left mouse fire · right mouse aim · R reload · 1 to 9 weapons and blocks\nTab scores · B quartermaster · E enter vehicles · ` console'; UI.hint.style.opacity = 1; Game.hintT = 16;
     BX.hud.message((match === 'conquest' ? 'Conquest' : 'Team Deathmatch') + ': ' + BX.teams[1].name + ' against ' + BX.teams[2].name, { color: '#e8e0c0', time: 6 });
     if (Game.testMode && !QS.get('deployui')) this.deploy('assault', 0);
     else this._deployScreen();
@@ -21465,7 +21486,7 @@ BX.register(Battle);
     CHEAT / CHEATS.flags          { god, ammo, money, bigboom, ... } flags honoured by combat code (god via BX.damage)
 */
 const ACHIEVEMENTS = [
-  ['first_blood', 'First Blood', 'Defeat your first soldier', (s) => s.kills >= 1],
+  ['first_blood', 'Opening Shot', 'Defeat your first soldier', (s) => s.kills >= 1],
   ['ten_down', 'Squad Leader', 'Defeat 10 soldiers', (s) => s.kills >= 10],
   ['hundred', 'Front Line Veteran', 'Defeat 100 soldiers', (s) => s.kills >= 100],
   ['headhunter', 'Steady Hand', 'Land 10 headshots', (s) => s.heads >= 10],
@@ -21486,7 +21507,7 @@ const Shop = {
     this.load();
     this._css();
     addEventListener('keydown', (e) => {
-      if (e.code === 'Escape' && this.ov) { this.close(); return; }
+      if (e.code === 'Escape' && this.ov) { e.stopImmediatePropagation(); this.close(); return; } // Escape closes the shop without also pausing
       if (e.code !== 'KeyB' || e.repeat) return;
       if (this.ov) { this.close(); return; }
       if (Game.state === 'playing' && Game.player && !BX.input.claimed) this.open();
@@ -21971,7 +21992,7 @@ const Cheats = {
     }
     mk('h3', null, box, 'Teleport');
     r = mk('div', 'bxc-row', box);
-    for (const a of this.areas()) btn(r, a.name, () => this.goArea(a.id), { dis: !ok });
+    for (const a of this.areas()) if (a.id !== 'moon' && !a.world) btn(r, a.name, () => this.goArea(a.id), { dis: !ok }); // the Moon has its own button
     btn(r, 'The Moon', () => this.goArea('moon'), { dis: !ok || !(window.Areas && Areas.travel) });
     const xz = mk('div', 'bxc-row', box); xz.style.marginTop = '6px';
     mk('label', null, xz, 'x');
@@ -22335,7 +22356,8 @@ const UI = {
     const m = p.mining ? clamp(p.mining.progress, 0, 1) : 0;
     this.progress.style.opacity = m > 0.02 ? 1 : 0;
     this.progress.style.background = `conic-gradient(rgba(243,223,176,.95) ${m * 360}deg, rgba(255,255,255,.16) 0deg)`;
-    this.modeTag.textContent = (p.mode === 'creative' ? (p.flying ? 'Creative · flying' : 'Creative') : 'Survival') + ' · day ' + game.day + ' · ' + String(Math.floor(game.time)).padStart(2, '0') + ':' + String(Math.floor((game.time % 1) * 60)).padStart(2, '0');
+    const bm = window.Battle && Battle.active ? (Battle.match === 'tdm' ? 'Team deathmatch' : Battle.match === 'conquest' ? 'Conquest' : null) : null; // BX: battles name their match
+    this.modeTag.textContent = (bm || (p.mode === 'creative' ? (p.flying ? 'Creative · flying' : 'Creative') : 'Survival')) + ' · day ' + game.day + ' · ' + String(Math.floor(game.time)).padStart(2, '0') + ':' + String(Math.floor((game.time % 1) * 60)).padStart(2, '0');
     const bio = game.biome;
     if (bio !== this.lastBiome && bio >= 0) { this.biomePending = (this.biomePending || 0) + dt; if (this.biomePending > 2.5) { this.lastBiome = bio; this.biomePending = 0; this.biomeEl.textContent = BIOME_NAMES[bio]; this.biomeT = 3.4; } } else this.biomePending = 0;
     this.biomeT -= dt; this.biomeEl.style.opacity = clamp(Math.min(this.biomeT, 3.4 - this.biomeT) * 1.6, 0, 1);
@@ -22348,7 +22370,7 @@ const UI = {
     const p = game.player.pos, w = game.world, l = w.getLight(Math.floor(p.x), p.y + 1.5, Math.floor(p.z));
     const t = game.player.target;
     this.debugEl.textContent = [
-      `ASHLAR debug  ·  preset ${Q.name}  ·  ${Pipeline.W}×${Pipeline.H}`,
+      `BlockfrontX debug  ·  preset ${Q.name}  ·  ${Pipeline.W}×${Pipeline.H}`,
       `fps ${stats.fps.toFixed(0)}   frame ${stats.ft.toFixed(1)} ms   cpu ${stats.cpu.toFixed(1)} ms`,
       `draw calls ${stats.calls}   triangles ${(stats.tris / 1e6).toFixed(2)} M`,
       `xyz ${p.x.toFixed(2)} / ${p.y.toFixed(2)} / ${p.z.toFixed(2)}   chunk ${Math.floor(p.x) >> 4}, ${Math.floor(p.z) >> 4}`,
@@ -22357,7 +22379,7 @@ const UI = {
       `light block ${(Math.max(l[0], l[1], l[2]) * 15).toFixed(0)}  sky ${(l[3] * 15).toFixed(0)}`,
       `chunks ${w.chunks.size}  gen ${w.genInflight}  mesh ${w.meshInflight}  lod ${w.lodInflight}`,
       `creatures ${Creatures.list.length}  drops ${Entities.drops.length}  debris ${Entities.debris.length}  lights ${Pipeline.shared.uPointCount.value}`,
-      t ? `target ${BLOCKS[t.id].name} @ ${t.x}, ${t.y}, ${t.z}` : 'target —',
+      t ? `target ${BLOCKS[t.id].name} @ ${t.x}, ${t.y}, ${t.z}` : 'target none',
     ].join('\n');
   },
   setHUD(v) { this.hud.classList.toggle('hidden', !v); },
@@ -22414,7 +22436,7 @@ const UI = {
     const save = game.peekSave();
     if (save) { const b = this.button(menu, 'Continue', () => game.continueGame(), 'primary'); el('small', null, b, `${save.mode}, day ${save.day}`); }
     this.button(menu, 'New game', () => this.showNewGame(game), save ? '' : 'primary');
-    const mp = this.button(menu, 'Multiplayer', () => { if (window.Lobby && Lobby.open) Lobby.open(); });
+    const mp = this.button(menu, 'Play online', () => { if (window.Lobby && Lobby.open) Lobby.open(); }, 'bxl-btn'); // bxl-btn: the lobby adds no second button
     if (!(window.Lobby && Lobby.open)) { mp.disabled = true; mp.title = 'Multiplayer is not available in this build'; }
     this.button(menu, 'Settings', () => this.showSettings(game, () => this.showTitle(game)));
     this.button(menu, 'Controls', () => this.showControls(() => this.showTitle(game)));
@@ -22484,7 +22506,7 @@ const UI = {
     const p = el('div', 'panel wide', this.layer);
     el('h2', null, p, 'Controls');
     const g = el('div', 'keys', p);
-    for (const [k, d] of [['W A S D', 'move'], ['Mouse', 'look'], ['Space', 'jump · swim up · climb'], ['Shift / double-tap W', 'sprint'], ['C or left Ctrl', 'crouch (will not walk off ledges) · descend'], ['F or double Space', 'toggle flight (creative)'], ['Left mouse', 'mine · attack'], ['Right mouse', 'place · use · eat'], ['Middle mouse', 'pick block (creative)'], ['1–9 / wheel', 'hotbar'], ['E', 'inventory and crafting'], ['Q', 'drop one item'], ['F3', 'debug overlay'], ['F1', 'hide HUD'], ['J', 'cycle weather'], ['T (hold)', 'fast-forward time (creative)'], ['Esc', 'pause']]) { el('kbd', null, g, k); el('span', null, g, d); }
+    for (const [k, d] of [['W A S D', 'move'], ['Mouse', 'look'], ['Space', 'jump · swim up · climb'], ['Shift / double-tap W', 'sprint'], ['C or left Ctrl', 'crouch (will not walk off ledges) · descend'], ['F or double Space', 'toggle flight (creative)'], ['Left mouse', 'mine · attack · fire'], ['Right mouse', 'place · use · eat · aim'], ['Middle mouse', 'pick block (creative)'], ['1 to 9 / wheel', 'hotbar: weapons and blocks'], ['R', 'reload'], ['E', 'inventory and crafting · enter or leave a vehicle'], ['H', 'vehicle menu (creative or cheats) · vehicle hints'], ['V', 'vehicle camera'], ['B', 'quartermaster shop'], ['Tab (hold)', 'scoreboard in battles'], ['`', 'cheat console'], ['Q', 'drop one item'], ['F3', 'debug overlay'], ['F1', 'hide HUD'], ['J', 'cycle weather'], ['T (hold)', 'fast-forward time (creative)'], ['Esc', 'pause']]) { el('kbd', null, g, k); el('span', null, g, d); }
     this.button(p, 'Back', back, 'primary');
   },
   showSettings(game, back) {
@@ -25522,7 +25544,7 @@ const Game = {
     addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('mousemove', (e) => { if (this.state === 'playing' && this.player && (document.pointerLockElement === canvas || this.testMode)) this.player.look(e.movementX || 0, e.movementY || 0); });
     addEventListener('wheel', (e) => { if (this.state === 'playing' && this.player) this.player.selected = (this.player.selected + (e.deltaY > 0 ? 1 : 8)) % 9; }, { passive: true });
-    document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && this.state === 'playing' && !this.testMode) this.pause(); });
+    document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && this.state === 'playing' && !this.testMode && !BX.input.claimed && !(window.Battle && Battle.active && Battle.state === 'deploy')) this.pause(); }); // BX: overlays (shop, deploy screen) free the mouse without pausing
     addEventListener('beforeunload', () => { if (this.player && this.state !== 'title') this.save(); });
   },
 
@@ -25599,14 +25621,14 @@ const NOPARTS = { motes: 0, fireflies: 0, leaves: 0, petals: 0, butterflies: 0, 
 function demoShots(F) {
   const R = F.ruin, V = F.village;
   return [
-    { // 1 — first light over the sea and the snow range
+    { // 1: first light over the sea and the snow range
       t0: 0, t1: 5.4, fadeIn: 0.9, fadeOut: 0.14, mode: 'yaw',
       cam: [[0, 2214, 126, 2079, -1.47, -0.085, 62], [0.5, 2229, 131.5, 2071, -1.545, -0.068, 61], [1, 2249, 138.5, 2060, -1.63, -0.045, 60]],
       time: (u) => 6.2 + u * 0.34, cover: 0.46, cloud: [140, 60], drift: [9, 3], wind: 0.55,
       env: { vol: 0.0011, forest: 0.0004, volMax: 170, fog: 0.00062, haze: 1.5 },
       grade: { tint: [1.025, 0.995, 0.965], sat: 1.04, exp: 1.1, bloom: 0.06 },
     },
-    { // 2 — low glide through the meadow into the shafts under the canopy
+    { // 2: low glide through the meadow into the shafts under the canopy
       t0: 5.4, t1: 10.8, fadeIn: 0.22, fadeOut: 0.14, mode: 'yaw', follow: 1.85,
       cam: [[0, -409, 0.2, -3091.2, -1.5, 0.015, 62], [0.5, -401.5, 0.02, -3089, -1.575, 0.04, 61], [1, -393.5, -0.12, -3087.2, -1.65, 0.07, 60]],
       time: (u) => 7.12 + u * 0.16, cover: 0.3, cloud: [900, 340], drift: [6, 2], wind: 0.95,
@@ -25620,7 +25642,7 @@ function demoShots(F) {
         { type: 'plumehare', seed: 0.52, keys: [[0, -397.6, -3084.6], [1, -394.2, -3090.8]], graze: 0 },
       ],
     },
-    { // 3 — down the sinkhole into the lava hall
+    { // 3: down the sinkhole into the lava hall
       t0: 10.8, t1: 16.4, fadeIn: 0.22, fadeOut: 0.14, mode: 'look',
       cam: [[0, -432.5, 91, -3071, 66], [0.2, -422.5, 81.5, -3065, 66], [0.42, -411, 68.5, -3058.4, 67], [0.62, -399.5, 53.5, -3051.4, 68], [0.8, -388, 42.2, -3045.6, 68], [1, -374.5, 37.2, -3043.4, 66]],
       look: [[0, -418, 72, -3062], [0.2, -411, 66, -3058], [0.42, -399, 49, -3051], [0.62, -386, 38, -3045], [0.8, -366, 31, -3041], [1, -346, 29.5, -3034]],
@@ -25639,14 +25661,14 @@ function demoShots(F) {
       parts: { motes: 0.5 },
       creatures: [{ type: 'hollowlantern', seed: 0.2, keys: [[0, -357, -3047.5], [1, -360.5, -3045.5]], y: [[0, 31.2], [1, 30.4]], yaw: -1.9 }],
     },
-    { // 4 — golden hour across the rust dunes
+    { // 4: golden hour across the rust dunes
       t0: 16.4, t1: 20.9, fadeIn: 0.22, fadeOut: 0.14, mode: 'yaw',
       cam: [[0, -1797.8, 103.4, -2970, 0.27, -0.082, 62], [0.5, -1800.6, 103.9, -2978.5, 0.345, -0.062, 61], [1, -1804.4, 105.2, -2988, 0.43, -0.045, 60]],
       time: (u) => 17.12 + u * 0.22, cover: 0.2, cloud: [2600, 1500], drift: [7, 3], wind: 0.65,
       env: { vol: 0.0008, forest: 0, volMax: 160, fog: 0.0007, haze: 1.7, albedo: [0.34, 0.2, 0.1] },
       grade: { tint: [1.045, 0.99, 0.93], sat: 0.99, exp: 1.06, contrast: 1.075 },
     },
-    { // 5 — the storm arrives over the ruined colonnade
+    { // 5: the storm arrives over the ruined colonnade
       t0: 20.9, t1: 25.8, fadeIn: 0.22, fadeOut: 0.16, mode: 'yaw',
       cam: [[0, R.x - 12.4, R.y + 3.5, R.z + 12.8, -0.815, 0.04, 66], [0.5, R.x - 9.2, R.y + 3.0, R.z + 9.6, -0.775, 0.065, 65], [1, R.x - 6.2, R.y + 2.7, R.z + 6.6, -0.74, 0.085, 64]],
       time: () => 17.25, cover: (u) => 0.74 + u * 0.22, cloud: [1500, 700], drift: [34, 12], wind: (u) => 1.0 + u * 0.7,
@@ -25662,7 +25684,7 @@ function demoShots(F) {
       dof: { aperture: 0.008, focus: () => 16 },
       creatures: [{ type: 'gloamstalker', seed: 0.41, keys: [[0, R.x + 3.4, R.z - 3.0], [1, R.x + 2.2, R.z - 1.8]], yaw: -0.8, graze: 0 }],
     },
-    { // 6 — lamps in the village under the galaxy
+    { // 6: lamps in the village under the galaxy
       t0: 25.8, t1: 30.0, fadeIn: 0.26, fadeOut: 0.75, mode: 'yaw', stars: 2.1,
       cam: [[0, V.x - 25, V.y + 7.2, V.z + 26, -0.79, -0.075, 64], [0.45, V.x - 28.5, V.y + 10.5, V.z + 30, -0.82, 0.045, 64], [1, V.x - 34, V.y + 15.5, V.z + 36, -0.865, 0.225, 66]],
       time: (u) => 22.35 + u * 0.12, cover: 0.03, cloud: [5200, 600], drift: [3, 1], wind: 0.4,
@@ -25911,7 +25933,7 @@ function fatal(msg) {
 async function boot() {
   const fill = document.getElementById('load-fill'), text = document.getElementById('load-text');
   const probe = document.createElement('canvas').getContext('webgl2');
-  if (!probe || !probe.getExtension('EXT_color_buffer_float')) { fatal('ASHLAR needs WebGL 2 with floating point render targets.'); return; }
+  if (!probe || !probe.getExtension('EXT_color_buffer_float')) { fatal('BlockfrontX needs WebGL 2 with floating point render targets.'); return; }
   renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: DEMO, stencil: false });
   renderer.autoClear = false; renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   renderer.setPixelRatio(1); renderer.info.autoReset = false;

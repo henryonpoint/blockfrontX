@@ -40,12 +40,14 @@ const V_ALIAS = {
 
 // ---------------------------------------------------------------- placement helpers
 // top of the ground column near y (the first solid block with two free blocks above it), or null
+const vPassable = (id) => !id || !T_SOLID[id] || T_KIND[id] === KIND.cross || T_KIND[id] === KIND.leaves;
 function vGroundAt(world, x, z, yHint, down = 14, up = 8) {
   const bx = Math.floor(x), bz = Math.floor(z);
   if (!world.isLoaded(bx, bz)) return null;
   for (let y = Math.floor(yHint) + up; y > Math.floor(yHint) - down; y--) {
     const id = world.getId(bx, y, bz);
-    if (id && T_SOLID[id] && T_KIND[id] !== KIND.cross && !world.getId(bx, y + 1, bz) && !world.getId(bx, y + 2, bz)) return y + 1;
+    // leaves are not ground (vehicles crush them), and grass, flowers and leaves above the ground do not block it
+    if (id && T_SOLID[id] && T_KIND[id] !== KIND.cross && T_KIND[id] !== KIND.leaves && vPassable(world.getId(bx, y + 1, bz)) && vPassable(world.getId(bx, y + 2, bz))) return y + 1;
     if (id === B.water) return null;
   }
   return null;

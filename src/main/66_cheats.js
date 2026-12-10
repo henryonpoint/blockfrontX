@@ -333,7 +333,7 @@ const Cheats = {
     }
     mk('h3', null, box, 'Teleport');
     r = mk('div', 'bxc-row', box);
-    for (const a of this.areas()) btn(r, a.name, () => this.goArea(a.id), { dis: !ok });
+    for (const a of this.areas()) if (a.id !== 'moon' && !a.world) btn(r, a.name, () => this.goArea(a.id), { dis: !ok }); // the Moon has its own button
     btn(r, 'The Moon', () => this.goArea('moon'), { dis: !ok || !(window.Areas && Areas.travel) });
     const xz = mk('div', 'bxc-row', box); xz.style.marginTop = '6px';
     mk('label', null, xz, 'x');

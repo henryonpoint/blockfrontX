@@ -68,7 +68,8 @@ const UI = {
     const m = p.mining ? clamp(p.mining.progress, 0, 1) : 0;
     this.progress.style.opacity = m > 0.02 ? 1 : 0;
     this.progress.style.background = `conic-gradient(rgba(243,223,176,.95) ${m * 360}deg, rgba(255,255,255,.16) 0deg)`;
-    this.modeTag.textContent = (p.mode === 'creative' ? (p.flying ? 'Creative · flying' : 'Creative') : 'Survival') + ' · day ' + game.day + ' · ' + String(Math.floor(game.time)).padStart(2, '0') + ':' + String(Math.floor((game.time % 1) * 60)).padStart(2, '0');
+    const bm = window.Battle && Battle.active ? (Battle.match === 'tdm' ? 'Team deathmatch' : Battle.match === 'conquest' ? 'Conquest' : null) : null; // BX: battles name their match
+    this.modeTag.textContent = (bm || (p.mode === 'creative' ? (p.flying ? 'Creative · flying' : 'Creative') : 'Survival')) + ' · day ' + game.day + ' · ' + String(Math.floor(game.time)).padStart(2, '0') + ':' + String(Math.floor((game.time % 1) * 60)).padStart(2, '0');
     const bio = game.biome;
     if (bio !== this.lastBiome && bio >= 0) { this.biomePending = (this.biomePending || 0) + dt; if (this.biomePending > 2.5) { this.lastBiome = bio; this.biomePending = 0; this.biomeEl.textContent = BIOME_NAMES[bio]; this.biomeT = 3.4; } } else this.biomePending = 0;
     this.biomeT -= dt; this.biomeEl.style.opacity = clamp(Math.min(this.biomeT, 3.4 - this.biomeT) * 1.6, 0, 1);
@@ -81,7 +82,7 @@ const UI = {
     const p = game.player.pos, w = game.world, l = w.getLight(Math.floor(p.x), p.y + 1.5, Math.floor(p.z));
     const t = game.player.target;
     this.debugEl.textContent = [
-      `ASHLAR debug  ·  preset ${Q.name}  ·  ${Pipeline.W}×${Pipeline.H}`,
+      `BlockfrontX debug  ·  preset ${Q.name}  ·  ${Pipeline.W}×${Pipeline.H}`,
       `fps ${stats.fps.toFixed(0)}   frame ${stats.ft.toFixed(1)} ms   cpu ${stats.cpu.toFixed(1)} ms`,
       `draw calls ${stats.calls}   triangles ${(stats.tris / 1e6).toFixed(2)} M`,
       `xyz ${p.x.toFixed(2)} / ${p.y.toFixed(2)} / ${p.z.toFixed(2)}   chunk ${Math.floor(p.x) >> 4}, ${Math.floor(p.z) >> 4}`,
@@ -90,7 +91,7 @@ const UI = {
       `light block ${(Math.max(l[0], l[1], l[2]) * 15).toFixed(0)}  sky ${(l[3] * 15).toFixed(0)}`,
       `chunks ${w.chunks.size}  gen ${w.genInflight}  mesh ${w.meshInflight}  lod ${w.lodInflight}`,
       `creatures ${Creatures.list.length}  drops ${Entities.drops.length}  debris ${Entities.debris.length}  lights ${Pipeline.shared.uPointCount.value}`,
-      t ? `target ${BLOCKS[t.id].name} @ ${t.x}, ${t.y}, ${t.z}` : 'target —',
+      t ? `target ${BLOCKS[t.id].name} @ ${t.x}, ${t.y}, ${t.z}` : 'target none',
     ].join('\n');
   },
   setHUD(v) { this.hud.classList.toggle('hidden', !v); },
@@ -147,7 +148,7 @@ const UI = {
     const save = game.peekSave();
     if (save) { const b = this.button(menu, 'Continue', () => game.continueGame(), 'primary'); el('small', null, b, `${save.mode}, day ${save.day}`); }
     this.button(menu, 'New game', () => this.showNewGame(game), save ? '' : 'primary');
-    const mp = this.button(menu, 'Multiplayer', () => { if (window.Lobby && Lobby.open) Lobby.open(); });
+    const mp = this.button(menu, 'Play online', () => { if (window.Lobby && Lobby.open) Lobby.open(); }, 'bxl-btn'); // bxl-btn: the lobby adds no second button
     if (!(window.Lobby && Lobby.open)) { mp.disabled = true; mp.title = 'Multiplayer is not available in this build'; }
     this.button(menu, 'Settings', () => this.showSettings(game, () => this.showTitle(game)));
     this.button(menu, 'Controls', () => this.showControls(() => this.showTitle(game)));
@@ -217,7 +218,7 @@ const UI = {
     const p = el('div', 'panel wide', this.layer);
     el('h2', null, p, 'Controls');
     const g = el('div', 'keys', p);
-    for (const [k, d] of [['W A S D', 'move'], ['Mouse', 'look'], ['Space', 'jump · swim up · climb'], ['Shift / double-tap W', 'sprint'], ['C or left Ctrl', 'crouch (will not walk off ledges) · descend'], ['F or double Space', 'toggle flight (creative)'], ['Left mouse', 'mine · attack'], ['Right mouse', 'place · use · eat'], ['Middle mouse', 'pick block (creative)'], ['1–9 / wheel', 'hotbar'], ['E', 'inventory and crafting'], ['Q', 'drop one item'], ['F3', 'debug overlay'], ['F1', 'hide HUD'], ['J', 'cycle weather'], ['T (hold)', 'fast-forward time (creative)'], ['Esc', 'pause']]) { el('kbd', null, g, k); el('span', null, g, d); }
+    for (const [k, d] of [['W A S D', 'move'], ['Mouse', 'look'], ['Space', 'jump · swim up · climb'], ['Shift / double-tap W', 'sprint'], ['C or left Ctrl', 'crouch (will not walk off ledges) · descend'], ['F or double Space', 'toggle flight (creative)'], ['Left mouse', 'mine · attack · fire'], ['Right mouse', 'place · use · eat · aim'], ['Middle mouse', 'pick block (creative)'], ['1 to 9 / wheel', 'hotbar: weapons and blocks'], ['R', 'reload'], ['E', 'inventory and crafting · enter or leave a vehicle'], ['H', 'vehicle menu (creative or cheats) · vehicle hints'], ['V', 'vehicle camera'], ['B', 'quartermaster shop'], ['Tab (hold)', 'scoreboard in battles'], ['`', 'cheat console'], ['Q', 'drop one item'], ['F3', 'debug overlay'], ['F1', 'hide HUD'], ['J', 'cycle weather'], ['T (hold)', 'fast-forward time (creative)'], ['Esc', 'pause']]) { el('kbd', null, g, k); el('span', null, g, d); }
     this.button(p, 'Back', back, 'primary');
   },
   showSettings(game, back) {
