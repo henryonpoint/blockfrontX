@@ -9,11 +9,11 @@ export default async ({ page, url, ready, run, shot, check, logs }) => {
     p.pos.set(bx + 0.5, by, bz + 3.5); p.yaw = 0; p.pitch = -0.08; p.flying = false;
     window.__pad = { bx, by, bz };
     const mk = (team, cls, era, x, z, yaw, aim, crouch) => { const s = A.Soldiers.spawn(team, cls, new A.THREE.Vector3(bx + x, by, bz + z), { era, yaw }); s.aiming = aim; s.crouching = crouch; s.pitch = 0; return s; };
-    mk(1, 'assault', 'ww2', -2.2, -2.5, Math.PI + 0.4, true, false);
-    mk(2, 'support', 'ww2', 0, -3.5, Math.PI, false, false);
-    mk(2, 'recon', 'modern', 2.2, -2.7, Math.PI - 0.5, true, true);
-    mk(1, 'assault', 'ancient', -4.2, -5, Math.PI + 0.2, false, false);
-    mk(2, 'engineer', 'moon', 4.2, -5.2, Math.PI - 0.2, true, false);
+    mk(1, 'assault', 'ww2', -2.2, -2.5, 0.4, true, false);
+    mk(2, 'support', 'ww2', 0, -3.5, 0, false, false);
+    mk(2, 'recon', 'modern', 2.2, -2.7, -0.5, true, true);
+    mk(1, 'assault', 'ancient', -4.2, -5, 0.2, false, false);
+    mk(2, 'engineer', 'moon', 4.2, -5.2, -0.2, true, false);
     return 1`);
   await page.waitForTimeout(7000);
   await shot('l_soldiers');
