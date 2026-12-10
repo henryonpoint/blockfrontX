@@ -1,0 +1,86 @@
+// ================================================================ AI drivers: soldiers board ground vehicles and drive them to objectives
+/*
+  VEH has no AI input path, so this file adds a minimal one without touching the vehicle files:
+  a soldier takes seat 0 (seat.occupant = the soldier, so VEH shows the crew figure and keeps the controls),
+  and every fixed tick we write the same control record the keyboard writes (fw, st, up, boost) and pass it
+  through the vehicle's own phys.controls(). Only wheeled and tracked vehicles are driven.
+    AIDrive.board(soldier, vehicle) -> bool, AIDrive.leave(soldier), AIDrive.drivable(v)
+*/
+const AIDrive = {
+  name: 'aidrive', order: 51,
+  init() { window.AIDrive = this; },
+  drivable(v) { return v && !v.dead && (v.def.phys === 'wheeled' || v.def.phys === 'tracked') && !v.seats[0].occupant; },
+  board(s, v) {
+    if (!this.drivable(v) || s.dead || s.inVehicle) return false;
+    v.seats[0].occupant = s; v.asleep = false; v.sleep = 0;
+    s.inVehicle = v; s.vehStuckT = 0; s.vehRevT = 0;
+    BX.unregisterDamageable(s);
+    s.mesh.visible = false; s.shadow.visible = false;
+    return true;
+  },
+  leave(s) {
+    const v = s.inVehicle; if (!v) return;
+    if (v.seats[0].occupant === s) v.seats[0].occupant = null;
+    s.inVehicle = null;
+    const r = v.right(V3()), side = v.toWorld(V3(0, 0, 0)).addScaledVector(r, -2.2);
+    s.pos.copy(Battle.ground ? Battle.ground(side.x, side.z) : side); s.vel.set(0, 0, 0);
+    if (!s.dead) BX.registerDamageable(s);
+    if (v.ctl) { v.ctl.throttle = 0; v.ctl.steer = 0; v.ctl.brake = 1; }
+  },
+  // one tick of driving toward the brain's objective; returns true while still driving
+  drive(br, dt) {
+    const s = br.s, v = s.inVehicle;
+    if (!v || v.dead || !VEH.list.includes(v)) { if (v && v.dead) s.die(v.lastHitBy, 'vehicle', {}); s.inVehicle = null; if (!s.dead) BX.registerDamageable(s); return false; }
+    s.pos.copy(v.pos); s.yaw = v.yaw;
+    const goal = br.objective;
+    const c = { fw: 0, st: 0, up: 0, down: 0, boost: 0, zx: 0, qe: 0 };
+    if (!goal || v.health < v.maxHealth * 0.25) { this.leave(s); return false; }
+    const dx = goal.x - v.pos.x, dz = goal.z - v.pos.z, dist = Math.hypot(dx, dz);
+    if (dist < 14) { c.up = 1; v.phys.controls(v, c, VEH); if (v.speed < 1) this.leave(s); return true; }
+    const f = v.fwd(_adv1), r = v.right(_adv2);
+    const ang = Math.atan2((dx * r.x + dz * r.z) / dist, (dx * f.x + dz * f.z) / dist);
+    c.st = clamp(ang * 1.8, -1, 1);
+    c.fw = Math.abs(ang) < 1.3 ? 1 : 0.45;
+    if (dist < 40) c.fw = Math.min(c.fw, 0.6);
+    // unstick: back up for a moment, then try again
+    if (c.fw > 0 && v.speed < 0.8) s.vehStuckT += dt; else s.vehStuckT = Math.max(0, s.vehStuckT - dt);
+    if (s.vehStuckT > 3) { s.vehRevT = 1.6; s.vehStuckT = 0; s.vehTries = (s.vehTries || 0) + 1; if (s.vehTries > 4) { this.leave(s); return false; } }
+    if (s.vehRevT > 0) { s.vehRevT -= dt; c.fw = -1; c.st = -c.st; }
+    v.phys.controls(v, c, VEH);
+    return true;
+  },
+  fixed(dt) {
+    if (!window.VEH || !VEH.list.length) return;
+    // battle soldiers near a free friendly vehicle with a long way to go climb in
+    this._t = (this._t || 0) - dt;
+    if (this._t > 0) return;
+    this._t = 1;
+    for (const v of VEH.list) {
+      if (!this.drivable(v) || !v.team) continue;
+      for (const s of Soldiers.list) {
+        if (s.dead || s.inVehicle || s.team !== v.team || !s.brain || !s.brain.objective || s.brain.mode !== 'move') continue;
+        const d = s.pos.distanceTo(v.pos);
+        if (d > 14 || s.brain.objective.distanceTo(v.pos) < 50) continue;
+        if (d < 4) { this.board(s, v); break; }
+        s.brain.boardTarget = v; break;
+      }
+    }
+  },
+};
+const _adv1 = V3(), _adv2 = V3();
+BX.register(AIDrive);
+// the brain hands over to the driver while seated, and walks to a vehicle it wants
+{
+  const think0 = Brain.prototype.think;
+  Brain.prototype.think = function (dt) {
+    const s = this.s;
+    if (s.inVehicle) { if (AIDrive.drive(this, dt)) return; }
+    const bt = this.boardTarget;
+    if (bt && !s.inVehicle && this.mode === 'move') {
+      if (!AIDrive.drivable(bt) || bt.pos.distanceTo(s.pos) > 20) this.boardTarget = null;
+      else if (bt.pos.distanceTo(s.pos) < 3.5) { AIDrive.board(s, bt); this.boardTarget = null; return; }
+      else { const obj = this.objective; this.objective = bt.pos; think0.call(this, dt); this.objective = obj; return; }
+    }
+    return think0.call(this, dt);
+  };
+}
