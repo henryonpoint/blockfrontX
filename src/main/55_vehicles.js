@@ -4,8 +4,10 @@
 // Hooks the integrator can set: onReachOrbit(v), onEnter(v, seat), onExit(v), onDestroyed(v, src), onFire(v, shot).
 // Everything is driven from Game.tick through VEH.update (see the "BX:" lines in 60_player.js and 85_game.js).
 const VUP = V3(0, 1, 0);
+// parts that never take part in collisions or hit boxes: spinning blades, landing gear, the parachute
+const V_PROBE_SKIP = /^(prop\d|rotor\d?|tail|chute|gear)$/;
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler(), _m4 = new THREE.Matrix4();
-const _v1 = V3(), _v2 = V3(), _v3 = V3(), _v4 = V3(), _v5 = V3(), _vc = V3();
+const _v1 = V3(), _v2 = V3(), _v3 = V3(), _v4 = V3(), _v5 = V3(), _vc = V3(), _vn = V3();
 const vDir = (yaw, pitch, out = V3()) => { const cp = Math.cos(pitch); return out.set(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp); };
 const wrapA = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 
@@ -103,7 +105,10 @@ class Vehicle {
     this.state = {};
     this._build();
     const bb = this.model.bbox;
-    this.comL = V3().fromArray(def.com || [0, bb.mn.y + (bb.mx.y - bb.mn.y) * 0.35, (bb.mn.z + bb.mx.z) * 0.5]);
+    // centre of mass: given, or over the middle of the wheels (a long gun barrel must not drag it forward)
+    let cx = 0, cz = (bb.mn.z + bb.mx.z) * 0.5;
+    if (def.wheels && def.wheels.length && (def.phys === 'wheeled' || def.phys === 'tracked')) { cx = 0; cz = 0; for (const w of def.wheels) { cx += w.x; cz += w.z; } cx /= def.wheels.length; cz /= def.wheels.length; }
+    this.comL = V3().fromArray(def.com || [cx, bb.mn.y + (bb.mx.y - bb.mn.y) * 0.35, cz]);
     if (this.phys.init) this.phys.init(this);
     this.syncVisual(0);
   }
@@ -244,30 +249,46 @@ const VEH = {
     if (src.hull && !def.hull) def.hull = src.hull;
     out.gauges = src.vb.gauges || [];
     if (src.gear && !def.gear) def.gear = src.gear;
-    // bounding box of the body for collision probes
+    // bounding box of the body for hits, probes and entering: spinning blades, gear and chutes do not count
+    const skip = (k) => V_PROBE_SKIP.test(k) || (def.bboxSkip && def.bboxSkip.includes(k));
     const mn = V3(1e9, 1e9, 1e9), mx = V3(-1e9, -1e9, -1e9);
-    const grow = (geo, off) => { if (!geo) return; const pos = geo.attributes.position; for (let i = 0; i < pos.count; i++) { mn.min(_v1.set(pos.getX(i) + off[0], pos.getY(i) + off[1], pos.getZ(i) + off[2])); mx.max(_v1); } };
+    const pts = [];
+    const grow = (geo, off) => { if (!geo) return; const pos = geo.attributes.position; for (let i = 0; i < pos.count; i++) { const x = pos.getX(i) + off[0], y = pos.getY(i) + off[1], z = pos.getZ(i) + off[2]; mn.min(_v1.set(x, y, z)); mx.max(_v1); pts.push(x, y, z); } };
     grow(out.body.lod, [0, 0, 0]);
-    for (const [k, p] of Object.entries(out.parts)) { if (def.bboxSkip && def.bboxSkip.includes(k)) continue; const at = p.at.slice(); if (p.parent) { const pa = out.parts[p.parent].at; at[0] += pa[0]; at[1] += pa[1]; at[2] += pa[2]; } grow(p.built.lod, at); }
+    for (const [k, p] of Object.entries(out.parts)) { if (skip(k)) continue; const at = p.at.slice(); if (p.parent) { const pa = out.parts[p.parent].at; at[0] += pa[0]; at[1] += pa[1]; at[2] += pa[2]; } grow(p.built.lod, at); }
     out.bbox = { mn, mx };
     // how high the origin sits above the ground when spawned
     let low = mn.y;
     for (const w of (def.wheels || []).concat(def.gear || [])) low = Math.min(low, w.y - w.r);
     def.spawnY = Math.max(0, -low) + 0.05;
     if (!def.inertia) { const L = mx.z - mn.z, W = mx.x - mn.x, H = mx.y - mn.y, m = def.mass; def.inertia = [m / 12 * (H * H + L * L), m / 12 * (W * W + L * L), m / 12 * (W * W + H * H)]; }
-    if (!def.probes) def.probes = this._probes(mn, mx, def);
+    if (!def.probes) def.probes = this._probes(pts, mn, mx, def);
     this.models[type] = out;
     return out;
   },
-  _probes(mn, mx, def) {
-    const out = [];
-    const lowY = Math.max(mn.y, def.clearance !== undefined ? def.clearance : mn.y);
-    const xs = [mn.x * 0.95, 0, mx.x * 0.95], ys = [lowY, (lowY + mx.y) / 2, mx.y * 0.97];
-    const nz = Math.max(3, Math.ceil((mx.z - mn.z) / 1.4) + 1);
-    for (let k = 0; k < nz; k++) {
-      const z = lerp(mn.z * 0.97, mx.z * 0.97, k / (nz - 1));
-      for (const x of xs) for (const y of ys) { if (x === 0 && y === ys[1] && k > 0 && k < nz - 1) continue; out.push([x, y, z]); }
+  // hull contact points: the outermost vertex of the body in each cell of a coarse grid, so the cloud follows the
+  // real shape (wings, hulls, turrets) instead of a box. Wheeled and tracked vehicles drop points below clearance.
+  _probes(pts, mn, mx, def) {
+    const cx = (mn.x + mx.x) / 2, cy = (mn.y + mx.y) / 2, cz = (mn.z + mx.z) / 2;
+    const ground = def.phys === 'wheeled' || def.phys === 'tracked';
+    const minY = ground ? Math.max(mn.y, def.clearance !== undefined ? def.clearance : mn.y) : -1e9;
+    const want = def.probeCount || 64;
+    let cell = Math.max(0.5, Math.cbrt((mx.x - mn.x) * (mx.y - mn.y) * (mx.z - mn.z)) / 4.5), out = [];
+    for (let iter = 0; iter < 8; iter++) {
+      const best = new Map();
+      for (let i = 0; i < pts.length; i += 3) {
+        const x = pts[i], y = Math.max(pts[i + 1], minY), z = pts[i + 2];
+        const k = Math.floor((x - mn.x) / cell) + ',' + Math.floor((y - mn.y) / cell) + ',' + Math.floor((z - mn.z) / cell);
+        const d = ((x - cx) / (mx.x - mn.x + 0.1)) ** 2 + ((y - cy) / (mx.y - mn.y + 0.1)) ** 2 + ((z - cz) / (mx.z - mn.z + 0.1)) ** 2;
+        const b = best.get(k);
+        if (!b || d > b[3]) best.set(k, [x, y, z, d]);
+      }
+      out = [...best.values()].map((b) => [b[0] * 0.98 + cx * 0.02, b[1] * 0.98 + cy * 0.02, b[2] * 0.98 + cz * 0.02]);
+      if (out.length <= want * 1.3) break;
+      cell *= 1.25;
     }
+    // the lowest points of a ground vehicle sit at the clearance height, under the whole footprint
+    if (ground) for (const x of [mn.x * 0.9, 0, mx.x * 0.9]) for (const z of [mn.z * 0.92, mx.z * 0.92]) out.push([x, minY, z]);
     return out;
   },
   _needleFor(r) { this._needles = this._needles || {}; const k = r.toFixed(3); return this._needles[k] || (this._needles[k] = needleGeo(r * 0.85)); },
@@ -482,6 +503,17 @@ const VEH = {
     const def = v.def, probes = v.probes || def.probes;
     let contacts = 0;
     const ram = def.ram || 1, ramSpeed = def.ramSpeed || 5;
+    // ground vehicles climb single blocks: a low probe inside a block whose top is within a step of the wheels
+    // pushes the hull up instead of back, as long as there is headroom above that block
+    const stepH = def.stepH !== undefined ? def.stepH : def.phys === 'tracked' ? 1.3 : def.phys === 'wheeled' ? 1.05 : 0;
+    const stepLocalY = def.stepProbeY !== undefined ? def.stepProbeY : stepH * 0.9 + (def.clearance || 0) * 0.3;
+    // only while upright with wheels recently on the ground, measured from the highest wheel contact
+    const canStep = stepH && v.state.groundAge !== undefined && v.state.groundAge < 0.3 && v.up(_v4).y > 0.75;
+    const gY = canStep ? v.state.groundY : 0;
+    const hvx = v.vel.x, hvz = v.vel.z, hsp = Math.hypot(hvx, hvz), com = v.comW(_v5);
+    const cxw = com.x, czw = com.z;
+    const n = _vn;
+    let stepRise = 0, stepN = 0, stepZ = 0;
     for (let i = 0; i < probes.length; i++) {
       const lp = probes[i];
       const wp = v.toWorld(_v1.set(lp[0], lp[1], lp[2]), _v2);
@@ -489,41 +521,55 @@ const VEH = {
       if (!id) continue;
       const pv = v.pointVel(wp, _v3);
       const bx = Math.floor(wp.x), by = Math.floor(wp.y), bz = Math.floor(wp.z);
-      // push out along the shallowest face, preferring the one the probe came through
       const fx = wp.x - bx, fy = wp.y - by, fz = wp.z - bz;
-      const top = collisionBoxes(id, world.getBlock(bx, by, bz) >> 8);
-      const topY = top ? Math.max(...top.map((b) => b[4])) : 1;
-      const cands = [[1 - fx, 1, 0, 0], [fx, -1, 0, 0], [topY - fy, 0, 1, 0], [fy, 0, -1, 0], [1 - fz, 0, 0, 1], [fz, 0, 0, -1]];
-      let best = null;
-      for (const c of cands) {
-        // skip faces that are buried in neighbouring solid blocks
-        if (solidAt(world, bx + c[1] + 0.5, by + c[2] + 0.5, bz + c[3] + 0.5) && !(c[2] === 1 && top)) continue;
-        const along = pv.x * c[1] + pv.y * c[2] + pv.z * c[3];
-        const score = c[0] - (along < 0 ? Math.min(0.25, -along * dt * 2) : 0) + (c[2] === 1 ? -0.05 : 0);
-        if (!best || score < best.s) best = { s: score, d: c[0], n: _v4.set(c[1], c[2], c[3]).clone() };
+      const boxes = collisionBoxes(id, world.getBlock(bx, by, bz) >> 8);
+      let topY = 1; if (boxes) { topY = 0; for (let k = 0; k < boxes.length; k++) if (boxes[k][4] > topY) topY = boxes[k][4]; }
+      const tough = blockTough(id);
+      let depth = 0, step = false;
+      n.set(0, 1, 0);
+      if (canStep && lp[1] < stepLocalY && by + topY - gY <= stepH && by + topY - gY > 0.05 && ((wp.x - cxw) * hvx + (wp.z - czw) * hvz > 0 || hsp < 0.5) && !solidAt(world, wp.x, by + topY + 0.5, wp.z) && !solidAt(world, wp.x, by + topY + 1.5, wp.z) && !(tough <= Math.min(ram, 2))) { depth = topY - fy; step = true; }
+      else {
+        // push out along the shallowest open face, preferring the one the probe came through
+        let bestS = 1e9;
+        for (let f = 0; f < 6; f++) {
+          const ax = f < 2 ? (f === 0 ? 1 : -1) : 0, ay = f === 2 ? 1 : f === 3 ? -1 : 0, az = f === 4 ? 1 : f === 5 ? -1 : 0;
+          const d = f === 0 ? 1 - fx : f === 1 ? fx : f === 2 ? topY - fy : f === 3 ? fy : f === 4 ? 1 - fz : fz;
+          if (solidAt(world, bx + ax + 0.5, by + ay + 0.5, bz + az + 0.5) && !(f === 2 && boxes)) continue;
+          const along = pv.x * ax + pv.y * ay + pv.z * az;
+          const sc = d - (along < 0 ? Math.min(0.25, -along * dt * 2) : 0) + (f === 2 ? -0.05 : 0);
+          if (sc < bestS) { bestS = sc; depth = d; n.set(ax, ay, az); }
+        }
+        if (bestS === 1e9) { depth = topY - fy; n.set(0, 1, 0); }
       }
-      if (!best) best = { d: topY - fy, n: V3(0, 1, 0) };
-      const n = best.n, vn = pv.dot(n);
+      const vn = pv.dot(n);
       const impact = -vn;
       // drive straight through weak blocks at speed
-      const tough = blockTough(id);
-      if (tough <= ram && impact > ramSpeed * (tough / Math.max(ram, 1)) && n.y < 0.7) {
+      if (!step && tough <= ram && impact > ramSpeed * (tough / Math.max(ram, 1)) && n.y < 0.7) {
         this._breakBlock(world, bx, by, bz, id, v);
         v.vel.addScaledVector(n, Math.min(impact, 2.5) * (tough * 0.12) * (3000 / Math.max(v.mass, 1500)));
         continue;
       }
       contacts++;
+      if (step) { if (depth > stepRise) stepRise = depth; stepN++; stepZ += lp[2]; continue; }
+      const em = v.effMass(wp, n);
       if (vn < 0) {
-        const e = 0.12, em = v.effMass(wp, n);
-        v.impulseAt(wp, n, -(1 + e) * vn * em * 0.5);
+        v.impulseAt(wp, n, -(1.12) * vn * em * 0.5);
         // friction along the surface
-        const tv = _v3.copy(pv).addScaledVector(n, -vn);
+        const tv = _v3.addScaledVector(n, -vn);
         const tl = tv.length();
-        if (tl > 1e-4) { const mu = n.y > 0.5 ? (def.bellyFriction || 0.6) : 0.35; const jt = Math.min(tl * em * 0.5, mu * -vn * em * 0.5); v.impulseAt(wp, tv.multiplyScalar(-1 / tl), jt); }
+        if (tl > 1e-4) { const mu = n.y > 0.5 ? (stepH && lp[1] < stepLocalY ? 0.12 : (def.bellyFriction || 0.6)) : 0.35; const jt = Math.min(tl * em * 0.5, mu * -vn * em * 0.5); v.impulseAt(wp, tv.multiplyScalar(-1 / tl), jt); }
         if (impact > 9) this._crash(v, impact, wp, world, bx, by, bz, id);
       }
-      v.pos.addScaledVector(n, Math.min(best.d, 0.35) * 0.6);
+      v.pos.addScaledVector(n, Math.min(depth, 0.35) * 0.6);
       if (n.y > 0.5) v.onGround = true;
+    }
+    // climbing a block: lift the whole hull kinematically (no point impulses and no leftover upward speed, so it
+    // neither flips nor hops), faster when driving faster, then the suspension takes the weight again
+    if (stepN) {
+      const rate = clamp(hsp * 1.1, def.climbRate || 2.2, 6);
+      v.pos.y += Math.min(stepRise + 0.02, rate * dt);
+      if (v.vel.y < 0) v.vel.y = 0;
+      v.onGround = true;
     }
     return contacts;
   },
@@ -531,6 +577,7 @@ const VEH = {
     if (v.crashCd > v.age) return;
     v.crashCd = v.age + 0.35;
     const dmg = (impact - 8) * (v.def.crashDamage || 4);
+    wp = wp.clone();
     this.hit(v, dmg, wp, 'crash');
     Effects.dust(world, wp, Materials.avgLinear[BLOCKS[id].layers[0]], 10, 1.2);
     VAudio.thud(wp, Math.min(1, impact / 25));
@@ -994,6 +1041,8 @@ const VEH = {
   },
 };
 window.VEH = VEH;
+// test builds: evaluate code inside this module's scope (hot patching physics from tools/tests/veh_lab.mjs)
+if (QS.get('test') === '1') window.__vehEval = (src) => eval(src);
 const VPhys = {};
 
 // ---------------------------------------------------------------- tyre and track marks: a ring buffer of dithered dark quads on the ground
