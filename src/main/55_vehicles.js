@@ -8,6 +8,9 @@ const VUP = V3(0, 1, 0);
 const V_AIR = { plane: 1, heli: 1, rocket: 1, lander: 1 };
 const V_PROBE_SKIP = /^(prop\d|rotor\d?|tail|chute|gear)$/;
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler(), _m4 = new THREE.Matrix4();
+// a ring of scratch vectors for the physics sub-steps (no allocation per frame); a step uses far fewer than 128
+const _VT = Array.from({ length: 128 }, () => V3()); let _vti = 0;
+function vT() { _vti = (_vti + 1) & 127; return _VT[_vti]; }
 const _v1 = V3(), _v2 = V3(), _v3 = V3(), _v4 = V3(), _v5 = V3(), _vc = V3(), _vn = V3();
 const vDir = (yaw, pitch, out = V3()) => { const cp = Math.cos(pitch); return out.set(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp); };
 const wrapA = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
@@ -985,6 +988,8 @@ const VEH = {
   _visual(v, dt, world, cam) {
     const d2 = v.pos.distanceToSquared(cam.position);
     v.lodFar = d2 > 75 * 75;
+    // far away: no shadow caster (the cascade barely shows it) and no small effects (see the phys visuals)
+    const shadowOn = d2 < 150 * 150; if (v.sroot.visible !== shadowOn) v.sroot.visible = shadowOn;
     if (v.lodFar !== v._lodWas) { for (const m of v.meshes) m.geometry = v.lodFar ? m.userData.lod : m.userData.full; v._lodWas = v.lodFar; }
     if (v.phys.visual) v.phys.visual(v, dt, world);
     if (v.def.anim) v.def.anim(v, dt);
