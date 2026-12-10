@@ -873,9 +873,11 @@ const VEH = {
         const m = w.muzzles[w.barrel];
         const node = w.part ? v.nodes[w.part] : null;
         const mp = V3(m[0], m[1], m[2]);
-        let dir = V3(0, 0, -1);
+        let dir = w.dir ? V3(w.dir[0], w.dir[1], w.dir[2]).normalize() : V3(0, 0, -1);
         if (node) { node.g.updateMatrixWorld(true); mp.applyMatrix4(node.g.matrixWorld); dir.transformDirection(node.g.matrixWorld); }
         else { v.toWorld(mp, mp); v.dirWorld(dir, dir); }
+        // fixed side guns (gunship) swing toward the aim point inside a cone
+        if (w.aimCone && (inp.player || inp.aim) && dir.dot(inp.aimDir) > Math.cos(w.aimCone)) dir.copy(inp.aimDir);
         if (w.dropDir) dir = v.dirWorld(V3(0, -1, 0)).multiplyScalar(0.2).add(v.fwd(V3()).multiplyScalar(0.01)).normalize();
         if (w.spread) dir.add(V3((Math.random() - 0.5) * w.spread, (Math.random() - 0.5) * w.spread, (Math.random() - 0.5) * w.spread)).normalize();
         const vel = dir.clone().multiplyScalar(w.speed).add(v.vel);
