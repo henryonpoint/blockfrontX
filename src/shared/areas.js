@@ -83,4 +83,6 @@ function areaSpawn(id, seed) {
   return areaToWorld(a, s[0], s[1]);
 }
 // spawn spots in area-local (u, v) coordinates, chosen beside each area's landmarks
-const AREA_SPAWN = { harbor: [-150, -20], ironcoast: [-60, 40], atoll: [-120, 60], dynasty: [-30, 10], frostspire: [-250, 6], moon: [0, -30] };
+const AREA_SPAWN = { harbor: [-150, -20], ironcoast: [-60, 40], atoll: [-120, 60], dynasty: [-30, 10], frostspire: [-330, 4], moon: [0, -30] };
+// where a new arrival looks first (area-local u, v): the beach, the city core, the runway, the pyramid, the dam
+const AREA_LOOK = { harbor: [-100, -40], ironcoast: [230, 0], atoll: [-284, 40], dynasty: [-170, -65], frostspire: [-256, 0] };

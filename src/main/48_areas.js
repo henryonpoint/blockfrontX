@@ -167,6 +167,11 @@ const Areas = {
       if (id === 'dynasty') wk = 'clear';
       if (WEATHER[wk] && Game.weather.kind !== wk && (prev || wk !== 'clear')) Game.setWeather(wk, !prev);
     }
+    // arriving in an area, you face its landmark
+    if (!prev && Game.player && Game.world.gen.areaLookPoint) {
+      const t = Game.world.gen.areaLookPoint(id), p = Game.player;
+      if (t) { p.yaw = p.camYaw = Math.atan2(-(t[0] - p.pos.x), -(t[1] - p.pos.z)); p.pitch = p.camPitch = 0.02; }
+    }
     // arriving on the Moon, you look up at the Earth
     if (id === 'moon' && !prev && Game.player) { const p = Game.player; p.yaw = p.camYaw = Math.atan2(-EARTH_DIR.x, -EARTH_DIR.z); p.pitch = p.camPitch = 0.22; }
     for (const fn of this._enter) { try { fn(id, prev); } catch (e) { console.error(e); } }
