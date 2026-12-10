@@ -34,8 +34,10 @@ function buildAreas(seed) {
     const k = AREA_DEFS.indexOf(AREA_DEFS.find((d) => d.id === a.id));
     const ang = a.angle + (rand01(k, 1, 7, seed) - 0.5) * 0.36;
     const dist = a.dist * (0.94 + rand01(k, 2, 7, seed) * 0.12);
-    a.dirX = Math.cos(ang); a.dirZ = Math.sin(ang);
-    a.x = Math.round(a.dirX * dist); a.z = Math.round(a.dirZ * dist);
+    a.x = Math.round(Math.cos(ang) * dist); a.z = Math.round(Math.sin(ang) * dist);
+    // the local frame snaps to the nearest compass axis so streets, quays and walls stay on the voxel grid
+    const cx = Math.cos(ang), sz = Math.sin(ang);
+    if (Math.abs(cx) >= Math.abs(sz)) { a.dirX = Math.sign(cx); a.dirZ = 0; } else { a.dirX = 0; a.dirZ = Math.sign(sz); }
   }
   return AREAS;
 }

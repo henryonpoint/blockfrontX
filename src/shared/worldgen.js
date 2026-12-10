@@ -144,6 +144,7 @@ class WorldGen {
       const z = Math.floor(gz * R + 90 + rand01(gx, gz, 7, this.seed) * (R - 180));
       const c = this.baseColumn(x, z, {});
       const bio = this.biomeOf(x, z, c);
+      if (c.area) { this.villageCache.set(key, null); return null; } // BX: no villages inside areas
       if ((bio === BIOME.MEADOW || bio === BIOME.FOREST || bio === BIOME.TAIGA || bio === BIOME.GROVE) && c.h > SEA + 2 && c.h < SEA + 30 && c.mm < 0.1) {
         let ok = true;
         for (let k = 0; k < 8 && ok; k++) {
@@ -367,11 +368,12 @@ class WorldGen {
         blocks[bidx(lx, y, lz)] = id;
       }
       // water
-      if (top < SEA) {
+      const WL = c.wl > SEA ? c.wl : SEA; // BX: raised lakes (the dam reservoir)
+      if (top < WL) {
         const frozen = c.temp < -0.3;
-        for (let y = SEA; y > top; y--) {
+        for (let y = WL; y > top; y--) {
           const i = bidx(lx, y, lz);
-          if (blocks[i] === 0) blocks[i] = (frozen && y === SEA && (c.h > SEA - 5 || this.sD.n2(x / 17, z / 17) > 0.15)) ? B.ice : B.water;
+          if (blocks[i] === 0) blocks[i] = (frozen && y === WL && WL === SEA && (c.h > SEA - 5 || this.sD.n2(x / 17, z / 17) > 0.15)) ? B.ice : B.water;
         }
       }
     }
@@ -383,6 +385,7 @@ class WorldGen {
     this.placeTrees(blocks, cx, cz);
     this.placeVillages(blocks, cx, cz);
     this.placeRuin(blocks, cx, cz);
+    this.placeAreas(blocks, cx, cz, cols); // BX: set pieces
     for (let lz = 0; lz < 16; lz++) for (let lx = 0; lx < 16; lx++) {
       blocks[bidx(lx, 0, lz)] = B.bedrock;
       if (rand01(x0 + lx, 1, z0 + lz, seed) < 0.55) blocks[bidx(lx, 1, lz)] = B.bedrock;
