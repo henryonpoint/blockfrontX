@@ -124,6 +124,7 @@ class Brain {
     for (const t of Ballistics.targets) {
       if (!t.alive() || t.civilian || t.team === s.team || t.team === 0 || t.kind === 'creature' && t.team !== 3) continue;
       if (t.isPlayer && (Game.player.mode !== 'survival' || (window.VEH && VEH.seated))) continue;
+      if (t.kind === 'creature' && s.team === 2 && window.HordeMode && HordeMode.active) continue; // BX: the Cinder Pact and the horde do not fight each other
       const d = Math.hypot(t.pos.x - s.pos.x, t.pos.z - s.pos.z);
       if (d < range) cand.push([d, t]);
     }
@@ -132,7 +133,10 @@ class Brain {
       const [d, t] = cand[i];
       // a cone of attention ahead, all round when close
       const ang = Math.atan2(t.pos.x - s.pos.x, t.pos.z - s.pos.z) - s.yaw;
-      const front = Math.cos(ang) > -0.2 || d < 12 || this.target === t;
+      // BX: wider attention while holding or moving, and gunfire nearby gives a shooter away (defenders were blind to attackers)
+      const wide = this.mode === 'move' || this.mode === 'idle' ? -0.55 : -0.2;
+      const loud = t.firedT !== undefined && now - t.firedT < 1.5 && d < 70;
+      const front = Math.cos(ang) > wide || d < 14 || this.target === t || loud;
       if (!front) continue;
       if (this.canSee(t)) { const score = d * (t === this.target ? 0.6 : 1) * (t.isPlayer ? 0.85 : 1); if (score < bd) { bd = score; best = t; } }
     }
@@ -222,7 +226,7 @@ class Brain {
     } else if (mode === 'move') {
       const goal = this._formationGoal();
       if (goal.distanceTo(s.pos) > 3) { wish = this._toward(goal, dt); speed = this.objectiveRun ? 5.2 : 4.4; }
-      else { this._idleLook(dt); crouch = this.objectiveHold && Math.sin(now * 0.3 + s.id) > 0.3; }
+      else { this._holdLook(dt); crouch = this.objectiveHold && Math.sin(now * 0.3 + s.id) > 0.3; }
       if (wish) this._faceMove(dt);
     } else {
       if (!this.wander || this.wander.distanceTo(s.pos) < 1.5 || Math.random() < 0.002) this.wander = V3(s.pos.x + (Math.random() - 0.5) * 14, s.pos.y, s.pos.z + (Math.random() - 0.5) * 14);
@@ -256,6 +260,18 @@ class Brain {
     this.aimErr = Math.abs(d);
   }
   _faceMove(dt) { const s = this.s; if (s.speedNow > 0.5) { const want = Math.atan2(s.vel.x, s.vel.z); let d = want - s.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); s.yaw += d * (1 - Math.exp(-dt * 6)); } s.pitch *= 0.9; }
+  // BX: a soldier holding ground watches where the enemy comes from (last contact, else the enemy base) and sweeps
+  _holdLook(dt) {
+    const s = this.s, now = BX.simTime;
+    let th = null;
+    if (now - this.seenT < 25) th = this.lastSeen;
+    else if (window.Battle && Battle.active && Battle.bases) th = Battle.bases[3 - s.team];
+    if (window.HordeMode && HordeMode.active && HordeMode.threat) th = HordeMode.threat;
+    if (!th) return this._idleLook(dt);
+    const want = Math.atan2(th.x - s.pos.x, th.z - s.pos.z) + Math.sin(now * 0.5 + s.id * 1.7) * 0.9;
+    let d = want - s.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+    s.yaw += d * (1 - Math.exp(-dt * 2.5)); s.pitch *= 0.95;
+  }
   _idleLook(dt) { const s = this.s; s.yaw += Math.sin(BX.simTime * 0.4 + s.id) * dt * 0.4; s.pitch *= 0.95; }
   _shoot(t, d, dt) {
     const s = this.s, D = this.D, w = s.weapon;
@@ -264,7 +280,8 @@ class Brain {
     if (d > (w.range || 60) * 1.8) return;
     // error shrinks while tracking, grows with distance, movement and the target's speed
     const tv = t.vel ? Math.hypot(t.vel.x, t.vel.z) : 0;
-    let err = D.err * (1 + 2.2 * Math.exp(-this.trackT / 1.4)) * (s.speedNow > 1 ? 1.8 : 1) * (s.crouching ? 0.8 : 1) + tv * 0.004;
+    s.firedT = BX.simTime; // BX: gunfire gives the shooter away to enemies nearby
+    let err = D.err * (1 + 1.6 * Math.exp(-this.trackT / 1.0)) * (s.speedNow > 1 ? 1.8 : 1) * (s.crouching ? 0.8 : 1) + tv * 0.004;
     if (t.isPlayer && Game.player.crouching) err *= 1.25;
     if (w.kind === 'bow') err *= 0.8;
     const aimPt = _av2.set(t.pos.x, t.pos.y + (t.height || 1.7) * (0.55 + Math.random() * 0.25), t.pos.z);
