@@ -13,7 +13,7 @@ const AIDrive = {
   board(s, v) {
     if (!this.drivable(v) || s.dead || s.inVehicle) return false;
     v.seats[0].occupant = s; v.asleep = false; v.sleep = 0;
-    s.inVehicle = v; s.vehStuckT = 0; s.vehRevT = 0;
+    s.inVehicle = v; s.vehStuckT = 0; s.vehRevT = 0; s.vehBest = undefined; s.vehLast = undefined; s.vehT = 0;
     BX.unregisterDamageable(s);
     s.mesh.visible = false; s.shadow.visible = false;
     return true;
@@ -36,6 +36,9 @@ const AIDrive = {
     const c = { fw: 0, st: 0, up: 0, down: 0, boost: 0, zx: 0, qe: 0 };
     if (!goal || v.health < v.maxHealth * 0.25) { this.leave(s); return false; }
     const dx = goal.x - v.pos.x, dz = goal.z - v.pos.z, dist = Math.hypot(dx, dz);
+    // give up when the trip stops getting shorter
+    s.vehBest = Math.min(s.vehBest === undefined ? 1e9 : s.vehBest, dist); s.vehT = (s.vehT || 0) + dt;
+    if (s.vehT > 20) { if (s.vehBest > (s.vehLast || 1e9) - 5) { this.leave(s); s.vehT = 0; s.vehLast = undefined; return false; } s.vehLast = s.vehBest; s.vehT = 0; }
     if (dist < 14) { c.up = 1; v.phys.controls(v, c, VEH); if (v.speed < 1) this.leave(s); return true; }
     const f = v.fwd(_adv1), r = v.right(_adv2);
     const ang = Math.atan2((dx * r.x + dz * r.z) / dist, (dx * f.x + dz * f.z) / dist);
