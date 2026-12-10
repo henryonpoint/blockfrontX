@@ -11574,7 +11574,8 @@ const Areas = {
       if (Game.weather.kind === 'clear' || Game.weather.kind === 'cloudy') Game.setWeather(Math.random() < 0.3 ? 'storm' : 'rain', false);
     } else if (night < 0.2) this._harborNight = false;
     // ASHLAR's biome titles stay quiet inside the areas, which carry their own names
-    if (id !== 'heartlands' && window.UI) { UI.lastBiome = Game.biome; UI.biomePending = 0; }
+    // (also near an area border, while the area banner shows, and in battles, so the two titles never overlap)
+    if ((id !== 'heartlands' || info.w > 0.05 || this._bannerT > 0 || (window.Battle && Battle.active)) && window.UI) { UI.lastBiome = Game.biome; UI.biomePending = 0; }
     this._banner(dt);
   },
   _entered(id, info) {
@@ -18157,10 +18158,11 @@ const Weapons = {
   ERAS: { ancient: [], ww2: [], modern: [], moon: [] },
   eraOf(e) { return e === 'Ancient' ? 'ancient' : e === 'Modern' ? 'modern' : e === 'Future' ? 'moon' : 'ww2'; },
   currentEra() {
+    // AREA lives in the worker side source only, so read the era from the run time area table (48_areas.js)
     try {
       const s = Game.session; let id = s && s.area;
-      if (!id && Game.player && typeof areaAt === 'function') id = areaAt(Game.player.pos.x, Game.player.pos.z, Game.world ? Game.world.seed : undefined).id;
-      const a = id && typeof AREA !== 'undefined' ? AREA[id] : null;
+      if (!id && window.Areas && Areas.current) id = Areas.current();
+      const a = id && typeof AREA_BLURBS !== 'undefined' ? AREA_BLURBS[id] : null;
       return a ? this.eraOf(a.era) : 'ww2';
     } catch (e) { return 'ww2'; }
   },
@@ -20946,6 +20948,14 @@ const Battle = {
       if (e.code === 'Tab') { e.preventDefault(); this._scoreboard(true); }
     });
     addEventListener('keyup', (e) => { if (e.code === 'Tab') this._scoreboard(false); });
+    // Escape on the deploy screen opens the pause menu on top of it; the deploy screen comes back on resume
+    addEventListener('keydown', (e) => {
+      if (e.code !== 'Escape' || !this.ov || Game.state !== 'playing') return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      this._closeOverlay();
+      if (this.state === 'deploy') this._deployT = 0.05;
+      Game.pause();
+    }, true);
   },
   // ---------------------------------------------------------------- set up
   _autoStart() {
@@ -21013,6 +21023,8 @@ const Battle = {
     if (p.mode !== 'survival') { p.mode = 'survival'; Game.mode = 'survival'; p.flying = false; }
     this.player = { kills: 0, deaths: 0, score: 0, captures: 0 };
     this._hud();
+    // battle controls replace the survival tips
+    UI.hint.textContent = 'Left mouse fire · right mouse aim · R reload · 1 to 9 weapons and blocks\nTab scores · B quartermaster · E enter vehicles · ` console'; UI.hint.style.opacity = 1; Game.hintT = 16;
     BX.hud.message((match === 'conquest' ? 'Conquest' : 'Team Deathmatch') + ': ' + BX.teams[1].name + ' against ' + BX.teams[2].name, { color: '#e8e0c0', time: 6 });
     if (Game.testMode && !QS.get('deployui')) this.deploy('assault', 0);
     else this._deployScreen();
@@ -21487,7 +21499,7 @@ const Shop = {
     this.load();
     this._css();
     addEventListener('keydown', (e) => {
-      if (e.code === 'Escape' && this.ov) { this.close(); return; }
+      if (e.code === 'Escape' && this.ov) { e.stopImmediatePropagation(); this.close(); return; } // Escape closes the shop without also pausing
       if (e.code !== 'KeyB' || e.repeat) return;
       if (this.ov) { this.close(); return; }
       if (Game.state === 'playing' && Game.player && !BX.input.claimed) this.open();
@@ -21972,7 +21984,7 @@ const Cheats = {
     }
     mk('h3', null, box, 'Teleport');
     r = mk('div', 'bxc-row', box);
-    for (const a of this.areas()) btn(r, a.name, () => this.goArea(a.id), { dis: !ok });
+    for (const a of this.areas()) if (a.id !== 'moon' && !a.world) btn(r, a.name, () => this.goArea(a.id), { dis: !ok }); // the Moon has its own button
     btn(r, 'The Moon', () => this.goArea('moon'), { dis: !ok || !(window.Areas && Areas.travel) });
     const xz = mk('div', 'bxc-row', box); xz.style.marginTop = '6px';
     mk('label', null, xz, 'x');
@@ -22336,7 +22348,8 @@ const UI = {
     const m = p.mining ? clamp(p.mining.progress, 0, 1) : 0;
     this.progress.style.opacity = m > 0.02 ? 1 : 0;
     this.progress.style.background = `conic-gradient(rgba(243,223,176,.95) ${m * 360}deg, rgba(255,255,255,.16) 0deg)`;
-    this.modeTag.textContent = (p.mode === 'creative' ? (p.flying ? 'Creative · flying' : 'Creative') : 'Survival') + ' · day ' + game.day + ' · ' + String(Math.floor(game.time)).padStart(2, '0') + ':' + String(Math.floor((game.time % 1) * 60)).padStart(2, '0');
+    const bm = window.Battle && Battle.active ? (Battle.match === 'tdm' ? 'Team deathmatch' : Battle.match === 'conquest' ? 'Conquest' : null) : null; // BX: battles name their match
+    this.modeTag.textContent = (bm || (p.mode === 'creative' ? (p.flying ? 'Creative · flying' : 'Creative') : 'Survival')) + ' · day ' + game.day + ' · ' + String(Math.floor(game.time)).padStart(2, '0') + ':' + String(Math.floor((game.time % 1) * 60)).padStart(2, '0');
     const bio = game.biome;
     if (bio !== this.lastBiome && bio >= 0) { this.biomePending = (this.biomePending || 0) + dt; if (this.biomePending > 2.5) { this.lastBiome = bio; this.biomePending = 0; this.biomeEl.textContent = BIOME_NAMES[bio]; this.biomeT = 3.4; } } else this.biomePending = 0;
     this.biomeT -= dt; this.biomeEl.style.opacity = clamp(Math.min(this.biomeT, 3.4 - this.biomeT) * 1.6, 0, 1);
@@ -22415,7 +22428,7 @@ const UI = {
     const save = game.peekSave();
     if (save) { const b = this.button(menu, 'Continue', () => game.continueGame(), 'primary'); el('small', null, b, `${save.mode}, day ${save.day}`); }
     this.button(menu, 'New game', () => this.showNewGame(game), save ? '' : 'primary');
-    const mp = this.button(menu, 'Multiplayer', () => { if (window.Lobby && Lobby.open) Lobby.open(); });
+    const mp = this.button(menu, 'Play online', () => { if (window.Lobby && Lobby.open) Lobby.open(); }, 'bxl-btn'); // bxl-btn: the lobby adds no second button
     if (!(window.Lobby && Lobby.open)) { mp.disabled = true; mp.title = 'Multiplayer is not available in this build'; }
     this.button(menu, 'Settings', () => this.showSettings(game, () => this.showTitle(game)));
     this.button(menu, 'Controls', () => this.showControls(() => this.showTitle(game)));
@@ -25523,7 +25536,7 @@ const Game = {
     addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('mousemove', (e) => { if (this.state === 'playing' && this.player && (document.pointerLockElement === canvas || this.testMode)) this.player.look(e.movementX || 0, e.movementY || 0); });
     addEventListener('wheel', (e) => { if (this.state === 'playing' && this.player) this.player.selected = (this.player.selected + (e.deltaY > 0 ? 1 : 8)) % 9; }, { passive: true });
-    document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && this.state === 'playing' && !this.testMode) this.pause(); });
+    document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && this.state === 'playing' && !this.testMode && !BX.input.claimed && !(window.Battle && Battle.active && Battle.state === 'deploy')) this.pause(); }); // BX: overlays (shop, deploy screen) free the mouse without pausing
     addEventListener('beforeunload', () => { if (this.player && this.state !== 'title') this.save(); });
   },
 
