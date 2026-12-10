@@ -58,6 +58,11 @@ function vClearBox(world, cx, y0, cz, yaw, hw, hl, h) {
   }
   return true;
 }
+// no other vehicle within the footprint circle of this one
+function vNoVehicle(x, y, z, r) {
+  for (const o of VEH.list) { const b = o.model.bbox, ro = Math.max(-b.mn.x, b.mx.x, -b.mn.z, b.mx.z) * 0.85; if (Math.hypot(o.pos.x - x, o.pos.z - z) < r + ro && Math.abs(o.pos.y - y) < 8) return false; }
+  return true;
+}
 // level footprint: returns the highest ground top under it, or null when too rough or blocked
 function vFootprint(world, cx, cz, yHint, yaw, hw, hl, h, rough = 1.1) {
   const c = Math.cos(yaw), s = Math.sin(yaw);
@@ -71,7 +76,7 @@ function vFootprint(world, cx, cz, yHint, yaw, hw, hl, h, rough = 1.1) {
   return vClearBox(world, cx, hi, cz, yaw, hw, hl, h) ? hi : null;
 }
 // the nearest open water with room for a hull of this size
-function vFindWater(world, p, hw, hl, maxR = 48) {
+function vFindWater(world, p, hw, hl, maxR = 48, rad = 0) {
   for (let r = 3; r <= maxR; r += 2) {
     const n = Math.max(8, Math.round(r * 1.5));
     for (let i = 0; i < n; i++) {
@@ -83,7 +88,7 @@ function vFindWater(world, p, hw, hl, maxR = 48) {
       if (top < 0) continue;
       let ok = true;
       for (const [dx, dz] of [[-hw, -hl], [hw, -hl], [-hw, hl], [hw, hl], [0, 0]]) { const id = world.getId(Math.floor(x + dx), top, Math.floor(z + dz)), above = world.getId(Math.floor(x + dx), top + 1, Math.floor(z + dz)); if (id !== B.water || above) { ok = false; break; } }
-      if (ok) return V3(x, top, z);
+      if (ok && (!rad || vNoVehicle(x, top, z, rad))) return V3(x, top, z);
     }
   }
   return null;
@@ -117,7 +122,7 @@ Object.assign(VEH, {
     const base = p.pos;
     let pos = null, air = false, airVel = null;
     if (def.phys === 'boat') {
-      const w = vFindWater(world, base, Math.min(hw, 6), Math.min(hl, 12), def.hull && def.hull.len > 30 ? 80 : 48);
+      const w = vFindWater(world, base, Math.min(hw, 6), Math.min(hl, 12), def.hull && def.hull.len > 30 ? 80 : 48, Math.max(hw, hl) * 0.85);
       if (!w) return { v: null, msg: 'No open water nearby for the ' + def.name };
       pos = V3(w.x, w.y, w.z);
     } else if (def.phys === 'plane' && !def.vtol) {
@@ -125,7 +130,7 @@ Object.assign(VEH, {
       const run = Math.max(40, Math.min(140, (def.vRotate || 30) * (def.vRotate || 30) / (2 * Math.max(3, def.thrust / def.mass * 0.75)) + 25));
       const sx = base.x + fx * (hl + 4), sz = base.z + fz * (hl + 4);
       const g0 = vFootprint(world, sx, sz, base.y, yaw, Math.min(hw, 7), hl, ht, 1.1);
-      let ok = g0 !== null;
+      let ok = g0 !== null && vNoVehicle(sx, base.y, sz, Math.max(hw, hl) * 0.85);
       if (ok) for (let d = 4; d < run && ok; d += 4) { const gx = sx + fx * d, gz = sz + fz * d, gy = vGroundAt(world, gx, gz, g0); if (gy === null || Math.abs(gy - g0) > 1 || !vClearBox(world, gx, gy, gz, yaw, Math.min(hw, 6), 1, 3)) ok = false; }
       if (ok) pos = V3(sx, g0 + def.spawnY, sz);
       else {
@@ -142,9 +147,13 @@ Object.assign(VEH, {
     } else {
       const tall = def.phys === 'rocket' ? 34 : ht;
       const d0 = hl + 2.5;
-      const tries = [[d0, 0], [d0 + 3, 0], [d0, hw * 2 + 1], [d0, -hw * 2 - 1], [d0 + 8, 0], [d0 + 6, hw * 2 + 2], [d0 + 6, -hw * 2 - 2], [-d0, 0], [d0 + 14, 0]];
+      const tries = [];
+      for (let ring = 0; ring < 5; ring++) for (const s of [0, 1, -1, 2, -2]) tries.push([d0 + ring * Math.max(4, hl), s * (hw * 2 + 1.5)]);
+      tries.push([-d0, 0], [-d0 - hl * 2, 0]);
+      const rad = Math.max(hw, hl) * 0.85;
       for (const [d, s] of tries) {
         const x = base.x + fx * d + rx * s, z = base.z + fz * d + rz * s;
+        if (!vNoVehicle(x, base.y, z, rad)) continue;
         const gy = vFootprint(world, x, z, base.y, yaw, hw, hl, tall, def.phys === 'wheeled' || def.phys === 'tracked' ? 1.1 : 0.6);
         if (gy !== null) { pos = V3(x, gy + def.spawnY, z); break; }
       }
@@ -182,7 +191,7 @@ Object.assign(VEH, {
       let best = null;
       for (let r = 10; r <= 42 && !best; r += 4) for (let i = 0; i < 16 && !best; i++) {
         const a = (i / 16) * Math.PI * 2 + r * 0.37, x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r;
-        if (used.some((u) => Math.hypot(u[0] - x, u[1] - z) < u[2] + Math.max(hl, hw) + 2)) continue;
+        if (used.some((u) => Math.hypot(u[0] - x, u[1] - z) < u[2] + Math.max(hl, hw) + 2) || !vNoVehicle(x, p.y, z, Math.max(hl, hw))) continue;
         const yaw = Math.atan2(-(p.x - x), -(p.z - z)) + Math.PI / 2;
         const gy = vFootprint(world, x, z, p.y, yaw, hw, hl, ht, key === 'fighter' ? 0.6 : 1.1);
         if (gy === null) continue;

@@ -402,7 +402,7 @@ VEH.define('motorcycle', { name: 'Wasp motorcycle combination', model: VModels.m
 VEH.define('snowmobile', { name: 'Frostrunner snowmobile', model: VModels.snowmobile, phys: 'wheeled', mass: 320, health: 160, susp: 0.18, power: 3300, vmax: 28, steer: 0.55, drag: 0.7, antiRoll: 2, ram: 1, ramSpeed: 4, sound: 'bike', idleHz: 34, topHz: 150, exhaust: [0.25, 0.5, 1.15], engine: [0, 0.6, -0.6], lampPos: [0, 0.9, -1.8], paint: [[0.65, 0.12, 0.08], [0.1, 0.1, 0.1], [0.1, 0.1, 0.1]], wear: 0.3, dirt: 0.2, clearance: 0.3, noMarks: false,
   seats: [{ role: 'rider', eye: [0, 1.65, 0.25], figure: [0, 0.95, 0.3] }, { role: 'passenger', eye: [0, 1.7, 0.75], figure: [0, 1.0, 0.75] }],
   cam: { dist: 5, height: 1.7 } });
-VEH.define('rover', { name: 'Selene lunar rover', model: VModels.rover, phys: 'wheeled', mass: 700, health: 250, susp: 0.32, power: 2600, vmax: 9, steer: 0.5, steerFade: 0.02, drag: 0.3, antiRoll: 1.2, ram: 1, ramSpeed: 3, sound: 'electric', idleHz: 200, topHz: 600, paint: [[0.85, 0.85, 0.83], [0.85, 0.85, 0.83], [0.85, 0.85, 0.83]], wear: 0.2, dirt: 0.5, clearance: 0.6, dusty: 2,
+VEH.define('rover', { name: 'Selene lunar rover', model: VModels.rover, phys: 'wheeled', cat: 'space', mass: 700, health: 250, susp: 0.32, power: 2600, vmax: 9, steer: 0.5, steerFade: 0.02, drag: 0.3, antiRoll: 1.2, ram: 1, ramSpeed: 3, sound: 'electric', idleHz: 200, topHz: 600, paint: [[0.85, 0.85, 0.83], [0.85, 0.85, 0.83], [0.85, 0.85, 0.83]], wear: 0.2, dirt: 0.5, clearance: 0.6, dusty: 2,
   seats: [{ role: 'driver', eye: [-0.35, 1.85, 0.1], figure: [-0.35, 1.15, 0.05] }, { role: 'passenger', eye: [0.35, 1.85, 0.1], figure: [0.35, 1.15, 0.05] }],
   cam: { dist: 6, height: 2.0 } });
 
