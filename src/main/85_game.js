@@ -439,7 +439,7 @@ const Game = {
     const budget = Q.name === 'ultra' ? 3840 * 2160 : Q.name === 'high' ? 1920 * 1080 : Q.name === 'medium' ? 1920 * 1080 : 1600 * 900;
     const outK = Math.min(1, Math.sqrt((Math.max(budget, 1920 * 1080)) / (cw * ch)));
     const ow = Math.round(cw * outK), oh = Math.round(ch * outK);
-    const k = Math.min(Q.renderScale, Math.sqrt(budget / (ow * oh)));
+    const k = Math.min(Q.renderScale, Math.sqrt(budget / (ow * oh))) * (window.DynRes && DynRes.enabled ? DynRes.scale : 1); // BX: dynamic resolution
     renderer.setSize(ow, oh, false);
     Pipeline.resize(ow * k, oh * k, ow, oh);
   },

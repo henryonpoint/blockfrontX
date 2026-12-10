@@ -288,6 +288,8 @@ const Pipeline = {
     sh.uSrc.value = rt.ldr.texture; sh.uTexel.value.set(1 / this.outW, 1 / this.outH); sh.uSharp.value = G.sharp; sh.uGrain.value = G.grain; sh.uGrainSeed.value = opts.grainSeed || (this.frameIndex % 64);
     sh.uDownsample.value = this.W > this.outW * 1.5 ? 1 : 0;
     if (sh.uDownsample.value) sh.uTexel.value.set(1 / this.W, 1 / this.H);
+    // BX: upscaling (dynamic or preset render scale): sharpen across source texels, harder the further below native
+    else if (this.W < this.outW * 0.99) { sh.uTexel.value.set(1 / this.W, 1 / this.H); sh.uSharp.value = Math.min(1, G.sharp + (1 - this.W / this.outW) * 1.1); }
     this.sharpPass.render(null);
   },
   prepareSky() {
