@@ -347,7 +347,7 @@ function paintLayerBX(name, m, s) {
       // fine grey dust, darker fresh patches, little craterlets and scattered rock chips
       m.each((u, v, i) => {
         const big = pfbm(u, v, 3, 3, 5, s) * 0.7 + pfbm(u, v, 9, 9, 3, s + 1) * 0.3, fine = pnoise(u * 190, v * 190, 190, 190, s + 2);
-        m.col(i, [132, 129, 124], 0.9 + big * 0.2 + fine * 0.06);
+        m.col(i, [112, 109, 104], 0.9 + big * 0.2 + fine * 0.06); // near the real albedo of lunar dust (about 0.12), so it reads grey, not white
         m.h[i] = 0.5 + big * 0.06 + fine * 0.008; m.ro[i] = 0.97;
       });
       const r = mulberry32(s + 3);

@@ -61,7 +61,7 @@ h3 { font-weight: 400; font-size: 12px; letter-spacing: .22em; text-transform: u
 .toast.show { opacity: 1; transform: translateX(-50%); }
 .biome-title { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); font-weight: 300; font-size: 25px; letter-spacing: .36em; text-transform: uppercase; text-shadow: 0 2px 14px #000a; opacity: 0; white-space: nowrap; }
 .mode-tag { position: absolute; right: 14px; top: 12px; font-size: 11.5px; letter-spacing: .1em; color: #ffffffb0; text-shadow: 0 1px 4px #000; }
-.hint { position: absolute; left: 14px; top: 12px; font-size: 12px; color: #ffffffc0; text-shadow: 0 1px 4px #000; line-height: 1.65; white-space: pre-line; transition: opacity 1s; }
+.hint { position: absolute; left: 14px; top: 12px; font-size: 12px; color: #ffffffc0; text-shadow: 0 1px 4px #000; line-height: 1.65; white-space: pre-line; max-width: max(300px, calc(50vw - 250px)); transition: opacity 1s; }
 .debug { position: fixed; left: 10px; top: 10px; z-index: 30; padding: 10px 12px; background: rgba(6, 8, 10, .72); border: 1px solid var(--line); border-radius: 8px; font: 11.5px/1.6 Consolas, ui-monospace, monospace; color: #dce5e8; pointer-events: none; }
 
 /* ---------------- layers and menus */
@@ -6730,7 +6730,7 @@ function paintLayerBX(name, m, s) {
       // fine grey dust, darker fresh patches, little craterlets and scattered rock chips
       m.each((u, v, i) => {
         const big = pfbm(u, v, 3, 3, 5, s) * 0.7 + pfbm(u, v, 9, 9, 3, s + 1) * 0.3, fine = pnoise(u * 190, v * 190, 190, 190, s + 2);
-        m.col(i, [132, 129, 124], 0.9 + big * 0.2 + fine * 0.06);
+        m.col(i, [112, 109, 104], 0.9 + big * 0.2 + fine * 0.06); // near the real albedo of lunar dust (about 0.12), so it reads grey, not white
         m.h[i] = 0.5 + big * 0.06 + fine * 0.008; m.ro[i] = 0.97;
       });
       const r = mulberry32(s + 3);
@@ -10990,7 +10990,7 @@ BX.hud = {
 const DYN_STEPS = [1.0, 0.92, 0.85, 0.78, 0.71, 0.64];
 const DynRes = {
   name: 'dynres', order: 1,
-  scale: 1, step: 0, gpuMs: -1, frameMs: 16.7, enabled: false,
+  scale: 1, step: 0, gpuMs: -1, testCpu: null, frameMs: 16.7, enabled: false,
   _last: 0, _overT: 0, _underT: 0, _holdT: 0, _climbWait: 2.5, _lastClimbT: -99, _clock: 0,
   _ext: null, _gl: null, _queries: [], _free: [],
   init() {
@@ -11032,19 +11032,23 @@ const DynRes = {
   update() {
     const now = performance.now(), raw = this._last ? now - this._last : 16.7;
     this._last = now;
+    this.tick(raw);
+  },
+  // one frame of the controller; raw = milliseconds since the previous frame (tests feed it directly)
+  tick(raw) {
     const want = this.allowed();
     if (want !== this.enabled) { this.enabled = want; if (!want && this.step) this._set(0); }
     if (!this.enabled) return;
     this._poll();
     // ignore hitches (loading, tab switches) and screens that do not render the world in full
-    if (raw > 120 || Game.state === 'loading') return;
+    if (raw > 400 || Game.state === 'loading') return;
     const dt = raw / 1000;
     this._clock += dt;
-    this.frameMs += (raw - this.frameMs) * 0.08;
+    this.frameMs += (Math.min(raw, 50) - this.frameMs) * 0.08; // a lone hitch cannot drag the average far
     this._holdT -= dt;
     const target = 16.7, gpu = this.gpuMs;
     // over budget: the GPU (or, without a timer, the frame) runs long while the main thread is not the cause
-    const over = gpu > 0 ? gpu > target * 0.92 : this.frameMs > target * 1.07 && Stats.cpu < target * 0.75;
+    const over = gpu > 0 ? gpu > target * 0.92 : this.frameMs > target * 1.07 && (this.testCpu !== null ? this.testCpu : Stats.cpu) < target * 0.75;
     const next = DYN_STEPS[this.step - 1];
     let under = false;
     if (this.step > 0) {
@@ -11961,7 +11965,7 @@ const Areas = {
       // the meter sees mostly black sky: hold the exposure down so the regolith is not blown out, and keep bloom
       // small so the bright ground does not wash a glow over the black sky
       G.tint.set(1, 1, 1.01); G.sat = 0.92; G.contrast = 1.12; G.bloom = 0.01;
-      G.expComp = 0.5; G.lift.set(0, 0, 0);
+      G.expComp = 0.42; G.lift.set(0, 0, 0);
     }
   },
 
@@ -19732,7 +19736,7 @@ const Weapons = {
       }
       if (vm.mag) vm.mag.position.set(0.012, 0.0, dr * 0.48 + 0.02);
     } else if (vm.extra && info.spinAt) { this._spinA = (this._spinA || 0) + dt * st.spin * 40; vm.extra.position.fromArray(info.spinAt); vm.extra.rotation.set(0, 0, this._spinA); }
-    else if (vm.extra && info.shield) { vm.extra.position.set(-0.32 + (this.blocking ? 0.18 : 0), -0.1, -0.15); vm.extra.rotation.set(0, this.blocking ? 0.2 : 0.7, 0); }
+    else if (vm.extra && info.shield) { vm.extra.position.set(this.blocking ? -0.14 : -0.5, this.blocking ? -0.1 : -0.3, -0.15); vm.extra.rotation.set(0, this.blocking ? 0.2 : 0.95, 0); } // the buckler rests low at the left edge and only covers the view while blocking
     // muzzle flash
     const flashing = this.flashT > 0 && d.kind === 'gun' && d.proj !== 'rocket';
     vm.flash.visible = flashing;
@@ -22901,7 +22905,7 @@ const Battle = {
     this.player = { kills: 0, deaths: 0, score: 0, captures: 0 };
     this._hud();
     // battle controls replace the survival tips
-    UI.hint.textContent = 'Left mouse fire · right mouse aim · R reload · 1 to 9 weapons and blocks\nTab scores · B quartermaster · E enter vehicles · ` console'; UI.hint.style.opacity = 1; Game.hintT = 16;
+    UI.hint.textContent = 'Mouse: fire and aim · R reload\n1 to 9 weapons and blocks · Tab scores\nB quartermaster · E vehicles · ` console'; UI.hint.style.opacity = 1; Game.hintT = 16;
     BX.hud.message((match === 'conquest' ? 'Conquest' : 'Team Deathmatch') + ': ' + BX.teams[1].name + ' against ' + BX.teams[2].name, { color: '#e8e0c0', time: 6 });
     if (Game.testMode && !QS.get('deployui')) this.deploy('assault', 0);
     else this._deployScreen();

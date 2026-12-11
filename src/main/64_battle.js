@@ -105,7 +105,7 @@ const Battle = {
     this.player = { kills: 0, deaths: 0, score: 0, captures: 0 };
     this._hud();
     // battle controls replace the survival tips
-    UI.hint.textContent = 'Left mouse fire · right mouse aim · R reload · 1 to 9 weapons and blocks\nTab scores · B quartermaster · E enter vehicles · ` console'; UI.hint.style.opacity = 1; Game.hintT = 16;
+    UI.hint.textContent = 'Mouse: fire and aim · R reload\n1 to 9 weapons and blocks · Tab scores\nB quartermaster · E vehicles · ` console'; UI.hint.style.opacity = 1; Game.hintT = 16;
     BX.hud.message((match === 'conquest' ? 'Conquest' : 'Team Deathmatch') + ': ' + BX.teams[1].name + ' against ' + BX.teams[2].name, { color: '#e8e0c0', time: 6 });
     if (Game.testMode && !QS.get('deployui')) this.deploy('assault', 0);
     else this._deployScreen();
