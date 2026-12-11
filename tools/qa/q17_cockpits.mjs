@@ -13,11 +13,13 @@ export default async ({ page, url, ready, run, shot, check, logs }) => {
       await run(`const v = VEH.seated && VEH.seated.v; if (VEH.seated) VEH.exit(true); if (v) VEH.remove(v); return 1`);
     }
   } else {
+    console.log('to runway', await run(`const R = Gateways.info().runway, p = G.player; p.pos.set(R.from[0] - 0, R.from[1] + 30, R.from[2]); p.flying = true; return JSON.stringify(R)`));
+    await sleep(30000);
     const r = await run(`const inf = window.Gateways && Gateways.info(); if (!inf || !inf.runway) return 'no runway';
       const R = inf.runway, ax = R.to[0] - R.from[0], az = R.to[2] - R.from[2], L = Math.hypot(ax, az), ux = ax / L, uz = az / L;
       const yaw = Math.atan2(-ux, -uz), y0 = R.from[1];
       const v = VEH.spawn('fighter', [R.from[0] - ux * 260, y0 + 22, R.from[2] - uz * 260], yaw); VEH.enter(v); VEH.camMode = 'chase';
-      v.state.arcGround = false; v.state.gearDown = true; v.state.thr = 0.25; v.state.spd = 52; v.vel.set(-Math.sin(yaw) * 52, -2, -Math.cos(yaw) * 52); v.onGround = false;
+      v.flown = true; v.lastGroundY = y0; v.state.arcGround = false; v.state.gearDown = true; v.state.thr = 0.25; v.state.spd = 52; v.vel.set(-Math.sin(yaw) * 52, -2, -Math.cos(yaw) * 52); v.onGround = false;
       VEH.aim.yaw = yaw; VEH.aim.pitch = -0.08;
       const p = G.player, log = []; let touch = null, minH = 9e9;
       for (let i = 0; i < 30 * 20; i++) {

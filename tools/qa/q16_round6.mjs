@@ -30,7 +30,7 @@ export default async ({ page, url, ready, run, shot, check, logs }) => {
     console.log('regions', JSON.stringify(await run(st)));
     // a merged chunk near the player and one far away: edit a column in each and watch the chunk leave the region and remesh
     console.log('edits', await run(`const w = G.world, p = G.player; const near = [], far = [];
-      for (const c of w.chunks.values()) { if (!c.region) continue; const d = Math.hypot(c.cx * 16 + 8 - p.pos.x, c.cz * 16 + 8 - p.pos.z); (d < 40 ? near : d > 70 ? far : []).push(c); }
+      for (const c of w.chunks.values()) { if (!c.region) continue; const d = Math.hypot(c.cx * 16 + 8 - p.pos.x, c.cz * 16 + 8 - p.pos.z); (d < 40 ? near : d > 55 ? far : []).push(c); }
       const pick = (L) => L[0]; const out = {};
       for (const [name, c] of [['near', pick(near)], ['far', pick(far)]]) {
         if (!c) { out[name] = 'no merged chunk'; continue; }
