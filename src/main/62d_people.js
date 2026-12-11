@@ -39,7 +39,7 @@ const PM = {
 
 const PeopleModels = {
   cache: new Map(), gunCache: new Map(), gripCache: new Map(),
-  SKIN: [[0.96, 0.8, 0.69], [0.87, 0.67, 0.52], [0.7, 0.5, 0.36], [0.5, 0.35, 0.25], [0.93, 0.75, 0.62], [0.62, 0.43, 0.3]],
+  SKIN: [[0.9, 0.8, 0.74], [0.8, 0.67, 0.58], [0.64, 0.51, 0.42], [0.46, 0.36, 0.3], [0.86, 0.75, 0.68], [0.56, 0.44, 0.36]],
   HAIR: [[0.12, 0.09, 0.07], [0.32, 0.21, 0.12], [0.55, 0.42, 0.26], [0.08, 0.07, 0.07], [0.44, 0.24, 0.12], [0.7, 0.66, 0.6]],
   palette(team, era) {
     const t2 = team === 2;
@@ -112,7 +112,8 @@ const PeopleModels = {
     // shoulders
     for (const s of [1, -1]) L.blob(mb, [s * 0.19 * broad, 1.43, 0], [0.075 * bulk, 0.068 * bulk, 0.08 * bulk], Object.assign(ancient ? cloth(P.coat, I.chest) : coat(I.chest), { bone: I.chest, bone2: s > 0 ? I.uaL : I.uaR, weight: () => 0.45 }), 2.4, su, sv);
     // neck and head
-    L.limb(mb, [[0, 1.47, 0.0], [0, 1.54, 0.01], [0, 1.6, 0.012]], [0.055, 0.05, 0.05], [I.chest, I.neck, I.head], moon ? suit(I.neck) : skin(I.neck), seg);
+    L.limb(mb, [[0, 1.46, 0.0], [0, 1.53, 0.008], [0, 1.6, 0.012]], [0.068, 0.062, 0.06], [I.chest, I.neck, I.head], moon ? suit(I.neck) : skin(I.neck), seg);
+    if (modern) L.ring(mb, [0, 1.495, 0.0], 0.072, 0.03, cloth(P.coat.map((v) => v * 0.85), I.neck));
     this.head(mb, era, team, variant, r, { skin, hair, cloth, leath, metal, P, su, sv, skinC, hairC, lod });
     // ---- arms: shoulder, elbow, wrist with blended joints; mittened hands
     for (const s of [1, -1]) {
@@ -173,7 +174,7 @@ const PeopleModels = {
       return;
     }
     // skull and jaw: a rounded block, a touch wider at the cheeks
-    const jawW = 0.08 + r() * 0.012, nose = 0.9 + r() * 0.3;
+    const jawW = 0.082 + r() * 0.012, nose = 0.95 + r() * 0.12;
     L.blob(mb, [0, 1.675, 0.005], [0.098, 0.112, 0.106], skin(I.head), 2.5, su, sv);
     L.blob(mb, [0, 1.612, 0.028], [jawW, 0.058, 0.08], skin(I.head), 2.4, su, sv);
     // ears
@@ -187,7 +188,7 @@ const PeopleModels = {
       mb.box([s * 0.038, eyeY + 0.021, eyeZ + 0.004], [0.021, 0.0045, 0.006], hair(I.head), [[1, 0, 0], [0, Math.cos(s * 0.15), Math.sin(s * 0.15)], [0, -Math.sin(s * 0.15), Math.cos(s * 0.15)]]);
       L.blob(mb, [s * 0.05, 1.645, 0.09], [0.022, 0.016, 0.012], Object.assign(skin(I.head), { color: C.skinC.map((v, i) => v * (i === 0 ? 1.0 : 0.94)) }), 2, 8, 6);
     }
-    mb.tube([[0, 1.687, 0.104], [0, 1.655, 0.123 * nose], [0, 1.645, 0.118 * nose]], [0.009, 0.015, 0.013], C.lod ? 5 : 8, skin(I.head));
+    mb.tube([[0, 1.687, 0.103], [0, 1.657, 0.116 * nose], [0, 1.647, 0.112 * nose]], [0.008, 0.012, 0.011], C.lod ? 5 : 8, skin(I.head));
     mb.box([0, 1.613, 0.104], [0.021, 0.0035, 0.004], { color: C.skinC.map((v) => v * 0.62), rough: 0.6, metal: 0, bone: I.head });
     const fh = (variant + team) % 4;
     if (fh === 1) mb.box([0, 1.627, 0.106], [0.026, 0.006, 0.006], hair(I.head));
@@ -459,9 +460,9 @@ class Puppet {
     } else {
       // rifles: shouldered when aiming, low ready while moving, carried across the chest when sprinting
       const heavy = G.heavy ? 0.04 : 0;
-      const pA = _pv[5].set(-0.07, 0.235 - G.sightY - heavy, 0.36), pL = _pv[6].set(-0.12, -0.1, 0.3), pS = _pv[7].set(-0.02, -0.02, 0.22);
+      const pA = _pv[5].set(-0.07, 0.235 - G.sightY - heavy, 0.36), pL = _pv[6].set(-0.11, -0.05, 0.34), pS = _pv[7].set(-0.02, -0.02, 0.22);
       P.copy(pL).multiplyScalar(low).addScaledVector(pA, aim).addScaledVector(pS, spr);
-      qEuler(_pq[0], -pitch * 0.26, 0.02, 0); qEuler(_pq[1], 0.55, 0.38, 0.1); qEuler(_pq[2], -0.45, 0.95, -0.35);
+      qEuler(_pq[0], -pitch * 0.26, 0.02, 0); qEuler(_pq[1], 0.28, 0.42, 0.12); qEuler(_pq[2], -0.45, 0.95, -0.35);
       q.copy(_pq[1]).slerp(_pq[2], spr / Math.max(1e-3, spr + low)).slerp(_pq[0], aim);
       // walking sway at low ready
       P.y += Math.sin(ph * 2) * 0.01 * W * low; P.x += Math.sin(ph) * 0.012 * W * low;

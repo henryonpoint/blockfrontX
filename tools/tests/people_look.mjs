@@ -51,7 +51,7 @@ export default async ({ page, url, ready, run, shot, check, logs }) => {
   await cam(0, 0, 1.2, 0, -0.12); await page.waitForTimeout(4000); await shot('p_close');
   await cam(-5.5, 0.2, 0.5, -0.75, -0.14); await page.waitForTimeout(5000); await shot('p_side');
   await cam(0, 0.6, 9, 0, -0.08); await page.waitForTimeout(5000); await shot('p_mid');
-  await cam(0, 1.5, 28, 0, -0.05); await page.waitForTimeout(5000); await shot('p_far');
+  await cam(0, 3.5, 22, 0, -0.16); await page.waitForTimeout(5000); await shot('p_far');
   await cam(1.5, 0, 0.5, 0, -0.2);
   await run(`const L = A.Soldiers.list; L[2].die(null, 'shot', { dir: new A.THREE.Vector3(0, 0, -1) }); L[3].die(null, 'shot', { dir: new A.THREE.Vector3(0, 0, 1) }); return 1`);
   await page.waitForTimeout(1500); await shot('p_death1');
