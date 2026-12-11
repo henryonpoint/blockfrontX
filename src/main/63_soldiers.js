@@ -12,13 +12,11 @@
   A soldier is also a BX damageable: { kind: 'soldier', team, pos, radius, height, alive(), damage(), name, cls }.
   Soldier events: BX 'kill' (from BX.damage) with the soldier as victim; Battle listens for tickets and score.
 */
-const SB = { root: 0, spine: 1, head: 2, armL: 3, foreL: 4, armR: 5, foreR: 6, legL: 7, shinL: 8, legR: 9, shinR: 10, gun: 11 };
-const SOLDIER_RIG = rig([['root', -1, [0, 0.92, 0]], ['spine', 0, [0, 1.0, 0]], ['head', 1, [0, 1.47, 0]], ['armL', 1, [0.27, 1.41, 0]], ['foreL', 3, [0.27, 1.13, 0]], ['armR', 1, [-0.27, 1.41, 0]], ['foreR', 5, [-0.27, 1.13, 0]], ['legL', 0, [0.11, 0.9, 0]], ['shinL', 7, [0.11, 0.48, 0]], ['legR', 0, [-0.11, 0.9, 0]], ['shinR', 9, [-0.11, 0.48, 0]], ['gun', 1, [-0.12, 1.22, 0.3]]]);
-
 const SoldierModels = {
   cache: new Map(),
   // team palettes: Larkspur Accord wears slate blue grey, Cinder Pact wears ochre khaki; armbands carry the team colour
   palette(team, era) {
+    if (era === 'civ' || !team) return PeopleModels.palette(team, era);
     const t2 = team === 2;
     const P = {
       ww2: { coat: t2 ? [0.5, 0.42, 0.29] : [0.32, 0.38, 0.44], trousers: t2 ? [0.44, 0.37, 0.26] : [0.28, 0.33, 0.38], helmet: t2 ? [0.42, 0.38, 0.27] : [0.3, 0.35, 0.33] },
@@ -29,157 +27,8 @@ const SoldierModels = {
     P.band = t2 ? [0.86, 0.42, 0.18] : [0.36, 0.6, 0.92];
     return P;
   },
-  get(era, team, weaponKey) {
-    const key = era + '|' + team + '|' + weaponKey;
-    let g = this.cache.get(key);
-    if (g) return g;
-    const mb = this.build(era, team, weaponKey);
-    const base = mb.geometry(true);
-    const geo = new THREE.InstancedBufferGeometry();
-    for (const k of Object.keys(base.attributes)) geo.setAttribute(k, base.attributes[k]);
-    geo.setIndex(base.index);
-    geo.setAttribute('iShell', new THREE.InstancedBufferAttribute(new Float32Array([0]), 1));
-    geo.instanceCount = 1;
-    geo.boundingSphere = new THREE.Sphere(V3(0, 1, 0), 1.6);
-    g = { geo };
-    this.cache.set(key, g);
-    return g;
-  },
-  build(era, team, weaponKey) {
-    const M = GK.M, I = SB, P = this.palette(team, era);
-    const mb = new ModelBuilder();
-    const cloth = (c, bone, extra) => Object.assign({ layer: LAYER.cloth, color: c, rough: 0.95, metal: 0, uvScale: 2.2, bone }, extra);
-    const leather = (bone, c = [0.36, 0.25, 0.16]) => ({ layer: LAYER.leather, color: c, rough: 0.7, metal: 0, uvScale: 3, bone });
-    const skinC = team === 2 ? [0.82, 0.66, 0.54] : [0.9, 0.78, 0.7];
-    const skin = (bone) => ({ layer: LAYER.skin, color: skinC, rough: 0.56, metal: 0, uvScale: 2, bone });
-    const box = (c, h, o) => mb.box(c, h, o);
-    const moon = era === 'moon', ancient = era === 'ancient', modern = era === 'modern';
-    const bulk = moon ? 1.12 : 1;
-    // legs: thighs, shins, boots
-    for (const s of [1, -1]) {
-      const leg = s > 0 ? I.legL : I.legR, shin = s > 0 ? I.shinL : I.shinR;
-      box([s * 0.11, 0.69, 0], [0.087 * bulk, 0.215, 0.096 * bulk], cloth(P.trousers, leg));
-      box([s * 0.11, 0.3, 0], [0.081 * bulk, 0.19, 0.09 * bulk], ancient ? skin(shin) : cloth(P.trousers, shin));
-      if (ancient) { box([s * 0.11, 0.25, 0.02], [0.083, 0.12, 0.094], leather(shin, [0.55, 0.38, 0.22])); box([s * 0.11, 0.035, 0.03], [0.085, 0.035, 0.125], leather(shin, [0.42, 0.28, 0.17])); }
-      else if (moon) { box([s * 0.11, 0.08, 0.03], [0.1, 0.08, 0.14], { layer: LAYER.hull_panel, color: [0.3, 0.32, 0.35], rough: 0.5, metal: 0.3, uvScale: 3, bone: shin }); box([s * 0.11, 0.36, 0.0], [0.092, 0.03, 0.1], cloth([0.6, 0.6, 0.58], shin)); }
-      else {
-        box([s * 0.11, 0.075, 0.03], [0.09, 0.075, 0.13], leather(shin, modern ? [0.36, 0.3, 0.22] : [0.2, 0.14, 0.1]));
-        box([s * 0.11, 0.17, 0.0], [0.086, 0.04, 0.096], modern ? leather(shin, [0.34, 0.29, 0.21]) : cloth([0.52, 0.48, 0.38], shin));
-        if (modern) box([s * 0.11, 0.5, 0.075], [0.07, 0.06, 0.035], { layer: LAYER.leather, color: [0.16, 0.16, 0.17], rough: 0.6, metal: 0, uvScale: 4, bone: shin });
-      }
-    }
-    // hips and belt
-    box([0, 0.86, 0], [0.215 * bulk, 0.085, 0.118 * bulk], ancient ? cloth(P.coat, I.root) : cloth(P.trousers, I.root));
-    // torso
-    box([0, 1.18, 0], [0.225 * bulk, 0.26, 0.128 * bulk], cloth(P.coat, I.spine));
-    box([0, 1.45, 0.0], [0.1, 0.03, 0.1], cloth(P.coat, I.spine));
-    if (ancient) {
-      // leather cuirass, bronze studs, a skirt of strips
-      box([0, 1.2, 0], [0.235, 0.21, 0.136], leather(I.spine, [0.58, 0.4, 0.24]));
-      for (let i = 0; i < 6; i++) for (const s of [1, -1]) mb.ellipsoid([s * 0.06 * (i % 3 + 0.5), 1.08 + Math.floor(i / 3) * 0.16, 0.14], [0.012, 0.012, 0.006], 6, 4, Object.assign({}, M.bronze, { bone: I.spine }));
-      for (let i = 0; i < 7; i++) box([(i - 3) * 0.062, 0.86, 0.125], [0.028, 0.09, 0.008], leather(I.root, [0.5, 0.34, 0.2]));
-      box([0, 0.95, 0], [0.24, 0.025, 0.14], Object.assign({}, M.bronze, { bone: I.spine }));
-    } else if (moon) {
-      box([0, 1.2, -0.2], [0.18, 0.22, 0.08], { layer: LAYER.hull_panel, color: [0.86, 0.87, 0.88], rough: 0.4, metal: 0.2, uvScale: 3, bone: I.spine });
-      box([0, 1.28, -0.285], [0.12, 0.08, 0.012], { layer: LAYER.hull_panel, color: [0.3, 0.32, 0.35], rough: 0.4, metal: 0.4, uvScale: 3, bone: I.spine });
-      box([0, 1.22, 0.14], [0.12, 0.08, 0.02], { layer: LAYER.hull_panel, color: [0.3, 0.32, 0.35], rough: 0.4, metal: 0.4, uvScale: 3, bone: I.spine });
-      for (let i = 0; i < 3; i++) box([-0.06 + i * 0.05, 1.24, 0.162], [0.012, 0.012, 0.004], GK.glow(i === 0 ? [0.4, 1, 0.5] : i === 1 ? [1, 0.7, 0.2] : P.band, 6));
-      box([0, 0.95, 0], [0.245, 0.03, 0.14], cloth([0.6, 0.6, 0.58], I.spine));
-    } else {
-      // webbing: belt, braces, pouches, a canteen
-      box([0, 0.95, 0], [0.232, 0.032, 0.136], leather(I.spine, modern ? [0.3, 0.28, 0.22] : [0.42, 0.36, 0.22]));
-      box([0, 0.95, 0.137], [0.025, 0.022, 0.006], Object.assign({}, M.worn, { bone: I.spine }));
-      for (const s of [1, -1]) { box([s * 0.1, 1.2, 0.131], [0.022, 0.25, 0.005], leather(I.spine, modern ? [0.3, 0.28, 0.22] : [0.42, 0.36, 0.22])); box([s * 0.1, 1.2, -0.131], [0.022, 0.25, 0.005], leather(I.spine, modern ? [0.3, 0.28, 0.22] : [0.42, 0.36, 0.22])); }
-      for (const x of [-0.15, -0.06, 0.06, 0.15]) box([x, 1.0, 0.15], [0.038, 0.045, 0.024], leather(I.spine, modern ? [0.34, 0.33, 0.27] : [0.44, 0.38, 0.24]));
-      mb.tube([[0.2, 0.86, -0.06], [0.2, 0.98, -0.06]], [0.045, 0.045], 10, cloth([0.32, 0.3, 0.24], I.root));
-      if (modern) {
-        // plate carrier with magazine pouches
-        box([0, 1.2, 0.0], [0.235, 0.2, 0.15], { layer: LAYER.leather, color: team === 2 ? [0.5, 0.45, 0.34] : [0.3, 0.33, 0.29], rough: 0.7, metal: 0, uvScale: 4, bone: I.spine });
-        for (const x of [-0.12, 0, 0.12]) box([x, 1.1, 0.165], [0.045, 0.06, 0.02], { layer: LAYER.leather, color: [0.26, 0.27, 0.24], rough: 0.7, metal: 0, uvScale: 4, bone: I.spine });
-        box([0, 1.35, -0.16], [0.12, 0.06, 0.03], leather(I.spine, [0.22, 0.22, 0.2]));
-      } else {
-        box([0, 1.15, -0.16], [0.15, 0.14, 0.045], cloth([0.38, 0.36, 0.28], I.spine));
-        mb.tube([[-0.15, 1.3, -0.17], [0.15, 1.3, -0.17]], [0.04, 0.04], 10, cloth([0.3, 0.28, 0.22], I.spine));
-      }
-    }
-    // arms: sleeves, armbands with the team colour, hands
-    for (const s of [1, -1]) {
-      const arm = s > 0 ? I.armL : I.armR, fore = s > 0 ? I.foreL : I.foreR;
-      box([s * 0.27, 1.28, 0], [0.074 * bulk, 0.15, 0.08 * bulk], ancient ? skin(arm) : cloth(P.coat, arm));
-      if (ancient) box([s * 0.27, 1.37, 0], [0.08, 0.06, 0.085], cloth(P.coat, arm));
-      // wide armbands with a faint glow so the team reads at mid range and in shade
-      box([s * 0.27, 1.3, 0], [0.08 * bulk, 0.048, 0.086 * bulk], cloth(P.band, arm, { emissive: 0.07 }));
-      box([s * 0.27, 0.99, 0], [0.068 * bulk, 0.15, 0.074 * bulk], ancient ? skin(fore) : cloth(P.coat, fore));
-      if (ancient) box([s * 0.27, 0.97, 0], [0.072, 0.07, 0.078], Object.assign({}, M.bronze, { bone: fore }));
-      box([s * 0.27, 0.8, 0.0], [0.055, 0.058, 0.06], modern ? leather(fore, [0.2, 0.19, 0.17]) : moon ? cloth([0.8, 0.8, 0.78], fore) : skin(fore));
-    }
-    // insignia on the left shoulder: Larkspur's three petals, Cinder Pact's ember diamond (invented emblems)
-    this.insignia(mb, team, [0.27 * bulk + 0.076 * bulk, 1.35, 0], I.armL, 1);
-    // head and face
-    if (!moon) {
-      box([0, 1.6, 0], [0.12, 0.13, 0.12], skin(I.head));
-      for (const s of [1, -1]) { box([s * 0.05, 1.62, 0.121], [0.018, 0.012, 0.003], { color: [0.08, 0.07, 0.06], rough: 0.2, metal: 0, bone: I.head }); box([s * 0.05, 1.645, 0.121], [0.026, 0.006, 0.004], { color: [0.24, 0.17, 0.12], rough: 0.8, metal: 0, bone: I.head }); box([s * 0.122, 1.6, 0], [0.006, 0.03, 0.02], skin(I.head)); }
-      box([0, 1.58, 0.128], [0.016, 0.03, 0.012], skin(I.head));
-      box([0, 1.525, 0.122], [0.035, 0.006, 0.003], { color: [0.45, 0.25, 0.22], rough: 0.6, metal: 0, bone: I.head });
-    }
-    if (era === 'ww2') {
-      // steel helmet with chipped paint and a chin strap
-      const chip = (p) => { const n = rand01(Math.round(p[0] * 60), Math.round(p[1] * 60), Math.round(p[2] * 60), 3); return n > 0.86 ? [0.42, 0.42, 0.4] : P.helmet.map((v) => v * (0.92 + n * 0.12)); };
-      mb.ellipsoid([0, 1.69, 0.0], [0.165, 0.12, 0.175], 18, 10, { layer: LAYER.iron, colorFn: chip, rough: 0.6, metal: 0.25, uvScale: 3, bone: I.head }, (d) => (d[1] < -0.05 ? 0.4 : 1));
-      mb.tube([[0, 1.68, -0.01], [0, 1.69, -0.01]], [0.19, 0.19], 20, { layer: LAYER.iron, colorFn: chip, rough: 0.6, metal: 0.25, bone: I.head }, 0.92);
-      for (const s of [1, -1]) box([s * 0.125, 1.56, 0.02], [0.004, 0.09, 0.01], leather(I.head, [0.3, 0.22, 0.14]));
-      this.insignia(mb, team, [0, 1.73, 0.17], I.head, 0, 0.55);
-      mb.tube([[0, 1.705, -0.01], [0, 1.735, -0.01]], [0.18, 0.178], 20, cloth(P.band, I.head, { emissive: 0.05 })); // team band round the helmet
-    } else if (modern) {
-      mb.ellipsoid([0, 1.69, 0.0], [0.155, 0.12, 0.165], 18, 10, { layer: LAYER.leather, color: P.helmet, rough: 0.7, metal: 0, uvScale: 4, bone: I.head }, (d) => (d[1] < -0.1 ? 0.3 : 1));
-      for (const s of [1, -1]) box([s * 0.15, 1.66, 0.0], [0.012, 0.018, 0.06], { layer: LAYER.iron, color: [0.2, 0.2, 0.2], rough: 0.5, metal: 0.6, uvScale: 3, bone: I.head });
-      box([0, 1.73, 0.16], [0.03, 0.025, 0.02], { layer: LAYER.iron, color: [0.18, 0.18, 0.19], rough: 0.5, metal: 0.6, uvScale: 3, bone: I.head });
-      box([0, 1.66, 0.13], [0.11, 0.025, 0.012], { color: [0.08, 0.1, 0.12], rough: 0.08, metal: 0.6, bone: I.head });
-      box([0, 1.66, 0.0], [0.15, 0.01, 0.15], leather(I.head, [0.15, 0.15, 0.15]));
-      mb.tube([[0, 1.7, -0.005], [0, 1.73, -0.005]], [0.169, 0.167], 20, cloth(P.band, I.head, { emissive: 0.05 })); // team band round the helmet
-    } else if (ancient) {
-      // bronze helmet with cheek guards and a crest in the team colour
-      mb.ellipsoid([0, 1.67, 0.0], [0.15, 0.14, 0.16], 18, 10, Object.assign({}, M.bronze, { bone: I.head }), (d) => (d[1] < -0.2 ? 0.5 : 1));
-      for (const s of [1, -1]) box([s * 0.11, 1.56, 0.06], [0.03, 0.07, 0.06], Object.assign({}, M.bronze, { bone: I.head }));
-      box([0, 1.84, -0.02], [0.022, 0.06, 0.17], cloth(team === 2 ? [0.7, 0.2, 0.1] : [0.2, 0.36, 0.7], I.head, { rough: 1, uvScale: 6 }));
-    } else if (moon) {
-      mb.ellipsoid([0, 1.62, 0.0], [0.19, 0.19, 0.19], 22, 16, { layer: LAYER.hull_panel, color: [0.92, 0.92, 0.9], rough: 0.35, metal: 0.15, uvScale: 3, bone: I.head });
-      mb.ellipsoid([0, 1.62, 0.035], [0.155, 0.12, 0.165], 20, 14, { color: [0.6, 0.45, 0.2], rough: 0.04, metal: 1, bone: I.head });
-      box([0, 1.43, 0], [0.13, 0.03, 0.13], { layer: LAYER.hull_panel, color: [0.3, 0.32, 0.35], rough: 0.4, metal: 0.4, uvScale: 3, bone: I.head });
-      box([0.12, 1.75, 0], [0.012, 0.04, 0.012], GK.glow(P.band, 7));
-      mb.tube([[0, 1.6, -0.005], [0, 1.64, -0.005]], [0.198, 0.198], 22, cloth(P.band, I.head, { emissive: 0.08 })); // white suits: the team colour rings the helmet
-    }
-    // the weapon rides on its own bone
-    if (weaponKey) this.appendWeapon(mb, weaponKey);
-    return mb;
-  },
-  // BX perf: the weapon alone, in the same rig space, so bodies and guns batch separately
-  appendWeapon(mb, weaponKey) {
-    const d = WEAPONS[weaponKey];
-    if (d) {
-      const g = GK.build(d.model);
-      const pv = SOLDIER_RIG.bones[SB.gun].pivot;
-      let m;
-      // the gun frame points its barrel down -Z; soldiers face +Z, so turn it around
-      if (d.kind === 'melee' || d.kind === 'throw' || d.kind === 'c4') m = gkMatrix(pv[0], pv[1], pv[2], g.rh.axisZ ? 0 : -1.2, Math.PI, 0);
-      else if (g.bow) m = gkMatrix(pv[0] + 0.2, pv[1] + 0.05, pv[2] + 0.1, 0, Math.PI, 0.25);
-      else m = gkMatrix(pv[0], pv[1], pv[2], 0, Math.PI, 0);
-      for (const part of [g.body, g.mag, g.bolt, g.extra]) if (part && part.n && !(part === g.extra && g.shield)) mbAppend(mb, part, m, SB.gun);
-      if (g.shield) mbAppend(mb, g.extra, gkMatrix(0.36, 1.05, 0.12, 0, Math.PI / 2 + 0.2, 0, 0.9), SB.foreL);
-    }
-    return mb;
-  },
-  baseCache: new Map(),
-  // BX perf: plain skinned geometry for the instanced batches: a body per era and team, a gun per weapon
-  base(kind, a, b) {
-    const key = kind + '|' + a + '|' + b;
-    let g = this.baseCache.get(key);
-    if (g) return g;
-    const mb = kind === 'body' ? this.build(a, b, null) : this.appendWeapon(new ModelBuilder(), a);
-    g = mb.geometry(true);
-    this.baseCache.set(key, g);
-    return g;
-  },
+  // bodies and guns now come from PeopleModels (62d_people.js): smooth jointed figures on an 18 bone skeleton
+  base(kind, a, b, c, lod) { return kind === 'body' ? PeopleModels.body(a, b, c, lod) : PeopleModels.gun(a); },
   insignia(mb, team, at, bone, side, s = 1) {
     // side 1: on the +X face of the sleeve; side 0: on the front of the helmet
     const k = 0.035 * s;
@@ -229,6 +78,9 @@ class Soldier {
     this.light = V4(0, 0, 0, 1);
     this.brain = null;
     this.lastHitBy = null; this.lastHitT = -99;
+    this.variant = (this.id * 7 + team * 3) % 4; this.bodyEra = this.civilian ? 'civ' : this.era; this.lod = 0;
+    this.puppet = new Puppet(this.id);
+    this.st = { vx: 0, vz: 0, speed: 0, crouch: false, aim: 0, pitch: 0, onGround: true, inWater: false, seated: false, fire: 0, reload: -1, throwT: -1, swing: -1, draw: 0, hit: 0, hitSide: 0, dead: -1, fallDir: 0, grips: null };
     this._buildMesh();
     BX.registerDamageable(this);
   }
@@ -242,8 +94,6 @@ class Soldier {
       this.mat = { uniforms: { uBones: { value: Array.from({ length: 24 }, () => new THREE.Matrix4()) }, uLight: { value: V4(0, 0, 0, 1) }, uHit: { value: 0 }, uWetness: { value: 0 }, uDissolve: { value: 0 } }, dispose() {} };
       this.shadowMat = { dispose() {} };
       this.mesh = new THREE.Object3D(); this.shadow = new THREE.Object3D();
-      const n = SOLDIER_RIG.bones.length;
-      this.pose = { rot: Array.from({ length: n }, () => [0, 0, 0]), pos: Array.from({ length: n }, () => [0, 0, 0]) };
     }
     this.bodyKey = this.era + '|' + this.team; this.gunKey = this.weaponKey;
   }
@@ -261,6 +111,7 @@ class Soldier {
   damage(n, source, kind, info) {
     if (this.dead || this.civilian) return false;
     this.hp -= n; this.hitT = 0.22; this.lastHitBy = source; this.lastHitT = BX.simTime;
+    if (this.st) { const f = info && info.dir; this.st.hitSide = f ? Math.sign(Math.cos(this.yaw) * f.x - Math.sin(this.yaw) * f.z) || 1 : Math.random() < 0.5 ? -1 : 1; }
     if (this.brain) this.brain.onHurt(source, n, info);
     if (this.hp <= 0) { this.die(source, kind, info); return true; }
     return false;
@@ -373,82 +224,29 @@ class Soldier {
     this.throwT = 0;
   }
 
-  // ---------------------------------------------------------------- animation into the skinning uniforms
-  animate(dt, t) {
-    const P = this.pose, I = SB;
-    for (let i = 0; i < P.rot.length; i++) { const r = P.rot[i], o = P.pos[i]; r[0] = r[1] = r[2] = 0; o[0] = o[1] = o[2] = 0; }
-    const amp = clamp(this.speedNow / 2.2, 0, 1), run = clamp((this.speedNow - 3.2) / 2, 0, 1);
-    this.gait += dt * this.speedNow * 2.6;
-    const g = this.gait;
-    this.crouch = lerp(this.crouch, this.crouching ? 1 : 0, 1 - Math.exp(-dt * 10));
-    this.aim = lerp(this.aim, this.aiming ? 1 : 0, 1 - Math.exp(-dt * 8));
-    const c = this.crouch, a = this.aim;
-    // legs
-    const swing = Math.sin(g) * (0.55 + run * 0.35) * amp;
-    P.rot[I.legL][0] = -swing - c * 1.25; P.rot[I.legR][0] = swing - c * (this.speedNow > 0.5 ? 1.25 : 0.4);
-    P.rot[I.shinL][0] = Math.max(0, Math.sin(g + 1.2)) * 0.9 * amp + c * 1.7; P.rot[I.shinR][0] = Math.max(0, Math.sin(g + Math.PI + 1.2)) * 0.9 * amp + c * (this.speedNow > 0.5 ? 1.7 : 1.9);
-    if (c > 0.5 && this.speedNow < 0.5) { P.rot[I.legR][0] = -0.2 * c; P.rot[I.shinR][0] = 1.75 * c; P.pos[I.legR][2] = -0.05; }
-    P.pos[I.root][1] = -c * 0.36 + Math.abs(Math.cos(g)) * 0.035 * amp - 0.012;
-    P.rot[I.root][1] = Math.sin(g) * 0.08 * amp;
-    // torso leans into a run and follows the aim
-    P.rot[I.spine][0] = run * 0.22 + c * 0.25 - this.pitch * 0.45 * a;
-    P.rot[I.spine][1] = -P.rot[I.root][1];
-    P.rot[I.head][0] = -this.pitch * (0.55 - 0.45 * a * 0.5) - c * 0.2 - run * 0.15;
-    // arms hold the weapon: low ready while moving, shouldered when aiming
-    const d = this.weapon, melee = d.kind === 'melee', bow = d.kind === 'bow';
-    const ready = 1 - a;
-    const aimP = -this.pitch * 0.55 * a;
-    P.rot[I.armR][0] = lerp(-0.55, -1.25, a) + aimP; P.rot[I.armR][2] = lerp(0.05, -0.1, a); P.rot[I.armR][1] = lerp(0.3, 0.5, a);
-    P.rot[I.foreR][0] = lerp(-0.7, -0.5, a);
-    P.rot[I.armL][0] = lerp(-0.9, -1.45, a) + aimP; P.rot[I.armL][2] = lerp(-0.3, -0.25, a); P.rot[I.armL][1] = lerp(-0.6, -0.75, a);
-    P.rot[I.foreL][0] = lerp(-0.85, -0.3, a);
-    P.rot[I.gun][0] = lerp(0.35, 0, a) + (-this.pitch) * a * 0.55; P.rot[I.gun][1] = lerp(0.35, 0.0, a);
-    P.pos[I.gun][1] = lerp(-0.08, 0.1, a); P.pos[I.gun][2] = lerp(0.0, 0.0, a); P.pos[I.gun][0] = lerp(0.04, 0.02, a);
-    if (melee || bow) {
-      P.rot[I.armR][0] = -0.4 + (bow ? -1.2 * a : 0); P.rot[I.foreR][0] = -0.9; P.rot[I.armL][0] = -0.3 - (bow ? 1.3 * a : 0); P.rot[I.foreL][0] = -0.6; P.rot[I.armL][1] = 0; P.rot[I.armR][1] = 0;
-      P.rot[I.gun][0] = 0; P.rot[I.gun][1] = 0; P.pos[I.gun][1] = -0.2;
-    }
-    if (this.swingT >= 0) { const s = Math.sin(clamp(this.swingT / 0.45, 0, 1) * Math.PI); P.rot[I.armR][0] -= s * 1.8; P.rot[I.armR][2] += s * 0.4; P.rot[I.gun][0] -= s * 1.4; P.pos[I.gun][2] += s * 0.3; P.pos[I.gun][1] += s * 0.35; }
-    // reload: the left hand drops to the pouches and back, the weapon tilts
-    if (this.reloadT >= 0) {
-      const r = clamp(this.reloadT / d.reload, 0, 1), k = Math.sin(r * Math.PI);
-      P.rot[I.armL][0] = lerp(P.rot[I.armL][0], -0.2, k); P.rot[I.foreL][0] = lerp(P.rot[I.foreL][0], -1.4, k);
-      P.rot[I.gun][2] = k * 0.5; P.rot[I.gun][0] += k * 0.3;
-    }
-    // throw: arm over the top
-    if (this.throwT >= 0) {
-      const r = clamp(this.throwT / 0.6, 0, 1);
-      P.rot[I.armR][0] = r < 0.5 ? lerp(-0.5, -2.9, r * 2) : lerp(-2.9, -0.8, (r - 0.5) * 2); P.rot[I.armR][2] = 0.2;
-      P.pos[I.gun][1] -= 0.15; P.rot[I.gun][2] = 0.6;
-    }
-    // walking arm swing when not aiming
-    P.rot[I.armL][0] += Math.sin(g + Math.PI) * 0.15 * amp * ready;
-    // recoil
-    if (this.fireT > 0) { P.pos[I.gun][2] -= this.fireT * 0.6; P.rot[I.gun][0] -= this.fireT * 1.5; }
-    // death: drop to the knees then fall forward or back
-    if (this.dead) {
-      const f = smooth01(clamp(this.deadT / 0.7, 0, 1));
-      const back = Math.cos(this.fallDir || 0) < 0 ? -1 : 1;
-      P.rot[I.root][0] = f * 1.45 * back; P.pos[I.root][1] = -f * 0.78; P.pos[I.root][2] = f * 0.2 * back;
-      P.rot[I.legL][0] = -f * 0.6; P.rot[I.legR][0] = -f * 0.3; P.rot[I.armL][0] = -f * 2.4; P.rot[I.armR][0] = -f * 2.2; P.rot[I.head][0] = f * 0.4 * back;
-    }
-    const M = this.mat.uniforms.uBones.value, bones = SOLDIER_RIG.bones;
-    for (let i = 0; i < bones.length; i++) {
-      const b = bones[i], pv = b.pivot, r = P.rot[i], o = P.pos[i];
-      _sm4a.makeRotationFromEuler(_seu.set(r[0], r[1], r[2], 'YXZ'));
-      _sm4a.setPosition(pv[0] + o[0], pv[1] + o[1], pv[2] + o[2]);
-      _sm4a.multiply(_sm4b.makeTranslation(-pv[0], -pv[1], -pv[2]));
-      if (b.parent >= 0) M[i].multiplyMatrices(M[b.parent], _sm4a); else M[i].copy(_sm4a);
-    }
+  // ---------------------------------------------------------------- animation: the puppet writes the skinning matrices
+  animate(dt) {
+    const st = this.st, d = this.weapon, c = Math.cos(this.bodyYaw), sn = Math.sin(this.bodyYaw);
+    st.vx = c * this.vel.x - sn * this.vel.z; st.vz = sn * this.vel.x + c * this.vel.z;
+    st.speed = Math.min(this.speedNow, Math.hypot(this.vel.x, this.vel.z) + 0.3);
+    st.crouch = this.crouching; st.aim = this.aiming || this.fireT > 0 ? 1 : 0; st.pitch = this.pitch;
+    st.onGround = this.onGround || this.remote; st.seated = !!this.seated;
+    st.inWater = !this.remote && Game.world.getId(Math.floor(this.pos.x), Math.floor(this.pos.y + 0.9), Math.floor(this.pos.z)) === B.water;
+    st.fire = this.fireT > 0 ? 1 : 0; st.reload = this.reloadT >= 0 ? clamp(this.reloadT / d.reload, 0, 1) : -1;
+    st.throwT = this.throwT >= 0 ? clamp(this.throwT / 0.6, 0, 1) : -1; st.swing = this.swingT >= 0 ? clamp(this.swingT / 0.5, 0, 1) : -1;
+    st.draw = d.kind === 'bow' ? 1 : 0; st.hit = clamp(this.hitT / 0.22, 0, 1);
+    st.dead = this.dead ? this.deadT : -1; st.fallDir = this.fallDir || 0;
+    st.grips = this.civilian ? null : PeopleModels.grips(this.weaponKey);
+    this.puppet.update(st, dt, this.mat.uniforms.uBones.value);
   }
 }
 
 // BX perf: instanced soldier drawing. Every visible soldier gets a row in a float texture (12 bone matrices in world
 // space, light, hit and wetness). One geometry per era holds the bodies of every team, one holds every gun in use;
 // each instance names its part, so all soldiers draw in two calls (bodies, guns) plus one per shadow cascade.
-const _sbSphere = new THREE.Sphere(), _sbM = new THREE.Matrix4(), _sbW = new THREE.Matrix4(), _sbFr = new THREE.Frustum(), _sbPV = new THREE.Matrix4();
+const _crewFlip = new THREE.Quaternion().setFromAxisAngle(V3(0, 1, 0), Math.PI), _sbOne = V3(1, 1, 1), _sbSphere = new THREE.Sphere(), _sbM = new THREE.Matrix4(), _sbW = new THREE.Matrix4(), _sbFr = new THREE.Frustum(), _sbPV = new THREE.Matrix4();
 const SoldierBatch = {
-  cap: 0, tex: null, data: null, mat: null, shadowMat: null, groups: new Map(), W: 38,
+  cap: 0, tex: null, data: null, mat: null, shadowMat: null, groups: new Map(), W: PB_N * 3 + 2,
   frustum() {
     const cam = Pipeline.camera; cam.updateMatrixWorld();
     _sbPV.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
@@ -462,9 +260,9 @@ const SoldierBatch = {
     this.tex = new THREE.DataTexture(this.data, this.W, cap, THREE.RGBAFormat, THREE.FloatType);
     this.tex.magFilter = this.tex.minFilter = THREE.NearestFilter; this.tex.needsUpdate = true;
     if (!this.mat) {
-      this.mat = makeModelMaterial({ skinned: true, instSkin: true, matClass: 0 });
+      this.mat = makeModelMaterial({ skinned: true, instSkin: true, matClass: 0, skLightCol: PB_N * 3 });
       this.mat.uniforms.uBoneTex = { value: this.tex };
-      this.shadowMat = makeModelShadowMaterial({ skinned: true, instSkin: true }, this.mat.uniforms);
+      this.shadowMat = makeModelShadowMaterial({ skinned: true, instSkin: true, skLightCol: PB_N * 3 }, this.mat.uniforms);
       this.mat.name = 'soldiers'; this.shadowMat.name = 'soldierShadow';
     }
     this.mat.uniforms.uBoneTex.value = this.tex;
@@ -487,10 +285,10 @@ const SoldierBatch = {
       this.groups.set(gk, g);
     }
     let i = g.index.get(variant);
-    if (i !== undefined) return [g, i];
+    if (i !== undefined) { this._pg = g; return i; }
     i = g.variants.length; g.variants.push(make()); g.index.set(variant, i);
     this._rebuild(g);
-    return [g, i];
+    this._pg = g; return i;
   },
   _rebuild(g) {
     const names = ['position', 'normal', 'uv', 'aMat', 'aTint', 'aBone'];
@@ -520,12 +318,12 @@ const SoldierBatch = {
     for (const s of list) if (s.mesh && (s.mesh.visible || s.shadow.visible)) n++;
     this._ensure(n);
     for (const g of this.groups.values()) { g.n = 0; g.sn = 0; }
-    const D = this.data, W = this.W, bones = SOLDIER_RIG.bones.length;
+    const D = this.data, W = this.W, bones = PB_N;
     let row = 0;
     for (const s of list) {
       if (!s.mesh || !(s.mesh.visible || s.shadow.visible)) continue;
       const u = s.mat.uniforms, M = u.uBones.value;
-      _sbW.makeRotationY(s.bodyYaw).setPosition(s.pos.x, s.pos.y, s.pos.z);
+      if (s.worldQ) _sbW.compose(s.pos, s.worldQ, _sbOne); else _sbW.makeRotationY(s.bodyYaw).setPosition(s.pos.x, s.pos.y, s.pos.z);
       let o = row * W * 4;
       for (let i = 0; i < bones; i++, o += 12) {
         const e = _sbM.multiplyMatrices(_sbW, M[i]).elements;
@@ -533,13 +331,16 @@ const SoldierBatch = {
         D[o + 4] = e[1]; D[o + 5] = e[5]; D[o + 6] = e[9]; D[o + 7] = e[13];
         D[o + 8] = e[2]; D[o + 9] = e[6]; D[o + 10] = e[10]; D[o + 11] = e[14];
       }
-      o = (row * W + 36) * 4;
+      o = (row * W + PB_N * 3) * 4;
       const L = u.uLight.value; D[o] = L.x; D[o + 1] = L.y; D[o + 2] = L.z; D[o + 3] = L.w;
       D[o + 4] = u.uHit.value; D[o + 5] = u.uWetness.value; D[o + 6] = 0; D[o + 7] = 0;
-      const era = s.era, team = s.team;
-      const parts = [this._part('body|' + era, team, () => SoldierModels.base('body', era, team))];
-      if (s.gunKey && WEAPONS[s.gunKey]) { const k = s.gunKey; parts.push(this._part('gun', k, () => SoldierModels.base('gun', k, 0))); }
-      for (const [g, pi] of parts) {
+      // near (full detail) figures batch per variant so no instance pays for another's vertices; far ones batch per era
+      // and team with the variants as parts; shadows always use the light detail level; all guns share one batch
+      const era = s.bodyEra || s.era, team = s.team, v = s.variant || 0, lod = s.lod || 0;
+      if (s.mesh.visible) { const pi = this._part('body|' + era + '|' + team + '|' + lod + (lod ? '' : '|' + v), v, () => PeopleModels.body(era, team, v, lod)), g = this._pg; g.rows[g.n] = row; g.parts[g.n] = pi; g.n++; }
+      if (s.shadow.visible) { const pi = this._part('body|' + era + '|' + team + '|1', v, () => PeopleModels.body(era, team, v, 1)), g = this._pg; g.srows[g.sn] = row; g.sparts[g.sn] = pi; g.sn++; }
+      if (s.gunKey && WEAPONS[s.gunKey] && !s.civilian) {
+        const k = s.gunKey, pi = this._part('gun', k, () => PeopleModels.gun(k)), g = this._pg;
         if (s.mesh.visible) { g.rows[g.n] = row; g.parts[g.n] = pi; g.n++; }
         if (s.shadow.visible) { g.srows[g.sn] = row; g.sparts[g.sn] = pi; g.sn++; }
       }
@@ -578,8 +379,8 @@ const Soldiers = {
       if (s.reloadT >= 0) { s.reloadT += dt; if (s.reloadT >= s.weapon.reload) { s.reloadT = -1; const take = Math.min(s.weapon.mag - s.mag, s.reserve); s.mag += take; s.reserve -= take; if (s.reserve <= 0) s.reserve = s.weapon.reserve; } }
       if (s.dead) {
         s.deadT += dt;
-        if (s.deadT > 0.85 && !s.shattered) s.shatter();
-        if (s.deadT > 3 && !s.keepCorpse) { this.remove(s); continue; }
+        if (s.deadT > 1.15 && !s.shattered) s.shatter();
+        if (s.deadT > 3.2 && !s.keepCorpse) { this.remove(s); continue; }
         if (!s.shattered) { s.vel.x *= 0.9; s.vel.z *= 0.9; s.physics(dt, 0, 0, 0, false); }
         continue;
       }
@@ -597,31 +398,98 @@ const Soldiers = {
     let dy = s.net.yaw - s.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); s.yaw += dy * k; s.pitch += (s.net.pitch - s.pitch) * k;
     s.speedNow = lerp(s.speedNow, Math.hypot(s.net.x - s.pos.x, s.net.z - s.pos.z) * 10, k);
   },
+  // remote players drawn with the same people, skeleton and animation as the soldiers (used by 76_net_avatars.js)
+  figures: [], _all: [],
+  _makeFigure(team, era, variant, id) {
+    const lo = LOADOUTS[era] && LOADOUTS[era].assault ? LOADOUTS[era].assault : LOADOUTS.ww2.assault;
+    const f = Object.create(Soldier.prototype);
+    Object.assign(f, { kind: 'figure', id, team: team || 0, era, bodyEra: era, variant, lod: 0, pos: V3(), vel: V3(), yaw: 0, bodyYaw: 0, pitch: 0, speedNow: 0, crouching: false, aiming: false, fireT: 0, reloadT: -1, throwT: -1, swingT: -1, hitT: 0, dead: false, deadT: 0, onGround: true, remote: false, civilian: false, shown: true, shattered: false, weaponKey: lo[0], gunKey: lo[0], light: V4(0, 0, 0, 1), puppet: new Puppet(id), _lp: null });
+    f.weapon = WEAPONS[f.weaponKey];
+    f.st = { vx: 0, vz: 0, speed: 0, crouch: false, aim: 0, pitch: 0, onGround: true, inWater: false, seated: false, fire: 0, reload: -1, throwT: -1, swing: -1, draw: 0, hit: 0, hitSide: 1, dead: -1, fallDir: 0, grips: null };
+    f.mat = { uniforms: { uBones: { value: Array.from({ length: 24 }, () => new THREE.Matrix4()) }, uLight: { value: V4(0, 0, 0, 1) }, uHit: { value: 0 }, uWetness: { value: 0 } } };
+    f.mesh = new THREE.Object3D(); f.shadow = new THREE.Object3D();
+    return f;
+  },
+  createRemote(o = {}) {
+    const era = Weapons.currentEra(), nid = o.nid || 0;
+    const f = this._makeFigure(o.team, era, nid % 4, 100000 + nid);
+    this.figures.push(f);
+    const S = this;
+    return {
+      figure: f,
+      setPose(P) {
+        const now = performance.now() / 1000;
+        if (f._lp) { const dtp = Math.max(1e-3, now - f._lt); const k = 1 - Math.exp(-dtp * 10); f.vel.x = lerp(f.vel.x, (P.x - f._lp.x) / dtp, k); f.vel.z = lerp(f.vel.z, (P.z - f._lp.z) / dtp, k); } else f._lp = V3();
+        f._lp.set(P.x, P.y, P.z); f._lt = now;
+        if (Math.hypot(f.vel.x, f.vel.z) > 12) f.vel.set(0, 0, 0);
+        f.pos.set(P.x, P.y, P.z); f.yaw = P.yaw + Math.PI; f.pitch = P.pitch || 0; f.speedNow = P.speed || 0;
+        f.crouching = !!P.crouch; f.aiming = !!P.aiming; if (P.firing) f.fireT = 0.06; f.hitT = (P.hit || 0) * 0.22; f.onGround = !P.air;
+        const dead = (P.dead || 0) > 0;
+        if (dead && !f.dead) { f.dead = true; f.fallDir = Math.PI; f.shattered = false; } else if (!dead && f.dead) { f.dead = false; f.shattered = false; }
+        f.deadT = P.dead || 0;
+        if (f.dead && f.deadT > 1.15 && !f.shattered) f.shatter();
+      },
+      setVisible(v) { f.shown = !!v; },
+      dispose() { const i = S.figures.indexOf(f); if (i >= 0) S.figures.splice(i, 1); },
+    };
+  },
+  // vehicle crews: people in the seated pose replace the vehicles' simple crew figures in every exposed seat
+  crewMap: new Map(), _crewTick: 0,
+  _crewPass(all) {
+    if (!window.VEH || !VEH.list.length) { if (this.crewMap.size) this.crewMap.clear(); return; }
+    const tick = ++this._crewTick, era = Weapons.currentEra();
+    for (const v of VEH.list) {
+      if (!v.crew) continue;
+      for (let i = 0; i < v.seats.length; i++) {
+        const c = v.crew[i], seat = v.seats[i];
+        if (!c || !seat.figure || (!c.g.visible && !c.sh.visible)) continue;
+        const key = v.id * 64 + i;
+        let f = this.crewMap.get(key);
+        if (!f) { f = this._makeFigure(v.team, era, (v.id + i) % 4, 200000 + key); f.seated = true; f.worldQ = new THREE.Quaternion(); f.weaponKey = f.gunKey = null; f.civilian = false; this.crewMap.set(key, f); }
+        f.seen = tick; f.shown = true; f.shadowOnly = !c.g.visible;
+        c.g.visible = false; c.sh.visible = false;
+        c.g.updateWorldMatrix(true, false);
+        c.g.matrixWorld.decompose(_sv1, f.worldQ, _sv3);
+        f.worldQ.multiply(_crewFlip);
+        f.pos.copy(_sv2.set(0, -0.56, 0).applyQuaternion(f.worldQ).add(_sv1));
+        f.bodyYaw = f.yaw = Math.atan2(_sv3.set(0, 0, 1).applyQuaternion(f.worldQ).x, _sv3.z);
+        f.vel.set(0, 0, 0); f.speedNow = 0;
+        all.push(f);
+      }
+    }
+    for (const [k, f] of this.crewMap) if (f.seen !== tick) this.crewMap.delete(k);
+  },
   update(dt) {
     const cam = Pipeline.camera.position, t = Game.clock, w = Game.world;
     if (!w) return;
     this.animN++;
     const fr = SoldierBatch.frustum();
-    for (const s of this.list) {
+    const all = this._all; all.length = 0;
+    for (const s of this.list) all.push(s);
+    for (const f of this.figures) { f.fireT = Math.max(0, f.fireT - dt); all.push(f); }
+    this._crewPass(all);
+    for (const s of all) {
       const d = Math.hypot(s.pos.x - cam.x, s.pos.z - cam.z);
-      const vis = d < Q.viewDist * 16 && !s.shattered && !s.inVehicle;
+      const vis = d < Q.viewDist * 16 && !s.shattered && !s.inVehicle && s.shown !== false;
       // BX perf: on screen decides the colour pass; near (48 m) soldiers also cast shadows from off screen
       _sv1.set(s.pos.x, s.pos.y + 0.9, s.pos.z);
       const onScreen = vis && fr.intersectsSphere(_sbSphere.set(_sv1, 1.7));
-      s.mesh.visible = onScreen; s.shadow.visible = vis && d < 48;
+      s.mesh.visible = onScreen && !s.shadowOnly; s.shadow.visible = vis && d < 48;
       if (!onScreen && !s.shadow.visible) continue;
-      // far soldiers animate at a lower rate, off screen ones (only their shadow shows) at a third
-      const every = !onScreen ? 3 : d > 70 ? 3 : d > 35 ? 2 : 1;
-      if ((this.animN + s.id) % every === 0) s.animate(dt * every, t);
       // smooth facing
       let dy = s.yaw - s.bodyYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); s.bodyYaw += dy * (1 - Math.exp(-dt * 10));
+      // animation level of detail: full rate near, half and quarter further out, a frozen pose very far; dying always runs
+      s.lod = d > 32 ? 1 : 0;
+      const every = s.dead ? 1 : !onScreen ? 4 : d > 110 ? 0 : d > 60 ? 4 : d > 28 ? 2 : 1;
+      s._animAcc = (s._animAcc || 0) + dt;
+      if (!s._posed || (every && (this.animN + s.id) % every === 0)) { s.animate(Math.min(0.2, s._animAcc)); s._animAcc = 0; s._posed = true; }
       const l = w.getLight(Math.floor(s.pos.x), s.pos.y + 1.2, Math.floor(s.pos.z)), k = 1 - Math.exp(-dt * 6);
       s.light.x = lerp(s.light.x, l[0], k); s.light.y = lerp(s.light.y, l[1], k); s.light.z = lerp(s.light.z, l[2], k); s.light.w = lerp(s.light.w, l[3], k);
       const u = s.mat.uniforms;
       u.uLight.value.copy(s.light); if (s.fireT > 0.02) { u.uLight.value.x = Math.min(1, u.uLight.value.x + 0.4); u.uLight.value.y = Math.min(1, u.uLight.value.y + 0.25); }
       u.uHit.value = clamp(s.hitT / 0.22, 0, 1) * 0.55; u.uWetness.value = U.uRain.value * 0.6 * s.light.w;
     }
-    SoldierBatch.draw(this.list);
+    SoldierBatch.draw(all);
     for (let i = this.flashes.length - 1; i >= 0; i--) { this.flashes[i].t += dt; if (this.flashes[i].t > 0.06) this.flashes.splice(i, 1); }
   },
   lights(list) {

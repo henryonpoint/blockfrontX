@@ -539,6 +539,24 @@ function paintLayerBX(name, m, s) {
       txCracks(m, s + 11, 3, 0.012, 0.12, 0.3, 0.2);
       return [2.8, 1.5];
     }
+    case 'verdigris': {
+      // copper skin weathered to a pale blue green: riveted sheets, streaks where the rain runs, darker crevices
+      m.each((u, v, i) => {
+        const big = pfbm(u, v, 3, 3, 5, s), fine = pnoise(u * 160, v * 160, 160, 160, s + 1);
+        const pu = Math.floor(u * 3), pv = Math.floor(v * 4), id = ihash(pu, pv, s);
+        const fu = u * 3 - pu, fv = v * 4 - pv, seam = sstep(0.03, 0.0, Math.min(fu, 1 - fu, fv, 1 - fv) / 3);
+        m.col(i, [96, 160, 140], 0.9 + big * 0.2 + fine * 0.05 + idr(id, 1) * 0.08);
+        const streak = sstep(0.2, 0.8, pnoise(u * 18, v * 2, 18, 2, s + 2) + pfbm(u, v, 5, 2, 3, s + 3) * 0.5);
+        m.mix(i, [60, 110, 96], streak * 0.35);
+        const bronze = sstep(0.45, 0.7, pfbm(u, v, 6, 6, 4, s + 4)) * 0.4;
+        m.mix(i, [112, 86, 56], bronze * (1 - streak * 0.5));
+        m.mix(i, [44, 70, 62], seam * 0.6);
+        m.h[i] = 0.55 + big * 0.06 + fine * 0.01 - seam * 0.12; m.me[i] = 0.25 * bronze; m.ro[i] = 0.7 - bronze * 0.25;
+      });
+      const pts = []; for (let k = 0; k < 4; k++) for (let q = 0; q < 6; q++) pts.push([(q + 0.5) / 6, k / 4 + 0.02]);
+      bxRivets(m, pts, 0.008, [80, 140, 120]);
+      return [2.4, 1.2];
+    }
     case 'scorched': {
       // blast-churned soil: charred clods, grey ash, splinters of charcoal and stones thrown up from below
       txDirt(m, s, [[44, 38, 34], [78, 68, 58]]);
