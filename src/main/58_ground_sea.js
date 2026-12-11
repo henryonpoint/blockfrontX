@@ -17,6 +17,8 @@ const _gw = { up: V3(), fwd: V3(), right: V3(), down: V3(), mount: V3(), front: 
 VPhys.wheeled = {
   init(v) {
     const d = v.def;
+    // Blockfront pace: half again faster, quicker to accelerate, tanks pivot briskly (applied once per type)
+    if (!d._fast) { d._fast = true; d.vmax *= 1.5; d.power *= 1.65; if (d.turnRate) d.turnRate *= 1.8; }
     v.state.wheels = d.wheels.map((w) => ({ comp: d.susp * 0.4, prev: d.susp * 0.4, contact: false, spin: 0, steer: 0, pt: V3(), lastMark: null, id: 0, slip: 0 }));
     const n = d.wheels.length;
     d.kSpring = d.kSpring || (d.mass * 9.81 / (n * 0.4 * d.susp));
@@ -49,15 +51,15 @@ VPhys.wheeled = {
     const engineF = d.power * drive * fade * healthK;
     v.throttleState = lerp(v.throttleState, Math.abs(drive), 1 - Math.exp(-h * 6));
     // steering: less lock at speed
-    let lock = d.steer / (1 + Math.abs(speedF) * (d.steerFade !== undefined ? d.steerFade : 0.035));
+    let lock = d.steer * 1.15 / (1 + Math.abs(speedF) * (d.steerFade !== undefined ? d.steerFade : 0.022));
     // keep the turn under the lateral pull that would tip a tall vehicle (track over twice the centre height)
-    if (!tracked && d.wheelBase && Math.abs(speedF) > 3) { const tipA = (d.trackW || 1.6) / (2 * Math.max(0.4, v.comL.y)) * 9.81 * 0.9; lock = Math.min(lock, Math.atan(tipA * d.wheelBase / (speedF * speedF))); }
+    if (!tracked && d.wheelBase && Math.abs(speedF) > 3) { const tipA = (d.trackW || 1.6) / (2 * Math.max(0.4, v.comL.y)) * 9.81 * 1.25; lock = Math.min(lock, Math.atan(tipA * d.wheelBase / (speedF * speedF))); }
     const nW = d.wheels.length, extra = d.stepLook !== undefined ? d.stepLook : Math.min(1.25, vStepH(d) * 0.6);
     const gripK = d.grip || 1.25;
     let rise = 0, dirS = Math.abs(speedF) > 0.3 ? Math.sign(speedF) : (drive ? Math.sign(drive) : 0), contacts = 0, gy = -1e9, sL = 0, nL = 0, sR = 0, nR = 0, steerSum = 0, steerN = 0;
     for (let i = 0; i < nW; i++) {
       const w = d.wheels[i], s = st.wheels[i];
-      s.steer += (((w.steer || 0) * c.steer * lock) - s.steer) * (1 - Math.exp(-h * 8));
+      s.steer += (((w.steer || 0) * c.steer * lock) - s.steer) * (1 - Math.exp(-h * 14));
       if (w.steer) { steerSum += s.steer * Math.sign(w.steer); steerN++; }
       // the ray starts above the axle so a wheel can find the top of a block it is climbing
       const len = d.susp + w.r + extra;
@@ -115,7 +117,7 @@ VPhys.wheeled = {
     }
     v.onGround = contacts > 0;
     if (contacts) { st.groundY = gy; st.groundAge = 0; } else st.groundAge = (st.groundAge || 0) + h;
-    if (rise > 0.03 && up.y > 0.75 && !v.dead) { v.pos.y += Math.min(rise, clamp(Math.abs(speedF) * 1.1, d.climbRate || 2.2, 6) * h); if (v.vel.y < 0) v.vel.y *= 0.5; }
+    if (rise > 0.03 && up.y > 0.75 && !v.dead) { v.pos.y += Math.min(rise, clamp(Math.abs(speedF) * 1.1, d.climbRate || 2.2, 4.5) * h); if (v.vel.y < 0) v.vel.y *= 0.5; }
     const yawRate = v.angVel.dot(up);
     if (tracked) {
       st.trackL = (st.trackL || 0) + (nL ? sL / nL : 0) * h;
@@ -128,7 +130,7 @@ VPhys.wheeled = {
     } else if (contacts >= Math.min(3, nW) && Math.abs(speedF) > 0.5) {
       // arcade yaw assist toward the turn the front wheels ask for (bicycle model), limited by grip
       const want = -speedF * Math.tan(steerN ? steerSum / steerN : 0) / d.wheelBase;
-      const k = (d.yawAssist !== undefined ? d.yawAssist : 1.6) * Math.min(1, Math.abs(speedF) / 4);
+      const k = (d.yawAssist !== undefined ? d.yawAssist : 3.2) * Math.min(1, Math.abs(speedF) / 3);
       v.addTorque(T.t.copy(up).multiplyScalar(clamp(want - yawRate, -2, 2) * k * v.mass / v.invI.y / v.mass));
     }
     // air drag
@@ -156,7 +158,7 @@ VPhys.wheeled = {
         node.spin[0].rotation.x = node.spin[1].rotation.x = s.spin;
       }
       // marks and dust
-      if (s.contact && v.speed > 1.2) {
+      if (s.contact && v.speed > 1.2 && !v.lodFar) {
         const key = BLOCKS[s.id] ? BLOCKS[s.id].key || '' : '';
         const soft = SOFT_GROUND.test(key);
         if ((soft || s.slip > 0.4) && !d.noMarks) {
@@ -173,7 +175,7 @@ VPhys.wheeled = {
     else if (d.halfTrack) { const sp = v.vel.dot(v.fwd(_v2)) * dt; v.look.trackL += sp; v.look.trackR += sp; }
     v.look.dirt = Math.min(0.9, v.look.dirt + (v.speed > 3 ? dt * 0.002 : 0));
     // exhaust puffs at idle and under load
-    if (d.exhaust && !v.dead && v.rpm > 0.1 && Math.random() < dt * (3 + v.load * 14)) {
+    if (d.exhaust && !v.dead && !v.lodFar && v.rpm > 0.1 && Math.random() < dt * (3 + v.load * 14)) {
       const ep = v.toWorld(_v1.fromArray(d.exhaust)), l = world.getLight(Math.floor(ep.x), ep.y, Math.floor(ep.z));
       Effects.parts.push({ type: 0, p: ep.clone(), v: v.vel.clone().multiplyScalar(0.3).add(V3(0, 0.6, 0)), s: 0.12, grow: 0.5, c: Effects.litColor([0.18, 0.18, 0.18], l), a: 0.25 + v.load * 0.2, life: 1.2, age: 0, rot: Math.random() * 6, g: -0.1 });
     }
@@ -191,6 +193,7 @@ VPhys.tracked = VPhys.wheeled;
 VPhys.boat = {
   init(v) {
     const d = v.def, hl = d.hull;
+    if (!d._fast) { d._fast = true; d.vmax *= 1.5; d.power *= 1.7; d.turn *= 1.9; }
     const pts = [];
     const nl = hl.sub ? 7 : 5, nb = 3;
     for (let i = 0; i < nl; i++) for (let j = 0; j < nb; j++) {
@@ -216,7 +219,7 @@ VPhys.boat = {
   },
   step(v, h, world) {
     const d = v.def, hl = d.hull, st = v.state, c = v.ctl;
-    const up = v.up(_v1).clone(), fwd = v.fwd(_v2).clone(), right = v.right(_v3).clone();
+    const up = vT().copy(v.up(_v1)), fwd = vT().copy(v.fwd(_v2)), right = vT().copy(v.right(_v3));
     const t = U.uTime.value;
     // refresh water heights a few times per frame (they change slowly)
     st.surfT -= h;
@@ -239,11 +242,11 @@ VPhys.boat = {
       if (hl.sub) buoy *= st.ballast === undefined ? 1 : st.ballast;
       v.addForceAt(_v5.set(0, buoy, 0), P);
       // water drag at the point, much stronger sideways (keel) than along the hull
-      const vp = v.pointVel(P, _v5).clone();
-      const lv = vp.clone().applyQuaternion(_q);
+      const vp = vT().copy(v.pointVel(P, _v5));
+      const lv = vT().copy(vp).applyQuaternion(_q);
       const m = v.mass / st.pts.length;
       const cs = d.keel || 2.2, cv = 2.6, cl = d.hullDrag || 0.18;
-      const f = V3(-lv.x * cs * (1 + Math.abs(lv.x) * 0.3), -lv.y * cv, -lv.z * cl * (1 + Math.abs(lv.z) * 0.04)).multiplyScalar(m * frac).applyQuaternion(v.quat);
+      const f = vT().set(-lv.x * cs * (1 + Math.abs(lv.x) * 0.3), -lv.y * cv, -lv.z * cl * (1 + Math.abs(lv.z) * 0.04)).multiplyScalar(m * frac).applyQuaternion(v.quat);
       v.addForceAt(f, P);
     }
     v.submerged = st.pts.length ? sub / st.pts.length : 0;
@@ -254,15 +257,15 @@ VPhys.boat = {
     const thr = v.dead ? 0 : c.throttle >= 0 ? c.throttle * (c.boost ? 1.15 : 1) : c.throttle * 0.4;
     v.throttleState = lerp(v.throttleState, Math.abs(thr), 1 - Math.exp(-h * 3));
     if (sternWet > 0.05 || hl.sub && v.submerged > 0.2) {
-      const fh = fwd.clone(); if (!hl.sub) { fh.y = 0; fh.normalize(); }
+      const fh = vT().copy(fwd); if (!hl.sub) { fh.y = 0; fh.normalize(); }
       const prop = v.toWorld(_v4.set(0, v.comL.y, hl.len * 0.45)).clone();
       v.addForceAt(fh.multiplyScalar(d.power * v.throttleState * Math.sign(thr || 1) * healthK), prop);
       // rudder: turns harder at speed, still bites a little at rest from prop wash
       const bite = (0.25 + Math.min(Math.abs(speedF), 14) * 0.12) * (speedF < -0.5 ? -1 : 1);
-      v.addTorque(up.clone().multiplyScalar(-c.steer * d.turn * bite / v.invI.y));
+      v.addTorque(vT().copy(up).multiplyScalar(-c.steer * d.turn * bite / v.invI.y));
 
       // hull resistance grows with the square of speed and sets the top speed
-      const vh = v.vel.clone(); vh.y = 0; v.addForce(vh.multiplyScalar(-vh.length() * (d.power / (d.vmax * d.vmax)) * Math.min(1, v.submerged * 3)));
+      const vh = vT().copy(v.vel); vh.y = 0; v.addForce(vh.multiplyScalar(-vh.length() * (d.power / (d.vmax * d.vmax)) * Math.min(1, v.submerged * 3)));
       // planing lift raises the hull at speed
       // planing lift raises the hull at speed (through the centre of mass: trim is set below)
       let trim = 0.015;
@@ -284,14 +287,14 @@ VPhys.boat = {
       v.depth = surf !== null ? Math.max(0, surf - topY) : 0;
       const err = (st.depthTarget > 0.3 ? st.depthTarget : -1.2) - v.depth;
       st.ballast = clamp(0.8 - err * 0.06 - v.vel.y * 0.15, 0.5, 1.6);
-      if (v.submerged > 0.5) { const tilt = up.clone().cross(VUP); v.addTorque(tilt.multiplyScalar(v.mass * 6)); v.addTorque(v.angVel.clone().multiplyScalar(-v.mass * 2)); }
+      if (v.submerged > 0.5) { const tilt = vT().copy(up).cross(VUP); v.addTorque(tilt.multiplyScalar(v.mass * 6)); v.addTorque(vT().copy(v.angVel).multiplyScalar(-v.mass * 2)); }
     } else if (v.submerged > 0.05) {
       // a little roll and pitch damping from the hull form
-      v.addTorque(v.angVel.clone().multiplyScalar(-v.mass * 0.6));
+      v.addTorque(vT().copy(v.angVel).multiplyScalar(-v.mass * 0.6));
     }
     v.onGround = false;
     v.vel.addScaledVector(v.vel, -h * 0.02);
-    if (!st.inWater) v.addForce(v.vel.clone().multiplyScalar(-0.5 * 1.2 * 1.2 * v.vel.length()));
+    if (!st.inWater) v.addForce(vT().copy(v.vel).multiplyScalar(-0.5 * 1.2 * 1.2 * v.vel.length()));
     v.rpm += ((v.driver ? 0.18 + v.throttleState * 0.85 : v.rpm > 0.05 ? 0 : 0) - v.rpm) * (1 - Math.exp(-h * 3));
     v.load = lerp(v.load, v.throttleState, 1 - Math.exp(-h * 5));
   },
