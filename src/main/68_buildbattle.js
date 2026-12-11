@@ -132,6 +132,7 @@ const BuildBattle = {
   skip() { if (this.phase === 'build') this.timeLeft = 0; },
   _battle() {
     this.phase = 'battle';
+    UI.hint.textContent = 'Battle: take and hold the flags\nMouse: fire and aim · R reload · 1 to 9 weapons\nTab scores · B quartermaster · E vehicles'; UI.hint.style.opacity = 1; Game.hintT = 14;
     const p = Game.player;
     if (p) { p.mode = 'survival'; Game.mode = 'survival'; p.flying = false; for (let i = 0; i < 9; i++) p.inventory.slots[i] = null; p.inventory.version++; }
     // the frozen capture state is final; the fight starts now
