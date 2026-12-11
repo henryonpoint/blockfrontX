@@ -5,7 +5,7 @@ export default async ({ page, url, ready, run, shot, check, logs }) => {
   await page.goto(url('test=1&preset=low&deployui=1')); await ready();
   await page.click('text=New game'); await sleep(800);
   await page.click(`.bx-card:has-text("${card}")`);
-  await page.click(`.bx-seg button:has-text("${mode === 'horde' ? 'Horde' : 'Build and Battle'}")`);
+  await page.click(`.bx-seg button:has-text("${process.env.BTN || (mode === 'horde' ? 'Horde' : 'Build and Battle')}")`);
   await page.fill('.bx-row input', 'qa77');
   await page.click('.bx-row .btn:has-text("Start")');
   await page.waitForFunction(() => window.__ashlar.Game.state !== 'loading' && window.__ashlar.Game.player, null, { timeout: 240000 });
