@@ -240,14 +240,16 @@ const Areas = {
     this._bannerT = Math.max(0, this._bannerT - dt);
     const t = this._bannerT, a = t <= 0 ? 0 : Math.min(1, (5.2 - t) / 0.9, t / 1.4);
     const hide = Game.state !== 'playing' && Game.state !== 'screen';
-    // in a battle the score and build panels own the top of the screen: the banner sits lower
-    const top = window.Battle && Battle.active ? 'max(30%, 215px)' : '12%';
-    if (top !== this._bannerTop) { this._bannerTop = top; this.bannerEl.style.top = top; }
+    // in a battle the score panel (and in Build and Battle the build panel) own the top of the screen: the banner
+    // shrinks and tucks in under them, well above the crosshair
+    const bb = window.BuildBattle && BuildBattle.active && BuildBattle.phase === 'build';
+    const top = window.Battle && Battle.active ? (bb ? '204px' : '118px') : '12%', sc = window.Battle && Battle.active ? (bb ? 0.5 : 0.62) : 1;
+    if (top !== this._bannerTop) { this._bannerTop = top; this._bannerSc = sc; this.bannerEl.style.top = top; this.bannerEl.style.transformOrigin = '50% 0'; this._bannerOp = null; }
     const op = hide ? '0' : a.toFixed(3);
     if (op === this._bannerOp) return; // nothing to restyle while the banner is hidden or still
     this._bannerOp = op;
     this.bannerEl.style.opacity = op;
-    this.bannerEl.style.transform = `translateX(-50%) translateY(${((1 - a) * -6).toFixed(1)}px)`;
+    this.bannerEl.style.transform = `translateX(-50%) translateY(${((1 - a) * -6).toFixed(1)}px) scale(${this._bannerSc || 1})`;
   },
 };
 BX.register(Areas);
