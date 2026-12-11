@@ -28,8 +28,8 @@ const AREA_BLURBS = {
   harbor: { era: 'Modern', blurb: 'A coastal city of glass towers, an elevated highway, a canal and a container port.' },
   ironcoast: { era: '1944', blurb: 'A long landing beach under bunkered bluffs, hedgerow farmland and a ruined old town.' },
   atoll: { era: '1943', blurb: 'A jungle island with a volcano and a waterfall, landing beaches, a fortified airfield and harbor, a lagoon village, and warships off shore.' },
-  dynasty: { era: 'Ancient', blurb: 'A great river in the desert: a pyramid rising on its ramps, painted temples, a granite quarry.' },
-  frostspire: { era: 'Cold War', blurb: 'A snowbound pass, a great concrete dam, a cable car and a fortress on the peak.' },
+  dynasty: { era: 'Ancient', blurb: 'A walled city on a great river: palace, market and docks, an avenue of lions to the rising pyramid, temples, oases and a granite quarry.' },
+  frostspire: { era: 'Cold War', blurb: 'A snowbound pass and its village, a great dam, an upland airstrip, a ski run, a frozen lake, a radar summit and a castle on the peak.' },
   moon: { era: 'Future', blurb: 'Selene Base under a black sky: domes, landing pads, a helium mine, and the Earth overhead.' },
 };
 

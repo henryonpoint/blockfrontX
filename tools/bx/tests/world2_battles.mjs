@@ -11,7 +11,7 @@ export default async ({ page, url, ready, run, check }) => {
       const ok = await Areas.battleAt(${k}, 'conquest');
       const b = Areas.battleSpaces()[${k}], w = G.world;
       const near = (p, q) => Math.round(Math.hypot(p.x - q[0], p.z - q[1]));
-      const wet = (p) => w.getId(Math.floor(p.x), Math.floor(p.y) - 1, Math.floor(p.z)) === B.water || w.getId(Math.floor(p.x), Math.floor(p.y), Math.floor(p.z)) === B.water;
+      const wet = (p) => w.getId(Math.floor(p.x), Math.floor(p.y) - 1, Math.floor(p.z)) === A.B.water || w.getId(Math.floor(p.x), Math.floor(p.y), Math.floor(p.z)) === A.B.water;
       return JSON.stringify({ k: ${k}, name: b.name, ok, ground: Battle.ground0 || null,
         bases: [1, 2].map((t, i) => ({ off: near(Battle.bases[t], b.bases[i]), y: Math.round(Battle.bases[t].y), wet: wet(Battle.bases[t]) })),
         points: Battle.points.filter((p) => !p.hidden).map((p) => { const d = Math.min(...b.points.map((q) => near(p.pos, q))); return { n: p.name, off: d, y: Math.round(p.pos.y), wet: wet(p.pos) }; }),
