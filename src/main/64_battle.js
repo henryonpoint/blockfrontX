@@ -301,7 +301,9 @@ const Battle = {
     if (this._orderT <= 0) { this._orderT = 2; this._orders(); }
     // reinforcements
     for (const team of [1, 2]) {
-      const want = team === 1 ? this.cfg.per - 1 : this.cfg.per;
+      // the player fills one Larkspur slot only while actually fighting (deployed, alive, on foot rules); otherwise a bot does
+      const P = Game.player, playing = P && !P.dead && P.mode === 'survival' && this.state === 'live';
+      const want = team === 1 && playing ? this.cfg.per - 1 : this.cfg.per;
       const alive = Soldiers.list.filter((s) => s.battle && s.team === team && !s.dead).length;
       const queued = this.deathQueue.filter((q) => q.team === team).length;
       if (alive + queued < want && this.teams[team].tickets > 0) this.deathQueue.push({ team, t: 5 + Math.random() * 3 });
