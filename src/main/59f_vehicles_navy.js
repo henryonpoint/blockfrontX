@@ -737,9 +737,10 @@ const Navy = {
     // the sandbox: moor ships once per area per session, when the player is there and the water is loaded
     this._t -= dt;
     if (this._t <= 0 && !(B_ && B_.active)) {
-      this._t = 3;
+      this._t = 6;
+      // keep trying until the harbour water near the player has loaded (ships appear once you reach the waterfront)
       const area = VEH.currentArea();
-      if (NAVY_MOORED[area] && !this.moored[area] && (Game.mode === 'creative' || (Game.session && Game.session.play === 'creative')) && !Game.testMode) this.moored[area] = this.moor(area) || 0.5;
+      if (NAVY_MOORED[area] && !this.moored[area] && (Game.mode === 'creative' || (Game.session && Game.session.play === 'creative')) && !Game.testMode) { const n = this.moor(area); if (n) this.moored[area] = n; }
     }
     for (let i = this.ships.length - 1; i >= 0; i--) {
       const v = this.ships[i];
@@ -830,8 +831,9 @@ const Navy = {
     s._nvLay = (s._nvLay || 0) + dt;
     const laid = Math.abs(e) < (aa ? 0.08 : 0.05) || s._nvLay > (w.salvo ? 9 : 4);
     const wasFire = a.fire;
+    // each salvo closes in on the target (spotting); ships stay harder to hit than the shore
     a.fire = laid && (!w.cd || w.cd <= 0.05);
-    if (a.fire && !wasFire) { s._nvLay = 0; s._nvErr = Math.max(0.15, (s._nvErr || 1) * 0.6); s._nvJx = Math.random() * 2 - 1; s._nvJz = Math.random() * 2 - 1; }
+    if (a.fire && !wasFire) { s._nvLay = 0; s._nvErr = Math.max(t.v && t.v.def.naval ? 0.4 : 0.15, (s._nvErr || 1) * 0.75); s._nvJx = Math.random() * 2 - 1; s._nvJz = Math.random() * 2 - 1; }
   },
   // ---------------------------------------------------------------- amphibious waves: load at anchor, run in, drop the ramp, unload
   _wave(v, n, a, dt) {
@@ -944,7 +946,7 @@ const Navy = {
     a.throttle = 1; a.aimYaw = Math.atan2(-dx, -dz);
     if (n.mode === 'attack') {
       // cruise at about 70 m, then dive on the target and fire, pull out low
-      if (hd > 260) a.aimPitch = clamp((70 - agl) / 60, -0.25, 0.3);
+      if (hd > 260) a.aimPitch = clamp((70 - agl) / 60, -0.35, 0.3);
       else { a.aimPitch = clamp(Math.atan2(dy, hd), -0.7, 0.1); }
       const e = Math.abs(wrapA(a.aimYaw - p.yaw));
       a.fire = hd < 280 && e < 0.12 && agl > 12;
@@ -952,7 +954,7 @@ const Navy = {
       if (agl < 22 || hd < 50) { n.mode = 'climb'; n.t = 0; a.fire = a.fire2 = false; }
     } else if (n.mode === 'climb') {
       a.aimPitch = 0.35; a.fire = a.fire2 = false;
-      if (n.t > 6 && agl > 50) { n.mode = 'attack'; n.t = 0; }
+      if ((n.t > 6 && agl > 50) || agl > 140) { n.mode = 'attack'; n.t = 0; }
     }
     // a sortie lasts three minutes, then the plane heads out to sea and is gone
     if (n.t > 600 || (n.sortieAge = (n.sortieAge || 0) + dt) > 180) {

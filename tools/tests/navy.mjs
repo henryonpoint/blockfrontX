@@ -63,13 +63,26 @@ export default async ({ page, url, ready, run, logs }) => {
     VEH.model('tank'); const p = s.toWorld(new A.THREE.Vector3(0, 0.45 + VEH.types.tank.spawnY + 0.1, 0)); const t = VEH.spawn('tank', [p.x, p.y, p.z], s.yaw); t.pos.copy(p);
     __st(60); const q = () => s.quat.clone().invert(); const loc = (o) => o.pos.clone().sub(s.pos).applyQuaternion(q());
     const t0 = loc(t);
-    VEH.enterAI(s, 0, 'coxswain'); s.ai = { throttle: 0.8, steer: 0.4 }; __st(240); const t1 = loc(t);
+    const tr = []; VEH.enterAI(s, 0, 'coxswain'); s.ai = { throttle: 0.8, steer: 0.4 }; __st(240, (i) => { if (i % 20 === 0) { const e = new A.THREE.Euler().setFromQuaternion(t.quat.clone().premultiply(s.quat.clone().invert()), 'YXZ'); tr.push([+t.up().y.toFixed(2), +e.x.toFixed(2), +e.z.toFixed(2), t._deck === s ? 1 : 0, t.asleep ? 1 : 0, t.state.wheels.filter((w) => w.contact).length]); } }); const t1 = loc(t);
     s.ai = { throttle: 0, steer: 0 }; __st(120); s.state.ramp = 1; __st(90);
     VEH.enter(t); let minZ = 99, ys = []; G.player.keys.add('KeyW'); __st(150, (i) => { const l = loc(t); minZ = Math.min(minZ, l.z); if (i % 30 === 0) ys.push(+l.y.toFixed(1)); }); G.player.keys.delete('KeyW'); VEH.exit(true);
-    return { msg, rest, rideDrift: +t0.distanceTo(t1).toFixed(2), tankY: +t1.y.toFixed(2), tankUp: +t.up().y.toFixed(2), minZ: +minZ.toFixed(1), ys };`);
+    return { tr, msg, rest, rideDrift: +t0.distanceTo(t1).toFixed(2), tankY: +t1.y.toFixed(2), tankUp: +t.up().y.toFixed(2), minZ: +minZ.toFixed(1), ys };`);
   console.log('lander', JSON.stringify(lc));
   ok('a tank rides the landing craft', lc.rideDrift < 1.5 && lc.tankY > 0.2, JSON.stringify(lc));
   ok('the tank drives down the lowered ramp', lc.minZ < -14, JSON.stringify(lc));
+  // carrier sorties, driven straight through the navy system: a carrier on station and an enemy destroyer 350 m off
+  const so = await run(`for (const o of [...VEH.list]) VEH.remove(o);
+    G.player.flying = true; G.player.pos.set(__sea[0], 86, __sea[1]);
+    const c = VEH.list.find((o) => o.def.key === 'carrier') || (VEH.cheatSpawn('carrier'), VEH.list.find((o) => o.def.key === 'carrier')); if (!c) return { msg: 'no carrier' };
+    c.team = 1; Navy.crew(c, 1); c.nav = { team: 1, anchor: c.pos.clone(), mode: 'station', t: 0, kind: 'carrier', battle: true, sortieT: 1 }; Navy.ships.push(c);
+    const e = VEH.spawn('destroyer', [c.pos.x + 350, c.pos.y, c.pos.z], 0, { team: 2 });
+    let launched = 0, maxAlt = 0, shots = 0; const of = VEH.fire; VEH.fire = function (k, p, vel, src) { if (src && src.nav && src.nav.carrier) shots++; return of.apply(this, arguments); };
+    for (let i = 0; i < 30 * 50; i++) { BX.simulate(1 / 30); launched = Math.max(launched, Navy.planes.length); for (const p of Navy.planes) maxAlt = Math.max(maxAlt, p.pos.y - c.pos.y); }
+    VEH.fire = of; const modes = Navy.planes.map((p) => p.nav.mode);
+    for (const p of [...Navy.planes]) VEH.remove(p); Navy.ships.length = 0; Navy.planes.length = 0;
+    return { launched, maxAlt: Math.round(maxAlt), shots, modes, destroyerHp: Math.round(e.health) };`);
+  console.log('sorties', JSON.stringify(so));
+  ok('the carrier launches a sortie that climbs and attacks', so.launched > 0 && so.maxAlt > 30 && so.shots > 0, JSON.stringify(so));
   const errs = logs.filter((l) => /pageerror|error/i.test(l) && !/GPU stall|X3595/.test(l));
   ok('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));
 };
