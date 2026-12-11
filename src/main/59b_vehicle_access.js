@@ -372,7 +372,7 @@ BX.register({
     if (this._depotDone) return;
     this._depotT += BX.STEP;
     const p = g.player;
-    if (!this._fresh || (typeof NET !== 'undefined' && NET.active && !NET.isHost) || (g.session && g.session.noDepot) || VEH.noDepot) { this._depotDone = true; return; }
+    if (!this._fresh || (typeof NET !== 'undefined' && NET.active && !NET.isHost) || (g.session && (g.session.noDepot || (g.session.match && g.session.match !== 'sandbox'))) || (window.Battle && Battle.active) || (window.HordeMode && HordeMode.active) || VEH.noDepot) { this._depotDone = true; return; }
     // wait for the ground around the spawn to stream in
     const r = 40; let ok = true;
     for (const [dx, dz] of [[r, 0], [-r, 0], [0, r], [0, -r], [0, 0]]) if (!g.world.isLoaded(Math.floor(p.pos.x + dx), Math.floor(p.pos.z + dz))) ok = false;
