@@ -23963,7 +23963,7 @@ const BuildBattle = {
   _battle() {
     this.phase = 'battle';
     const p = Game.player;
-    if (p) { p.mode = 'survival'; Game.mode = 'survival'; p.flying = false; }
+    if (p) { p.mode = 'survival'; Game.mode = 'survival'; p.flying = false; for (let i = 0; i < 9; i++) p.inventory.slots[i] = null; p.inventory.version++; }
     // the frozen capture state is final; the fight starts now
     Battle.time = 0;
     for (const s of Soldiers.list) if (s.battle && s.brain) { s.brain.path = null; s.brain.mode = 'idle'; }
@@ -24142,6 +24142,7 @@ const BuildBattle = {
       const dir = Math.abs(fx) > Math.abs(fz) ? (fx > 0 ? 3 : 1) : (fz > 0 ? 0 : 2);
       const at = (s, u) => [this.mid.x + sg * this.n.x * s + rx * u, this.mid.z + sg * this.n.z * s + rz * u];
       const add = (key, xz, prio, d = dir) => { if (this._mine(xz[0], xz[1], team, 3)) this.jobs[team].push({ key, x: xz[0], z: xz[1], dir: d, prio, ops: null, i: 0, owner: null }); };
+      this.frames = this.frames || {}; this.frames[team] = { at, add };
       // the front: a wall line, gun nests and trenches behind the dividing line
       for (const u of [-21, -7, 7, 21]) add('sandwall', at(8, u), 1);
       add('nest', at(10, 0), 2);
@@ -24159,6 +24160,13 @@ const BuildBattle = {
     // the nearest unfinished job, preferring ones nobody works on and higher priority
     let best = null, bs = 1e9;
     for (const j of list) { if (j.done) continue; const crew = Soldiers.list.filter((o) => o._bbJob === j && !o.dead).length; const sc = j.prio * 12 + Math.hypot(j.x - s.pos.x, j.z - s.pos.z) + crew * 25; if (sc < bs) { bs = sc; best = j; } }
+    // work parties that run out of plans keep fortifying: more walls, nests and trenches along the front
+    if (!best && this.timeLeft > 15 && list.length < 44 && this.frames && this.frames[s.team]) {
+      const r = BX.rng(BX.hash(list.length, s.team, BX.tickN)), keys = ['sandwall', 'sandwall', 'nest', 'trench', 'sandwall'];
+      const F = this.frames[s.team], n0 = list.length;
+      F.add(keys[Math.floor(r() * keys.length)], F.at(6 + Math.floor(r() * 22), Math.floor((r() - 0.5) * 70)), 7);
+      if (list.length > n0) best = list[list.length - 1];
+    }
     s._bbJob = best;
     return best;
   },
@@ -24219,12 +24227,12 @@ const BuildBattle = {
 .bbx .bud { margin-top: 4px; font-variant-numeric: tabular-nums; }
 .bbx .bar { height: 5px; border-radius: 3px; background: rgba(255,255,255,.12); overflow: hidden; margin: 5px 0 3px; }
 .bbx .bar u { display: block; height: 100%; background: #d9c58e; }
-.bbx small { color: #aab4b4; font-size: 12.5px; }
+.bbx .bbhint { color: #aab4b4; font-size: 12.5px; margin-top: 4px; position: static; }
 `;
     document.head.appendChild(css);
   },
   _hud(on) {
-    if (!this.hudEl) { this.hudEl = BX.hud.panel('bbx'); this.hudEl.className = 'bbx'; this.hudEl.innerHTML = '<span>Build phase</span><b class="t"></b><div class="bud"></div><div class="bar"><u></u></div><small class="hint"></small>'; }
+    if (!this.hudEl) { this.hudEl = BX.hud.panel('bbx'); this.hudEl.className = 'bbx'; this.hudEl.innerHTML = '<span>Build phase</span><b class="t"></b><div class="bud"></div><div class="bar"><u></u></div><div class="bbhint"></div>'; }
     this.hudEl.style.display = on ? 'block' : 'none';
   },
   _updateHud() {
@@ -24239,7 +24247,7 @@ const BuildBattle = {
     h.querySelector('.bud').textContent = left + ' of ' + this.budget + ' blocks left';
     h.querySelector('u').style.width = (left / this.budget * 100) + '%';
     const a = this._aim();
-    h.querySelector('.hint').textContent = a ? `${BB_PREFABS[a.prefab].name}: ${a.cost} blocks. Right click to build.` : 'Fortify your half. Prefabs are in slots 6 to 9. Press N to start early.';
+    h.querySelector('.bbhint').textContent = a ? `${BB_PREFABS[a.prefab].name}: ${a.cost} blocks. Right click to build.` : 'Fortify your half. Prefabs are in slots 6 to 9. Press N to start early.';
   },
 };
 BX.register(BuildBattle);
