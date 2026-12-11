@@ -146,9 +146,10 @@ const Battle = {
     const g = Game.world.gen; let best = p.yaw, bs = 1e9;
     for (let k = 0; k < 8; k++) {
       const yaw = p.yaw + k * Math.PI / 4, fx = -Math.sin(yaw), fz = -Math.cos(yaw);
-      let cost = k ? 0.6 : 0, prev = null;
+      let cost = k ? 0.6 : 0, prev = null, h0 = 0;
       for (let i = -12; i <= 12; i++) {
         const t = i / 12 * D * 1.05, h = g.column(p.pos.x + fx * t, p.pos.z + fz * t, {}).h;
+        if (i === -12) h0 = h; else if (i === 12) cost += Math.abs(h - h0) * 0.6; // neither side should hold the high ground
         if (h < SEA + 0.5) cost += 4;
         if (prev !== null) cost += Math.max(0, Math.abs(h - prev) - 2) * 0.8;
         prev = h;
