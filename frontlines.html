@@ -17753,6 +17753,12 @@ Object.assign(VEH, {
         const gy = vFootprint(world, x, z, base.y, yaw, hw, hl, tall, def.phys === 'wheeled' || def.phys === 'tracked' ? 1.1 : 0.6);
         if (gy !== null) { pos = V3(x, gy + def.spawnY, z); break; }
       }
+      // a helicopter needs a wide clearing for its rotor: without one it starts in a hover above the trees
+      if (!pos && def.phys === 'heli') {
+        let top = base.y;
+        for (let d = 0; d < 40; d += 4) { const x = base.x + fx * d, z = base.z + fz * d; if (world.isLoaded(Math.floor(x), Math.floor(z))) top = Math.max(top, world.surfaceY(Math.floor(x), Math.floor(z)) + 1); }
+        pos = V3(base.x + fx * (hl + 6), top + 22, base.z + fz * (hl + 6)); air = true; airVel = V3(0, 0, 0);
+      }
       if (!pos) return { v: null, msg: 'No clear level ground here for the ' + def.name };
     }
     const v = this.spawn(key, pos, yaw, { team: opts.team !== undefined ? opts.team : 1, id: opts.id });
