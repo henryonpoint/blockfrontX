@@ -244,8 +244,9 @@ Object.assign(WorldGen.prototype, {
 // ---------------------------------------------------------------- BX: Frostspire grown out: an upland airstrip, a mountain village, a ski run with
 // a chairlift, a frozen lake with fishing huts, a radar summit, a tunnel up into the castle, and an outer ward
 // that turns the fortress into a proper castle.
+AREA_STREET_Y.frostspire = SEA; // heights given in the sites below are above sea level
 AREA_BATTLE.frostspire = [
-  { name: 'The Dam', c: [-275, 33], bases: [[-350, 0], [-200, 66]], pts: [['A', -300, -12], ['B', -262, -34], ['C', -258, 2], ['D', -252, 40], ['E', -238, 62]] },
+  { name: 'The Dam', c: [-275, 33], bases: [[-350, 0], [-200, 66]], pts: [['A', -300, -12], ['B', -245, -30, 48], ['C', -245, 4, 48], ['D', -245, 36, 48], ['E', -238, 62]] }, // B to D stand on the dam crest
   { name: 'The Village', c: [-431, -54], bases: [[-500, -62], [-362, -46]], pts: [['A', -470, -86], ['B', -438, -30], ['C', -430, -58], ['D', -402, -84], ['E', -392, -26]] },
   { name: 'The Upland Strip', c: [-180, 200], bases: [[-262, 200], [-98, 200]], pts: [['A', -232, 228], ['B', -180, 218], ['C', -180, 196], ['D', -128, 176], ['E', -112, 226]] },
   // the castle: one base inside the outer gate (facing the cable car), the other across the outer ward
