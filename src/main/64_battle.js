@@ -233,7 +233,7 @@ const Battle = {
     const blocks = { ancient: 'mudbrick', ww2: 'sandbags', modern: 'sandbags', moon: 'hull_panel' }[this.era];
     if (ITEMS[blocks] && !p.inventory.slots[lo.length]) p.inventory.slots[lo.length] = { k: blocks, n: 32 };
     p.inventory.version++; p.selected = 0;
-    this.state = 'live';
+    this.state = 'live'; this.protectUntil = BX.simTime + 3;
     this._closeOverlay();
     if (Game.state === 'dead' || Game.state === 'playing') { Game.state = 'playing'; UI.clearLayer(); UI.screen = null; UI.setHUD(true); Game.captureMouse(); }
     return true;

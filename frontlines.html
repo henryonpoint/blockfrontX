@@ -11081,6 +11081,7 @@ const BX = {
     if (!target || !target.alive() || !(amount > 0)) return 0;
     if (target.civilian) return 0;
     if (target.isPlayer && this.cheatFlag('god')) return 0;
+    if (target.isPlayer && window.Battle && Battle.protectUntil > this.simTime) return 0; // three seconds of spawn protection after a deploy
     if (source && source !== target && source.team && target.team === source.team && !this.friendlyFire && target.team !== 0) return 0;
     if (source && source.isPlayer) amount *= this.playerDamageScale || 1;
     const killed = target.damage(amount, source, kind, info);
@@ -23556,7 +23557,7 @@ const Battle = {
     const blocks = { ancient: 'mudbrick', ww2: 'sandbags', modern: 'sandbags', moon: 'hull_panel' }[this.era];
     if (ITEMS[blocks] && !p.inventory.slots[lo.length]) p.inventory.slots[lo.length] = { k: blocks, n: 32 };
     p.inventory.version++; p.selected = 0;
-    this.state = 'live';
+    this.state = 'live'; this.protectUntil = BX.simTime + 3;
     this._closeOverlay();
     if (Game.state === 'dead' || Game.state === 'playing') { Game.state = 'playing'; UI.clearLayer(); UI.screen = null; UI.setHUD(true); Game.captureMouse(); }
     return true;

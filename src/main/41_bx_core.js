@@ -160,6 +160,7 @@ const BX = {
     if (!target || !target.alive() || !(amount > 0)) return 0;
     if (target.civilian) return 0;
     if (target.isPlayer && this.cheatFlag('god')) return 0;
+    if (target.isPlayer && window.Battle && Battle.protectUntil > this.simTime) return 0; // three seconds of spawn protection after a deploy
     if (source && source !== target && source.team && target.team === source.team && !this.friendlyFire && target.team !== 0) return 0;
     if (source && source.isPlayer) amount *= this.playerDamageScale || 1;
     const killed = target.damage(amount, source, kind, info);
