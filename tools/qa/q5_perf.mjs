@@ -18,11 +18,13 @@ export default async ({ page, url, ready, run, shot, check, logs }) => {
     await sleep(ms);
     const r = await run(`clearInterval(window.__callT); const n = Math.max(1, window.__perfFrames); const out = {}; for (const [k, v] of Object.entries(window.__perfT)) if (v / n > 0.05) out[k] = +(v / n).toFixed(2);
       const c = window.__calls; const avg = (i) => Math.round(c.reduce((a, b) => a + b[i], 0) / Math.max(1, c.length)); const mx = (i) => Math.max(...c.map(b => b[i]));
-      return { frames: n, calls: avg(0), callsMax: mx(0), tris: avg(1), trisMax: mx(1), soldiers: A.Soldiers ? A.Soldiers.list.length : 0, veh: window.VEH ? VEH.list.length : 0, chunks: G.world.chunks.size, msPerFrame: out, stats: __stats() }`);
+      return { frames: n, calls: avg(0), callsMax: mx(0), tris: avg(1), trisMax: mx(1), soldiers: A.Soldiers ? A.Soldiers.list.length : 0, veh: window.VEH ? VEH.list.length : 0, chunks: G.world.chunks.size, lights: G.lights.length, parts: A.Effects.parts.length, msPerFrame: out, stats: __stats() }`);
     console.log(label, JSON.stringify(r));
   };
   await sample('battle');
   await run(`Battle.stop(); return 1`); await sleep(3000);
   await sample('after stop (plain world, same view)');
+  await run(`G.time = 22.3; return 1`); await sleep(4000);
+  await sample('plain world at night', 12000);
   await check();
 };

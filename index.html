@@ -9709,14 +9709,19 @@ const Pipeline = {
 
   setLights(list) {
     // keep the most influential emitters within the budget
-    const cp = this.camera.position, fwd = V3(0, 0, -1).applyQuaternion(this.camera.quaternion);
+    const cp = this.camera.position, fwd = (this._fwd || (this._fwd = V3())).set(0, 0, -1).applyQuaternion(this.camera.quaternion);
+    // BX: only lights that can score are sorted (a lit city puts hundreds of far lamps in the list)
+    const cand = this._lightCand || (this._lightCand = []);
+    cand.length = 0;
     for (const l of list) {
       const dx = l.x - cp.x, dy = l.y - cp.y, dz = l.z - cp.z, d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 > 80 * 80) { l.score = 0; continue; }
       const front = dx * fwd.x + dy * fwd.y + dz * fwd.z;
       l.score = (l.power * (l.boost || 1)) / (1 + d2 / 60) * (front < -l.radius ? 0.15 : 1);
-      if (d2 > 80 * 80) l.score = 0;
+      if (l.score > 0) cand.push(l);
     }
-    list.sort((a, b) => b.score - a.score);
+    cand.sort((a, b) => b.score - a.score);
+    list = cand;
     const n = Math.min(Q.maxLights, list.length);
     let m = 0;
     for (let i = 0; i < n; i++) {
