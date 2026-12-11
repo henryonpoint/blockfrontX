@@ -225,9 +225,16 @@ const BuildBattle = {
     return n;
   },
   // the player's prefab under the crosshair (long reach while building)
+  // who pays for prefabs right now: this mode's build phase, or Horde's break between waves (near the camp)
+  _ctx() {
+    if (this.phase === 'build') return { B: this, own: (x, z) => this._mine(x, z, 1, 0.2) };
+    const H = window.HordeMode;
+    if (H && H.active && H.state === 'build' && H.center) return { B: H, own: (x, z) => Math.hypot(x - H.center.x, z - H.center.z) < 45 };
+    return null;
+  },
   _aim() {
-    const p = Game.player, it = p && p.heldDef;
-    if (!it || it.type !== 'prefab' || this.phase !== 'build' || Game.state !== 'playing') return null;
+    const p = Game.player, it = p && p.heldDef, ctx = this._ctx();
+    if (!it || it.type !== 'prefab' || !ctx || Game.state !== 'playing') return null;
     const hit = Game.world.raycast(p.eyePos(), p.lookDir(), 28);
     if (!hit) return null;
     const x = hit.x + hit.nx, z = hit.z + hit.nz;
@@ -235,25 +242,29 @@ const BuildBattle = {
     const key = it.prefab + ':' + x + ':' + z + ':' + dir + ':' + (hit.y + hit.ny);
     if (!this._aimC || this._aimC.key !== key || BX.edit.seq !== this._aimC.seq) {
       const ops = this.plan(it.prefab, x + 0.5, z + 0.5, dir, hit.y + hit.ny + 1);
-      const own = ops.every((o) => this._mine(o.x + 0.5, o.z + 0.5, 1, 0.2));
+      const own = ops.every((o) => ctx.own(o.x + 0.5, o.z + 0.5));
       this._aimC = { key, seq: BX.edit.seq, ops, x, z, dir, refY: hit.y + hit.ny + 1, own, cost: this.cost(ops), prefab: it.prefab };
     }
     return this._aimC;
   },
   update(dt) {
-    if (!this.active) return;
-    this._updateHud();
-    const p = Game.player;
+    if (this.active) this._updateHud();
+    const p = Game.player, ctx = this._ctx();
+    if (!ctx) return;
+    const BB = ctx.B;
     this._placeCd = Math.max(0, (this._placeCd || 0) - dt);
     const a = this._aim();
     if (a && p.mouse && p.mouse.right && this._placeCd <= 0) {
       this._placeCd = 0.45;
-      if (!a.own) this._warn('Build on your own half');
-      else if (this.spent + a.cost > this.budget) this._warn('Not enough budget for a ' + BB_PREFABS[a.prefab].name.toLowerCase());
-      else { const n = this.stamp(a.prefab, a.x + 0.5, a.z + 0.5, a.dir, 1, { refY: a.refY }); this.spent += Math.min(a.cost, Math.ceil(n * a.cost / Math.max(1, a.ops.length))); if (n) { Audio.place(a.prefab === 'bunker' ? 'stone' : 'cloth'); Viewmodel.place(); } }
+      if (!a.own) this._warn(BB === this ? 'Build on your own half' : 'Build near the camp');
+      else if (BB.spent + a.cost > BB.budget) this._warn('Not enough budget for a ' + BB_PREFABS[a.prefab].name.toLowerCase());
+      else { const n = this.stamp(a.prefab, a.x + 0.5, a.z + 0.5, a.dir, 1, { refY: a.refY }); BB.spent += Math.min(a.cost, Math.ceil(n * a.cost / Math.max(1, a.ops.length))); if (n) { Audio.place(a.prefab === 'bunker' ? 'stone' : 'cloth'); Viewmodel.place(); } }
     }
   },
   particles(push, dt, t, cam) {
+    // the prefab ghost (also in Horde's build breaks)
+    const ga = this._aim(), gctx = ga && this._ctx();
+    if (ga) { const ok = ga.own && gctx.B.spent + ga.cost <= gctx.B.budget; const c = ok ? [0.4, 1.5, 0.6] : [1.6, 0.35, 0.25]; ga.ops.forEach((o, i) => { if (!o.dig) push(1, o.x + 0.5, o.y + 0.5, o.z + 0.5, 0.06, c[0], c[1], c[2], 0.9, 0, 1, i); }); }
     if (!this.active || this.phase !== 'build') return;
     // the line: a soft shimmering curtain along the middle, only near the camera
     const px = -this.n.z, pz = this.n.x;
@@ -272,13 +283,6 @@ const BuildBattle = {
           push(1, x, y, z, 0.07, 1.6 * fade * s, 1.25 * fade * s, 0.55 * fade * s, 0.55, 0, 1, i * 4 + k);
         }
       }
-    }
-    // the prefab ghost: a glowing dot in every cell it would fill
-    const a = this._aim();
-    if (a) {
-      const ok = a.own && this.spent + a.cost <= this.budget;
-      const c = ok ? [0.4, 1.5, 0.6] : [1.6, 0.35, 0.25];
-      a.ops.forEach((o, i) => { if (!o.dig) push(1, o.x + 0.5, o.y + 0.5, o.z + 0.5, 0.06, c[0], c[1], c[2], 0.9, 0, 1, i); });
     }
   },
   itemModel(mb, key) {

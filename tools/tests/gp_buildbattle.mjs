@@ -2,8 +2,9 @@ import { startCreative } from './_start.mjs';
 // Build and Battle: build phase (AI work parties, prefabs, the line), then the battle phase.
 // Usage: flock /tmp/bfx-browser.lock node tools/play.mjs tools/tests/gp_buildbattle.mjs --w 960 --h 540
 export default async ({ page, url, ready, run, shot, check, logs }) => {
-  await startCreative({ page, url, ready }, process.env.Q || 'test=1&preset=low&play=survival&match=buildbattle&buildtime=90&seed=4242');
-  await page.waitForFunction(() => window.BuildBattle && BuildBattle.active, null, { timeout: 90000 });
+  await page.goto(url(process.env.Q || 'test=1&preset=low&play=survival&match=buildbattle&buildtime=90&seed=4242')); await ready();
+  await page.waitForFunction(() => window.BuildBattle && BuildBattle.active, null, { timeout: 240000 });
+  try { await page.waitForFunction(() => { const G = window.__ashlar.Game, p = G.player; return G.world.isLoaded(Math.floor(p.pos.x), Math.floor(p.pos.z)) && G.world.missing < 12; }, null, { timeout: 200000 }); } catch (e) { console.log('chunks still loading', await run('return G.world.missing')); }
   const stat = `const BB = A.BuildBattle, Bt = A.Battle, S = A.Soldiers;
     const edits = BX.edit.log.filter(e => e.c === 'buildbattle').length;
     const sides = S.list.filter(s => s.battle && !s.dead).map(s => Math.sign(BB.side(s.pos)) * (s.team === 1 ? -1 : 1));

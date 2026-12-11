@@ -12,7 +12,7 @@ export default async ({ page, url, ready, run, shot, check, logs }) => {
   await run(`BX.cheats.flags.god = true; return 1`);
   for (let i = 0; i < 10; i++) {
     // the creatures only chase what they can reach: step the creatures with the frame update too
-    const r = await run(`for (let k = 0; k < 15; k++) { BX.simulate(1); A.Creatures.update(1 / 30, G.clock, G); } ` + stat);
+    const r = await run(`for (let k = 0; k < 450; k++) { BX.simulate(1 / 30); A.Creatures.update(1 / 30, G.clock, G); } ` + stat);
     console.log(JSON.stringify(r)); await check();
   }
   await page.waitForTimeout(3000);

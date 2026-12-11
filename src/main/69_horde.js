@@ -117,12 +117,12 @@ const HordeMode = {
   _startWave() {
     this.wave++; this.state = 'wave';
     const n = this.wave, crit = n % 5 === 0;
-    const creatures = Math.min(40, 4 + n * 2 + (crit ? 6 : 0)), soldiers = n < 2 ? 0 : Math.min(14, Math.floor((n - 1) * 1.3));
+    const creatures = Math.min(40, 6 + n * 2 + (crit ? 6 : 0)), soldiers = n < 2 ? 0 : Math.min(14, Math.floor((n - 1) * 1.3));
     this.queue = [];
-    for (let i = 0; i < creatures; i++) this.queue.push({ kind: 'creature', type: Math.random() < (crit ? 0.5 : 0.72) ? 'gloamstalker' : 'hollowlantern', t: i * 0.9 });
+    for (let i = 0; i < creatures; i++) this.queue.push({ kind: 'creature', type: Math.random() < (crit ? 0.5 : 0.72) ? 'gloamstalker' : 'hollowlantern', t: i * 0.6 });
     for (let i = 0; i < soldiers; i++) this.queue.push({ kind: 'soldier', t: 4 + i * 1.6 });
     this.queue.sort((a, b) => a.t - b.t);
-    this.waveT = 0; this.left = this.queue.length;
+    this.waveT = 0; this._progT = 0; this.left = this.queue.length;
     this.dir = Math.random() * 6.283; // the main thrust comes from one side
     BX.hud.message(crit ? `Wave ${n}: a rift surge!` : `Wave ${n}`, { color: '#ff9a6a', time: 4 });
     if (Audio.ready) { Audio.tone({ freq: 196, gain: 0.12, decay: 1.2 }); Audio.tone({ freq: 147, gain: 0.1, decay: 1.6, delay: 0.25 }); }
@@ -189,7 +189,14 @@ const HordeMode = {
       this.waveT += dt;
       while (this.queue.length && this.queue[0].t <= this.waveT) { if (!this._spawnOne(this.queue[0])) { this.queue[0].t += 1.5; this.queue.sort((a, b) => a.t - b.t); break; } this.queue.shift(); }
       const alive = this.creatures.filter((c) => c.state !== 'dying').length + this.enemies.filter((s) => !s.dead).length;
+      if (alive + this.queue.length !== this.left) this._progT = this.waveT;
       this.left = alive + this.queue.length;
+      // stragglers that cannot find a way to the camp for a long while fade back into the dark
+      if (!this.queue.length && this.left <= 3 && this.waveT - (this._progT || 0) > 25) {
+        for (const c of this.creatures) if (c.state !== 'dying') { c._counted = true; Effects.ember(V3(c.pos.x, c.pos.y + 1, c.pos.z), [0.8, 0.4, 1], 6); c.state = 'dying'; c.stateT = 1.3; }
+        for (const s of this.enemies) if (!s.dead) Soldiers.remove(s);
+        this.creatures.length = 0; this.enemies.length = 0; this.left = 0;
+      }
       // stragglers that wandered far are pulled back toward the camp
       for (const s of this.enemies) if (!s.dead && s.brain) s.brain.objective = this.center;
       if (this.left === 0) {
