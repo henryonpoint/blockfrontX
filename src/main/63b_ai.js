@@ -31,7 +31,8 @@ const Nav = {
   request(br) { if (!br.pathPending) { br.pathPending = true; this.queue.push(br); } },
   fixed() {
     let n = 0;
-    while (this.queue.length && n < this.perTick) {
+    const t0 = performance.now(); // BX perf: a time budget too, so three long searches never land in one tick
+    while (this.queue.length && n < this.perTick && (n === 0 || performance.now() - t0 < 1.5)) {
       const br = this.queue.shift(); br.pathPending = false;
       if (!br.s || br.s.dead || !br.goal) continue;
       const s = br.s, g = br.goal;
@@ -42,7 +43,7 @@ const Nav = {
   find(sx, sy, sz, tx, ty, tz, maxNodes = 700) {
     const w = Game.world; if (!w) return [];
     const X = this._X, Y = this._Y, Z = this._Z, G = this._G, F = this._F, P = this._P, H = this._heap;
-    const seen = new Map();
+    const seen = this._seen || (this._seen = new Map()); seen.clear(); // BX perf: reused between searches
     const key = (x, y, z) => ((x + 8192) * 16384 + (z + 8192)) * 256 + y;
     let n = 0, hn = 0;
     const h = (x, y, z) => Math.hypot(x - tx, z - tz) + Math.abs(y - ty) * 0.5;

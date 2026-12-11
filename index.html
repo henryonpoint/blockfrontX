@@ -9956,7 +9956,9 @@ const Pipeline = {
     this.camera.aspect = outW / outH; this.camera.updateProjectionMatrix();
     this.vmCamera.aspect = outW / outH; this.vmCamera.updateProjectionMatrix();
     this._fwdShared.uRes.value.set(w, h);
-    this.dirtyHistory = true; this.shadowAge = 0;
+    // BX perf: the shadow maps do not depend on the screen size (buildShadowTarget resets them when they change), so a
+    // dynamic resolution step no longer redraws all four cascades in the same frame as the reallocation
+    this.dirtyHistory = true;
   },
   buildShadowTarget() {
     const res = Q.shadowRes || 16;
@@ -10033,9 +10035,14 @@ const Pipeline = {
       if (d2 > 80 * 80) { l.score = 0; continue; }
       const front = dx * fwd.x + dy * fwd.y + dz * fwd.z;
       l.score = (l.power * (l.boost || 1)) / (1 + d2 / 60) * (front < -l.radius ? 0.15 : 1);
-      if (l.score > 0) cand.push(l);
+      if (!(l.score > 0)) continue;
+      // BX perf: keep only the best maxLights in order (insertion), instead of sorting hundreds of lamps every frame
+      const K = Q.maxLights;
+      if (cand.length >= K && l.score <= cand[cand.length - 1].score) continue;
+      let i = cand.length < K ? cand.length : K - 1;
+      while (i > 0 && cand[i - 1].score < l.score) { cand[i] = cand[i - 1]; i--; }
+      cand[i] = l;
     }
-    cand.sort((a, b) => b.score - a.score);
     list = cand;
     const n = Math.min(Q.maxLights, list.length);
     let m = 0;
@@ -10237,7 +10244,7 @@ class World {
     this.pool = pool; this.seed = seed >>> 0; this.features = features || {};
     this.gen = new WorldGen(this.seed, this.features);
     pool.init(this.seed, this.features);
-    this.chunks = new Map(); this.edits = new Map(); this.results = [];
+    this.chunks = new Map(); this.edits = new Map(); this.results = []; this._cv = 0; this._lcx = 1e9; this._lcz = 1e9; this._lcv = -1; this._lc = undefined;
     this.genInflight = 0; this.meshInflight = 0; this.lodInflight = 0;
     this.lod = [new Map(), new Map()];
     this.ring = []; this.ringKey = '';
@@ -10273,13 +10280,20 @@ class World {
   dispose() {
     this.disposed = true;
     for (const c of this.chunks.values()) this._freeMeshes(c);
+    this._job = null;
     for (const reg of this.sreg.values()) this._clearRegion(reg);
     this.sreg.clear();
     for (const m of this.lod) { for (const t of m.values()) this._freeLod(t); m.clear(); }
-    this.chunks.clear(); this.maskTex.dispose(); this.rainTex.dispose();
+    this.chunks.clear(); this._cv = (this._cv || 0) + 1; this.maskTex.dispose(); this.rainTex.dispose();
   }
 
-  chunk(cx, cz) { return this.chunks.get(chunkKey(cx, cz)); }
+  chunk(cx, cz) {
+    // BX perf: a one entry cache; voxel queries come in runs within one chunk, and the key string was garbage
+    if (cx === this._lcx && cz === this._lcz && this._lcv === this._cv) return this._lc;
+    const c = this.chunks.get(chunkKey(cx, cz));
+    this._lcx = cx; this._lcz = cz; this._lcv = this._cv; this._lc = c;
+    return c;
+  }
   getBlock(x, y, z) {
     if (y < 0) return B.bedrock;
     if (y >= WORLD_H) return 0;
@@ -10435,7 +10449,7 @@ class World {
       if (!c) {
         if (this.genInflight >= maxGen) continue;
         c = { cx, cz, key: k, blocks: null, meshed: false, dirty: false, urgent: false, pending: false, meshes: [], lights: [], entities: [], heightmap: null, lightVol: null, lightH: 0, version: 0, grass: null };
-        this.chunks.set(k, c);
+        this.chunks.set(k, c); this._cv++;
         this._requestGen(c, r.d + behind);
       }
     }
@@ -10575,9 +10589,22 @@ class World {
   updateRegions() {
     if (DEMO || !this.sreg.size) return;
     const now = performance.now();
+    // a build in progress copies a slice per frame, so no single frame pays for a whole region
+    if (this._job) { this._stepJob(now); return; }
     let pick = null, pickAge = 1100;
-    for (const reg of this.sreg.values()) if (reg.dirtyT && now - reg.dirtyT > pickAge) { pickAge = now - reg.dirtyT; pick = reg; }
-    if (pick) this._buildRegion(pick, now);
+    for (const reg of this.sreg.values()) if (reg.dirtyT && now - reg.dirtyT > pickAge && (now - reg.dirtyT > 6000 || this._regionReady(reg))) { pickAge = now - reg.dirtyT; pick = reg; }
+    if (pick) { this._startJob(pick, now); if (this._job) this._stepJob(now); }
+  }
+  // a region is built once every chunk of it inside the view radius is meshed, so streaming does not rebuild it
+  // (and upload it again) for every chunk that arrives
+  _regionReady(reg) {
+    for (let dz = 0; dz < 4; dz++) for (let dx = 0; dx < 4; dx++) {
+      const cx = reg.rx * 4 + dx, cz = reg.rz * 4 + dz, ddx = cx - this.centerX, ddz = cz - this.centerZ;
+      if (ddx * ddx + ddz * ddz > (this.viewDist + 0.5) ** 2) continue;
+      const c = this.chunk(cx, cz);
+      if (!c || !c.meshed || c.pending || c.dirty) return false;
+    }
+    return true;
   }
   _regionOk(c, now) { return c.meshed && c.parts && !c.dirty && !c.pending && this._inView(c) && !(c.editT && now - c.editT < 15000); }
   _leaveRegion(c) {
@@ -10610,55 +10637,71 @@ class World {
     const vis = this._inView(c);
     for (const P of Object.values(c.parts)) for (const m of P.meshes) m.visible = vis;
   }
-  _buildRegion(reg, now) {
+  _buildRegion(reg, now) { this._startJob(reg, now); while (this._job) this._stepJob(now, 1e9); } // whole build at once (tests)
+  _startJob(reg, now) {
     reg.dirtyT = 0;
     const list = [];
     for (let dz = 0; dz < 4; dz++) for (let dx = 0; dx < 4; dx++) { const c = this.chunk(reg.rx * 4 + dx, reg.rz * 4 + dz); if (c && this._regionOk(c, now)) list.push(c); }
+    if (list.length < 2) { this._clearRegion(reg); if (!this._regionHasChunks(reg)) this.sreg.delete(reg.k); return; }
+    const kinds = [];
+    for (const kind of ['opaque', 'cutout', 'water', 'glass']) {
+      let verts = 0, minY = 1e9, maxY = -1e9;
+      const mem = [];
+      for (const c of list) { const P = c.parts[kind]; if (!P) continue; mem.push([c, P]); verts += P.g.attributes.position.count; minY = Math.min(minY, P.g.boundingBox.min.y); maxY = Math.max(maxY, P.g.boundingBox.max.y); }
+      if (!mem.length) continue;
+      kinds.push({ kind, mem, verts, minY, maxY, arrs: REGION_ATTR.map(([, T, n]) => new T(verts * n)), mi: 0, v0: 0, entries: [] });
+    }
+    this._job = { reg, list: list.map((c) => [c, c.parts]), kinds, ki: 0 };
+  }
+  _stepJob(now, budget = 48000) {
+    const J = this._job, reg = J.reg;
+    // a member that changed since the job started (remesh, edit, left the view) restarts the region later
+    for (const [c, parts] of J.list) if (c.parts !== parts || !this._regionOk(c, now) || this.chunks.get(c.key) !== c) { this._job = null; reg.dirtyT = now; return; }
+    let left = budget;
+    while (J.ki < J.kinds.length && left > 0) {
+      const K = J.kinds[J.ki];
+      while (K.mi < K.mem.length && left > 0) {
+        const [c, P] = K.mem[K.mi], src = P.g, n = src.attributes.position.count, ox = (c.cx - reg.rx * 4) * 16, oz = (c.cz - reg.rz * 4) * 16;
+        for (let a = 0; a < REGION_ATTR.length; a++) {
+          const [name, , w] = REGION_ATTR[a], sa = src.attributes[name].array, da = K.arrs[a];
+          if (a === 0) { for (let i = 0, o = K.v0 * 3; i < n * 3; i += 3, o += 3) { da[o] = sa[i] + ox; da[o + 1] = sa[i + 1]; da[o + 2] = sa[i + 2] + oz; } }
+          else da.set(sa.subarray(0, n * w), K.v0 * w);
+        }
+        K.entries.push({ c, start: K.v0 / 4 * 6, count: n / 4 * 6, hidden: false });
+        K.v0 += n; K.mi++; left -= n;
+      }
+      if (K.mi >= K.mem.length) J.ki++;
+    }
+    if (J.ki < J.kinds.length) return;
+    // every slice copied: swap the region over in one go
+    this._job = null;
     this._clearRegion(reg);
-    if (list.length < 2) { if (!this._regionHasChunks(reg)) this.sreg.delete(reg.k); return; }
     if (!World.regionMat) World.regionMat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: G_SHADOW_FRAG, side: THREE.DoubleSide, colorWrite: false, name: 'shadowRegion' });
     const S = Pipeline.scenes;
-    const KINDS = {
+    const PASSES = {
       opaque: [[WorldMats.terrain, S.gbuf, 1], [World.regionMat, S.shadow, 0]],
       cutout: [[WorldMats.cutout, S.gbuf, 2], [WorldMats.shadowCutout, S.shadow, 0]],
       water: [[Pipeline.waterMat, S.water, 0]],
       glass: [[Pipeline.glassMat, S.glass, 0]],
     };
-    const ATTR = [['position', Float32Array, 3], ['aNrm', Int8Array, 4], ['aInfo', Uint8Array, 4], ['aLight', Uint8Array, 4], ['aTint', Uint8Array, 4], ['aUv', Float32Array, 2]];
-    for (const [kind, passes] of Object.entries(KINDS)) {
-      let verts = 0, minY = 1e9, maxY = -1e9;
-      const mem = [];
-      for (const c of list) { const P = c.parts[kind]; if (!P) continue; mem.push(c); verts += P.g.attributes.position.count; minY = Math.min(minY, P.g.boundingBox.min.y); maxY = Math.max(maxY, P.g.boundingBox.max.y); }
-      if (!mem.length) continue;
+    for (const KJ of J.kinds) {
       const g = new THREE.BufferGeometry();
-      const arrs = ATTR.map(([name, T, n]) => new T(verts * n));
-      const K = { geo: g, meshes: [], members: new Map(), order: [] };
-      let v0 = 0;
-      for (const c of mem) {
-        const src = c.parts[kind].g, n = src.attributes.position.count, ox = (c.cx - reg.rx * 4) * 16, oz = (c.cz - reg.rz * 4) * 16;
-        for (let a = 0; a < ATTR.length; a++) {
-          const [name, , w] = ATTR[a], sa = src.attributes[name].array, da = arrs[a];
-          if (a === 0) { for (let i = 0, o = v0 * 3; i < n * 3; i += 3, o += 3) { da[o] = sa[i] + ox; da[o + 1] = sa[i + 1]; da[o + 2] = sa[i + 2] + oz; } }
-          else da.set(sa.subarray(0, n * w), v0 * w);
-        }
-        const e = { c, start: v0 / 4 * 6, count: n / 4 * 6, hidden: false };
-        K.members.set(c, e); K.order.push(e);
-        v0 += n;
-      }
-      ATTR.forEach(([name, T, n], a) => g.setAttribute(name, new THREE.BufferAttribute(arrs[a], n, name === 'aNrm' || name === 'aLight' || name === 'aTint')));
-      g.setIndex(quadIndex(verts / 4)); g.setDrawRange(0, verts / 4 * 6);
-      g.boundingBox = new THREE.Box3(V3(-1.2, minY, -1.2), V3(65.2, maxY, 65.2)); g.boundingSphere = new THREE.Sphere(); g.boundingBox.getBoundingSphere(g.boundingSphere);
-      for (const [mat, scene, order] of passes) {
+      REGION_ATTR.forEach(([name, , n], a) => g.setAttribute(name, new THREE.BufferAttribute(KJ.arrs[a], n, name === 'aNrm' || name === 'aLight' || name === 'aTint')));
+      g.setIndex(quadIndex(KJ.verts / 4)); g.setDrawRange(0, KJ.verts / 4 * 6);
+      g.boundingBox = new THREE.Box3(V3(-1.2, KJ.minY, -1.2), V3(65.2, KJ.maxY, 65.2)); g.boundingSphere = new THREE.Sphere(); g.boundingBox.getBoundingSphere(g.boundingSphere);
+      const K = { geo: g, meshes: [], members: new Map(), order: KJ.entries };
+      for (const e of KJ.entries) K.members.set(e.c, e);
+      for (const [mat, scene, order] of PASSES[KJ.kind]) {
         const m = new THREE.Mesh(g, [mat]);
         m.position.set(reg.rx * 64, 0, reg.rz * 64); m.matrixAutoUpdate = false; m.updateMatrix(); m.matrixWorld.copy(m.matrix); m.matrixWorldAutoUpdate = false; m.renderOrder = order;
         scene.add(m); K.meshes.push(m);
       }
       this._regionGroups(K);
-      reg.kinds[kind] = K;
+      reg.kinds[KJ.kind] = K;
       // the members' own meshes hide and give back their GPU buffers (the arrays stay for a later solo draw)
-      for (const c of mem) { const P = c.parts[kind]; for (const m of P.meshes) m.visible = false; const idx = P.g.index; P.g.index = null; P.g.dispose(); P.g.index = idx; }
+      for (const [, P] of KJ.mem) { for (const m of P.meshes) m.visible = false; const idx = P.g.index; P.g.index = null; P.g.dispose(); P.g.index = idx; }
     }
-    for (const c of list) {
+    for (const [c] of J.list) {
       // a chunk is a member when every one of its kinds went into the region; otherwise it stays solo
       const all = Object.keys(c.parts).every((k) => reg.kinds[k] && reg.kinds[k].members.has(c));
       if (all) { c.region = reg; reg.members.push(c); }
@@ -10694,7 +10737,7 @@ class World {
     const R = (this.viewDist || 8) + 3.5;
     for (const [k, c] of this.chunks) {
       const dx = c.cx - this.centerX, dz = c.cz - this.centerZ;
-      if (dx * dx + dz * dz > R * R) { this._freeMeshes(c); this.chunks.delete(k); }
+      if (dx * dx + dz * dz > R * R) { this._freeMeshes(c); this.chunks.delete(k); this._cv++; }
     }
   }
   _updateMask() {
@@ -10751,7 +10794,8 @@ class World {
     for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) {
       const c = this.chunk(this.centerX - 8 + i, this.centerZ - 8 + j);
       if (!c || !c.heightmap) continue;
-      for (let z = 0; z < 16; z++) this.rainData.set(c.heightmap.subarray(z * 16, z * 16 + 16), (j * 16 + z) * 256 + i * 16);
+      const hm = c.heightmap, rd = this.rainData; // BX perf: plain copy, no subarray views (they were garbage)
+      for (let z = 0; z < 16; z++) { const o = (j * 16 + z) * 256 + i * 16, h0 = z * 16; for (let x = 0; x < 16; x++) rd[o + x] = hm[h0 + x]; }
     }
     this.rainTex.needsUpdate = true;
     U.uRainMapInfo.value.set(ox, oz, 256, 0);
@@ -10786,6 +10830,10 @@ class World {
   // ---------------------------------------------------------------- distant terrain
   _updateLOD(px, pz, viewDist) {
     if (!Materials.avg.length) return;
+    // BX perf: nothing to do while the camera stays in the same tiles and every tile is built
+    const lk = Math.floor(px / 128) + ',' + Math.floor(pz / 128) + ',' + Math.floor(px / 512) + ',' + Math.floor(pz / 512) + ',' + viewDist + ',' + Q.lodDist + ',' + Q.lodNear;
+    if (lk === this._lodKey && !this.lodPending && !this.lodInflight) return;
+    this._lodKey = lk;
     const levels = [
       { size: 128, cell: 2, k: Math.ceil((viewDist * 16 + Q.lodNear) / 128) },
       { size: 512, cell: 6.4, k: Math.ceil(Q.lodDist / 512) },
@@ -10896,11 +10944,14 @@ class World {
   }
 }
 const T_EMIT_ANY = (id) => !!BLOCKS[id].emit;
+// BX perf: the voxel vertex layout merged by render regions
+const REGION_ATTR = [['position', Float32Array, 3], ['aNrm', Int8Array, 4], ['aInfo', Uint8Array, 4], ['aLight', Uint8Array, 4], ['aTint', Uint8Array, 4], ['aUv', Float32Array, 2]];
 
 function rayBox(o, d, x0, y0, z0, x1, y1, z1) {
   let tmin = -1e9, tmax = 1e9, nx = 0, ny = 0, nz = 0;
-  const axes = [[o.x, d.x, x0, x1, 0], [o.y, d.y, y0, y1, 1], [o.z, d.z, z0, z1, 2]];
-  for (const [p, v, lo, hi, a] of axes) {
+  // BX perf: the three slabs without building arrays per call
+  for (let a = 0; a < 3; a++) {
+    const p = a === 0 ? o.x : a === 1 ? o.y : o.z, v = a === 0 ? d.x : a === 1 ? d.y : d.z, lo = a === 0 ? x0 : a === 1 ? y0 : z0, hi = a === 0 ? x1 : a === 1 ? y1 : z1;
     if (Math.abs(v) < 1e-9) { if (p < lo || p > hi) return null; continue; }
     let t0 = (lo - p) / v, t1 = (hi - p) / v, s = -1;
     if (t0 > t1) { const t = t0; t0 = t1; t1 = t; s = 1; }
@@ -11553,8 +11604,9 @@ out float vShell; out float vFur; out vec3 vRest;
 #endif
 #ifdef INST_SKIN
 // BX perf: instanced skinning. Each instance reads its world space bone matrices (3 rows each), light and hit/wet
-// from one row of a float texture, so a whole squad draws in one call.
-in float iRow;
+// from one row of a float texture, so a whole squad draws in one call. The geometry holds every variant (bodies of
+// each team, every gun); a vertex whose part is not the instance's part collapses outside the view.
+in float iRow; in float iPart; in float aPart;
 uniform sampler2D uBoneTex;
 out vec4 vSkLight; out vec4 vSkFx;
 mat4 boneM(int b, int row) {
@@ -11569,6 +11621,9 @@ out vec4 vInstLight;
 out vec3 vWorld; out vec3 vNormal; out vec2 vUv; out vec4 vMat; out vec4 vTint;
 uniform float uTime;
 void main(){
+#ifdef INST_SKIN
+  if (abs(aPart - iPart) > 0.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+#endif
   vec3 p = position; vec3 n = normal;
   vMat = aMat; vTint = aTint; vUv = uv;
 #ifdef SKINNED
@@ -12587,7 +12642,9 @@ const Entities = {
     while (this.debris.length > this.maxDebris) this.debris.shift();
   },
   updateDebris(dt, world) {
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = V3();
+    // BX perf: scratch objects reused every frame (this ran per shard per axis and made garbage)
+    const S = this._dbS || (this._dbS = { m: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(), s: V3(), probe: V3() });
+    const m = S.m, q = S.q, e = S.e, s = S.s, probe = S.probe;
     let n = 0;
     for (let i = this.debris.length - 1; i >= 0; i--) {
       const d = this.debris[i];
@@ -12596,9 +12653,10 @@ const Entities = {
       d.v.y -= (d.leafy ? 5 : 17) * dt;
       if (d.leafy) d.v.multiplyScalar(1 - dt * 1.8);
       const half = d.s * 0.4;
-      for (const ax of ['x', 'y', 'z']) {
+      for (let ai = 0; ai < 3; ai++) {
+        const ax = ai === 0 ? 'x' : ai === 1 ? 'y' : 'z';
         const next = d.p[ax] + d.v[ax] * dt;
-        const probe = d.p.clone(); probe[ax] = next + Math.sign(d.v[ax]) * half;
+        probe.copy(d.p); probe[ax] = next + Math.sign(d.v[ax]) * half;
         if (T_SOLID[world.getId(Math.floor(probe.x), Math.floor(probe.y), Math.floor(probe.z))]) {
           d.v[ax] *= -0.34;
           if (ax === 'y') { d.v.x *= 0.72; d.v.z *= 0.72; d.w.multiplyScalar(0.6); if (Math.abs(d.v.y) < 0.5) { d.v.y = 0; d.w.multiplyScalar(0.3); } }
@@ -13807,7 +13865,11 @@ function solidAt(world, x, y, z) {
   const v = world.getBlock(bx, by, bz), id = v & 255;
   if (!id || !T_SOLID[id] || T_KIND[id] === KIND.cross) return 0;
   const boxes = collisionBoxes(id, v >> 8);
-  if (boxes) { const fx = x - bx, fy = y - by, fz = z - bz; if (!boxes.some((b) => fx >= b[0] && fx <= b[3] && fy >= b[1] && fy <= b[4] && fz >= b[2] && fz <= b[5])) return 0; }
+  if (boxes) { // BX perf: a plain loop (the closure was garbage on every probe)
+    const fx = x - bx, fy = y - by, fz = z - bz; let inside = false;
+    for (let i = 0; i < boxes.length; i++) { const b = boxes[i]; if (fx >= b[0] && fx <= b[3] && fy >= b[1] && fy <= b[4] && fz >= b[2] && fz <= b[5]) { inside = true; break; } }
+    if (!inside) return 0;
+  }
   return id;
 }
 // water surface height at a column near yHint, with the same Gerstner swell the water shader draws (approximate)
@@ -13887,6 +13949,7 @@ class Vehicle {
       if (built.full) {
         const m = new THREE.Mesh(built.full, VMat.mat); m.userData.full = built.full; m.userData.lod = built.lod || built.full; VMat.bindMesh(m, this.look, off); g.add(m); this.meshes.push(m);
         const sm = new THREE.Mesh(built.lod || built.full, VMat.shadowMat); s.add(sm);
+        if (s !== this.sroot) (this.partShadows || (this.partShadows = [])).push(sm);
       }
       if (built.glass) { const m = new THREE.Mesh(built.glass, VMat.glassMat); VMat.bindMesh(m, this.look); gl.add(m); m.renderOrder = 2; }
     };
@@ -14767,6 +14830,10 @@ const VEH = {
     v.lodFar = d2 > 75 * 75;
     // far away: no shadow caster (the cascade barely shows it) and no small effects (see the phys visuals)
     const shadowOn = d2 < 150 * 150; if (v.sroot.visible !== shadowOn) v.sroot.visible = shadowOn;
+    // BX perf: wheel shadows mostly fall inside the hull's own shadow; they are cast only within 30 m
+    const wheelSh = d2 < 30 * 30; if (v.wheelIM) v.wheelIM[1].visible = wheelSh; if (v.roadIM) v.roadIM[1].visible = wheelSh;
+    // past the far LOD distance (75 m) only the hull casts a shadow; turrets and other moving parts do not
+    if (v.partShadows && v._partShWas !== v.lodFar) { v._partShWas = v.lodFar; for (const m of v.partShadows) m.visible = !v.lodFar; }
     if (v.lodFar !== v._lodWas) { for (const m of v.meshes) m.geometry = v.lodFar ? m.userData.lod : m.userData.full; v._lodWas = v.lodFar; }
     if (v.phys.visual) v.phys.visual(v, dt, world);
     if (v.def.anim) v.def.anim(v, dt);
@@ -22609,8 +22676,8 @@ class Soldier {
 }
 
 // BX perf: instanced soldier drawing. Every visible soldier gets a row in a float texture (12 bone matrices in world
-// space, light, hit and wetness); bodies draw in one instanced call per era and team, guns in one per weapon. So a
-// battle of 32 soldiers costs a handful of draw calls instead of one per soldier per pass.
+// space, light, hit and wetness). One geometry per era holds the bodies of every team, one holds every gun in use;
+// each instance names its part, so all soldiers draw in two calls (bodies, guns) plus one per shadow cascade.
 const _sbSphere = new THREE.Sphere(), _sbM = new THREE.Matrix4(), _sbW = new THREE.Matrix4(), _sbFr = new THREE.Frustum(), _sbPV = new THREE.Matrix4();
 const SoldierBatch = {
   cap: 0, tex: null, data: null, mat: null, shadowMat: null, groups: new Map(), W: 38,
@@ -22633,33 +22700,52 @@ const SoldierBatch = {
       this.mat.name = 'soldiers'; this.shadowMat.name = 'soldierShadow';
     }
     this.mat.uniforms.uBoneTex.value = this.tex;
-    for (const g of this.groups.values()) this._resize(g);
+    for (const g of this.groups.values()) this._attrs(g);
   },
-  _resize(g) {
+  _attrs(g) {
     const cap = this.cap;
-    if (g.cap === cap) return;
-    g.cap = cap; g.rows = new Float32Array(cap); g.srows = new Float32Array(cap);
+    if (g.cap === cap && g.geo.attributes.iRow) return;
+    const keep = (a) => { const b = new Float32Array(cap); if (a) b.set(a.subarray(0, Math.min(a.length, cap))); return b; };
+    g.cap = cap; g.rows = keep(g.rows); g.parts = keep(g.parts); g.srows = keep(g.srows); g.sparts = keep(g.sparts);
     const shell = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1);
-    g.geo.setAttribute('iRow', new THREE.InstancedBufferAttribute(g.rows, 1)); g.geo.setAttribute('iShell', shell);
-    g.shadowGeo.setAttribute('iRow', new THREE.InstancedBufferAttribute(g.srows, 1)); g.shadowGeo.setAttribute('iShell', shell);
+    g.geo.setAttribute('iRow', new THREE.InstancedBufferAttribute(g.rows, 1)); g.geo.setAttribute('iPart', new THREE.InstancedBufferAttribute(g.parts, 1)); g.geo.setAttribute('iShell', shell);
+    g.shadowGeo.setAttribute('iRow', new THREE.InstancedBufferAttribute(g.srows, 1)); g.shadowGeo.setAttribute('iPart', new THREE.InstancedBufferAttribute(g.sparts, 1)); g.shadowGeo.setAttribute('iShell', shell);
   },
-  _group(kind, key, a, b) {
-    const gk = kind + '|' + key;
+  // the part index of a variant in its group; a new variant rebuilds the group's combined geometry (rare)
+  _part(gk, variant, make) {
     let g = this.groups.get(gk);
-    if (g) return g;
-    const base = SoldierModels.base(kind, a, b);
-    // the colour pass draws soldiers on screen; the shadow pass a second list (within 48 m, also off screen)
-    const mk = () => { const geo = new THREE.InstancedBufferGeometry(); for (const k of Object.keys(base.attributes)) geo.setAttribute(k, base.attributes[k]); geo.setIndex(base.index); geo.instanceCount = 0; return geo; };
-    const geo = mk();
-    g = { geo, shadowGeo: mk(), cap: 0, rows: null, srows: null, n: 0, sn: 0, mesh: null, shadow: null };
-    this._resize(g);
-    g.mesh = new THREE.Mesh(geo, this.mat); g.mesh.frustumCulled = false; g.mesh.matrixAutoUpdate = false;
-    g.shadow = new THREE.Mesh(g.shadowGeo, this.shadowMat); g.shadow.frustumCulled = false; g.shadow.matrixAutoUpdate = false;
-    Pipeline.scenes.gbuf.add(g.mesh);
-    // guns are small: their shadows go to the near cascade only
-    (kind === 'gun' ? Pipeline.scenes.shadowNear : Pipeline.scenes.shadow).add(g.shadow);
-    this.groups.set(gk, g);
-    return g;
+    if (!g) {
+      g = { variants: [], index: new Map(), geo: null, shadowGeo: null, cap: 0, n: 0, sn: 0, mesh: null, shadow: null, gun: gk === 'gun' };
+      this.groups.set(gk, g);
+    }
+    let i = g.index.get(variant);
+    if (i !== undefined) return [g, i];
+    i = g.variants.length; g.variants.push(make()); g.index.set(variant, i);
+    this._rebuild(g);
+    return [g, i];
+  },
+  _rebuild(g) {
+    const names = ['position', 'normal', 'uv', 'aMat', 'aTint', 'aBone'];
+    let nv = 0, ni = 0;
+    for (const v of g.variants) { nv += v.attributes.position.count; ni += v.index.count; }
+    const arrs = names.map((k) => new Float32Array(nv * g.variants[0].attributes[k].itemSize)), part = new Float32Array(nv), idx = new Uint32Array(ni);
+    let ov = 0, oi = 0;
+    g.variants.forEach((v, pi) => {
+      names.forEach((k, a) => arrs[a].set(v.attributes[k].array, ov * v.attributes[k].itemSize));
+      part.fill(pi, ov, ov + v.attributes.position.count);
+      const src = v.index.array; for (let i = 0; i < src.length; i++) idx[oi + i] = src[i] + ov;
+      ov += v.attributes.position.count; oi += src.length;
+    });
+    const mk = () => { const geo = new THREE.InstancedBufferGeometry(); names.forEach((k, a) => geo.setAttribute(k, new THREE.BufferAttribute(arrs[a], g.variants[0].attributes[k].itemSize))); geo.setAttribute('aPart', new THREE.BufferAttribute(part, 1)); geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.instanceCount = 0; return geo; };
+    if (g.geo) { g.geo.dispose(); g.shadowGeo.dispose(); }
+    g.geo = mk(); g.shadowGeo = mk(); g.cap = 0; this._attrs(g);
+    if (!g.mesh) {
+      g.mesh = new THREE.Mesh(g.geo, this.mat); g.mesh.frustumCulled = false; g.mesh.matrixAutoUpdate = false;
+      g.shadow = new THREE.Mesh(g.shadowGeo, this.shadowMat); g.shadow.frustumCulled = false; g.shadow.matrixAutoUpdate = false;
+      Pipeline.scenes.gbuf.add(g.mesh);
+      // guns are small: their shadows go to the near cascade only
+      (g.gun ? Pipeline.scenes.shadowNear : Pipeline.scenes.shadow).add(g.shadow);
+    } else { g.mesh.geometry = g.geo; g.shadow.geometry = g.shadowGeo; }
   },
   draw(list) {
     let n = 0;
@@ -22682,23 +22768,25 @@ const SoldierBatch = {
       o = (row * W + 36) * 4;
       const L = u.uLight.value; D[o] = L.x; D[o + 1] = L.y; D[o + 2] = L.z; D[o + 3] = L.w;
       D[o + 4] = u.uHit.value; D[o + 5] = u.uWetness.value; D[o + 6] = 0; D[o + 7] = 0;
-      const body = this._group('body', s.bodyKey, s.era, s.team);
-      const gun = s.gunKey && WEAPONS[s.gunKey] ? this._group('gun', s.gunKey, s.gunKey, 0) : null;
-      for (const g of gun ? [body, gun] : [body]) {
-        if (s.mesh.visible) g.rows[g.n++] = row;
-        if (s.shadow.visible) g.srows[g.sn++] = row;
+      const era = s.era, team = s.team;
+      const parts = [this._part('body|' + era, team, () => SoldierModels.base('body', era, team))];
+      if (s.gunKey && WEAPONS[s.gunKey]) { const k = s.gunKey; parts.push(this._part('gun', k, () => SoldierModels.base('gun', k, 0))); }
+      for (const [g, pi] of parts) {
+        if (s.mesh.visible) { g.rows[g.n] = row; g.parts[g.n] = pi; g.n++; }
+        if (s.shadow.visible) { g.srows[g.sn] = row; g.sparts[g.sn] = pi; g.sn++; }
       }
       row++;
     }
     if (row) this.tex.needsUpdate = true;
     for (const g of this.groups.values()) {
+      if (!g.geo) continue;
       g.geo.instanceCount = g.n; g.mesh.visible = g.n > 0;
-      if (g.n) g.geo.attributes.iRow.needsUpdate = true;
+      if (g.n) { g.geo.attributes.iRow.needsUpdate = true; g.geo.attributes.iPart.needsUpdate = true; }
       g.shadowGeo.instanceCount = g.sn; g.shadow.visible = g.sn > 0;
-      if (g.sn) g.shadowGeo.attributes.iRow.needsUpdate = true;
+      if (g.sn) { g.shadowGeo.attributes.iRow.needsUpdate = true; g.shadowGeo.attributes.iPart.needsUpdate = true; }
     }
   },
-  reset() { for (const g of this.groups.values()) { g.mesh.visible = false; g.shadow.visible = false; g.geo.instanceCount = 0; g.shadowGeo.instanceCount = 0; } },
+  reset() { for (const g of this.groups.values()) { if (!g.geo) continue; g.mesh.visible = false; g.shadow.visible = false; g.geo.instanceCount = 0; g.shadowGeo.instanceCount = 0; } },
 };
 
 const Soldiers = {
@@ -22828,7 +22916,8 @@ const Nav = {
   request(br) { if (!br.pathPending) { br.pathPending = true; this.queue.push(br); } },
   fixed() {
     let n = 0;
-    while (this.queue.length && n < this.perTick) {
+    const t0 = performance.now(); // BX perf: a time budget too, so three long searches never land in one tick
+    while (this.queue.length && n < this.perTick && (n === 0 || performance.now() - t0 < 1.5)) {
       const br = this.queue.shift(); br.pathPending = false;
       if (!br.s || br.s.dead || !br.goal) continue;
       const s = br.s, g = br.goal;
@@ -22839,7 +22928,7 @@ const Nav = {
   find(sx, sy, sz, tx, ty, tz, maxNodes = 700) {
     const w = Game.world; if (!w) return [];
     const X = this._X, Y = this._Y, Z = this._Z, G = this._G, F = this._F, P = this._P, H = this._heap;
-    const seen = new Map();
+    const seen = this._seen || (this._seen = new Map()); seen.clear(); // BX perf: reused between searches
     const key = (x, y, z) => ((x + 8192) * 16384 + (z + 8192)) * 256 + y;
     let n = 0, hn = 0;
     const h = (x, y, z) => Math.hypot(x - tx, z - tz) + Math.abs(y - ty) * 0.5;

@@ -42,7 +42,7 @@ class World {
     this.pool = pool; this.seed = seed >>> 0; this.features = features || {};
     this.gen = new WorldGen(this.seed, this.features);
     pool.init(this.seed, this.features);
-    this.chunks = new Map(); this.edits = new Map(); this.results = [];
+    this.chunks = new Map(); this.edits = new Map(); this.results = []; this._cv = 0; this._lcx = 1e9; this._lcz = 1e9; this._lcv = -1; this._lc = undefined;
     this.genInflight = 0; this.meshInflight = 0; this.lodInflight = 0;
     this.lod = [new Map(), new Map()];
     this.ring = []; this.ringKey = '';
@@ -78,13 +78,20 @@ class World {
   dispose() {
     this.disposed = true;
     for (const c of this.chunks.values()) this._freeMeshes(c);
+    this._job = null;
     for (const reg of this.sreg.values()) this._clearRegion(reg);
     this.sreg.clear();
     for (const m of this.lod) { for (const t of m.values()) this._freeLod(t); m.clear(); }
-    this.chunks.clear(); this.maskTex.dispose(); this.rainTex.dispose();
+    this.chunks.clear(); this._cv = (this._cv || 0) + 1; this.maskTex.dispose(); this.rainTex.dispose();
   }
 
-  chunk(cx, cz) { return this.chunks.get(chunkKey(cx, cz)); }
+  chunk(cx, cz) {
+    // BX perf: a one entry cache; voxel queries come in runs within one chunk, and the key string was garbage
+    if (cx === this._lcx && cz === this._lcz && this._lcv === this._cv) return this._lc;
+    const c = this.chunks.get(chunkKey(cx, cz));
+    this._lcx = cx; this._lcz = cz; this._lcv = this._cv; this._lc = c;
+    return c;
+  }
   getBlock(x, y, z) {
     if (y < 0) return B.bedrock;
     if (y >= WORLD_H) return 0;
@@ -240,7 +247,7 @@ class World {
       if (!c) {
         if (this.genInflight >= maxGen) continue;
         c = { cx, cz, key: k, blocks: null, meshed: false, dirty: false, urgent: false, pending: false, meshes: [], lights: [], entities: [], heightmap: null, lightVol: null, lightH: 0, version: 0, grass: null };
-        this.chunks.set(k, c);
+        this.chunks.set(k, c); this._cv++;
         this._requestGen(c, r.d + behind);
       }
     }
@@ -380,9 +387,22 @@ class World {
   updateRegions() {
     if (DEMO || !this.sreg.size) return;
     const now = performance.now();
+    // a build in progress copies a slice per frame, so no single frame pays for a whole region
+    if (this._job) { this._stepJob(now); return; }
     let pick = null, pickAge = 1100;
-    for (const reg of this.sreg.values()) if (reg.dirtyT && now - reg.dirtyT > pickAge) { pickAge = now - reg.dirtyT; pick = reg; }
-    if (pick) this._buildRegion(pick, now);
+    for (const reg of this.sreg.values()) if (reg.dirtyT && now - reg.dirtyT > pickAge && (now - reg.dirtyT > 6000 || this._regionReady(reg))) { pickAge = now - reg.dirtyT; pick = reg; }
+    if (pick) { this._startJob(pick, now); if (this._job) this._stepJob(now); }
+  }
+  // a region is built once every chunk of it inside the view radius is meshed, so streaming does not rebuild it
+  // (and upload it again) for every chunk that arrives
+  _regionReady(reg) {
+    for (let dz = 0; dz < 4; dz++) for (let dx = 0; dx < 4; dx++) {
+      const cx = reg.rx * 4 + dx, cz = reg.rz * 4 + dz, ddx = cx - this.centerX, ddz = cz - this.centerZ;
+      if (ddx * ddx + ddz * ddz > (this.viewDist + 0.5) ** 2) continue;
+      const c = this.chunk(cx, cz);
+      if (!c || !c.meshed || c.pending || c.dirty) return false;
+    }
+    return true;
   }
   _regionOk(c, now) { return c.meshed && c.parts && !c.dirty && !c.pending && this._inView(c) && !(c.editT && now - c.editT < 15000); }
   _leaveRegion(c) {
@@ -415,55 +435,71 @@ class World {
     const vis = this._inView(c);
     for (const P of Object.values(c.parts)) for (const m of P.meshes) m.visible = vis;
   }
-  _buildRegion(reg, now) {
+  _buildRegion(reg, now) { this._startJob(reg, now); while (this._job) this._stepJob(now, 1e9); } // whole build at once (tests)
+  _startJob(reg, now) {
     reg.dirtyT = 0;
     const list = [];
     for (let dz = 0; dz < 4; dz++) for (let dx = 0; dx < 4; dx++) { const c = this.chunk(reg.rx * 4 + dx, reg.rz * 4 + dz); if (c && this._regionOk(c, now)) list.push(c); }
+    if (list.length < 2) { this._clearRegion(reg); if (!this._regionHasChunks(reg)) this.sreg.delete(reg.k); return; }
+    const kinds = [];
+    for (const kind of ['opaque', 'cutout', 'water', 'glass']) {
+      let verts = 0, minY = 1e9, maxY = -1e9;
+      const mem = [];
+      for (const c of list) { const P = c.parts[kind]; if (!P) continue; mem.push([c, P]); verts += P.g.attributes.position.count; minY = Math.min(minY, P.g.boundingBox.min.y); maxY = Math.max(maxY, P.g.boundingBox.max.y); }
+      if (!mem.length) continue;
+      kinds.push({ kind, mem, verts, minY, maxY, arrs: REGION_ATTR.map(([, T, n]) => new T(verts * n)), mi: 0, v0: 0, entries: [] });
+    }
+    this._job = { reg, list: list.map((c) => [c, c.parts]), kinds, ki: 0 };
+  }
+  _stepJob(now, budget = 48000) {
+    const J = this._job, reg = J.reg;
+    // a member that changed since the job started (remesh, edit, left the view) restarts the region later
+    for (const [c, parts] of J.list) if (c.parts !== parts || !this._regionOk(c, now) || this.chunks.get(c.key) !== c) { this._job = null; reg.dirtyT = now; return; }
+    let left = budget;
+    while (J.ki < J.kinds.length && left > 0) {
+      const K = J.kinds[J.ki];
+      while (K.mi < K.mem.length && left > 0) {
+        const [c, P] = K.mem[K.mi], src = P.g, n = src.attributes.position.count, ox = (c.cx - reg.rx * 4) * 16, oz = (c.cz - reg.rz * 4) * 16;
+        for (let a = 0; a < REGION_ATTR.length; a++) {
+          const [name, , w] = REGION_ATTR[a], sa = src.attributes[name].array, da = K.arrs[a];
+          if (a === 0) { for (let i = 0, o = K.v0 * 3; i < n * 3; i += 3, o += 3) { da[o] = sa[i] + ox; da[o + 1] = sa[i + 1]; da[o + 2] = sa[i + 2] + oz; } }
+          else da.set(sa.subarray(0, n * w), K.v0 * w);
+        }
+        K.entries.push({ c, start: K.v0 / 4 * 6, count: n / 4 * 6, hidden: false });
+        K.v0 += n; K.mi++; left -= n;
+      }
+      if (K.mi >= K.mem.length) J.ki++;
+    }
+    if (J.ki < J.kinds.length) return;
+    // every slice copied: swap the region over in one go
+    this._job = null;
     this._clearRegion(reg);
-    if (list.length < 2) { if (!this._regionHasChunks(reg)) this.sreg.delete(reg.k); return; }
     if (!World.regionMat) World.regionMat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: G_SHADOW_FRAG, side: THREE.DoubleSide, colorWrite: false, name: 'shadowRegion' });
     const S = Pipeline.scenes;
-    const KINDS = {
+    const PASSES = {
       opaque: [[WorldMats.terrain, S.gbuf, 1], [World.regionMat, S.shadow, 0]],
       cutout: [[WorldMats.cutout, S.gbuf, 2], [WorldMats.shadowCutout, S.shadow, 0]],
       water: [[Pipeline.waterMat, S.water, 0]],
       glass: [[Pipeline.glassMat, S.glass, 0]],
     };
-    const ATTR = [['position', Float32Array, 3], ['aNrm', Int8Array, 4], ['aInfo', Uint8Array, 4], ['aLight', Uint8Array, 4], ['aTint', Uint8Array, 4], ['aUv', Float32Array, 2]];
-    for (const [kind, passes] of Object.entries(KINDS)) {
-      let verts = 0, minY = 1e9, maxY = -1e9;
-      const mem = [];
-      for (const c of list) { const P = c.parts[kind]; if (!P) continue; mem.push(c); verts += P.g.attributes.position.count; minY = Math.min(minY, P.g.boundingBox.min.y); maxY = Math.max(maxY, P.g.boundingBox.max.y); }
-      if (!mem.length) continue;
+    for (const KJ of J.kinds) {
       const g = new THREE.BufferGeometry();
-      const arrs = ATTR.map(([name, T, n]) => new T(verts * n));
-      const K = { geo: g, meshes: [], members: new Map(), order: [] };
-      let v0 = 0;
-      for (const c of mem) {
-        const src = c.parts[kind].g, n = src.attributes.position.count, ox = (c.cx - reg.rx * 4) * 16, oz = (c.cz - reg.rz * 4) * 16;
-        for (let a = 0; a < ATTR.length; a++) {
-          const [name, , w] = ATTR[a], sa = src.attributes[name].array, da = arrs[a];
-          if (a === 0) { for (let i = 0, o = v0 * 3; i < n * 3; i += 3, o += 3) { da[o] = sa[i] + ox; da[o + 1] = sa[i + 1]; da[o + 2] = sa[i + 2] + oz; } }
-          else da.set(sa.subarray(0, n * w), v0 * w);
-        }
-        const e = { c, start: v0 / 4 * 6, count: n / 4 * 6, hidden: false };
-        K.members.set(c, e); K.order.push(e);
-        v0 += n;
-      }
-      ATTR.forEach(([name, T, n], a) => g.setAttribute(name, new THREE.BufferAttribute(arrs[a], n, name === 'aNrm' || name === 'aLight' || name === 'aTint')));
-      g.setIndex(quadIndex(verts / 4)); g.setDrawRange(0, verts / 4 * 6);
-      g.boundingBox = new THREE.Box3(V3(-1.2, minY, -1.2), V3(65.2, maxY, 65.2)); g.boundingSphere = new THREE.Sphere(); g.boundingBox.getBoundingSphere(g.boundingSphere);
-      for (const [mat, scene, order] of passes) {
+      REGION_ATTR.forEach(([name, , n], a) => g.setAttribute(name, new THREE.BufferAttribute(KJ.arrs[a], n, name === 'aNrm' || name === 'aLight' || name === 'aTint')));
+      g.setIndex(quadIndex(KJ.verts / 4)); g.setDrawRange(0, KJ.verts / 4 * 6);
+      g.boundingBox = new THREE.Box3(V3(-1.2, KJ.minY, -1.2), V3(65.2, KJ.maxY, 65.2)); g.boundingSphere = new THREE.Sphere(); g.boundingBox.getBoundingSphere(g.boundingSphere);
+      const K = { geo: g, meshes: [], members: new Map(), order: KJ.entries };
+      for (const e of KJ.entries) K.members.set(e.c, e);
+      for (const [mat, scene, order] of PASSES[KJ.kind]) {
         const m = new THREE.Mesh(g, [mat]);
         m.position.set(reg.rx * 64, 0, reg.rz * 64); m.matrixAutoUpdate = false; m.updateMatrix(); m.matrixWorld.copy(m.matrix); m.matrixWorldAutoUpdate = false; m.renderOrder = order;
         scene.add(m); K.meshes.push(m);
       }
       this._regionGroups(K);
-      reg.kinds[kind] = K;
+      reg.kinds[KJ.kind] = K;
       // the members' own meshes hide and give back their GPU buffers (the arrays stay for a later solo draw)
-      for (const c of mem) { const P = c.parts[kind]; for (const m of P.meshes) m.visible = false; const idx = P.g.index; P.g.index = null; P.g.dispose(); P.g.index = idx; }
+      for (const [, P] of KJ.mem) { for (const m of P.meshes) m.visible = false; const idx = P.g.index; P.g.index = null; P.g.dispose(); P.g.index = idx; }
     }
-    for (const c of list) {
+    for (const [c] of J.list) {
       // a chunk is a member when every one of its kinds went into the region; otherwise it stays solo
       const all = Object.keys(c.parts).every((k) => reg.kinds[k] && reg.kinds[k].members.has(c));
       if (all) { c.region = reg; reg.members.push(c); }
@@ -499,7 +535,7 @@ class World {
     const R = (this.viewDist || 8) + 3.5;
     for (const [k, c] of this.chunks) {
       const dx = c.cx - this.centerX, dz = c.cz - this.centerZ;
-      if (dx * dx + dz * dz > R * R) { this._freeMeshes(c); this.chunks.delete(k); }
+      if (dx * dx + dz * dz > R * R) { this._freeMeshes(c); this.chunks.delete(k); this._cv++; }
     }
   }
   _updateMask() {
@@ -556,7 +592,8 @@ class World {
     for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) {
       const c = this.chunk(this.centerX - 8 + i, this.centerZ - 8 + j);
       if (!c || !c.heightmap) continue;
-      for (let z = 0; z < 16; z++) this.rainData.set(c.heightmap.subarray(z * 16, z * 16 + 16), (j * 16 + z) * 256 + i * 16);
+      const hm = c.heightmap, rd = this.rainData; // BX perf: plain copy, no subarray views (they were garbage)
+      for (let z = 0; z < 16; z++) { const o = (j * 16 + z) * 256 + i * 16, h0 = z * 16; for (let x = 0; x < 16; x++) rd[o + x] = hm[h0 + x]; }
     }
     this.rainTex.needsUpdate = true;
     U.uRainMapInfo.value.set(ox, oz, 256, 0);
@@ -591,6 +628,10 @@ class World {
   // ---------------------------------------------------------------- distant terrain
   _updateLOD(px, pz, viewDist) {
     if (!Materials.avg.length) return;
+    // BX perf: nothing to do while the camera stays in the same tiles and every tile is built
+    const lk = Math.floor(px / 128) + ',' + Math.floor(pz / 128) + ',' + Math.floor(px / 512) + ',' + Math.floor(pz / 512) + ',' + viewDist + ',' + Q.lodDist + ',' + Q.lodNear;
+    if (lk === this._lodKey && !this.lodPending && !this.lodInflight) return;
+    this._lodKey = lk;
     const levels = [
       { size: 128, cell: 2, k: Math.ceil((viewDist * 16 + Q.lodNear) / 128) },
       { size: 512, cell: 6.4, k: Math.ceil(Q.lodDist / 512) },
@@ -701,11 +742,14 @@ class World {
   }
 }
 const T_EMIT_ANY = (id) => !!BLOCKS[id].emit;
+// BX perf: the voxel vertex layout merged by render regions
+const REGION_ATTR = [['position', Float32Array, 3], ['aNrm', Int8Array, 4], ['aInfo', Uint8Array, 4], ['aLight', Uint8Array, 4], ['aTint', Uint8Array, 4], ['aUv', Float32Array, 2]];
 
 function rayBox(o, d, x0, y0, z0, x1, y1, z1) {
   let tmin = -1e9, tmax = 1e9, nx = 0, ny = 0, nz = 0;
-  const axes = [[o.x, d.x, x0, x1, 0], [o.y, d.y, y0, y1, 1], [o.z, d.z, z0, z1, 2]];
-  for (const [p, v, lo, hi, a] of axes) {
+  // BX perf: the three slabs without building arrays per call
+  for (let a = 0; a < 3; a++) {
+    const p = a === 0 ? o.x : a === 1 ? o.y : o.z, v = a === 0 ? d.x : a === 1 ? d.y : d.z, lo = a === 0 ? x0 : a === 1 ? y0 : z0, hi = a === 0 ? x1 : a === 1 ? y1 : z1;
     if (Math.abs(v) < 1e-9) { if (p < lo || p > hi) return null; continue; }
     let t0 = (lo - p) / v, t1 = (hi - p) / v, s = -1;
     if (t0 > t1) { const t = t0; t0 = t1; t1 = t; s = 1; }

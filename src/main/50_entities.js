@@ -196,7 +196,9 @@ const Entities = {
     while (this.debris.length > this.maxDebris) this.debris.shift();
   },
   updateDebris(dt, world) {
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = V3();
+    // BX perf: scratch objects reused every frame (this ran per shard per axis and made garbage)
+    const S = this._dbS || (this._dbS = { m: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(), s: V3(), probe: V3() });
+    const m = S.m, q = S.q, e = S.e, s = S.s, probe = S.probe;
     let n = 0;
     for (let i = this.debris.length - 1; i >= 0; i--) {
       const d = this.debris[i];
@@ -205,9 +207,10 @@ const Entities = {
       d.v.y -= (d.leafy ? 5 : 17) * dt;
       if (d.leafy) d.v.multiplyScalar(1 - dt * 1.8);
       const half = d.s * 0.4;
-      for (const ax of ['x', 'y', 'z']) {
+      for (let ai = 0; ai < 3; ai++) {
+        const ax = ai === 0 ? 'x' : ai === 1 ? 'y' : 'z';
         const next = d.p[ax] + d.v[ax] * dt;
-        const probe = d.p.clone(); probe[ax] = next + Math.sign(d.v[ax]) * half;
+        probe.copy(d.p); probe[ax] = next + Math.sign(d.v[ax]) * half;
         if (T_SOLID[world.getId(Math.floor(probe.x), Math.floor(probe.y), Math.floor(probe.z))]) {
           d.v[ax] *= -0.34;
           if (ax === 'y') { d.v.x *= 0.72; d.v.z *= 0.72; d.w.multiplyScalar(0.6); if (Math.abs(d.v.y) < 0.5) { d.v.y = 0; d.w.multiplyScalar(0.3); } }

@@ -439,8 +439,8 @@ class Soldier {
 }
 
 // BX perf: instanced soldier drawing. Every visible soldier gets a row in a float texture (12 bone matrices in world
-// space, light, hit and wetness); bodies draw in one instanced call per era and team, guns in one per weapon. So a
-// battle of 32 soldiers costs a handful of draw calls instead of one per soldier per pass.
+// space, light, hit and wetness). One geometry per era holds the bodies of every team, one holds every gun in use;
+// each instance names its part, so all soldiers draw in two calls (bodies, guns) plus one per shadow cascade.
 const _sbSphere = new THREE.Sphere(), _sbM = new THREE.Matrix4(), _sbW = new THREE.Matrix4(), _sbFr = new THREE.Frustum(), _sbPV = new THREE.Matrix4();
 const SoldierBatch = {
   cap: 0, tex: null, data: null, mat: null, shadowMat: null, groups: new Map(), W: 38,
@@ -463,33 +463,52 @@ const SoldierBatch = {
       this.mat.name = 'soldiers'; this.shadowMat.name = 'soldierShadow';
     }
     this.mat.uniforms.uBoneTex.value = this.tex;
-    for (const g of this.groups.values()) this._resize(g);
+    for (const g of this.groups.values()) this._attrs(g);
   },
-  _resize(g) {
+  _attrs(g) {
     const cap = this.cap;
-    if (g.cap === cap) return;
-    g.cap = cap; g.rows = new Float32Array(cap); g.srows = new Float32Array(cap);
+    if (g.cap === cap && g.geo.attributes.iRow) return;
+    const keep = (a) => { const b = new Float32Array(cap); if (a) b.set(a.subarray(0, Math.min(a.length, cap))); return b; };
+    g.cap = cap; g.rows = keep(g.rows); g.parts = keep(g.parts); g.srows = keep(g.srows); g.sparts = keep(g.sparts);
     const shell = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1);
-    g.geo.setAttribute('iRow', new THREE.InstancedBufferAttribute(g.rows, 1)); g.geo.setAttribute('iShell', shell);
-    g.shadowGeo.setAttribute('iRow', new THREE.InstancedBufferAttribute(g.srows, 1)); g.shadowGeo.setAttribute('iShell', shell);
+    g.geo.setAttribute('iRow', new THREE.InstancedBufferAttribute(g.rows, 1)); g.geo.setAttribute('iPart', new THREE.InstancedBufferAttribute(g.parts, 1)); g.geo.setAttribute('iShell', shell);
+    g.shadowGeo.setAttribute('iRow', new THREE.InstancedBufferAttribute(g.srows, 1)); g.shadowGeo.setAttribute('iPart', new THREE.InstancedBufferAttribute(g.sparts, 1)); g.shadowGeo.setAttribute('iShell', shell);
   },
-  _group(kind, key, a, b) {
-    const gk = kind + '|' + key;
+  // the part index of a variant in its group; a new variant rebuilds the group's combined geometry (rare)
+  _part(gk, variant, make) {
     let g = this.groups.get(gk);
-    if (g) return g;
-    const base = SoldierModels.base(kind, a, b);
-    // the colour pass draws soldiers on screen; the shadow pass a second list (within 48 m, also off screen)
-    const mk = () => { const geo = new THREE.InstancedBufferGeometry(); for (const k of Object.keys(base.attributes)) geo.setAttribute(k, base.attributes[k]); geo.setIndex(base.index); geo.instanceCount = 0; return geo; };
-    const geo = mk();
-    g = { geo, shadowGeo: mk(), cap: 0, rows: null, srows: null, n: 0, sn: 0, mesh: null, shadow: null };
-    this._resize(g);
-    g.mesh = new THREE.Mesh(geo, this.mat); g.mesh.frustumCulled = false; g.mesh.matrixAutoUpdate = false;
-    g.shadow = new THREE.Mesh(g.shadowGeo, this.shadowMat); g.shadow.frustumCulled = false; g.shadow.matrixAutoUpdate = false;
-    Pipeline.scenes.gbuf.add(g.mesh);
-    // guns are small: their shadows go to the near cascade only
-    (kind === 'gun' ? Pipeline.scenes.shadowNear : Pipeline.scenes.shadow).add(g.shadow);
-    this.groups.set(gk, g);
-    return g;
+    if (!g) {
+      g = { variants: [], index: new Map(), geo: null, shadowGeo: null, cap: 0, n: 0, sn: 0, mesh: null, shadow: null, gun: gk === 'gun' };
+      this.groups.set(gk, g);
+    }
+    let i = g.index.get(variant);
+    if (i !== undefined) return [g, i];
+    i = g.variants.length; g.variants.push(make()); g.index.set(variant, i);
+    this._rebuild(g);
+    return [g, i];
+  },
+  _rebuild(g) {
+    const names = ['position', 'normal', 'uv', 'aMat', 'aTint', 'aBone'];
+    let nv = 0, ni = 0;
+    for (const v of g.variants) { nv += v.attributes.position.count; ni += v.index.count; }
+    const arrs = names.map((k) => new Float32Array(nv * g.variants[0].attributes[k].itemSize)), part = new Float32Array(nv), idx = new Uint32Array(ni);
+    let ov = 0, oi = 0;
+    g.variants.forEach((v, pi) => {
+      names.forEach((k, a) => arrs[a].set(v.attributes[k].array, ov * v.attributes[k].itemSize));
+      part.fill(pi, ov, ov + v.attributes.position.count);
+      const src = v.index.array; for (let i = 0; i < src.length; i++) idx[oi + i] = src[i] + ov;
+      ov += v.attributes.position.count; oi += src.length;
+    });
+    const mk = () => { const geo = new THREE.InstancedBufferGeometry(); names.forEach((k, a) => geo.setAttribute(k, new THREE.BufferAttribute(arrs[a], g.variants[0].attributes[k].itemSize))); geo.setAttribute('aPart', new THREE.BufferAttribute(part, 1)); geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.instanceCount = 0; return geo; };
+    if (g.geo) { g.geo.dispose(); g.shadowGeo.dispose(); }
+    g.geo = mk(); g.shadowGeo = mk(); g.cap = 0; this._attrs(g);
+    if (!g.mesh) {
+      g.mesh = new THREE.Mesh(g.geo, this.mat); g.mesh.frustumCulled = false; g.mesh.matrixAutoUpdate = false;
+      g.shadow = new THREE.Mesh(g.shadowGeo, this.shadowMat); g.shadow.frustumCulled = false; g.shadow.matrixAutoUpdate = false;
+      Pipeline.scenes.gbuf.add(g.mesh);
+      // guns are small: their shadows go to the near cascade only
+      (g.gun ? Pipeline.scenes.shadowNear : Pipeline.scenes.shadow).add(g.shadow);
+    } else { g.mesh.geometry = g.geo; g.shadow.geometry = g.shadowGeo; }
   },
   draw(list) {
     let n = 0;
@@ -512,23 +531,25 @@ const SoldierBatch = {
       o = (row * W + 36) * 4;
       const L = u.uLight.value; D[o] = L.x; D[o + 1] = L.y; D[o + 2] = L.z; D[o + 3] = L.w;
       D[o + 4] = u.uHit.value; D[o + 5] = u.uWetness.value; D[o + 6] = 0; D[o + 7] = 0;
-      const body = this._group('body', s.bodyKey, s.era, s.team);
-      const gun = s.gunKey && WEAPONS[s.gunKey] ? this._group('gun', s.gunKey, s.gunKey, 0) : null;
-      for (const g of gun ? [body, gun] : [body]) {
-        if (s.mesh.visible) g.rows[g.n++] = row;
-        if (s.shadow.visible) g.srows[g.sn++] = row;
+      const era = s.era, team = s.team;
+      const parts = [this._part('body|' + era, team, () => SoldierModels.base('body', era, team))];
+      if (s.gunKey && WEAPONS[s.gunKey]) { const k = s.gunKey; parts.push(this._part('gun', k, () => SoldierModels.base('gun', k, 0))); }
+      for (const [g, pi] of parts) {
+        if (s.mesh.visible) { g.rows[g.n] = row; g.parts[g.n] = pi; g.n++; }
+        if (s.shadow.visible) { g.srows[g.sn] = row; g.sparts[g.sn] = pi; g.sn++; }
       }
       row++;
     }
     if (row) this.tex.needsUpdate = true;
     for (const g of this.groups.values()) {
+      if (!g.geo) continue;
       g.geo.instanceCount = g.n; g.mesh.visible = g.n > 0;
-      if (g.n) g.geo.attributes.iRow.needsUpdate = true;
+      if (g.n) { g.geo.attributes.iRow.needsUpdate = true; g.geo.attributes.iPart.needsUpdate = true; }
       g.shadowGeo.instanceCount = g.sn; g.shadow.visible = g.sn > 0;
-      if (g.sn) g.shadowGeo.attributes.iRow.needsUpdate = true;
+      if (g.sn) { g.shadowGeo.attributes.iRow.needsUpdate = true; g.shadowGeo.attributes.iPart.needsUpdate = true; }
     }
   },
-  reset() { for (const g of this.groups.values()) { g.mesh.visible = false; g.shadow.visible = false; g.geo.instanceCount = 0; g.shadowGeo.instanceCount = 0; } },
+  reset() { for (const g of this.groups.values()) { if (!g.geo) continue; g.mesh.visible = false; g.shadow.visible = false; g.geo.instanceCount = 0; g.shadowGeo.instanceCount = 0; } },
 };
 
 const Soldiers = {

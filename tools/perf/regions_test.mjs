@@ -13,7 +13,7 @@ export default async ({ page, url, ready, run, check }) => {
         if (c.region) members++; else solo++; }
       return { drawn1, twice, missing, members, solo, regions: [...w.sreg.values()].filter(r => Object.keys(r.kinds).length).length }; }; return 1`);
   const t0 = Date.now();
-  for (;;) { const s = await run(`const w = G.world; return { settled: w.settled, dirty: [...w.sreg.values()].filter(r => r.dirtyT).length }`); if ((s.settled && !s.dirty) || Date.now() - t0 > 240000) { console.log('settle', Math.round((Date.now() - t0) / 1000), JSON.stringify(s)); break; } await sleep(3000); }
+  for (;;) { const s = await run(`const w = G.world; return { settled: w.settled, dirty: [...w.sreg.values()].filter(r => r.dirtyT).length + (w._job ? 1 : 0) }`); if ((s.settled && !s.dirty) || Date.now() - t0 > 240000) { console.log('settle', Math.round((Date.now() - t0) / 1000), JSON.stringify(s)); break; } await sleep(3000); }
   console.log('after settle', JSON.stringify(await run(`return __inv()`)));
   const pick = await run(`const w = G.world; const c = [...w.chunks.values()].find(c => c.region && c.parts.opaque); if (!c) return null; window.__c = c; window.__reg = c.region;
     const x = c.cx * 16 + 8, z = c.cz * 16 + 8, y = w.surfaceY(x, z); window.__ed = [x, y, z, w.getBlock(x, y, z)]; w.setBlock(x, y, z, 0);
