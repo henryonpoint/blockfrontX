@@ -16177,6 +16177,9 @@ VPhys.plane = {
         else if (!ground && c.fw > 0) st.thr = Math.min(1, st.thr + dt * 0.7);
         else if (c.fw < 0) A.pitch = Math.max(A.pitch, 0.25);
         A.yaw = wrapA(A.yaw - c.st * 1.5 * dt);
+        // the aim may lead the nose by at most about 70 degrees: holding A or D used to wind it past 180, and the
+        // plane then turned the short way round, the opposite way to the key
+        { const lead = wrapA(A.yaw - v.yaw); if (Math.abs(lead) > 1.2) A.yaw = wrapA(v.yaw + Math.sign(lead) * 1.2); }
         st.aimYaw = A.yaw; st.aimPitch = A.pitch;
       }
       if (mode === 'ai') { st.aimYaw = c.aimYaw; st.aimPitch = c.aimPitch; }
