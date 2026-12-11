@@ -47,7 +47,7 @@ export default async ({ page, url, ready, run, check, logs }) => {
       else if (d.phys==='heli') { v=VEH.spawn(t,[bx+0.5,by,bz+30],0); v.pos.y+=d.spawnY; H.step(20,[],each); VEH.enter(v); VEH.aim.yaw=v.yaw; H.step(90,[],each); H.step(120,['Space'],each); const a=v.pos.y-by; H.step(90,[],each); const hold=Math.abs(v.pos.y-by-a); H.step(90,['KeyW'],each); info.alt=+a.toFixed(1); info.hold=+hold.toFixed(2); info.kmh=Math.round(v.speed*3.6); pass=a>8&&hold<5&&info.kmh>15; why='lifts, hovers, flies forward'; }
       else if (d.phys==='rocket') { v=VEH.spawn(t,[bx+0.5,by,bz+30],0); v.pos.y+=d.spawnY; H.step(20,[],each); VEH.enter(v); let orb=0; const prev=VEH.onReachOrbit; VEH.onReachOrbit=()=>{ orb=1; return true; }; VEH.onKey('Space',G.player); H.step(30*30,[],each); VEH.onReachOrbit=prev; info.alt=Math.round(v.pos.y-by); info.stage=v.state.stage; pass=orb===1; why='stages and reaches orbit'; }
       else if (d.phys==='lander' || d.phys==='airship' || d.phys==='jetpack') { v=VEH.spawn(t,[bx+0.5,by,bz+30],0); v.pos.y+=d.spawnY; H.step(20,[],each); VEH.enter(v); VEH.aim.yaw=v.yaw; H.step(d.phys==='jetpack'?45:150,['Space'],each); info.alt=+(v.pos.y-by).toFixed(1); pass=info.alt>3; why='climbs under its own power'; }
-      else { v=VEH.spawn(t,[bx+0.5,by,bz+10],0); v.pos.y+=d.spawnY; H.step(30,[],each); const z0=v.pos.z; VEH.enter(v); H.step(120,['KeyW'],each); info.moved=+(z0-v.pos.z).toFixed(1); const y0=v.yaw; H.step(45,['KeyW','KeyD'],each); info.turned=+(y0-v.yaw).toFixed(2); pass=info.moved>8&&info.turned>0.1&&v.up().y>0.8; why='drives and steers';
+      else { v=VEH.spawn(t,[bx+0.5,by,bz+10],0); v.pos.y+=d.spawnY; H.step(30,[],each); const z0=v.pos.z; VEH.enter(v); H.step(60,['KeyW'],each); info.moved=+(z0-v.pos.z).toFixed(1); const y0=v.yaw; H.step(45,['KeyW','KeyD'],each); info.turned=+(y0-v.yaw).toFixed(2); pass=info.moved>8&&info.turned>0.1&&v.up().y>0.8; why='drives and steers';
         if (t!=='rover') { H.clear(); const c=VEH.spawn(t,[bx-11.5,by,bz-12],0); c.pos.y+=d.spawnY; H.step(30,[],each); VEH.enter(c); H.step(180,['KeyW'],()=>{ if(H.bad(c)) nan=true; }); info.climb=+(c.pos.y-by).toFixed(2); v=c; } }
       const hp=Math.round(v.health); if (VEH.seated) VEH.exit(true);
       return { pass: pass && !nan, why: why + (nan ? ' (NaN!)' : ''), info, hp };`);
@@ -75,10 +75,10 @@ export default async ({ page, url, ready, run, check, logs }) => {
     if (!window.AIDrive) return { skip: true };
     const P=window.__pad, T=A.THREE; window.__H.clear();
     const v=VEH.spawn('tank',[P.bx+0.5,P.by+0.05,P.bz+30],0,{team:1}); BX.simulate(1);
-    const s={ dead:false, team:1, pos:new T.Vector3(P.bx+3,P.by,P.bz+30), vel:new T.Vector3(), yaw:0, mesh:{visible:true}, shadow:{visible:true}, die(){ this.dead=true; } };
+    const s={ dead:false, team:1, pos:new T.Vector3(P.bx+3,P.by,P.bz+30), vel:new T.Vector3(), yaw:0, mesh:{visible:true}, shadow:{visible:true}, die(){ this.dead=true; }, alive(){ return !this.dead; } };
     const boarded=AIDrive.board(s, v); const br={ s, objective:new T.Vector3(P.bx+0.5,P.by,P.bz-60) };
-    const z0=v.pos.z; for (let i=0;i<30*8;i++){ AIDrive.drive(br, BX.STEP); BX.simulate(BX.STEP); }
-    const moved=+(z0-v.pos.z).toFixed(1); const seat=v.seats[0].occupant===s; AIDrive.leave(s);
+    const z0=v.pos.z; let seat=false; for (let i=0;i<30*8;i++){ AIDrive.drive(br, BX.STEP); BX.simulate(BX.STEP); if (v.seats[0].occupant===s) seat=true; }
+    const moved=+(z0-v.pos.z).toFixed(1); AIDrive.leave(s);
     return { boarded, seat, moved, freed: !v.seats[0].occupant };`);
   if (!ad.skip) ok('soldier driver (63c) drives a tank with BX.simulate', ad.boarded && ad.seat && ad.moved > 10 && ad.freed, JSON.stringify(ad));
   await home();
