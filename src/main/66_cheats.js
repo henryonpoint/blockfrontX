@@ -60,7 +60,7 @@ const Cheats = {
   net() { return !!(window.NetSync && NetSync.active); },
   allowed() { return !this.net() || !!NetSync.cheatsAllowed; },
   need() { if (this.allowed()) return true; this.say('Cheats are off in this online game. The host can turn them on.', true); return false; },
-  say(t, bad) { if (this.els.out) { this.els.out.textContent = t; this.els.out.style.color = bad ? '#ffb4a8' : '#9fe0b0'; } if (!this.opened && window.UI && UI.toast) UI.toast(t); },
+  say(t, bad) { if (this.els.out) { this.els.out.textContent = t; this.els.out.style.color = bad ? '#ffb4a8' : '#9fe0b0'; } if (!this.opened && typeof UI !== 'undefined' && UI.toast) UI.toast(t); },
   emit(name, arg) { BX.emit('cheat', name, arg); },
 
   // ---------------------------------------------------------------- toggles

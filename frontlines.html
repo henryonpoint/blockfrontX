@@ -11910,7 +11910,8 @@ const Areas = {
     } else if (night < 0.2) this._harborNight = false;
     // ASHLAR's biome titles stay quiet inside the areas, which carry their own names
     // (also near an area border, while the area banner shows, and in battles, so the two titles never overlap)
-    if ((id !== 'heartlands' || this.isMoon || info.w > 0.05 || this._bannerT > 0 || (window.Battle && Battle.active)) && window.UI) { UI.lastBiome = Game.biome; UI.biomePending = 0; if (UI.biomeT > 0 && (this.isMoon || this._bannerT > 0)) UI.biomeT = 0; }
+    // (UI is a module constant: it is never on window, so it must not be tested as window.UI)
+    if ((id !== 'heartlands' || this.isMoon || info.w > 0.05 || this._bannerT > 0 || (window.Battle && Battle.active))) { UI.lastBiome = Game.biome; UI.biomePending = 0; if (UI.biomeT > 0 && (this.isMoon || this._bannerT > 0)) UI.biomeT = 0; }
     this._banner(dt);
   },
   _entered(id, info) {
@@ -23654,7 +23655,7 @@ const Cheats = {
   net() { return !!(window.NetSync && NetSync.active); },
   allowed() { return !this.net() || !!NetSync.cheatsAllowed; },
   need() { if (this.allowed()) return true; this.say('Cheats are off in this online game. The host can turn them on.', true); return false; },
-  say(t, bad) { if (this.els.out) { this.els.out.textContent = t; this.els.out.style.color = bad ? '#ffb4a8' : '#9fe0b0'; } if (!this.opened && window.UI && UI.toast) UI.toast(t); },
+  say(t, bad) { if (this.els.out) { this.els.out.textContent = t; this.els.out.style.color = bad ? '#ffb4a8' : '#9fe0b0'; } if (!this.opened && typeof UI !== 'undefined' && UI.toast) UI.toast(t); },
   emit(name, arg) { BX.emit('cheat', name, arg); },
 
   // ---------------------------------------------------------------- toggles
