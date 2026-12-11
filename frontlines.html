@@ -2260,8 +2260,7 @@ Object.assign(WorldGen.prototype, {
           b.tiers.push({ k: k * step, top: HC.H + fk * 4 });
         }
       } else b.tiers.push({ k: 0, top });
-      const nh = 1 + Math.floor(r() * 2);
-      for (let k = 0; k < nh; k++) b.hollow.add(1 + Math.floor(r() * Math.max(1, Math.min(floors - 2, 8))));
+      if (floors > 3 && r() < 0.7) b.hollow.add(1 + Math.floor(r() * Math.max(1, Math.min(floors - 2, 8))));
       const lt = b.tiers[b.tiers.length - 1], kk = lt.k;
       const tu0 = bu0 + kk, tu1 = bu1 - kk, tv0 = bv0 + kk, tv1 = bv1 - kk, tw = tu1 - tu0, td = tv1 - tv0;
       const cu = Math.floor((tu0 + tu1) / 2), cv = Math.floor((tv0 + tv1) / 2);
@@ -2272,7 +2271,7 @@ Object.assign(WorldGen.prototype, {
       if (crown === 'slant' && tw >= 12) b.roof.push({ t: 'slant', u0: tu0, u1: tu1, v0: tv0, v1: tv1, alongU: r() < 0.5 });
       if (crown === 'heli' && tw >= 18 && td >= 18) b.roof.push({ t: 'heli', u: cu, v: cv });
       if (crown === 'mast') b.roof.push({ t: 'spire', u: cu, v: cv, h: 8 + Math.floor(r() * 10) });
-      if ((crown === 'tank' || crown === 'flat') && tw >= 10 && td >= 10 && r() < 0.8) b.roof.push({ t: 'tank', u: tu0 + 4, v: tv0 + 4, wood: r() < 0.6 });
+      if ((crown === 'tank' || crown === 'flat') && tw >= 10 && td >= 10 && r() < (crown === 'tank' ? 0.4 : 0.15)) b.roof.push({ t: 'tank', u: tu0 + 4, v: tv0 + 4, wood: r() < 0.6 });
       if (crown !== 'slant' && crown !== 'stepped' && tw >= 14 && td >= 12 && r() < 0.6 && !b.roof.some((p) => p.t === 'heli')) b.roof.push({ t: 'box', u0: tu1 - 8, u1: tu1 - 3, v0: tv1 - 7, v1: tv1 - 3, h: 3 + Math.floor(r() * 2) });
       b.top = lt.top + (b.roof.some((p) => p.t === 'stepped') ? Math.min(12, Math.floor(Math.min(tw, td) / 2)) : 0);
       [b.sx, b.sz] = areaToWorld(a, Math.floor((bu0 + bu1) / 2), Math.floor((bv0 + bv1) / 2));
@@ -2359,8 +2358,8 @@ Object.assign(WorldGen.prototype, {
         } else if (tall && ring === 0) id = LADDER;
         else if (tall && ring === 1) id = (lobby || hollow) && dx === 1 && dz === 0 && w >= 1 && w <= 2 ? 0 : B.concrete;
         else if (lobby || hollow || b.style === 'warehouse') {
-          const cu = ((u - b.u0) % 8 + 8) % 8, cv = ((v - b.v0) % 8 + 8) % 8;
-          if (w === 0) id = f > 0 && ((u - b.u0) % 6 + 6) % 6 === 3 && ((v - b.v0) % 6 + 6) % 6 === 3 ? B.lamp : B.concrete;
+          const cu = ((u - b.u0) % 12 + 12) % 12, cv = ((v - b.v0) % 12 + 12) % 12;
+          if (w === 0) id = f > 0 && ((u - b.u0) % 8 + 8) % 8 === 4 && ((v - b.v0) % 8 + 8) % 8 === 4 ? B.lamp : B.concrete;
           else id = cu === 0 && cv === 0 ? B.concrete : 0;
           if (b.style === 'warehouse' && y === t.top) id = B.corrugated;
         } else id = B.concrete;
@@ -2374,7 +2373,7 @@ Object.assign(WorldGen.prototype, {
     return true;
   },
   cityFacade(style, p, w, corner, hollow, top) {
-    const pm = ((p % 3) + 3) % 3;
+    const pm = ((p % 4) + 4) % 4;
     switch (style) {
       case 'glass': return corner ? B.steel_beam : hollow ? B.glass : B.glass_curtain;
       case 'band': return w === 0 || corner ? B.concrete : hollow ? B.glass : B.glass_curtain;
