@@ -17,8 +17,8 @@
 */
 const AREA_BLURBS = {
   heartlands: { era: 'Frontier', blurb: 'Forests, meadows, rivers and caves. Your homestead and the road to everywhere else.' },
-  harbor: { era: 'Modern', blurb: 'A coastal city of glass towers, an elevated highway, a canal and a container port.' },
-  ironcoast: { era: '1944', blurb: 'A long landing beach under bunkered bluffs, hedgerow farmland and a ruined old town.' },
+  harbor: { era: 'Modern', blurb: 'A towering island city: avenues of setback skyscrapers, a great park, suspension bridges, a copper colossus in the bay.' },
+  ironcoast: { era: '1944', blurb: 'The bombed city of Kaltmark: castle hill, cathedral, river bridges, a flak tower, and the landing beach at its edge.' },
   atoll: { era: '1943', blurb: 'Lagoons and reefs, palm motus, a jungle ridge and a fortified island airstrip.' },
   dynasty: { era: 'Ancient', blurb: 'A great river in the desert: a pyramid rising on its ramps, painted temples, a granite quarry.' },
   frostspire: { era: 'Cold War', blurb: 'A snowbound pass, a great concrete dam, a cable car and a fortress on the peak.' },

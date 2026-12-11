@@ -87,22 +87,23 @@ const AREA_SPAWN = { harbor: [-150, -20], ironcoast: [-60, 40], atoll: [-120, 60
 // where a new arrival looks first (area-local u, v): the beach, the city core, the runway, the pyramid, the dam
 // battle sites for Conquest and Team Deathmatch in the big cities (area-local u, v; y is a height above the
 // city's street level when a point stands on a deck, a courtyard or a roof, otherwise the ground is searched).
-// Each site is compact (bases about 75 m from its centre) so it streams in on every preset.
+// Each site is compact (bases within about 72 m of its centre) so it streams in around a player who starts at
+// the centre, even on the Low preset.
 // pts: [name, u, v, dy]; bases: [[u, v, dy], [u, v, dy]]
 const AREA_BATTLE = {
   harbor: [
-    { name: 'Central Park', c: [-410, 56], bases: [[-395, -20], [-440, 130]], pts: [['A', -418, 10], ['B', -410, 56], ['C', -440, 104]] },
-    { name: 'Meridian Plaza', c: [-198, -212], bases: [[-120, -224], [-276, -224]], pts: [['A', -160, -224], ['B', -198, -214], ['C', -240, -224]] },
-    { name: 'Ferry Terminal', c: [190, 8], bases: [[180, -76], [180, 86]], pts: [['A', 200, -40], ['B', 236, 4, 0], ['C', 200, 52]] },
-    { name: 'Stadium', c: [-250, 575], bases: [[-324, 560], [-160, 560]], pts: [['A', -282, 575], ['B', -250, 575], ['C', -218, 575]] },
-    { name: 'South Bridge', c: [96, -420], bases: [[96, -345], [96, -495]], pts: [['A', 96, -380, 9], ['B', 96, -420, 9], ['C', 96, -460, 9]] },
+    { name: 'Central Park', c: [-410, 56], bases: [[-365, 0], [-440, 120]], pts: [['A', -418, 10], ['B', -410, 56], ['C', -440, 100]] },
+    { name: 'Meridian Plaza', c: [-198, -212], bases: [[-140, -224], [-256, -224]], pts: [['A', -160, -224], ['B', -198, -214], ['C', -236, -224]] },
+    { name: 'Ferry Terminal', c: [190, 8], bases: [[180, -66], [180, 78]], pts: [['A', 200, -36], ['B', 236, 4, 0], ['C', 200, 48]] },
+    { name: 'Stadium', c: [-250, 575], bases: [[-322, 560], [-178, 560]], pts: [['A', -282, 575], ['B', -250, 575], ['C', -218, 575]] },
+    { name: 'South Bridge', c: [96, -420], bases: [[96, -350], [96, -490]], pts: [['A', 96, -380, 9], ['B', 96, -420, 9], ['C', 96, -460, 9]] },
   ],
   ironcoast: [
-    { name: 'Market Square', c: [-130, 64], bases: [[-60, 64], [-205, 64]], pts: [['A', -96, 32], ['B', -130, 65], ['C', -160, 96]] },
-    { name: 'Cathedral', c: [-288, -40], bases: [[-286, -112], [-286, 32]], pts: [['A', -286, -84], ['B', -288, -40], ['C', -286, 4]] },
-    { name: 'Castle Hill', c: [-560, 412], bases: [[-635, 380, 31], [-452, 412]], pts: [['A', -590, 385, 31], ['B', -566, 412, 31], ['C', -500, 412]] },
-    { name: 'Station', c: [-120, -390], bases: [[-120, -322], [-120, -560]], pts: [['A', -120, -384], ['B', -120, -440], ['C', -122, -505]] },
-    { name: 'Flak Tower', c: [-540, -360], bases: [[-462, -350], [-620, -350]], pts: [['A', -500, -330], ['B', -540, -420, 40], ['C', -580, -330]] },
+    { name: 'Market Square', c: [-130, 64], bases: [[-64, 64], [-198, 64]], pts: [['A', -96, 32], ['B', -130, 65], ['C', -160, 96]] },
+    { name: 'Cathedral', c: [-288, -40], bases: [[-286, -108], [-286, 28]], pts: [['A', -286, -84], ['B', -288, -40], ['C', -286, 4]] },
+    { name: 'Castle Hill', c: [-560, 400], bases: [[-600, 388, 31], [-490, 412]], pts: [['A', -585, 400, 31], ['B', -566, 412, 31], ['C', -525, 412]] },
+    { name: 'Station', c: [-120, -430], bases: [[-120, -370], [-120, -498]], pts: [['A', -120, -395], ['B', -105, -440], ['C', -150, -486]] },
+    { name: 'Flak Tower', c: [-540, -360], bases: [[-470, -360], [-610, -360]], pts: [['A', -505, -330], ['B', -540, -420, 40], ['C', -575, -330]] },
     { name: 'Beachhead', c: [130, 30], bases: [[198, 30], [60, 30]], pts: [['A', 182, 10], ['B', 160, 30], ['C', 100, 40]] },
   ],
 };
