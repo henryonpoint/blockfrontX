@@ -213,7 +213,7 @@ const Areas = {
       G.tint.set(1, 1, 1.01); G.sat = 0.92; G.contrast = 1.1; G.bloom = 0.01;
       G.expComp = 1; G.lift.set(0, 0, 0);
       const n = U.uNight.value, a = Pipeline.adaptPass.u;
-      a.uMinExp.value = 0.62; a.uMaxExp.value = lerp(0.95, 7, n);
+      a.uMinExp.value = 0.62; a.uMaxExp.value = lerp(0.95, 9, n);
       this._moonExp = true;
     } else if (this._moonExp) {
       const a = Pipeline.adaptPass.u; a.uMinExp.value = 0.05; a.uMaxExp.value = 12.5; this._moonExp = false;
