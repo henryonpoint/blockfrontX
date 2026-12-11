@@ -97,6 +97,9 @@ const NetSync = {
     return [Math.round(xz[0] + Math.cos(a) * r), Math.round(xz[1] + Math.sin(a) * r)];
   },
   async enterMatch(st) {
+    try { await this._enterMatch(st); } catch (e) { Game.starting = false; window.__startErr = String(e.stack || e); console.error('[net] could not enter the match', e); UI.hideBusy && UI.hideBusy(); }
+  },
+  async _enterMatch(st) {
     if (Game.starting) return; Game.starting = true;
     Audio.init();
     this.info = st; this.cheatsAllowed = st.cheats !== false;
@@ -430,6 +433,7 @@ const NetSync = {
     return o;
   },
   onNEED(from, r) {
+    this.stats.needRx = (this.stats.needRx | 0) + 1;
     if (!this.isHost || !this.inMatch) return;
     const peer = NET.peers.get(from); if (!peer) return;
     const inWorld = r.u8();
@@ -437,9 +441,11 @@ const NetSync = {
     const w = new NetW(4096);
     w.json({ seed: NET.room.seed, area: NET.room.area, mode: NET.room.mode, match: NET.room.match, cheats: this.cheatsAllowed, time: Game.time, day: Game.day, weather: Game.weather.kind, hseq: this.hseq, seq: BX.edit.seq, inWorld });
     this.encodeEdits(w);
+    this.stats.stateTx = (this.stats.stateTx | 0) + 1; this.stats.stateBytes = w.n;
     NET.send(NS.STATE, w, { to: from, reliable: true });
   },
   onSTATE(from, r) {
+    this.stats.stateRx = (this.stats.stateRx | 0) + 1;
     if (this.isHost) return;
     const h = r.json(), edits = this.decodeEdits(r);
     h.edits = edits;

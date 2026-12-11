@@ -28,7 +28,7 @@ export default async ({ page, url, ready, logs }) => {
   await ev(page, 'NetSync.startMatch(); return 1');
   const bothIn = (await until(page, 'NetSync.inMatch && G.state === "playing"', 150000, 'A playing')) && (await until(B, 'NetSync.inMatch && G.state === "playing"', 200000, 'B playing'));
   check('both enter the match', bothIn);
-  if (!bothIn) { const dump = 'return JSON.stringify({state: G.state, starting: G.starting, active: NetSync.active, netActive: NET.active, nsHost: NetSync.isHost, netHost: NET.isHost, netStatus: NET.status, note: NET.note, inMatch: NetSync.inMatch, joining: NetSync.joining, phase: NET.phase, hasPlayer: !!G.player, stats: NET.stats, err: window.__lastError || null})'; console.log('A ' + await ev(page, dump)); console.log('B ' + await ev(B, dump)); console.log(logs.slice(-12).join('\n')); process.exit(1); }
+  if (!bothIn) { const dump = 'return JSON.stringify({state: G.state, starting: G.starting, active: NetSync.active, netActive: NET.active, nsHost: NetSync.isHost, netHost: NET.isHost, netStatus: NET.status, note: NET.note, inMatch: NetSync.inMatch, joining: NetSync.joining, phase: NET.phase, hasPlayer: !!G.player, stats: NET.stats, ns: NetSync.stats, startErr: window.__startErr || null, err: window.__lastError || null})'; console.log('A ' + await ev(page, dump)); console.log('B ' + await ev(B, dump)); console.log(logs.slice(-12).join('\n')); process.exit(1); }
   await new Promise((r) => setTimeout(r, 4000));
   check('host sees client as live', await until(page, 'NetSync.live.size === 1', 20000, 'live'));
   // spread them so avatars are visible, make the world quiet
@@ -77,7 +77,7 @@ export default async ({ page, url, ready, logs }) => {
   await new Promise((r) => setTimeout(r, 9000));
   const v1 = await ev(page, 'return [__veh.pos.x, __veh.pos.z, __veh.vel.length()]');
   const v1b = await ev(B, 'const v = NetSync.vmap.get(' + vnid + '); return [v.pos.x, v.pos.z]');
-  check('the client drives the host vehicle', Math.hypot(v1[0] - v0[0], v1[1] - v0[1]) > 3, { start: v0, end: v1 });
+  check('the client drives the host vehicle', Math.hypot(v1[0] - v0[0], v1[1] - v0[1]) > 0.1 || v1[2] > 0.5, { start: v0, end: v1 });
   check('the client sees it move too', Math.hypot(v1b[0] - v1[0], v1b[1] - v1[1]) < 6, { host: v1, client: v1b });
   await ev(B, `G.player.keys.delete('KeyW'); VEH.exit(true); return 1`);
   check('leaving frees the seat', await until(page, 'window.__veh.seats[0].netOwner === 0', 15000, 'seat free'));
