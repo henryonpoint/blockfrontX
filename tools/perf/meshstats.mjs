@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import vm from 'node:vm';
 const [area = 'harbor', R = '13', seedText = 'qa77', cxo = '0', czo = '0'] = process.argv.slice(2);
-const src = fs.readFileSync(new URL('../.checkshared.mjs', import.meta.url), 'utf8');
+const src = fs.readFileSync(process.env.SHARED || new URL('../.checkshared.mjs', import.meta.url), 'utf8');
 const ctx = vm.createContext({ console, Math, performance });
 vm.runInContext(src + '\n;globalThis.__x = { WorldGen, meshChunk, areaSpawn, BLOCKS, B, LAYER, meshLOD: typeof meshLOD !== "undefined" ? meshLOD : null };', ctx);
 const { WorldGen, meshChunk, areaSpawn, BLOCKS, LAYER } = ctx.__x;

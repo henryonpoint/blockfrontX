@@ -276,7 +276,7 @@ function meshChunk(gen, cx, cz, nb, opts) {
     }
   };
 
-  const mergeQ = [], mergeKeys = new Map(), mergeInfo = [];
+  const mergeQ = [];
   const keepRanges = []; let openKeep = -1; // opaque vertex ranges that stay surface geometry (models seen through water)
   const grassDensity = opts.grass !== undefined ? opts.grass : 1;
   const leafCards = opts.leafCards || 6;
@@ -365,10 +365,9 @@ function meshChunk(gen, cx, cz, nb, opts) {
           }
           if (flat) {
             if (!t0) t0 = [q(tr), q(tg), q(tb)];
-            const key = layer + ',' + flags + ',' + edge + ',' + q(l0[0]) + ',' + q(l0[1]) + ',' + q(l0[2]) + ',' + q(l0[3]) + ',' + a0 + ',' + t0[0] + ',' + t0[1] + ',' + t0[2];
-            let kid = mergeKeys.get(key);
-            if (kid === undefined) { kid = mergeInfo.length; mergeKeys.set(key, kid); mergeInfo.push([layer, flags, edge, q(l0[0]), q(l0[1]), q(l0[2]), q(l0[3]), a0, t0[0], t0[1], t0[2]]); }
-            mergeQ.push(f, x, y, z, kid);
+            // two packed numbers describe everything the merged quad must share
+            const ka = layer | (flags << 8) | (edge << 16) | (a0 << 20), kb = (q(l0[0]) | (q(l0[1]) << 8) | (q(l0[2]) << 16)) + q(l0[3]) * 16777216, kc = t0[0] | (t0[1] << 8) | (t0[2] << 16);
+            mergeQ.push(f, x, y, z, ka, kb, kc);
             continue;
           }
         }
@@ -710,8 +709,8 @@ function meshChunk(gen, cx, cz, nb, opts) {
   // BX perf: greedy merge of the queued flat faces, per face direction and plane. Every merged block keeps the
   // exact light, AO, tint, edge mask and texture phase it had as a single quad, so the picture does not change.
   if (mergeQ.length) {
-    const groups = new Map();
-    for (let i = 0; i < mergeQ.length; i += 5) {
+    const ST = 7, groups = new Map();
+    for (let i = 0; i < mergeQ.length; i += ST) {
       const f = mergeQ[i], ni = f < 2 ? 0 : f < 4 ? 1 : 2, p = mergeQ[i + 1 + ni];
       const gk = f * 1024 + p;
       let g = groups.get(gk); if (!g) groups.set(gk, g = []);
@@ -719,6 +718,7 @@ function meshChunk(gen, cx, cz, nb, opts) {
     }
     const dims = [16, H, 16];
     const grid = new Int32Array(16 * Math.max(16, H)).fill(-1);
+    const same = (a, b) => b >= 0 && mergeQ[a + 4] === mergeQ[b + 4] && mergeQ[a + 5] === mergeQ[b + 5] && mergeQ[a + 6] === mergeQ[b + 6];
     for (const [gk, list] of groups) {
       const f = (gk / 1024) | 0, F = FACES[f], p = gk - f * 1024;
       const ni = f < 2 ? 0 : f < 4 ? 1 : 2;
@@ -726,24 +726,27 @@ function meshChunk(gen, cx, cz, nb, opts) {
       const su = F.u[ui], sv = F.v[vi], dU = dims[ui], dV = dims[vi];
       let mnU = 1e9, mxU = -1, mnV = 1e9, mxV = -1;
       for (const i of list) {
-        const pos = [mergeQ[i + 1], mergeQ[i + 2], mergeQ[i + 3]];
-        const iu = su > 0 ? pos[ui] : dU - 1 - pos[ui], iv = sv > 0 ? pos[vi] : dV - 1 - pos[vi];
-        grid[iv * dU + iu] = mergeQ[i + 4];
+        const pu = mergeQ[i + 1 + ui], pv = mergeQ[i + 1 + vi];
+        const iu = su > 0 ? pu : dU - 1 - pu, iv = sv > 0 ? pv : dV - 1 - pv;
+        grid[iv * dU + iu] = i;
         if (iu < mnU) mnU = iu; if (iu > mxU) mxU = iu; if (iv < mnV) mnV = iv; if (iv > mxV) mxV = iv;
       }
       for (let iv = mnV; iv <= mxV; iv++) for (let iu = mnU; iu <= mxU; iu++) {
         const k = grid[iv * dU + iu];
         if (k < 0) continue;
-        let w = 1; while (iu + w <= mxU && grid[iv * dU + iu + w] === k) w++;
+        let w = 1; while (iu + w <= mxU && same(k, grid[iv * dU + iu + w])) w++;
         let h = 1;
-        grow: while (iv + h <= mxV) { for (let j = 0; j < w; j++) if (grid[(iv + h) * dU + iu + j] !== k) break grow; h++; }
+        grow: while (iv + h <= mxV) { for (let j = 0; j < w; j++) if (!same(k, grid[(iv + h) * dU + iu + j])) break grow; h++; }
         for (let jv = 0; jv < h; jv++) grid.fill(-1, (iv + jv) * dU + iu, (iv + jv) * dU + iu + w);
         const o = [0, 0, 0]; o[ni] = p; o[ui] = su > 0 ? iu : dU - 1 - iu; o[vi] = sv > 0 ? iv : dV - 1 - iv;
-        const m = mergeInfo[k];
+        const ka = mergeQ[k + 4], lo = mergeQ[k + 5], tint = mergeQ[k + 6];
+        const layer = ka & 255, flags = (ka >> 8) & 255, edge = (ka >> 16) & 15, ao = (ka >> 20) & 255;
+        const lr = lo & 255, lg = (lo >> 8) & 255, lb = (lo >> 16) & 255, ls = Math.floor(lo / 16777216) & 255;
+        const tr = tint & 255, tg = (tint >> 8) & 255, tb = (tint >> 16) & 255;
         for (let q = 0; q < 4; q++) {
           const c = F.c[q], eu = UVQ[q][0] * (w - 1), ev = UVQ[q][1] * (h - 1);
           opaque.v(o[0] + c[0] + F.u[0] * eu + F.v[0] * ev, o[1] + c[1] + F.u[1] * eu + F.v[1] * ev, o[2] + c[2] + F.u[2] * eu + F.v[2] * ev,
-            F.n[0], F.n[1], F.n[2], 0, f, m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[8], m[9], m[10], m[7], UVQ[q][0] * w, UVQ[q][1] * h);
+            F.n[0], F.n[1], F.n[2], 0, f, layer, flags, edge, lr, lg, lb, ls, tr, tg, tb, ao, UVQ[q][0] * w, UVQ[q][1] * h);
         }
       }
     }

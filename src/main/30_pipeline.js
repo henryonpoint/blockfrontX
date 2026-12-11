@@ -93,7 +93,9 @@ const Pipeline = {
     this.camera.aspect = outW / outH; this.camera.updateProjectionMatrix();
     this.vmCamera.aspect = outW / outH; this.vmCamera.updateProjectionMatrix();
     this._fwdShared.uRes.value.set(w, h);
-    this.dirtyHistory = true; this.shadowAge = 0;
+    // BX perf: the shadow maps do not depend on the screen size (buildShadowTarget resets them when they change), so a
+    // dynamic resolution step no longer redraws all four cascades in the same frame as the reallocation
+    this.dirtyHistory = true;
   },
   buildShadowTarget() {
     const res = Q.shadowRes || 16;
@@ -170,9 +172,14 @@ const Pipeline = {
       if (d2 > 80 * 80) { l.score = 0; continue; }
       const front = dx * fwd.x + dy * fwd.y + dz * fwd.z;
       l.score = (l.power * (l.boost || 1)) / (1 + d2 / 60) * (front < -l.radius ? 0.15 : 1);
-      if (l.score > 0) cand.push(l);
+      if (!(l.score > 0)) continue;
+      // BX perf: keep only the best maxLights in order (insertion), instead of sorting hundreds of lamps every frame
+      const K = Q.maxLights;
+      if (cand.length >= K && l.score <= cand[cand.length - 1].score) continue;
+      let i = cand.length < K ? cand.length : K - 1;
+      while (i > 0 && cand[i - 1].score < l.score) { cand[i] = cand[i - 1]; i--; }
+      cand[i] = l;
     }
-    cand.sort((a, b) => b.score - a.score);
     list = cand;
     const n = Math.min(Q.maxLights, list.length);
     let m = 0;

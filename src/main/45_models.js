@@ -140,8 +140,9 @@ out float vShell; out float vFur; out vec3 vRest;
 #endif
 #ifdef INST_SKIN
 // BX perf: instanced skinning. Each instance reads its world space bone matrices (3 rows each), light and hit/wet
-// from one row of a float texture, so a whole squad draws in one call.
-in float iRow;
+// from one row of a float texture, so a whole squad draws in one call. The geometry holds every variant (bodies of
+// each team, every gun); a vertex whose part is not the instance's part collapses outside the view.
+in float iRow; in float iPart; in float aPart;
 uniform sampler2D uBoneTex;
 out vec4 vSkLight; out vec4 vSkFx;
 mat4 boneM(int b, int row) {
@@ -156,6 +157,9 @@ out vec4 vInstLight;
 out vec3 vWorld; out vec3 vNormal; out vec2 vUv; out vec4 vMat; out vec4 vTint;
 uniform float uTime;
 void main(){
+#ifdef INST_SKIN
+  if (abs(aPart - iPart) > 0.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+#endif
   vec3 p = position; vec3 n = normal;
   vMat = aMat; vTint = aTint; vUv = uv;
 #ifdef SKINNED

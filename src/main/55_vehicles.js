@@ -65,7 +65,11 @@ function solidAt(world, x, y, z) {
   const v = world.getBlock(bx, by, bz), id = v & 255;
   if (!id || !T_SOLID[id] || T_KIND[id] === KIND.cross) return 0;
   const boxes = collisionBoxes(id, v >> 8);
-  if (boxes) { const fx = x - bx, fy = y - by, fz = z - bz; if (!boxes.some((b) => fx >= b[0] && fx <= b[3] && fy >= b[1] && fy <= b[4] && fz >= b[2] && fz <= b[5])) return 0; }
+  if (boxes) { // BX perf: a plain loop (the closure was garbage on every probe)
+    const fx = x - bx, fy = y - by, fz = z - bz; let inside = false;
+    for (let i = 0; i < boxes.length; i++) { const b = boxes[i]; if (fx >= b[0] && fx <= b[3] && fy >= b[1] && fy <= b[4] && fz >= b[2] && fz <= b[5]) { inside = true; break; } }
+    if (!inside) return 0;
+  }
   return id;
 }
 // water surface height at a column near yHint, with the same Gerstner swell the water shader draws (approximate)
@@ -145,6 +149,7 @@ class Vehicle {
       if (built.full) {
         const m = new THREE.Mesh(built.full, VMat.mat); m.userData.full = built.full; m.userData.lod = built.lod || built.full; VMat.bindMesh(m, this.look, off); g.add(m); this.meshes.push(m);
         const sm = new THREE.Mesh(built.lod || built.full, VMat.shadowMat); s.add(sm);
+        if (s !== this.sroot) (this.partShadows || (this.partShadows = [])).push(sm);
       }
       if (built.glass) { const m = new THREE.Mesh(built.glass, VMat.glassMat); VMat.bindMesh(m, this.look); gl.add(m); m.renderOrder = 2; }
     };
@@ -1025,6 +1030,10 @@ const VEH = {
     v.lodFar = d2 > 75 * 75;
     // far away: no shadow caster (the cascade barely shows it) and no small effects (see the phys visuals)
     const shadowOn = d2 < 150 * 150; if (v.sroot.visible !== shadowOn) v.sroot.visible = shadowOn;
+    // BX perf: wheel shadows mostly fall inside the hull's own shadow; they are cast only within 30 m
+    const wheelSh = d2 < 30 * 30; if (v.wheelIM) v.wheelIM[1].visible = wheelSh; if (v.roadIM) v.roadIM[1].visible = wheelSh;
+    // past the far LOD distance (75 m) only the hull casts a shadow; turrets and other moving parts do not
+    if (v.partShadows && v._partShWas !== v.lodFar) { v._partShWas = v.lodFar; for (const m of v.partShadows) m.visible = !v.lodFar; }
     if (v.lodFar !== v._lodWas) { for (const m of v.meshes) m.geometry = v.lodFar ? m.userData.lod : m.userData.full; v._lodWas = v.lodFar; }
     if (v.phys.visual) v.phys.visual(v, dt, world);
     if (v.def.anim) v.def.anim(v, dt);
