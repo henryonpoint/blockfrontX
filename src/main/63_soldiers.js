@@ -175,6 +175,7 @@ class Soldier {
       }
     }
     this.onGround = ground || (this.onGround && this.vel.y <= 0 && !!aabbHits(w, this.pos.x, this.pos.y - 0.04, this.pos.z, hw, 0.04));
+    if (window.VEH && VEH.ships && (VEH.ships.length || this._deck)) VEH.ride(this, dt, hw); // BX: ship decks carry and hold soldiers
     this.speedNow = lerp(this.speedNow, Math.hypot(this.vel.x, this.vel.z), 1 - Math.exp(-dt * 8));
     return wall;
   }

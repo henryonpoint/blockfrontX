@@ -67,18 +67,18 @@ VPhys.wheeled = {
       const a = -s.steer;
       const wf = T.wf.copy(fwd).multiplyScalar(Math.cos(a)).addScaledVector(right, -Math.sin(a));
       const ws = T.ws.copy(right).multiplyScalar(Math.cos(a)).addScaledVector(fwd, Math.sin(a));
-      let hit = vRay(world, mount, down, len), t = hit ? hit.t : 1e9;
+      let hit = vRayG(world, mount, down, len, v), t = hit ? hit.t : 1e9;
       // look a little ahead along the direction of travel: a step there lifts the wheel before its axle arrives
       if (dirS) {
         T.front.copy(mount).addScaledVector(wf, dirS * w.r * 0.75);
-        const hf = vRay(world, T.front, down, len);
+        const hf = vRayG(world, T.front, down, len, v);
         if (hf && hf.t + w.r * 0.34 < t) { t = hf.t + w.r * 0.34; hit = hf; }
       }
       s.prev = s.comp;
       if (!hit || t > len) { s.comp = 0; s.contact = false; s.id = 0; continue; }
       s.contact = true; contacts++;
       s.comp = len - t;
-      s.id = world.getId(hit.x, hit.y, hit.z);
+      s.id = hit.deck ? 0 : world.getId(hit.x, hit.y, hit.z);
       // spring and damper, then a stiff bump stop once the travel is used up
       const kS = st.k[i];
       let N = kS * Math.min(s.comp, d.susp) + st.c[i] * clamp((s.comp - s.prev) / h, -6, 6);
@@ -310,16 +310,16 @@ VPhys.boat = {
     if (sp > 1.5 && v.submerged > 0.02 && !(hl.sub && v.depth > 1.5)) {
       const l = v.look.light;
       const foam = Effects.litColor([0.85, 0.88, 0.9], [l.x, l.y, l.z, l.w]);
-      const k = Math.min(1, sp / 16);
+      const k = Math.min(1, sp / 16), S = Math.max(1, hl.beam / 5);   // big ships throw bigger wakes and bow waves
       const stern = v.toWorld(_v4.set(0, 0, hl.len * 0.48)).clone();
       const wl = waterSurface(world, stern.x, stern.z, stern.y + 1, U.uTime.value);
       if (wl !== null) {
-        for (let i = 0; i < 1 + k * 4; i++) Effects.parts.push({ type: 0, p: V3(stern.x + (Math.random() - 0.5) * hl.beam * 0.5, wl + 0.05, stern.z + (Math.random() - 0.5) * hl.beam * 0.5), v: fwd.clone().multiplyScalar(-sp * 0.15).add(V3((Math.random() - 0.5) * 0.8, 0.3 + k, (Math.random() - 0.5) * 0.8)), s: 0.25 + k * 0.5, grow: 0.9 + k, c: foam, a: 0.55, life: 1.6 + k * 2.4, age: 0, rot: Math.random() * 6, g: 1.4 });
+        for (let i = 0; i < 1 + k * 4; i++) Effects.parts.push({ type: 0, p: V3(stern.x + (Math.random() - 0.5) * hl.beam * 0.5, wl + 0.05, stern.z + (Math.random() - 0.5) * hl.beam * 0.5), v: fwd.clone().multiplyScalar(-sp * 0.15).add(V3((Math.random() - 0.5) * 0.8, 0.3 + k, (Math.random() - 0.5) * 0.8)), s: (0.25 + k * 0.5) * S, grow: 0.9 + k, c: foam, a: 0.55, life: 1.6 + k * 2.4, age: 0, rot: Math.random() * 6, g: 1.4 });
         for (const side of [-1, 1]) {
           const bow = v.toWorld(_v4.set(side * hl.beam * 0.3, 0.2, -hl.len * 0.38)).clone();
-          if (Math.random() < 0.4 + k) Effects.parts.push({ type: 0, p: V3(bow.x, wl + 0.1, bow.z), v: v.right(V3()).multiplyScalar(side * (1 + sp * 0.2)).add(V3(0, 0.6 + k * 2.4, 0)), s: 0.12 + k * 0.25, grow: 0.6, c: foam, a: 0.65, life: 0.6 + k * 0.6, age: 0, rot: Math.random() * 6, g: 7 });
+          if (Math.random() < 0.4 + k) Effects.parts.push({ type: 0, p: V3(bow.x, wl + 0.1, bow.z), v: v.right(V3()).multiplyScalar(side * (1 + sp * 0.2)).add(V3(0, 0.6 + k * 2.4, 0)), s: (0.12 + k * 0.25) * S, grow: 0.6, c: foam, a: 0.65, life: 0.6 + k * 0.6, age: 0, rot: Math.random() * 6, g: 7 });
           // the spreading V trail
-          if (Math.random() < 0.6) { const tail = v.toWorld(_v4.set(side * hl.beam * 0.5, 0.2, hl.len * 0.3)).clone(); Effects.parts.push({ type: 0, p: V3(tail.x, wl + 0.03, tail.z), v: v.right(V3()).multiplyScalar(side * sp * 0.12), s: 0.35 + k * 0.4, grow: 0.5, c: foam, a: 0.35, life: 4 + k * 3, age: 0, rot: Math.random() * 6, g: 0 }); }
+          if (Math.random() < 0.6) { const tail = v.toWorld(_v4.set(side * hl.beam * 0.5, 0.2, hl.len * 0.3)).clone(); Effects.parts.push({ type: 0, p: V3(tail.x, wl + 0.03, tail.z), v: v.right(V3()).multiplyScalar(side * sp * 0.12), s: (0.35 + k * 0.4) * S, grow: 0.5, c: foam, a: 0.35, life: 4 + k * 3, age: 0, rot: Math.random() * 6, g: 0 }); }
         }
       }
     }

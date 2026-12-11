@@ -10,8 +10,8 @@
 const V_ERAS = {
   heartlands: { all: ['jeep', 'truck', 'motorcycle', 'biplane', 'heli', 'balloon', 'speedboat'], battle: ['jeep', 'truck', 'armoredcar'] },
   harbor: { all: ['suv', 'mbt', 'attackheli', 'jet', 'speedboat'], battle: ['suv', 'mbt', 'attackheli'] },
-  ironcoast: { all: ['jeep', 'tank', 'halftrack', 'fighter', 'bomber', 'landingcraft', 'gunboat'], battle: ['jeep', 'tank', 'halftrack'] },
-  atoll: { all: ['jeep', 'tank', 'halftrack', 'fighter', 'divebomber', 'landingcraft', 'gunboat'], battle: ['jeep', 'tank', 'halftrack'] },
+  ironcoast: { all: ['jeep', 'tank', 'halftrack', 'fighter', 'bomber', 'landingcraft', 'gunboat', 'tanklander', 'ptboat', 'destroyer', 'cruiser', 'battleship', 'carrier', 'submarine'], battle: ['jeep', 'tank', 'halftrack'] },
+  atoll: { all: ['jeep', 'tank', 'halftrack', 'fighter', 'divebomber', 'landingcraft', 'gunboat', 'tanklander', 'ptboat', 'destroyer', 'cruiser', 'battleship', 'carrier', 'submarine'], battle: ['jeep', 'tank', 'halftrack'] },
   frostspire: { all: ['snowmobile', 'halftrack', 'earlyjet', 'heli'], battle: ['snowmobile', 'halftrack'] },
   dynasty: { all: ['chariot', 'barge'], battle: ['chariot', 'chariot'] },
   moon: { all: ['rover', 'crawler', 'lander', 'jetpack'], battle: ['rover', 'crawler'] },
