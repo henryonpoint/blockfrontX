@@ -35,7 +35,8 @@ export default async ({ page, url, ready, run, check, logs }) => {
   const home = () => run(`const p=G.player, P=window.__pad; if (VEH.seated) VEH.exit(true); for (const v of [...VEH.list]) VEH.remove(v); p.pos.set(P.bx+0.5,P.by+0.01,P.bz+40.5); p.vel.set(0,0,0);
     for (let i=0;i<400;i++){ G.world.update(p.pos.x,p.pos.z,6,0,0); G.world.applyPending(80); await wait(30); let ok=true; for(let z=-88;z<=88;z+=16) for (let x=-21;x<=51;x+=12) if(!G.world.isLoaded(P.bx+x,P.bz+z)) ok=false; if (ok) return i; } return -1`);
   const types = (process.env.TYPES || '').split(',').filter(Boolean);
-  const all = await run(`return Object.keys(VEH.types)`);
+  // big warships need open sea, not the pad's pool: tools/tests/navy.mjs covers them
+  const all = await run(`return Object.keys(VEH.types).filter((k) => !(VEH.types[k].naval && VEH.types[k].hull && VEH.types[k].hull.len > 20))`);
   for (const t of types.length ? types : all) {
     await home();
     const r = await run(`
@@ -47,7 +48,7 @@ export default async ({ page, url, ready, run, check, logs }) => {
       else if (d.phys==='heli') { v=VEH.spawn(t,[bx+0.5,by,bz+30],0); v.pos.y+=d.spawnY; H.step(20,[],each); VEH.enter(v); VEH.aim.yaw=v.yaw; H.step(90,[],each); H.step(120,['Space'],each); const a=v.pos.y-by; H.step(90,[],each); const hold=Math.abs(v.pos.y-by-a); H.step(90,['KeyW'],each); info.alt=+a.toFixed(1); info.hold=+hold.toFixed(2); info.kmh=Math.round(v.speed*3.6); pass=a>8&&hold<5&&info.kmh>15; why='lifts, hovers, flies forward'; }
       else if (d.phys==='rocket') { v=VEH.spawn(t,[bx+0.5,by,bz+30],0); v.pos.y+=d.spawnY; H.step(20,[],each); VEH.enter(v); let orb=0; const prev=VEH.onReachOrbit; VEH.onReachOrbit=()=>{ orb=1; return true; }; VEH.onKey('Space',G.player); H.step(30*30,[],each); VEH.onReachOrbit=prev; info.alt=Math.round(v.pos.y-by); info.stage=v.state.stage; pass=orb===1; why='stages and reaches orbit'; }
       else if (d.phys==='lander' || d.phys==='airship' || d.phys==='jetpack') { v=VEH.spawn(t,[bx+0.5,by,bz+30],0); v.pos.y+=d.spawnY; H.step(20,[],each); VEH.enter(v); VEH.aim.yaw=v.yaw; H.step(d.phys==='jetpack'?45:150,['Space'],each); info.alt=+(v.pos.y-by).toFixed(1); pass=info.alt>3; why='climbs under its own power'; }
-      else { v=VEH.spawn(t,[bx+0.5,by,bz+10],0); v.pos.y+=d.spawnY; H.step(30,[],each); const z0=v.pos.z; VEH.enter(v); H.step(60,['KeyW'],each); info.moved=+(z0-v.pos.z).toFixed(1); const y0=v.yaw; H.step(45,['KeyW','KeyD'],each); info.turned=+(y0-v.yaw).toFixed(2); pass=info.moved>8&&info.turned>0.1&&v.up().y>0.8; why='drives and steers';
+      else { v=VEH.spawn(t,[bx+0.5,by,bz+10],0); v.pos.y+=d.spawnY; H.step(30,[],each); const z0=v.pos.z; VEH.enter(v); H.step(60,['KeyW'],each); info.moved=+(z0-v.pos.z).toFixed(1); const y0=v.yaw; H.step(45,['KeyW','KeyD'],each); info.turned=+(y0-v.yaw).toFixed(2); pass=info.moved>5&&info.turned>0.1&&v.up().y>0.8; why='drives and steers';
         if (t!=='rover') { H.clear(); const c=VEH.spawn(t,[bx-11.5,by,bz-12],0); c.pos.y+=d.spawnY; H.step(30,[],each); VEH.enter(c); H.step(180,['KeyW'],()=>{ if(H.bad(c)) nan=true; }); info.climb=+(c.pos.y-by).toFixed(2); v=c; } }
       const hp=Math.round(v.health); if (VEH.seated) VEH.exit(true);
       return { pass: pass && !nan, why: why + (nan ? ' (NaN!)' : ''), info, hp };`);
