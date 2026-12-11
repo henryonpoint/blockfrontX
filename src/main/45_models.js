@@ -168,7 +168,7 @@ void main(){
 #ifdef INST_SKIN
   int row = int(iRow + 0.5);
   mat4 m = boneM(int(aBone.x + 0.5), row) * (1.0 - w) + boneM(int(aBone.y + 0.5), row) * w;
-  vSkLight = texelFetch(uBoneTex, ivec2(36, row), 0); vSkFx = texelFetch(uBoneTex, ivec2(37, row), 0);
+  vSkLight = texelFetch(uBoneTex, ivec2(SK_LCOL, row), 0); vSkFx = texelFetch(uBoneTex, ivec2(SK_LCOL + 1, row), 0); // BX: light column after the bones
 #else
   mat4 m = uBones[int(aBone.x + 0.5)] * (1.0 - w) + uBones[int(aBone.y + 0.5)] * w;
 #endif
@@ -333,7 +333,7 @@ function modelUniforms(extra = {}) {
 function makeModelMaterial(opts = {}) {
   const defines = {};
   if (opts.skinned) defines.SKINNED = 1;
-  if (opts.instSkin) defines.INST_SKIN = 1; // BX perf: instanced skinning (needs uBoneTex)
+  if (opts.instSkin) { defines.INST_SKIN = 1; defines.SK_LCOL = opts.skLightCol || 36; } // BX perf: instanced skinning (needs uBoneTex)
   if (opts.viewmodel) defines.VIEWMODEL = 1;
   const u = modelUniforms(opts.skinned ? { uBones: { value: Array.from({ length: 24 }, () => new THREE.Matrix4()) }, uShellLen: { value: 0 } } : {});
   if (opts.viewmodel) u.uObjFlags.value = 3;
@@ -343,6 +343,6 @@ function makeModelMaterial(opts = {}) {
 function makeModelShadowMaterial(opts = {}, shared) {
   const defines = {};
   if (opts.skinned) defines.SKINNED = 1;
-  if (opts.instSkin) defines.INST_SKIN = 1;
+  if (opts.instSkin) { defines.INST_SKIN = 1; defines.SK_LCOL = opts.skLightCol || 36; } // BX:
   return new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: G_MODEL_VERT, fragmentShader: G_MODEL_SHADOW_FRAG, defines, side: THREE.DoubleSide, colorWrite: false, uniforms: Object.assign(uni('uAlbedoArr', 'uExtraArr', 'uTime'), opts.skinned ? { uBones: shared.uBones, uShellLen: shared.uShellLen } : {}, opts.instSkin ? { uBoneTex: shared.uBoneTex } : {}) });
 }

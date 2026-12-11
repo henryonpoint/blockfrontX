@@ -244,11 +244,17 @@ Object.assign(WorldGen.prototype, {
 // ---------------------------------------------------------------- BX: Frostspire grown out: an upland airstrip, a mountain village, a ski run with
 // a chairlift, a frozen lake with fishing huts, a radar summit, a tunnel up into the castle, and an outer ward
 // that turns the fortress into a proper castle.
-AREA_BATTLES.frostspire = [
-  { name: 'The Dam', bases: [[-350, 0], [-200, 66]], points: [[-300, -12], [-262, -34], [-258, 2], [-252, 40], [-238, 62]] },
-  { name: 'The Village', bases: [[-500, -62], [-362, -46]], points: [[-470, -86], [-438, -30], [-430, -58], [-402, -84], [-392, -26]] },
-  { name: 'The Upland Strip', bases: [[-262, 200], [-98, 200]], points: [[-232, 228], [-180, 218], [-180, 196], [-128, 176], [-112, 226]] },
-  { name: 'The Castle', castle: true },
+AREA_BATTLE.frostspire = [
+  { name: 'The Dam', c: [-275, 33], bases: [[-350, 0], [-200, 66]], pts: [['A', -300, -12], ['B', -262, -34], ['C', -258, 2], ['D', -252, 40], ['E', -238, 62]] },
+  { name: 'The Village', c: [-431, -54], bases: [[-500, -62], [-362, -46]], pts: [['A', -470, -86], ['B', -438, -30], ['C', -430, -58], ['D', -402, -84], ['E', -392, -26]] },
+  { name: 'The Upland Strip', c: [-180, 200], bases: [[-262, 200], [-98, 200]], pts: [['A', -232, 228], ['B', -180, 218], ['C', -180, 196], ['D', -128, 176], ['E', -112, 226]] },
+  // the castle: one base inside the outer gate (facing the cable car), the other across the outer ward
+  (() => {
+    const vA = frostValleyV(-246) + 54, g = Math.atan2(-40 - vA, 70 + 246) + Math.PI;
+    const at = (r, d) => [Math.round(FS_FORT.u + Math.cos(g + d) * r), Math.round(FS_FORT.v + Math.sin(g + d) * r)];
+    const P = [at(40, 0.5), at(28, -0.6), at(10, 0), at(28, 2.4), at(42, 3.6)];
+    return { name: 'The Castle', c: [FS_FORT.u, FS_FORT.v], bases: [at(46, 0), at(46, Math.PI)], pts: P.map((q, i) => ['ABCDE'[i], q[0], q[1]]) };
+  })(),
 ];
 function fsLadderMeta(du, dv) { const a = AREA.frostspire; const dx = du * a.dirX - dv * a.dirZ, dz = du * a.dirZ + dv * a.dirX; return ladderMeta(dx, dz); }
 

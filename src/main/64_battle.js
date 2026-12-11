@@ -89,21 +89,22 @@ const Battle = {
     const D = o.distance || 62;
     // lay the front along dry, walkable land: of eight headings, the one with the least water and fewest steep
     // steps between the bases (an ancient battle across the great river never met)
-    const yaw = o.yaw !== undefined ? o.yaw : this._bestAxis(p, D), fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
-    const o0 = p.pos.clone();
+    const lay = !o.noLayout && o.yaw === undefined && window.Areas && Areas.battleLayout ? Areas.battleLayout(p.pos, match) : null; // BX: authored city battle sites
+    const yaw = lay ? lay.yaw : o.yaw !== undefined ? o.yaw : this._bestAxis(p, D), fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    const o0 = lay ? lay.centre : p.pos.clone();
     this.active = true; this.match = match; this.state = 'deploy'; this.time = 0; this.era = era;
     this.cfg = { per, era, D };
     this.teams = { 1: { tickets: 0, kills: 0, deaths: 0, score: 0 }, 2: { tickets: 0, kills: 0, deaths: 0, score: 0 } };
-    this.bases = { 1: this.ground(o0.x - fx * D, o0.z - fz * D), 2: this.ground(o0.x + fx * D, o0.z + fz * D) };
+    this.bases = lay ? { 1: lay.bases[0].y !== null ? V3(lay.bases[0].x, lay.bases[0].y, lay.bases[0].z) : this.ground(lay.bases[0].x, lay.bases[0].z), 2: lay.bases[1].y !== null ? V3(lay.bases[1].x, lay.bases[1].y, lay.bases[1].z) : this.ground(lay.bases[1].x, lay.bases[1].z) } : { 1: this.ground(o0.x - fx * D, o0.z - fz * D), 2: this.ground(o0.x + fx * D, o0.z + fz * D) }; // BX
     this.baseFlags = [this._flag(this.bases[1], 1, true), this._flag(this.bases[2], 2, true)];
     this.points = [];
     if (match === 'conquest') {
-      const n = o.points || (Q.name === 'low' ? 3 : 5);
+      const n = lay ? lay.points.length : o.points || (Q.name === 'low' ? 3 : 5); // BX
       const names = ['A', 'B', 'C', 'D', 'E'];
       for (let i = 0; i < n; i++) {
         const t = n === 1 ? 0 : (i / (n - 1) - 0.5) * 1.15;
         const lat = (i % 2 ? 1 : -1) * (n > 3 ? 18 : 12) * (i === (n - 1) / 2 ? 0 : 1);
-        const pos = this.ground(o0.x + fx * D * t + rx * lat, o0.z + fz * D * t + rz * lat);
+        const lp = lay && lay.points[i], pos = lp ? (lp.pos || this.ground(lp.x, lp.z)) : this.ground(o0.x + fx * D * t + rx * lat, o0.z + fz * D * t + rz * lat); // BX
         const pt = { name: names[i], pos, owner: 0, progress: 0, radius: 7.5, n1: 0, n2: 0, contested: false };
         // the points nearest each base start owned
         if (n >= 3 && i === 0) { pt.owner = 1; pt.progress = 1; } else if (n >= 3 && i === n - 1) { pt.owner = 2; pt.progress = -1; }

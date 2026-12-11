@@ -38,10 +38,10 @@ const AT_FLEET = [
   { kind: 'boat', u: 30, v: -150, hu: 1, hv: 0 },
 ];
 AREA_SPAWN.atoll = [-188, 12];
-AREA_BATTLES.atoll = [
-  { name: 'The Airfield', bases: [[-314, -40], [-160, -36]], points: [[-292, -44], [-252, -82], [-250, -6], [-208, -36], [-182, 8]] },
-  { name: 'The Harbor', bases: [[-82, -216], [-86, -46]], points: [[-96, -186], [-56, -150], [-96, -112], [-52, -96], [-110, -70]] },
-  { name: 'Green Beach', bases: [[-232, -300], [-168, -196]], points: [[-142, -306], [-200, -290], [-120, -250], [-186, -258], [-150, -222]] },
+AREA_BATTLE.atoll = [
+  { name: 'The Airfield', c: [-237, -38], bases: [[-314, -40], [-160, -36]], pts: [['A', -292, -44], ['B', -252, -82], ['C', -250, -6], ['D', -208, -36], ['E', -182, 8]] },
+  { name: 'The Harbor', c: [-84, -131], bases: [[-82, -216], [-86, -46]], pts: [['A', -96, -186], ['B', -56, -150], ['C', -96, -112], ['D', -52, -96], ['E', -110, -70]] },
+  { name: 'Green Beach', c: [-200, -248], bases: [[-232, -300], [-168, -196]], pts: [['A', -142, -306], ['B', -200, -290], ['C', -120, -250], ['D', -186, -258], ['E', -150, -222]] },
 ];
 AREA_LOOK.atoll = [-170, 215];
 
@@ -73,24 +73,6 @@ Object.assign(WorldGen.prototype, {
   // ships for the vehicles: anchor points and the clear lane of an area (only the Atoll has a fleet for now)
   areaFleetAnchors(id) { return id === 'atoll' ? atollFleetAnchors(this.seed) : []; },
   areaSeaLane(id) { return id === 'atoll' ? atollSeaLane(this.seed) : null; },
-  // designed Conquest battle spaces of an area in world coordinates: [{ name, center, bases: [[x, z] x2], points: [[x, z] x5] }]
-  areaBattles(id) {
-    const a = AREA[id], L = AREA_BATTLES[id];
-    if (!a || !L) return [];
-    buildAreas(this.seed);
-    const W = (p) => areaToWorld(a, p[0], p[1]);
-    return L.map((b) => {
-      let bases = b.bases, points = b.points;
-      if (b.castle) {
-        // the castle: a base at the outer gate, the other at the far side of the outer ward
-        const P = this.fsPlan(), ca = Math.cos(P.gAng), sa = Math.sin(P.gAng), at = (r, d) => [FS_FORT.u + Math.cos(P.gAng + d) * r, FS_FORT.v + Math.sin(P.gAng + d) * r];
-        bases = [at(46, 0), at(46, Math.PI)];
-        points = [at(40, 0.5), at(28, -0.6), [FS_FORT.u + ca * 10, FS_FORT.v + sa * 10], at(28, 2.4), at(42, 3.6)];
-      }
-      const ctr = [(bases[0][0] + bases[1][0]) / 2, (bases[0][1] + bases[1][1]) / 2];
-      return { name: b.name, center: W(ctr), bases: bases.map(W), points: points.map(W) };
-    });
-  },
   // ------------------------------------------------------------ terrain
   // signed distance to the coast of the main island and of the small islands (negative on land)
   atLandS(u, v, x, z) {

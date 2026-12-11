@@ -35,7 +35,7 @@ const LAYER_DEFS = [
   ['packed_snow', 3, 2, 0.03, 0.3, 2, 0.2], ['rubble', 2, 2, 0.1, 0.25, 0, 0.5], ['container_red', 1, 3, 0.03, 0.35, 0, 0.0],
   ['container_blue', 1, 3, 0.03, 0.35, 0, 0.0], ['container_green', 1, 3, 0.03, 0.35, 0, 0.0], ['roof_tile', 1, 3, 0.05, 0.45, 0, 0.6],
   ['palm_bark', 1, 3, 0.06, 0.7, 0, 0.6],
-  ['steel_mat', 2, 3, 0.05, 0.25, 0, 0.1], ['red_granite', 3, 2, 0.05, 0.55, 0, 0.2], ['scorched', 2, 2, 0.04, 0.2, 0, 0.8], // BX: areas
+  ['steel_mat', 2, 3, 0.05, 0.25, 0, 0.1], ['red_granite', 3, 2, 0.05, 0.55, 0, 0.2], ['scorched', 2, 2, 0.04, 0.2, 0, 0.8], ['verdigris', 2, 3, 0.03, 0.4, 0, 0.1], // BX: areas
   ['leaf_oak', 1, 3, 0, 0, 1, 0.2], ['leaf_birch', 1, 3, 0, 0, 1, 0.2], ['leaf_pine', 1, 3, 0, 0, 1, 0.2],
   ['leaf_blossom', 1, 3, 0, 0, 1, 0.2], ['leaf_willow', 1, 3, 0, 0, 1, 0.2],
   ['plant_grass', 1, 3, 0, 0, 1, 0.2], ['plant_fern', 1, 3, 0, 0, 1, 0.2], ['flower_red', 1, 3, 0, 0, 1, 0.2],
@@ -172,7 +172,7 @@ defBlock('lane_x', 'Lane Paint (across)', { ...era, tex: ['lane_x', 'concrete', 
 defBlock('paint', 'Road Marking', { ...era, tex: ['paint', 'concrete', 'concrete'], hardness: 1.8, tier: 1, drop: 'asphalt' });
 defBlock('steel_beam', 'Steel Girder', { ...era, tex: 'steel_beam', hardness: 4.5, tier: 2, sound: 'metal' });
 defBlock('glass_curtain', 'Curtain Glass', { ...era, tex: 'glass_curtain', hardness: 0.6, tool: null, sound: 'glass', pane: true });
-defBlock('lit_window', 'Office Window', { ...era, tex: ['concrete', 'concrete', 'lit_window'], hardness: 0.6, tool: null, sound: 'glass', pane: true, emit: [5, 4, 2] });
+defBlock('lit_window', 'Office Window', { ...era, tex: ['concrete', 'concrete', 'lit_window'], hardness: 0.6, tool: null, sound: 'glass', pane: true }); // BX perf: the glow is in the texture; no block light, so facades mesh into large quads
 defBlock('sandbags', 'Sandbags', { ...era, tex: 'sandbags', hardness: 1.6, tool: 'shovel', sound: 'sand' });
 defBlock('corrugated', 'Corrugated Iron', { ...era, tex: 'corrugated', hardness: 1.3, sound: 'metal' });
 defBlock('barbed_wire', 'Barbed Wire', { ...era, kind: 'cross', solid: false, tex: 'barbed_wire', hardness: 0.3, tool: null, sound: 'metal', hazard: 1 });
@@ -199,6 +199,7 @@ defBlock('red_granite', 'Rose Granite', { ...nat, tex: 'red_granite', hardness: 
 defBlock('scorched', 'Scorched Earth', { ...nat, tex: 'scorched', hardness: 0.8, tool: 'shovel', sound: 'gravel', drop: 'dirt' });
 plantDef('papyrus', 'Papyrus', 'papyrus');
 logDef('bamboo', 'Bamboo Cane', 'cactus_side', 'cactus_top'); // BX: Atoll groves (drawn as thin limb tubes)
+defBlock('verdigris', 'Weathered Copper', { ...era, tex: 'verdigris', hardness: 2.6, tier: 1, sound: 'metal' });
 
 const BLOCK_COUNT = BLOCKS.length;
 // fast lookup tables

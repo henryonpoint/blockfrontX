@@ -284,13 +284,12 @@ const DY_AVENUE = { u: -150, v0: -6, v1: 222 };
 const DY_QUEENS = [[-268, 6, 13], [-268, -34, 11]];
 const DY_OASES = [[232, -140, 26], [300, 236, 21], [-410, -250, 18]];
 const DY_BOATS = [[-330, 8], [-190, -9], [60, 10], [262, -11], [395, 9], [470, -8], [-440, -10]];
-// Conquest battle spaces per area, in area-local (u, v): two bases and five control points ordered from the first
-// base to the second (the first and last start owned). Filled by each area's file; read by WorldGen.areaBattles.
-const AREA_BATTLES = {};
-AREA_BATTLES.dynasty = [
-  { name: 'The South Gate', bases: [[-150, 160], [-150, 318]], points: [[-188, 200], [-150, 228], [-112, 262], [-200, 284], [-136, 300]] },
-  { name: 'The Pyramid Plain', bases: [[-390, -60], [-226, -128]], points: [[-350, -20], [-318, -92], [-290, -14], [-262, -66], [-240, -150]] },
-  { name: 'The Temple and the Quay', bases: [[8, 150], [-172, 160]], points: [[-14, 128], [-34, 172], [-64, 150], [-94, 160], [-140, 196]] },
+// Conquest and Team Deathmatch battle sites (AREA_BATTLE in areas.js): two bases and five control points in
+// area-local (u, v), ordered from the first base to the second
+AREA_BATTLE.dynasty = [
+  { name: 'The South Gate', c: [-150, 239], bases: [[-150, 160], [-150, 318]], pts: [['A', -188, 200], ['B', -150, 228], ['C', -112, 262], ['D', -200, 284], ['E', -136, 300]] },
+  { name: 'The Pyramid Plain', c: [-308, -94], bases: [[-390, -60], [-226, -128]], pts: [['A', -350, -20], ['B', -318, -92], ['C', -290, -14], ['D', -262, -66], ['E', -240, -150]] },
+  { name: 'The Temple and the Quay', c: [-82, 155], bases: [[8, 150], [-172, 160]], pts: [['A', -14, 128], ['B', -34, 172], ['C', -64, 150], ['D', -94, 160], ['E', -140, 196]] },
 ];
 AREA_SPAWN.dynasty = [-150, 186];
 

@@ -6,9 +6,9 @@
 const AREA_DEFS = [
   { id: 'heartlands', name: 'The Heartlands', era: 'Frontier', radius: 700, trans: 0, angle: 0, dist: 0,
     weather: 'clear', fog: { density: 1, color: [0.7, 0.8, 0.95] }, grade: { tint: [1, 1, 1], sat: 1, contrast: 1 }, mood: 'calm' },
-  { id: 'harbor', name: 'Harbor City', era: 'Modern', radius: 470, trans: 260, angle: 0.15, dist: 1650,
+  { id: 'harbor', name: 'Harbor City', era: 'Modern', radius: 740, trans: 280, angle: 0.15, dist: 2050,
     weather: 'cloudy', fog: { density: 1.25, color: [0.66, 0.72, 0.8] }, grade: { tint: [0.98, 1.0, 1.04], sat: 0.94, contrast: 1.03 }, mood: 'urban' },
-  { id: 'ironcoast', name: 'Iron Coast, 1944', era: '1944', radius: 470, trans: 260, angle: 1.45, dist: 1700,
+  { id: 'ironcoast', name: 'Iron Coast, 1944', era: '1944', radius: 740, trans: 280, angle: 1.45, dist: 2100,
     weather: 'cloudy', fog: { density: 1.6, color: [0.68, 0.7, 0.72] }, grade: { tint: [1.02, 1.0, 0.95], sat: 0.8, contrast: 1.06 }, mood: 'war' },
   { id: 'atoll', name: 'The Atoll', era: '1943', radius: 640, trans: 300, angle: 2.55, dist: 2150,
     weather: 'clear', fog: { density: 0.8, color: [0.62, 0.78, 0.92] }, grade: { tint: [1.0, 1.01, 0.99], sat: 1.08, contrast: 1.02 }, mood: 'tropic' },
@@ -85,4 +85,27 @@ function areaSpawn(id, seed) {
 // spawn spots in area-local (u, v) coordinates, chosen beside each area's landmarks
 const AREA_SPAWN = { harbor: [-150, -20], ironcoast: [-60, 40], atoll: [-120, 60], dynasty: [-30, 10], frostspire: [-330, 4], moon: [0, -30] };
 // where a new arrival looks first (area-local u, v): the beach, the city core, the runway, the pyramid, the dam
-const AREA_LOOK = { harbor: [-100, -40], ironcoast: [230, 0], atoll: [-284, 40], dynasty: [-170, -65], frostspire: [-256, 0] };
+// battle sites for Conquest and Team Deathmatch in the big cities (area-local u, v; y is a height above the
+// city's street level when a point stands on a deck, a courtyard or a roof, otherwise the ground is searched).
+// Each site is compact (bases within about 72 m of its centre) so it streams in around a player who starts at
+// the centre, even on the Low preset.
+// pts: [name, u, v, dy]; bases: [[u, v, dy], [u, v, dy]]
+const AREA_BATTLE = {
+  harbor: [
+    { name: 'Central Park', c: [-410, 56], bases: [[-365, 0], [-440, 120]], pts: [['A', -418, 10], ['B', -410, 56], ['C', -440, 100]] },
+    { name: 'Meridian Plaza', c: [-198, -212], bases: [[-140, -224], [-256, -224]], pts: [['A', -160, -224], ['B', -198, -214], ['C', -236, -224]] },
+    { name: 'Ferry Terminal', c: [190, 8], bases: [[180, -66], [180, 78]], pts: [['A', 200, -36], ['B', 236, 4, 0], ['C', 200, 48]] },
+    { name: 'Stadium', c: [-250, 575], bases: [[-322, 560], [-178, 560]], pts: [['A', -282, 575], ['B', -250, 575], ['C', -218, 575]] },
+    { name: 'South Bridge', c: [96, -420], bases: [[96, -350], [96, -490]], pts: [['A', 96, -380, 9], ['B', 96, -420, 9], ['C', 96, -460, 9]] },
+  ],
+  ironcoast: [
+    { name: 'Market Square', c: [-130, 64], bases: [[-64, 64], [-198, 64]], pts: [['A', -96, 32], ['B', -130, 65], ['C', -160, 96]] },
+    { name: 'Cathedral', c: [-288, -40], bases: [[-286, -108], [-286, 28]], pts: [['A', -286, -84], ['B', -288, -40], ['C', -286, 4]] },
+    { name: 'Castle Hill', c: [-560, 400], bases: [[-600, 388, 31], [-490, 412]], pts: [['A', -585, 400, 31], ['B', -566, 412, 31], ['C', -525, 412]] },
+    { name: 'Station', c: [-120, -430], bases: [[-120, -370], [-120, -498]], pts: [['A', -120, -395], ['B', -105, -440], ['C', -150, -486]] },
+    { name: 'Flak Tower', c: [-540, -360], bases: [[-470, -360], [-610, -360]], pts: [['A', -505, -330], ['B', -540, -420, 40], ['C', -575, -330]] },
+    { name: 'Beachhead', c: [130, 30], bases: [[198, 30], [60, 30]], pts: [['A', 182, 10], ['B', 160, 30], ['C', 100, 40]] },
+  ],
+};
+const AREA_STREET_Y = { harbor: SEA + 5, ironcoast: SEA + 22 };
+const AREA_LOOK = { harbor: [-198, -280], ironcoast: [-262, -26], atoll: [-284, 40], dynasty: [-170, -65], frostspire: [-256, 0] };
