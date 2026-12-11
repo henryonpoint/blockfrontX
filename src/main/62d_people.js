@@ -44,8 +44,8 @@ const PeopleModels = {
   palette(team, era) {
     const t2 = team === 2;
     const P = {
-      ww2: { coat: t2 ? [0.52, 0.44, 0.3] : [0.33, 0.39, 0.45], trousers: t2 ? [0.45, 0.38, 0.27] : [0.29, 0.34, 0.39], helmet: t2 ? [0.44, 0.4, 0.28] : [0.3, 0.36, 0.34], gear: [0.46, 0.4, 0.27], leather: [0.36, 0.25, 0.16] },
-      modern: { coat: t2 ? [0.6, 0.52, 0.39] : [0.35, 0.4, 0.35], trousers: t2 ? [0.54, 0.47, 0.35] : [0.32, 0.37, 0.32], helmet: t2 ? [0.52, 0.46, 0.34] : [0.31, 0.35, 0.31], gear: t2 ? [0.5, 0.45, 0.34] : [0.29, 0.32, 0.28], leather: [0.3, 0.26, 0.2] },
+      ww2: { coat: t2 ? [0.62, 0.53, 0.37] : [0.43, 0.5, 0.57], trousers: t2 ? [0.54, 0.46, 0.33] : [0.37, 0.43, 0.5], helmet: t2 ? [0.5, 0.46, 0.33] : [0.36, 0.43, 0.41], gear: [0.46, 0.4, 0.27], leather: [0.36, 0.25, 0.16] },
+      modern: { coat: t2 ? [0.68, 0.6, 0.45] : [0.45, 0.5, 0.43], trousers: t2 ? [0.62, 0.54, 0.41] : [0.41, 0.46, 0.4], helmet: t2 ? [0.52, 0.46, 0.34] : [0.31, 0.35, 0.31], gear: t2 ? [0.5, 0.45, 0.34] : [0.29, 0.32, 0.28], leather: [0.3, 0.26, 0.2] },
       ancient: { coat: t2 ? [0.74, 0.42, 0.22] : [0.82, 0.78, 0.66], trousers: t2 ? [0.58, 0.32, 0.17] : [0.66, 0.63, 0.55], helmet: [0.86, 0.6, 0.34], gear: [0.6, 0.42, 0.25], leather: [0.5, 0.34, 0.2] },
       moon: { coat: [0.9, 0.9, 0.88], trousers: [0.86, 0.86, 0.84], helmet: [0.93, 0.93, 0.91], gear: [0.32, 0.34, 0.37], leather: [0.3, 0.32, 0.35] },
       civ: { coat: [0.6, 0.5, 0.4], trousers: [0.3, 0.32, 0.4], helmet: [0.5, 0.4, 0.3], gear: [0.4, 0.3, 0.2], leather: [0.35, 0.24, 0.15] },
@@ -62,7 +62,7 @@ const PeopleModels = {
   build(era, team, variant, lod) {
     const mb = new ModelBuilder(), I = PB, M = GK.M, P = this.palette(team, era);
     const r = mulberry32(BX.hash(variant * 97 + 13, team * 7 + 3, era.length));
-    const seg = lod ? 7 : 12, su = lod ? 8 : 14, sv = lod ? 6 : 10;
+    const seg = lod ? 6 : 12, su = lod ? 7 : 14, sv = lod ? 5 : 10;
     const moon = era === 'moon', ancient = era === 'ancient', modern = era === 'modern', ww2 = era === 'ww2', civ = era === 'civ';
     if (civ) { const C = [[0.72, 0.62, 0.48], [0.42, 0.5, 0.62], [0.62, 0.34, 0.3], [0.86, 0.84, 0.78]], T = [[0.26, 0.28, 0.36], [0.4, 0.34, 0.26], [0.22, 0.22, 0.24], [0.46, 0.42, 0.34]]; P.coat = C[variant % 4]; P.trousers = T[(variant + 1) % 4]; }
     // individual looks: skin, hair, build
@@ -113,7 +113,7 @@ const PeopleModels = {
     for (const s of [1, -1]) L.blob(mb, [s * 0.19 * broad, 1.43, 0], [0.075 * bulk, 0.068 * bulk, 0.08 * bulk], Object.assign(ancient ? cloth(P.coat, I.chest) : coat(I.chest), { bone: I.chest, bone2: s > 0 ? I.uaL : I.uaR, weight: () => 0.45 }), 2.4, su, sv);
     // neck and head
     L.limb(mb, [[0, 1.47, 0.0], [0, 1.54, 0.01], [0, 1.6, 0.012]], [0.055, 0.05, 0.05], [I.chest, I.neck, I.head], moon ? suit(I.neck) : skin(I.neck), seg);
-    this.head(mb, era, team, variant, r, { skin, hair, cloth, leath, metal, P, su, sv, skinC, hairC });
+    this.head(mb, era, team, variant, r, { skin, hair, cloth, leath, metal, P, su, sv, skinC, hairC, lod });
     // ---- arms: shoulder, elbow, wrist with blended joints; mittened hands
     for (const s of [1, -1]) {
       const ua = s > 0 ? I.uaL : I.uaR, fa = s > 0 ? I.faL : I.faR, hd = s > 0 ? I.hdL : I.hdR;
@@ -136,9 +136,9 @@ const PeopleModels = {
       mb.tube([[hx - s * 0.006, 0.915, 0.03], [hx - s * 0.014, 0.88, 0.05], [hx - s * 0.016, 0.855, 0.052]], [0.012 * bulk, 0.011 * bulk, 0.009 * bulk], 7, handO);
     }
     // insignia on the left shoulder
-    if (team) SoldierModels.insignia(mb, team, [0.205 * broad + 0.064 * bulk, 1.38, 0], I.uaL, 1, moon ? 1.2 : 1);
+    if (team && !lod) SoldierModels.insignia(mb, team, [0.205 * broad + 0.064 * bulk, 1.38, 0], I.uaL, 1, moon ? 1.2 : 1);
     // ---- era kit
-    if (ww2 || modern) this.webbing(mb, era, team, variant, r, { cloth, leath, metal, P, su, sv, bulk });
+    if (ww2 || modern) this.webbing(mb, era, team, variant, r, { cloth, leath, metal, P, su, sv, bulk, lod });
     else if (ancient) {
       L.blob(mb, [0, 1.24, 0.01], [0.175 * broad, 0.16, 0.125], leath([0.6, 0.42, 0.25], I.chest), 2.6, su, sv);
       for (let i = 0; i < 6; i++) for (const s of [1, -1]) mb.ellipsoid([s * 0.05 * (i % 3 + 0.6), 1.14 + Math.floor(i / 3) * 0.14, 0.135], [0.011, 0.011, 0.006], 6, 4, Object.assign({}, M.bronze, { bone: I.chest }));
@@ -180,13 +180,14 @@ const PeopleModels = {
     for (const s of [1, -1]) L.blob(mb, [s * 0.098, 1.665, -0.005], [0.012, 0.026, 0.02], skin(I.head), 2.2, 8, 6);
     // eyes, brows, nose, mouth: simple shapes, readable at a distance, kept small so they never stare
     const eyeY = 1.682, eyeZ = 0.1;
-    for (const s of [1, -1]) {
+    if (C.lod) { for (const s of [1, -1]) mb.ellipsoid([s * 0.037, eyeY, eyeZ + 0.002], [0.014, 0.009, 0.005], 6, 4, { color: [0.15, 0.12, 0.1], rough: 0.3, metal: 0, bone: I.head }); }
+    else for (const s of [1, -1]) {
       mb.ellipsoid([s * 0.037, eyeY, eyeZ], [0.016, 0.01, 0.006], 10, 6, { color: [0.86, 0.84, 0.8], rough: 0.3, metal: 0, bone: I.head });
       mb.ellipsoid([s * 0.035, eyeY - 0.001, eyeZ + 0.004], [0.0075, 0.0085, 0.004], 8, 6, { color: [0.12 + r() * 0.15, 0.09 + r() * 0.1, 0.06], rough: 0.15, metal: 0, bone: I.head });
       mb.box([s * 0.038, eyeY + 0.021, eyeZ + 0.004], [0.021, 0.0045, 0.006], hair(I.head), [[1, 0, 0], [0, Math.cos(s * 0.15), Math.sin(s * 0.15)], [0, -Math.sin(s * 0.15), Math.cos(s * 0.15)]]);
       L.blob(mb, [s * 0.05, 1.645, 0.09], [0.022, 0.016, 0.012], Object.assign(skin(I.head), { color: C.skinC.map((v, i) => v * (i === 0 ? 1.0 : 0.94)) }), 2, 8, 6);
     }
-    mb.tube([[0, 1.687, 0.104], [0, 1.655, 0.123 * nose], [0, 1.645, 0.118 * nose]], [0.009, 0.015, 0.013], 8, skin(I.head));
+    mb.tube([[0, 1.687, 0.104], [0, 1.655, 0.123 * nose], [0, 1.645, 0.118 * nose]], [0.009, 0.015, 0.013], C.lod ? 5 : 8, skin(I.head));
     mb.box([0, 1.613, 0.104], [0.021, 0.0035, 0.004], { color: C.skinC.map((v) => v * 0.62), rough: 0.6, metal: 0, bone: I.head });
     const fh = (variant + team) % 4;
     if (fh === 1) mb.box([0, 1.627, 0.106], [0.026, 0.006, 0.006], hair(I.head));
@@ -203,7 +204,7 @@ const PeopleModels = {
       else mb.tube([[0, 1.715, 0.0], [0, 1.728, 0.0]], [0.19, 0.17], su + 4, { layer: LAYER.iron, colorFn: chip, rough: 0.55, metal: 0.3, uvScale: 3, bone: I.head }, 0.95);
       L.ring(mb, [0, deep ? 1.72 : 1.745, 0], deep ? 0.146 : 0.142, 0.014, cloth(P.band, I.head, { emissive: 0.06 }), 1.05, su + 4);
       for (const s of [1, -1]) mb.box([s * 0.096, 1.6, 0.03], [0.004, 0.08, 0.008], leath([0.3, 0.22, 0.14], I.head));
-      SoldierModels.insignia(mb, team, [0, 1.76, 0.15], I.head, 0, 0.5);
+      if (!C.lod) SoldierModels.insignia(mb, team, [0, 1.76, 0.15], I.head, 0, 0.5);
     } else if (era === 'modern') {
       mb.ellipsoid([0, 1.72, -0.005], [0.138, 0.11, 0.15], su + 4, sv, { layer: LAYER.leather, color: P.helmet, rough: 0.7, metal: 0, uvScale: 4, bone: I.head }, (d) => (d[1] < -0.15 ? 0.35 : 1));
       for (const s of [1, -1]) mb.box([s * 0.135, 1.7, 0.0], [0.012, 0.016, 0.055], metal([0.2, 0.2, 0.2], I.head));
@@ -251,7 +252,7 @@ const PeopleModels = {
         L.blob(mb, [s * 0.065, 1.32, 0.112], [0.04, 0.042, 0.012], cloth(P.coat.map((v) => v * 0.95), I.chest), 3, 8, 6);
         mb.box([s * 0.065, 1.355, 0.124], [0.042, 0.012, 0.006], cloth(P.coat.map((v) => v * 0.9), I.chest));
       }
-      for (let i = 0; i < 4; i++) mb.ellipsoid([0, 1.42 - i * 0.11, 0.12], [0.006, 0.006, 0.004], 5, 3, metal([0.5, 0.45, 0.32], I.chest));
+      if (!C.lod) for (let i = 0; i < 4; i++) mb.ellipsoid([0, 1.42 - i * 0.11, 0.12], [0.006, 0.006, 0.004], 5, 3, metal([0.5, 0.45, 0.32], I.chest));
       L.blob(mb, [0, 1.22, -0.16], [0.14, 0.14, 0.05], cloth(P.gear.map((v) => v * 0.85), I.chest), 3, su, sv);
       if (variant % 2 === 0) mb.tube([[-0.15, 1.39, -0.17], [0.15, 1.39, -0.17]], [0.038, 0.038], 10, cloth(team === 2 ? [0.4, 0.35, 0.26] : [0.32, 0.34, 0.3], I.chest));
       L.ring(mb, [0, 1.47, 0.0], 0.075, 0.02, cloth(P.coat.map((v) => v * 0.92), I.chest), 1.35);

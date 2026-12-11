@@ -26,7 +26,7 @@ export default async ({ page, url, ready, run, shot, check, logs }) => {
     await run(PAD); await measure(page, run, 'OLD');
   }
   await startCreative({ page, url, ready }, q);
-  await run(PAD); await measure(page, run, 'NEW');
+  await run(PAD); if (process.env.MEASURE) await measure(page, run, 'NEW');
   await check();
   // clear the army, set up the showcase
   await run(`for (const s of [...A.Soldiers.list]) A.Soldiers.remove(s);
@@ -45,7 +45,10 @@ export default async ({ page, url, ready, run, shot, check, logs }) => {
     return A.Soldiers.list.length`);
   console.log('verts', JSON.stringify(await run(`const P = window.PeopleModels; return { ww2: P.body('ww2', 1, 0, 0).attributes.position.count, ww2lod: P.body('ww2', 1, 0, 1).attributes.position.count, modern: P.body('modern', 2, 1, 0).attributes.position.count, tris0: P.body('ww2', 1, 0, 0).index.count / 3, tris1: P.body('ww2', 1, 0, 1).index.count / 3, gun: P.gun('talbot').index.count / 3 }`)));
   const cam = (x, y, z, yaw, pitch) => run(`const p = G.player, {bx, by, bz} = window.__pad; p.flying = true; p.vel.set(0, 0, 0); p.pos.set(bx + ${x}, by + ${y}, bz + ${z}); p.yaw = ${yaw}; p.pitch = ${pitch}; return 1`);
-  await cam(0, 0, 1.2, 0, -0.12); await page.waitForTimeout(9000); await shot('p_close');
+  await cam(-3, 0, -0.3, 0, -0.1); await page.waitForTimeout(9000); await shot('p_face');
+  await cam(1.5, 0, -1.7, 0, -0.08); await page.waitForTimeout(4000); await shot('p_aimer');
+  await cam(3.5, 0, -0.6, 0, -0.15); await page.waitForTimeout(4000); await shot('p_reload');
+  await cam(0, 0, 1.2, 0, -0.12); await page.waitForTimeout(4000); await shot('p_close');
   await cam(-5.5, 0.2, 0.5, -0.75, -0.14); await page.waitForTimeout(5000); await shot('p_side');
   await cam(0, 0.6, 9, 0, -0.08); await page.waitForTimeout(5000); await shot('p_mid');
   await cam(0, 1.5, 28, 0, -0.05); await page.waitForTimeout(5000); await shot('p_far');

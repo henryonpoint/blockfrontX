@@ -333,10 +333,10 @@ const SoldierBatch = {
       o = (row * W + PB_N * 3) * 4;
       const L = u.uLight.value; D[o] = L.x; D[o + 1] = L.y; D[o + 2] = L.z; D[o + 3] = L.w;
       D[o + 4] = u.uHit.value; D[o + 5] = u.uWetness.value; D[o + 6] = 0; D[o + 7] = 0;
-      // one batch per era, team and level of detail (the variants are parts of it); shadows always use the light
-      // detail level; all guns share one batch
+      // near (full detail) figures batch per variant so no instance pays for another's vertices; far ones batch per era
+      // and team with the variants as parts; shadows always use the light detail level; all guns share one batch
       const era = s.bodyEra || s.era, team = s.team, v = s.variant || 0, lod = s.lod || 0;
-      if (s.mesh.visible) { const pi = this._part('body|' + era + '|' + team + '|' + lod, v, () => PeopleModels.body(era, team, v, lod)), g = this._pg; g.rows[g.n] = row; g.parts[g.n] = pi; g.n++; }
+      if (s.mesh.visible) { const pi = this._part('body|' + era + '|' + team + '|' + lod + (lod ? '' : '|' + v), v, () => PeopleModels.body(era, team, v, lod)), g = this._pg; g.rows[g.n] = row; g.parts[g.n] = pi; g.n++; }
       if (s.shadow.visible) { const pi = this._part('body|' + era + '|' + team + '|1', v, () => PeopleModels.body(era, team, v, 1)), g = this._pg; g.srows[g.sn] = row; g.sparts[g.sn] = pi; g.sn++; }
       if (s.gunKey && WEAPONS[s.gunKey] && !s.civilian) {
         const k = s.gunKey, pi = this._part('gun', k, () => PeopleModels.gun(k)), g = this._pg;
