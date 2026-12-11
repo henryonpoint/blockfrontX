@@ -241,7 +241,7 @@ const Areas = {
     const t = this._bannerT, a = t <= 0 ? 0 : Math.min(1, (5.2 - t) / 0.9, t / 1.4);
     const hide = Game.state !== 'playing' && Game.state !== 'screen';
     // in a battle the score and build panels own the top of the screen: the banner sits lower
-    const top = window.Battle && Battle.active ? '30%' : '12%';
+    const top = window.Battle && Battle.active ? 'max(30%, 215px)' : '12%';
     if (top !== this._bannerTop) { this._bannerTop = top; this.bannerEl.style.top = top; }
     const op = hide ? '0' : a.toFixed(3);
     if (op === this._bannerOp) return; // nothing to restyle while the banner is hidden or still
