@@ -8,6 +8,8 @@ export default async ({ page, url, ready, run, shot, check, logs }) => {
   const stat = `const S = A.Soldiers, Bt = A.Battle; const alive = (t) => S.list.filter(s => s.team === t && !s.dead).length;
     return { area: Areas.current(), era: Bt.era, st: Bt.state, a: [alive(1), alive(2)], civ: S.list.filter(s=>s.civilian).length, tk: Bt.teams ? [Bt.teams[1].tickets, Bt.teams[2].tickets, Bt.teams[1].kills, Bt.teams[2].kills] : null, veh: VEH.list.map(v => v.type + (v.dead ? 'X' : '')).join(','), nan: S.list.some(s => !isFinite(s.pos.x + s.pos.y + s.pos.z + s.yaw)) || VEH.list.some(v => !isFinite(v.pos.x + v.pos.y + v.pos.z)), parts: A.Effects.parts.length, proj: A.Ballistics.active.length, err: window.__lastError ? String(window.__lastError).slice(0, 400) : null, stats: __stats() };`;
   console.log('start', JSON.stringify(await run(stat)));
+  await shot('q4_' + tag + '_spawnview');
+  console.log('spawn open', await run(`const p = G.player, w = G.world; let sky = true; for (let k = 2; k < 18; k++) if (A.BLOCKS[w.getId(Math.floor(p.pos.x), Math.floor(p.pos.y) + k, Math.floor(p.pos.z))].solid) sky = false; return JSON.stringify({ pos: p.pos.toArray().map(v => +v.toFixed(1)), sky })`));
   if (match !== 'sandbox') {
     for (let i = 0; i < 3; i++) { console.log('sim', JSON.stringify(await run(`BX.simulate(8); ` + stat))); await check(); }
     // camera behind a friendly squad looking at the fight
