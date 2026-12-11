@@ -54,6 +54,7 @@ function lodTree(gen, gx, gz, fine) {
   if (fine) return gen.treeAt(gx, gz);
   const seed = gen.seed;
   const tx = gx * 5 + Math.floor(rand01(gx, 21, gz, seed) * 4), tz = gz * 5 + Math.floor(rand01(gx, 22, gz, seed) * 4);
+  if (gen.noTreeAt && gen.noTreeAt(tx, tz)) return null; // BX: runways and their approaches stay clear
   const r = rand01(gx, 23, gz, seed), r2 = rand01(gx, 24, gz, seed);
   const c = gen.column(tx, tz, {});
   if (c.village > 0.25) return null;
