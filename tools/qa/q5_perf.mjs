@@ -4,8 +4,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export default async ({ page, url, ready, run, shot, check, logs }) => {
   const preset = process.env.PRESET || 'high', area = process.env.AREA || 'harbor', match = process.env.MATCH || 'conquest';
   await page.goto(url(`test=1&preset=${preset}&play=survival&seed=qa77&area=${area}&match=${match}`).replace('frontlines.html', process.env.FILE || 'frontlines.html')); await ready();
-  await page.waitForFunction(() => window.__ashlar.Game.state === 'playing' && window.__ashlar.Game.world.missing < 10, null, { timeout: 300000 });
-  await sleep(4000);
+  await page.waitForFunction(() => window.__ashlar.Game.state === 'playing' && window.__ashlar.Game.player, null, { timeout: 300000 });
+  await sleep(+(process.env.SETTLE || 70000)); // high preset in software never finishes the full radius; give it a fixed time
   // wrap the frame pieces with timers
   await run(`const T = window.__perfT = {}; const add = (k, v) => { T[k] = (T[k] || 0) + v; };
     const wrap = (o, m, k) => { const f = o[m]; if (!f || f.__w) return; const g = function (...a) { const t0 = performance.now(); try { return f.apply(this, a); } finally { add(k, performance.now() - t0); } }; g.__w = 1; o[m] = g; };
@@ -21,10 +21,10 @@ export default async ({ page, url, ready, run, shot, check, logs }) => {
       return { frames: n, calls: avg(0), callsMax: mx(0), tris: avg(1), trisMax: mx(1), soldiers: A.Soldiers ? A.Soldiers.list.length : 0, veh: window.VEH ? VEH.list.length : 0, chunks: G.world.chunks.size, lights: G.lights.length, parts: A.Effects.parts.length, msPerFrame: out, stats: __stats() }`);
     console.log(label, JSON.stringify(r));
   };
-  await sample('battle');
+  await sample('battle', 15000);
   await run(`Battle.stop(); return 1`); await sleep(3000);
-  await sample('after stop (plain world, same view)');
+  await sample('after stop (plain world, same view)', 12000);
   await run(`G.time = 22.3; return 1`); await sleep(4000);
-  await sample('plain world at night', 12000);
+  await sample('plain world at night', 10000);
   await check();
 };
