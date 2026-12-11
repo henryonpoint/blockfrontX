@@ -12,7 +12,7 @@ export default async ({ page, url, ready, run, shot, check, logs }) => {
     await sleep(25000);
     for (const t of (process.env.TYPES || 'jet,bomber,biplane,heli,attackheli,tank,mbt').split(',')) {
       console.log(t, await run(`if (VEH.seated) VEH.exit(true); const r = VEH.spawnNear('${t}', { enter: true }); VEH.camMode = 'cockpit'; return r.msg + ' seated ' + !!VEH.seated`));
-      await sleep(7000); await shot('q17_cockpit_' + t);
+      await sleep(7000); console.log('  after 7 s', await run(`const v = VEH.seated && VEH.seated.v; return v ? 'alt over ground ' + (v.pos.y - G.world.surfaceY(Math.floor(v.pos.x), Math.floor(v.pos.z))).toFixed(1) + ' hp ' + Math.round(v.health) : 'not seated'`)); await shot('q17_cockpit_' + t);
       await run(`const v = VEH.seated && VEH.seated.v; if (VEH.seated) VEH.exit(true); if (v) VEH.remove(v); return 1`);
     }
   } else {
