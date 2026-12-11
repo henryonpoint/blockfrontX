@@ -63,10 +63,12 @@ const Battle = {
       if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
       if (!w.isLoaded(bx + dx, bz + dz)) continue;
       const X = bx + dx, Z = bz + dz;
-      for (let y = Math.min(WORLD_H - 4, w.gen.topSolid(X, Z) + 3); y > SEA; y--) {
+      // stand within a few blocks of the natural ground (streets and plazas can sit above it), never on a roof
+      const top = w.gen.topSolid(X, Z);
+      for (let y = Math.max(SEA + 1, top - 3); y <= Math.min(WORLD_H - 20, top + 7); y++) {
         const below = w.getId(X, y - 1, Z);
-        if (!T_SOLID[below]) continue;
-        if (T_KIND[below] !== KIND.leaves && !solid(X, y, Z) && !solid(X, y + 1, Z)) { const s = V3(X + 0.5, y, Z + 0.5); if (open(s)) return s; }
+        if (!T_SOLID[below] || T_KIND[below] === KIND.leaves || solid(X, y, Z) || solid(X, y + 1, Z)) continue;
+        const s = V3(X + 0.5, y, Z + 0.5); if (open(s)) return s;
         break;
       }
     }
