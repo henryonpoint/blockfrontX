@@ -175,3 +175,11 @@ Object.assign(WorldGen.prototype, {
     if (Math.abs(dx) + Math.abs(dz) === 1) set(S.y + 2, B.oak_planks);
   },
 });
+// the Heartlands is not in the area list the dispatcher walks, so the gateways hook in after the other areas
+{
+  const placeAreas0 = WorldGen.prototype.placeAreas;
+  WorldGen.prototype.placeAreas = function (blocks, cx, cz, cols) {
+    placeAreas0.call(this, blocks, cx, cz, cols);
+    if (!(this.features && this.features.world === 'moon')) this.stamp_heartlands(null, blocks, cx * 16, cz * 16, cols);
+  };
+}

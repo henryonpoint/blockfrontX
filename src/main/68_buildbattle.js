@@ -132,7 +132,7 @@ const BuildBattle = {
   _battle() {
     this.phase = 'battle';
     const p = Game.player;
-    if (p) { p.mode = 'survival'; Game.mode = 'survival'; p.flying = false; }
+    if (p) { p.mode = 'survival'; Game.mode = 'survival'; p.flying = false; for (let i = 0; i < 9; i++) p.inventory.slots[i] = null; p.inventory.version++; }
     // the frozen capture state is final; the fight starts now
     Battle.time = 0;
     for (const s of Soldiers.list) if (s.battle && s.brain) { s.brain.path = null; s.brain.mode = 'idle'; }
@@ -225,9 +225,16 @@ const BuildBattle = {
     return n;
   },
   // the player's prefab under the crosshair (long reach while building)
+  // who pays for prefabs right now: this mode's build phase, or Horde's break between waves (near the camp)
+  _ctx() {
+    if (this.phase === 'build') return { B: this, own: (x, z) => this._mine(x, z, 1, 0.2) };
+    const H = window.HordeMode;
+    if (H && H.active && H.state === 'build' && H.center) return { B: H, own: (x, z) => Math.hypot(x - H.center.x, z - H.center.z) < 45 };
+    return null;
+  },
   _aim() {
-    const p = Game.player, it = p && p.heldDef;
-    if (!it || it.type !== 'prefab' || this.phase !== 'build' || Game.state !== 'playing') return null;
+    const p = Game.player, it = p && p.heldDef, ctx = this._ctx();
+    if (!it || it.type !== 'prefab' || !ctx || Game.state !== 'playing') return null;
     const hit = Game.world.raycast(p.eyePos(), p.lookDir(), 28);
     if (!hit) return null;
     const x = hit.x + hit.nx, z = hit.z + hit.nz;
@@ -235,25 +242,29 @@ const BuildBattle = {
     const key = it.prefab + ':' + x + ':' + z + ':' + dir + ':' + (hit.y + hit.ny);
     if (!this._aimC || this._aimC.key !== key || BX.edit.seq !== this._aimC.seq) {
       const ops = this.plan(it.prefab, x + 0.5, z + 0.5, dir, hit.y + hit.ny + 1);
-      const own = ops.every((o) => this._mine(o.x + 0.5, o.z + 0.5, 1, 0.2));
+      const own = ops.every((o) => ctx.own(o.x + 0.5, o.z + 0.5));
       this._aimC = { key, seq: BX.edit.seq, ops, x, z, dir, refY: hit.y + hit.ny + 1, own, cost: this.cost(ops), prefab: it.prefab };
     }
     return this._aimC;
   },
   update(dt) {
-    if (!this.active) return;
-    this._updateHud();
-    const p = Game.player;
+    if (this.active) this._updateHud();
+    const p = Game.player, ctx = this._ctx();
+    if (!ctx) return;
+    const BB = ctx.B;
     this._placeCd = Math.max(0, (this._placeCd || 0) - dt);
     const a = this._aim();
     if (a && p.mouse && p.mouse.right && this._placeCd <= 0) {
       this._placeCd = 0.45;
-      if (!a.own) this._warn('Build on your own half');
-      else if (this.spent + a.cost > this.budget) this._warn('Not enough budget for a ' + BB_PREFABS[a.prefab].name.toLowerCase());
-      else { const n = this.stamp(a.prefab, a.x + 0.5, a.z + 0.5, a.dir, 1, { refY: a.refY }); this.spent += Math.min(a.cost, Math.ceil(n * a.cost / Math.max(1, a.ops.length))); if (n) { Audio.place(a.prefab === 'bunker' ? 'stone' : 'cloth'); Viewmodel.place(); } }
+      if (!a.own) this._warn(BB === this ? 'Build on your own half' : 'Build near the camp');
+      else if (BB.spent + a.cost > BB.budget) this._warn('Not enough budget for a ' + BB_PREFABS[a.prefab].name.toLowerCase());
+      else { const n = this.stamp(a.prefab, a.x + 0.5, a.z + 0.5, a.dir, 1, { refY: a.refY }); BB.spent += Math.min(a.cost, Math.ceil(n * a.cost / Math.max(1, a.ops.length))); if (n) { Audio.place(a.prefab === 'bunker' ? 'stone' : 'cloth'); Viewmodel.place(); } }
     }
   },
   particles(push, dt, t, cam) {
+    // the prefab ghost (also in Horde's build breaks)
+    const ga = this._aim(), gctx = ga && this._ctx();
+    if (ga) { const ok = ga.own && gctx.B.spent + ga.cost <= gctx.B.budget; const c = ok ? [0.4, 1.5, 0.6] : [1.6, 0.35, 0.25]; ga.ops.forEach((o, i) => { if (!o.dig) push(1, o.x + 0.5, o.y + 0.5, o.z + 0.5, 0.06, c[0], c[1], c[2], 0.9, 0, 1, i); }); }
     if (!this.active || this.phase !== 'build') return;
     // the line: a soft shimmering curtain along the middle, only near the camera
     const px = -this.n.z, pz = this.n.x;
@@ -272,13 +283,6 @@ const BuildBattle = {
           push(1, x, y, z, 0.07, 1.6 * fade * s, 1.25 * fade * s, 0.55 * fade * s, 0.55, 0, 1, i * 4 + k);
         }
       }
-    }
-    // the prefab ghost: a glowing dot in every cell it would fill
-    const a = this._aim();
-    if (a) {
-      const ok = a.own && this.spent + a.cost <= this.budget;
-      const c = ok ? [0.4, 1.5, 0.6] : [1.6, 0.35, 0.25];
-      a.ops.forEach((o, i) => { if (!o.dig) push(1, o.x + 0.5, o.y + 0.5, o.z + 0.5, 0.06, c[0], c[1], c[2], 0.9, 0, 1, i); });
     }
   },
   itemModel(mb, key) {
@@ -307,6 +311,7 @@ const BuildBattle = {
       const dir = Math.abs(fx) > Math.abs(fz) ? (fx > 0 ? 3 : 1) : (fz > 0 ? 0 : 2);
       const at = (s, u) => [this.mid.x + sg * this.n.x * s + rx * u, this.mid.z + sg * this.n.z * s + rz * u];
       const add = (key, xz, prio, d = dir) => { if (this._mine(xz[0], xz[1], team, 3)) this.jobs[team].push({ key, x: xz[0], z: xz[1], dir: d, prio, ops: null, i: 0, owner: null }); };
+      this.frames = this.frames || {}; this.frames[team] = { at, add };
       // the front: a wall line, gun nests and trenches behind the dividing line
       for (const u of [-21, -7, 7, 21]) add('sandwall', at(8, u), 1);
       add('nest', at(10, 0), 2);
@@ -324,6 +329,13 @@ const BuildBattle = {
     // the nearest unfinished job, preferring ones nobody works on and higher priority
     let best = null, bs = 1e9;
     for (const j of list) { if (j.done) continue; const crew = Soldiers.list.filter((o) => o._bbJob === j && !o.dead).length; const sc = j.prio * 12 + Math.hypot(j.x - s.pos.x, j.z - s.pos.z) + crew * 25; if (sc < bs) { bs = sc; best = j; } }
+    // work parties that run out of plans keep fortifying: more walls, nests and trenches along the front
+    if (!best && this.timeLeft > 15 && list.length < 44 && this.frames && this.frames[s.team]) {
+      const r = BX.rng(BX.hash(list.length, s.team, BX.tickN)), keys = ['sandwall', 'sandwall', 'nest', 'trench', 'sandwall'];
+      const F = this.frames[s.team], n0 = list.length;
+      F.add(keys[Math.floor(r() * keys.length)], F.at(6 + Math.floor(r() * 22), Math.floor((r() - 0.5) * 70)), 7);
+      if (list.length > n0) best = list[list.length - 1];
+    }
     s._bbJob = best;
     return best;
   },
@@ -384,12 +396,12 @@ const BuildBattle = {
 .bbx .bud { margin-top: 4px; font-variant-numeric: tabular-nums; }
 .bbx .bar { height: 5px; border-radius: 3px; background: rgba(255,255,255,.12); overflow: hidden; margin: 5px 0 3px; }
 .bbx .bar u { display: block; height: 100%; background: #d9c58e; }
-.bbx small { color: #aab4b4; font-size: 12.5px; }
+.bbx .bbhint { color: #aab4b4; font-size: 12.5px; margin-top: 4px; position: static; }
 `;
     document.head.appendChild(css);
   },
   _hud(on) {
-    if (!this.hudEl) { this.hudEl = BX.hud.panel('bbx'); this.hudEl.className = 'bbx'; this.hudEl.innerHTML = '<span>Build phase</span><b class="t"></b><div class="bud"></div><div class="bar"><u></u></div><small class="hint"></small>'; }
+    if (!this.hudEl) { this.hudEl = BX.hud.panel('bbx'); this.hudEl.className = 'bbx'; this.hudEl.innerHTML = '<span>Build phase</span><b class="t"></b><div class="bud"></div><div class="bar"><u></u></div><div class="bbhint"></div>'; }
     this.hudEl.style.display = on ? 'block' : 'none';
   },
   _updateHud() {
@@ -404,7 +416,7 @@ const BuildBattle = {
     h.querySelector('.bud').textContent = left + ' of ' + this.budget + ' blocks left';
     h.querySelector('u').style.width = (left / this.budget * 100) + '%';
     const a = this._aim();
-    h.querySelector('.hint').textContent = a ? `${BB_PREFABS[a.prefab].name}: ${a.cost} blocks. Right click to build.` : 'Fortify your half. Prefabs are in slots 6 to 9. Press N to start early.';
+    h.querySelector('.bbhint').textContent = a ? `${BB_PREFABS[a.prefab].name}: ${a.cost} blocks. Right click to build.` : 'Fortify your half. Prefabs are in slots 6 to 9. Press N to start early.';
   },
 };
 BX.register(BuildBattle);
