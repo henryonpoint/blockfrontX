@@ -19,8 +19,7 @@ export default async ({ page, url, ready, run, shot, check, logs }) => {
   console.log('B state', await B.evaluate(() => (() => { const NET = window.__ashlar.NET; return JSON.stringify({ code: NET.code, active: NET.active, peers: NET.peers.size, msg: (document.querySelector(".bxl-msg") || {}).textContent }); })()));
   await B.screenshot({ path: 'shots/q10_joined.png' });
   console.log('A peers', await page.evaluate(() => window.__ashlar.NET.peers.size));
-  const rb = await page.$('button:has-text("Ready")'); if (rb) await rb.click();
-  const rb2 = await B.$('button:has-text("Ready")'); if (rb2) await rb2.click();
+  await page.click('button.go:has-text("Ready")'); await B.click('button.go:has-text("Ready")');
   await sleep(1500);
   await page.click('button:has-text("Start the match")');
   const t0 = Date.now();
