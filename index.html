@@ -17410,7 +17410,7 @@ Object.assign(VEH, {
       lv: [r2(v.vel.x), r2(v.vel.y), r2(v.vel.z)], av: [r2(v.angVel.x), r2(v.angVel.y), r2(v.angVel.z)],
       h: Math.round(v.health), d: v.dead ? 1 : 0,
       c: [r2(c.throttle || c.fw || 0), r2(c.steer || c.st || 0), r2(c.pitch || 0), r2(c.roll || 0), r2(c.yaw || 0), c.up ? 1 : 0, c.down ? 1 : 0, c.boost ? 1 : 0, r2(v.throttleState), r2(v.rpm)],
-      s: v.seats.map((s) => (s.occupant ? (s.occupant === 'player' ? (window.NET && NET.myId) || 'p' : typeof s.occupant === 'object' ? s.occupant.netId || s.occupant.id || 'ai' : s.occupant) : 0)),
+      s: v.seats.map((s) => (s.occupant ? (s.occupant === 'player' ? (typeof NET !== 'undefined' && NET.myId) || 'p' : typeof s.occupant === 'object' ? s.occupant.netId || s.occupant.id || 'ai' : s.occupant) : 0)),
       a: v.seats.map((s) => (s.turret ? [r3(s.aimYaw), r3(s.aimPitch)] : 0)),
       x: {},
     };
@@ -17516,7 +17516,7 @@ BX.register({
     if (this._depotDone) return;
     this._depotT += BX.STEP;
     const p = g.player;
-    if (!this._fresh || (window.NET && NET.active && !NET.isHost) || (g.session && g.session.noDepot) || VEH.noDepot) { this._depotDone = true; return; }
+    if (!this._fresh || (typeof NET !== 'undefined' && NET.active && !NET.isHost) || (g.session && g.session.noDepot) || VEH.noDepot) { this._depotDone = true; return; }
     // wait for the ground around the spawn to stream in
     const r = 40; let ok = true;
     for (const [dx, dz] of [[r, 0], [-r, 0], [0, r], [0, -r], [0, 0]]) if (!g.world.isLoaded(Math.floor(p.pos.x + dx), Math.floor(p.pos.z + dz))) ok = false;
@@ -27325,14 +27325,14 @@ const NetSync = {
     const d = ev.dir.clone().normalize();
     Effects.parts.push({ type: 1, p: ev.origin.clone().addScaledVector(d, 0.8), v: d.clone().multiplyScalar(220), s: 0.05, grow: 0, c: [60, 48, 20], a: 1, life: 0.3, age: 0, rot: 0, g: 0 });
     for (let i = 0; i < 3; i++) Effects.parts.push({ type: 1, p: ev.origin.clone().addScaledVector(d, 0.7), v: d.clone().multiplyScalar(2 + Math.random() * 3).add(V3((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2)), s: 0.1, grow: 0.5, c: [40, 26, 8], a: 1, life: 0.06, age: 0, rot: 0, g: 0 });
-    if (window.VAudio) VAudio.gun(ev.origin, 'bullet', 0.7);
+    if (typeof VAudio !== 'undefined') VAudio.gun(ev.origin, 'bullet', 0.7);
   },
   fxExplodeLocal(pos, power, nid) {
     const ev = { pos, power, nid };
     BX.emit('netexplode', ev);
     if (typeof BX.netExplode === 'function') { BX.netExplode(ev); return; }
     for (let i = 0; i < 14 + power * 5; i++) { const d = V3(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5).normalize(); Effects.parts.push({ type: 1, p: pos.clone().addScaledVector(d, Math.random() * power * 0.4), v: d.multiplyScalar(3 + Math.random() * 6 * Math.sqrt(power)), s: 0.5 + Math.random() * power * 0.4, grow: 1.2, c: [40, 16, 4], a: 1, life: 0.25 + Math.random() * 0.35, age: 0, rot: 0, g: -2 }); }
-    if (window.VAudio) VAudio.boom(pos, power);
+    if (typeof VAudio !== 'undefined') VAudio.boom(pos, power);
   },
   // ---------------------------------------------------------------- soldiers and the battle (host runs them, clients mirror)
   sendSoldiers() {

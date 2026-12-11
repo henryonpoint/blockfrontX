@@ -266,7 +266,7 @@ Object.assign(VEH, {
       lv: [r2(v.vel.x), r2(v.vel.y), r2(v.vel.z)], av: [r2(v.angVel.x), r2(v.angVel.y), r2(v.angVel.z)],
       h: Math.round(v.health), d: v.dead ? 1 : 0,
       c: [r2(c.throttle || c.fw || 0), r2(c.steer || c.st || 0), r2(c.pitch || 0), r2(c.roll || 0), r2(c.yaw || 0), c.up ? 1 : 0, c.down ? 1 : 0, c.boost ? 1 : 0, r2(v.throttleState), r2(v.rpm)],
-      s: v.seats.map((s) => (s.occupant ? (s.occupant === 'player' ? (window.NET && NET.myId) || 'p' : typeof s.occupant === 'object' ? s.occupant.netId || s.occupant.id || 'ai' : s.occupant) : 0)),
+      s: v.seats.map((s) => (s.occupant ? (s.occupant === 'player' ? (typeof NET !== 'undefined' && NET.myId) || 'p' : typeof s.occupant === 'object' ? s.occupant.netId || s.occupant.id || 'ai' : s.occupant) : 0)),
       a: v.seats.map((s) => (s.turret ? [r3(s.aimYaw), r3(s.aimPitch)] : 0)),
       x: {},
     };
@@ -372,7 +372,7 @@ BX.register({
     if (this._depotDone) return;
     this._depotT += BX.STEP;
     const p = g.player;
-    if (!this._fresh || (window.NET && NET.active && !NET.isHost) || (g.session && g.session.noDepot) || VEH.noDepot) { this._depotDone = true; return; }
+    if (!this._fresh || (typeof NET !== 'undefined' && NET.active && !NET.isHost) || (g.session && g.session.noDepot) || VEH.noDepot) { this._depotDone = true; return; }
     // wait for the ground around the spawn to stream in
     const r = 40; let ok = true;
     for (const [dx, dz] of [[r, 0], [-r, 0], [0, r], [0, -r], [0, 0]]) if (!g.world.isLoaded(Math.floor(p.pos.x + dx), Math.floor(p.pos.z + dz))) ok = false;
