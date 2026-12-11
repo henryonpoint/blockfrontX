@@ -17,7 +17,7 @@
 // Weapons, when it exists: Weapons.list (array, Map or object of {id, name}) and Weapons.give(id); Weapons.refill() is called each tick under endless ammo.
 
 // the multipliers read by Player.update (one hook line each there); 1 when the console is not active
-function cheatMod(name) { return window.BX && BX.cheats ? BX.cheats.mods[name] || 1 : 1; }
+function cheatMod(name) { const m = window.Cheats && window.Cheats.mods; return m ? m[name] || 1 : 1; }
 
 // the area table (centres follow the seed). The shared source also runs here so this works whatever else is exported.
 let _areaSrc = null;
@@ -333,7 +333,7 @@ const Cheats = {
     }
     mk('h3', null, box, 'Teleport');
     r = mk('div', 'bxc-row', box);
-    for (const a of this.areas()) btn(r, a.name, () => this.goArea(a.id), { dis: !ok });
+    for (const a of this.areas()) if (a.id !== 'moon' && !a.world) btn(r, a.name, () => this.goArea(a.id), { dis: !ok }); // the Moon has its own button
     btn(r, 'The Moon', () => this.goArea('moon'), { dis: !ok || !(window.Areas && Areas.travel) });
     const xz = mk('div', 'bxc-row', box); xz.style.marginTop = '6px';
     mk('label', null, xz, 'x');
@@ -391,9 +391,16 @@ const Cheats = {
   // ---------------------------------------------------------------- the system
   init() {
     window.Cheats = this; if (window.__ashlar) window.__ashlar.Cheats = this;
-    BX.cheats = this;
-    // the registry the combat agent fills in (they may create it first; this only adds it when missing)
-    if (!window.CHEATS && typeof CHEATS === 'undefined') window.CHEATS = { list: new Map(), add(name, desc, fn) { this.list.set(String(name).toLowerCase(), { desc, fn }); } };
+    // the registry is the combat module's (65_shop.js made it first): keep its list, flags and run intact and share its flags
+    let C = window.CHEATS || (typeof CHEATS !== 'undefined' ? CHEATS : null);
+    if (!C) C = window.CHEATS = { list: new Map(), flags: {}, add(name, desc, fn) { this.list.set(String(name).toLowerCase(), { desc, fn }); return this; } };
+    if (!C.flags) C.flags = {};
+    for (const k of Object.keys(this.flags)) if (C.flags[k] === undefined) C.flags[k] = this.flags[k];
+    this.flags = C.flags; if (!C.mods) C.mods = this.mods;
+    if (!BX.cheats || !(BX.cheats.list instanceof Map)) BX.cheats = C;
+    window.CHEAT = C.flags;
+    // typed commands from anywhere obey the online rule: the host decides whether cheats are allowed
+    if (C.run && !C._netGate) { const run0 = C.run; C._netGate = true; C.run = function (line) { if (!Cheats.allowed()) return 'Cheats are off in this online game.'; return run0.call(this, line); }; }
     this.build();
     addEventListener('keydown', (e) => {
       if (e.code !== 'Backquote' || e.repeat) return;
@@ -410,7 +417,7 @@ const Cheats = {
     if (!this.allowed()) {
       // the host turned cheats off: clear everything
       if (this.flags.god || this.flags.ammo || this.flags.money || this.flags.fly || this.mods.speed !== 1 || this.mods.jump !== 1 || this.mods.gravity !== 1 || this.slow !== 1) {
-        this.flags.god = this.flags.ammo = this.flags.money = false; if (this.flags.fly) { this.flags.fly = false; p.flying = false; }
+        this.flags.god = this.flags.ammo = this.flags.money = this.flags.bigboom = false; if (this.flags.fly) { this.flags.fly = false; p.flying = false; }
         this.mods.speed = this.mods.jump = this.mods.gravity = 1; this.slow = 1; BX.timeScale = 1; this.refresh();
       }
       return;

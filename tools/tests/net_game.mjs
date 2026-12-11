@@ -8,23 +8,27 @@ export default async ({ page, url, ready, logs }) => {
   B.on('console', (m) => { const t = m.text(); if (!/X3595|X4000/.test(t)) logs.push('[B ' + m.type() + '] ' + t.slice(0, 600)); });
   B.on('pageerror', (e) => logs.push('[B pageerror] ' + e.message + '\n' + (e.stack || '').slice(0, 600)));
   const q = process.env.Q || 'test=1&preset=low&net=local&netsim=150,5';
-  const ev = (pg, js) => pg.evaluate(`(async()=>{ const A = window.__ashlar, G = A.Game; const wait=(ms)=>new Promise(r=>setTimeout(r,ms)); ${js} })()`);
+  const ev = (pg, js) => pg.evaluate(`(async()=>{ const A = window.__ashlar, G = A.Game, Soldiers = A.Soldiers, Ballistics = A.Ballistics, NET = A.NET, BX = A.BX, NetSync = window.NetSync, Remotes = window.Remotes, VEH = window.VEH, NetChat = window.NetChat, Cheats = window.Cheats; const wait=(ms)=>new Promise(r=>setTimeout(r,ms)); ${js} })()`);
   const results = [];
   const check = (name, ok, extra) => { results.push([name, !!ok]); console.log((ok ? '  PASS ' : '  FAIL ') + name + (extra !== undefined ? '  ' + JSON.stringify(extra) : '')); };
   const until = async (pg, expr, ms, label) => { const t0 = Date.now(); for (;;) { const v = await ev(pg, 'return (' + expr + ')'); if (v) return v; if (Date.now() - t0 > ms) { console.log('  timeout waiting for ' + label); return false; } await new Promise((r) => setTimeout(r, 400)); } };
 
-  await Promise.all([page.goto(url(q)), B.goto(url(q))]);
-  await Promise.all([ready(), B.waitForFunction(() => window.__ready === true || window.__fatal, null, { timeout: 240000 })]);
+  const rd = (pg) => pg.waitForFunction(() => window.__ready === true || window.__fatal, null, { timeout: 400000 });
+  await page.goto(url(q)); await rd(page);
+  await B.goto(url(q)); await rd(B);
   console.log('both pages booted');
   // host in A, join in B
   const code = await ev(page, 'const c = await NetSync.hostGame({ name: "Alpha test", area: "heartlands", mode: "creative", max: 4, pub: false, cheats: true, seed: 4242 }); NET.setMe({ name: "Alice", team: 1, ready: true }); return c;');
   check('host created a room', /^[A-Z0-9]{4}$/.test(code), code);
   const joined = await ev(B, `try { await NetSync.join(${JSON.stringify(code)}); NET.setMe({ name: "Bob", team: 2, ready: true }); return true; } catch (e) { return String(e.message); }`);
   check('client joined by code', joined === true, joined);
+  if (joined !== true) { const dump = 'return JSON.stringify({kind: NET.busKind, cfg: NET.cfg.transport, code: NET.code, host: NET.isHost, active: NET.active, myId: NET.myId, status: NET.status, note: NET.note, stats: NET.stats, peers: NET.peers.size})'; console.log('A ' + await ev(page, dump)); console.log('B ' + await ev(B, dump)); }
   check('roster shows two players on the host', await until(page, 'NET.peers.size === 2', 15000, 'roster'));
   // start
   await ev(page, 'NetSync.startMatch(); return 1');
-  check('both enter the match', (await until(page, 'NetSync.inMatch && G.state === "playing"', 200000, 'A playing')) && (await until(B, 'NetSync.inMatch && G.state === "playing"', 200000, 'B playing')));
+  const bothIn = (await until(page, 'NetSync.inMatch && G.state === "playing"', 150000, 'A playing')) && (await until(B, 'NetSync.inMatch && G.state === "playing"', 200000, 'B playing'));
+  check('both enter the match', bothIn);
+  if (!bothIn) { const dump = 'return JSON.stringify({state: G.state, starting: G.starting, active: NetSync.active, netActive: NET.active, nsHost: NetSync.isHost, netHost: NET.isHost, netStatus: NET.status, note: NET.note, inMatch: NetSync.inMatch, joining: NetSync.joining, phase: NET.phase, hasPlayer: !!G.player, stats: NET.stats, err: window.__lastError || null})'; console.log('A ' + await ev(page, dump)); console.log('B ' + await ev(B, dump)); console.log(logs.slice(-12).join('\n')); process.exit(1); }
   await new Promise((r) => setTimeout(r, 4000));
   check('host sees client as live', await until(page, 'NetSync.live.size === 1', 20000, 'live'));
   // spread them so avatars are visible, make the world quiet
@@ -63,14 +67,16 @@ export default async ({ page, url, ready, logs }) => {
 
   // vehicle: spawn on the host, appears on the client, client drives it
   await ev(page, `const p = G.player; const v = VEH.spawn('jeep', [p.pos.x + 8, p.pos.y + 3, p.pos.z + 8], 0); window.__veh = v; return 1`);
-  check('vehicle appears on the client', await until(B, 'VEH.list.length === 1 && VEH.list[0].netProxy', 25000, 'vehicle'));
-  await ev(B, `const p = G.player, v = VEH.list[0]; p.pos.set(v.pos.x - 3, v.pos.y + 1, v.pos.z); await wait(2500); VEH.enter(v, 0); return !!VEH.seated`);
+  await until(page, '__veh.nid', 10000, 'host vehicle id');
+  const vnid = await ev(page, 'return __veh.nid');
+  check('vehicle appears on the client', await until(B, `NetSync.vmap.has(${vnid}) && NetSync.vmap.get(${vnid}).remote`, 25000, 'vehicle'));
+  await ev(B, `const p = G.player, v = NetSync.vmap.get(${vnid}); p.pos.set(v.pos.x - 3, v.pos.y + 1, v.pos.z); await wait(2500); VEH.enter(v, 0); return !!VEH.seated`);
   check('client sits in the vehicle (host sees the seat)', await until(page, 'window.__veh.seats[0].netOwner > 0 && window.__veh.seats[0].occupant && window.__veh.seats[0].occupant !== "player"', 20000, 'seat'));
   const v0 = await ev(page, 'return [__veh.pos.x, __veh.pos.z]');
   await ev(B, `G.player.keys.add('KeyW'); return 1`);
   await new Promise((r) => setTimeout(r, 9000));
   const v1 = await ev(page, 'return [__veh.pos.x, __veh.pos.z, __veh.vel.length()]');
-  const v1b = await ev(B, 'return [VEH.list[0].pos.x, VEH.list[0].pos.z]');
+  const v1b = await ev(B, 'const v = NetSync.vmap.get(' + vnid + '); return [v.pos.x, v.pos.z]');
   check('the client drives the host vehicle', Math.hypot(v1[0] - v0[0], v1[1] - v0[1]) > 3, { start: v0, end: v1 });
   check('the client sees it move too', Math.hypot(v1b[0] - v1[0], v1b[1] - v1[1]) < 6, { host: v1, client: v1b });
   await ev(B, `G.player.keys.delete('KeyW'); VEH.exit(true); return 1`);
@@ -87,6 +93,19 @@ export default async ({ page, url, ready, logs }) => {
   check('a hit on a remote player lands on its owner', await until(page, 'G.player.health < __hp0', 15000, 'damage'));
   await ev(B, `const r = [...Remotes.map.values()][0]; BX.damage(r.damageable, 99, BX.player, 'shot', { weapon: 'test' }); return 1`);
   check('a death is counted on the host', await until(page, 'G.player.dead && [...NET.peers.values()].some((p) => p.k === 1)', 15000, 'kill'));
+
+  // shared cheat registry, soldiers, shots, blasts
+  check('the cheat console shares the combat registry', await ev(page, 'return !!(window.CHEATS && CHEATS.list.has("god") && Cheats.flags === CHEATS.flags && BX.cheats === CHEATS)'));
+  await ev(B, 'window.__nf = 0; window.__ne = 0; BX.on("netfire", () => window.__nf++); BX.on("netexplode", () => window.__ne++); return 1');
+  await ev(page, 'const p = G.player; window.__sol = Soldiers.spawn(1, "assault", new A.THREE.Vector3(p.pos.x - 6, p.pos.y, p.pos.z - 6), { era: "ww2" }); return 1');
+  check('a host soldier appears on the client as a mirror', await until(B, 'Soldiers.list.some((s) => s.remote)', 30000, 'soldier'));
+  await ev(page, 'const p = G.player; Ballistics.fire({ kind: "bullet", pos: p.pos.clone().add(new A.THREE.Vector3(0, 1.5, 0)), dir: new A.THREE.Vector3(1, 0, 0), speed: 300, dmg: 1, team: 1, weapon: "test" }); return 1');
+  check('a shot reaches the other side', await until(B, '__nf >= 1', 15000, 'netfire'));
+  await ev(page, 'const p = G.player; BX.explode(new A.THREE.Vector3(p.pos.x + 12, p.pos.y + 6, p.pos.z), 0.6, BX.player, { noCarve: true, noDamage: true }); return 1');
+  check('a blast reaches the other side', await until(B, '__ne >= 1', 15000, 'netexplode'));
+  const hp0 = await ev(page, 'return __sol.hp');
+  await ev(B, 'const s = Soldiers.list.find((o) => o.remote); BX.damage(s, 4, BX.player, "shot", { weapon: "test" }); return 1');
+  check('a client hit on a mirrored soldier lands on the host soldier', await until(page, '__sol.hp < ' + hp0, 15000, 'soldier hp'));
 
   // cheat rules: host turns cheats off, the client console refuses
   await ev(page, 'NetSync.setCheatsAllowed(false); return 1');

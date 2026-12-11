@@ -129,10 +129,11 @@ const Weapons = {
   ERAS: { ancient: [], ww2: [], modern: [], moon: [] },
   eraOf(e) { return e === 'Ancient' ? 'ancient' : e === 'Modern' ? 'modern' : e === 'Future' ? 'moon' : 'ww2'; },
   currentEra() {
+    // AREA lives in the worker side source only, so read the era from the run time area table (48_areas.js)
     try {
       const s = Game.session; let id = s && s.area;
-      if (!id && Game.player && typeof areaAt === 'function') id = areaAt(Game.player.pos.x, Game.player.pos.z, Game.world ? Game.world.seed : undefined).id;
-      const a = id && typeof AREA !== 'undefined' ? AREA[id] : null;
+      if (!id && window.Areas && Areas.current) id = Areas.current();
+      const a = id && typeof AREA_BLURBS !== 'undefined' ? AREA_BLURBS[id] : null;
       return a ? this.eraOf(a.era) : 'ww2';
     } catch (e) { return 'ww2'; }
   },

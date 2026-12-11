@@ -66,6 +66,28 @@ VPhys.plane = {
   controls(v, c, mode) {
     const st = v.state, d = v.def, ctl = v.ctl;
     const dt = VEH.frameDt || 1 / 60;
+    st.arcade = mode === 'arcade' || mode === 'ai';
+    if (st.arcade) {
+      // Blockfront flying: the mouse puts the aim where you want to go; W S and the arrows nudge the aim up and down,
+      // A D and the arrows nudge it left and right; Shift and C (or Ctrl) set the throttle, and on the runway W also
+      // throttles up. Let go and the plane levels out on the aim heading.
+      if (mode === 'ai') st.thr = clamp(c.fw, 0, 1);
+      else {
+        const ground = st.arcGround !== false && v.onGround;
+        st.thr = clamp(st.thr + ((c.boost ? 1 : 0) + (ground && c.fw > 0 ? 1 : 0) - (c.down ? 1 : 0)) * dt * 0.7, 0, 1);
+        const A = VEH.aim;
+        // W keeps throttling for a moment after lift-off (it was held for the take-off run), then nudges the nose down
+        if (!ground && (st.airT === undefined || st.airT > 1.5 || c.fw < 0)) A.pitch = clamp(A.pitch - c.fw * 0.75 * dt, -0.9, 0.9);
+        else if (!ground && c.fw > 0) st.thr = Math.min(1, st.thr + dt * 0.7);
+        else if (c.fw < 0) A.pitch = Math.max(A.pitch, 0.25);
+        A.yaw = wrapA(A.yaw - c.st * 0.9 * dt);
+        st.aimYaw = A.yaw; st.aimPitch = A.pitch;
+      }
+      if (mode === 'ai') { st.aimYaw = c.aimYaw; st.aimPitch = c.aimPitch; }
+      st.rollIn = c.zx || 0; st.steerIn = c.st || 0;
+      ctl.boost = c.boost; ctl.brake = c.up ? 1 : 0;
+      return;
+    }
     _q.copy(v.quat).invert();
     const w = _v4.copy(v.angVel).applyQuaternion(_q);
     const vr = d.vRotate || 30;
@@ -115,6 +137,8 @@ VPhys.plane = {
     ctl.brake = c.up || (v.onGround && st.thr < 0.05 && v.speed < 3) ? 1 : 0;
   },
   step(v, h, world) {
+    if (v.state.arcade && v.driver && !v.dead) return this.arcStep(v, h, world);
+    v.state.arcGround = undefined;
     const d = v.def, st = v.state, c = v.ctl;
     const f = v.fwd(_v2).clone(), u = v.up(_v1).clone(), r = v.right(_v3).clone();
     const V = v.vel.length();
@@ -178,6 +202,101 @@ VPhys.plane = {
     v.rpm += ((v.driver || thr > 0 ? 0.15 + thr * 0.85 + (c.boost && d.afterburner ? 0.15 : 0) : 0) - v.rpm) * (1 - Math.exp(-h * (d.sound === 'jet' ? 0.9 : 2)));
     v.load = lerp(v.load, thr, 1 - Math.exp(-h * 3));
   },
+  // arcade flight, after Blockfront's easy flying: speed is a single number that eases toward the throttle, the
+  // attitude eases toward the aim (roll into the bank, the bank turns the plane, the nose follows the aim), and the
+  // plane moves along its nose. It cannot stall at normal speeds; slow it sinks gently and the throttle comes up by
+  // itself unless you are landing. On the ground the wheels carry it, the mouse and A D steer, and pulling back
+  // (S, the mouse up, or simply full throttle) lifts it off once it is fast enough. Touching down gently lands.
+  arcStep(v, h, world) {
+    const d = v.def, st = v.state, c = v.ctl;
+    const vr = d.vRotate || 30, cruise = d.arcSpeed || clamp(d.vmax * 0.52, Math.max(34, vr * 1.8), 115);
+    if (st.arcGround === undefined) { st.arcGround = v.onGround; st.spd = v.speed; st.rollV = st.yawV = st.pitchV = 0; if (st.aimYaw === undefined) st.aimYaw = v.yaw; }
+    if (st.aimYaw === undefined) { st.aimYaw = v.yaw; st.aimPitch = 0; }
+    if (st.rollV === undefined) { st.rollV = st.yawV = st.pitchV = 0; if (st.spd === undefined) st.spd = v.speed; }
+    _e.setFromQuaternion(v.quat, 'YXZ');
+    let yaw = _e.y, pitch = _e.x, roll = _e.z;
+    const k = (r) => Math.min(1, h * r);
+    const healthK = clamp(v.health / v.maxHealth / 0.3, 0.5, 1);
+    const ab = d.afterburner && c.boost && st.thr > 0.97 && !st.arcGround;
+    const top = cruise * (ab ? 1.4 : 1) * healthK;
+    st.spd += (st.thr * top - st.spd) * h * (ab ? 0.8 : st.arcGround ? 0.55 : 0.4);
+    v.throttleState = st.thr;
+    const f = v.fwd(_v2);
+    if (st.arcGround) {
+      // rolling on the wheels: the gear springs carry the weight, we set the speed along the heading
+      if (st.thr < 0.05 || c.brake) st.spd = Math.max(0, st.spd - 14 * h);
+      const err = wrapA(st.aimYaw - yaw);
+      const turn = (clamp(err * 2, -1, 1) * 0.7 - (st.steerIn || 0) * 0.5) * clamp(st.spd / 8, 0.25, 1);
+      const contacts = vGear(v, h, world, d.gear, { retracted: false, steer: 0, brake: 0, rolling: 0, mu: 0.9 });
+      v.onGround = contacts > 0;
+      _v4.set(f.x, 0, f.z).normalize();
+      v.vel.x = _v4.x * st.spd; v.vel.z = _v4.z * st.spd;
+      v.angVel.y = turn;
+      v.force.x = v.force.z = 0;
+      if (!v.onGround) { st.groundAge = (st.groundAge || 0) + h; if (st.groundAge > 0.4) st.arcGround = false; } else st.groundAge = 0;
+      const pull = st.aimPitch > 0.08 || (st.thr > 0.95 && st.spd > vr * 1.25);
+      if (st.spd > vr && pull) {
+        st.arcGround = false; st.aimPitch = Math.max(st.aimPitch, 0.22); if (v.driver === 'player') VEH.aim.pitch = Math.max(VEH.aim.pitch, 0.22);
+        v.pos.y += 0.25; v.vel.y = 2; st.airT = 0;
+      }
+      v.ctl.pitch = 0; v.ctl.roll = 0; v.ctl.yaw = turn;
+    } else {
+      const ctrl = clamp(st.spd / (vr * 1.1), 0.3, 1);
+      const err = wrapA(st.aimYaw - yaw);
+      const wantRoll = st.rollIn ? clamp(roll - st.rollIn * 1.4, -1.4, 1.4) : clamp(err * 1.6, -1.1, 1.1);
+      st.rollV += (clamp((wantRoll - roll) * 3, -2.4, 2.4) - st.rollV) * k(6);
+      roll += st.rollV * h;
+      const yawCap = (Math.abs(Math.sin(roll)) * 1.3 + 0.12) * ctrl, wantYawV = clamp(err * 2.4, -yawCap, yawCap);
+      st.yawV += (wantYawV - st.yawV) * k(5);
+      yaw += st.yawV * h;
+      // nose toward the aim; a slow plane cannot climb steeply (no surprise stalls)
+      const maxUp = st.spd < vr * 1.05 ? 0.15 : 0.7;
+      let wantPitch = clamp(st.aimPitch, -0.75, maxUp);
+      // close to the ground the nose will not point steeply down unless you are landing, and a landing flares
+      const landingNow = st.thr < 0.35 && st.spd < vr * 1.6;
+      if (st.clear !== undefined && st.clear < 45 && !landingNow) wantPitch = Math.max(wantPitch, -0.2 * st.clear / 45);
+      if (landingNow && st.clear !== undefined && st.clear < 7) wantPitch = Math.max(wantPitch, lerp(0.03, -0.08, st.clear / 7));
+      // look ahead for the ground and climb away from it, unless the throttle is back and slow: you are landing
+      st.aglT = (st.aglT || 0) - h;
+      const landing = st.thr < 0.35 && st.spd < vr * 1.6;
+      if (st.aglT <= 0) {
+        st.aglT = 0.15; const fx = -Math.sin(yaw), fz = -Math.cos(yaw); let g = -1e9;
+        for (const dd of [0, 20, 45, 80, 130]) { const x = Math.floor(v.pos.x + fx * dd), z = Math.floor(v.pos.z + fz * dd); if (world.isLoaded(x, z)) g = Math.max(g, world.surfaceY(x, z) + 1); }
+        st.clear = g > -1e8 ? v.pos.y - g : 999;
+      }
+      // the warning distance grows with the sink rate, so a steep dive starts pulling out in time
+      const need = 22 + Math.max(0, -v.vel.y) * 2.8;
+      st.pullUp = !landing && st.clear < need ? Math.min(1, (st.pullUp || 0) + h * 4) : Math.max(0, (st.pullUp || 0) - h * 2);
+      if (st.pullUp) wantPitch = lerp(wantPitch, Math.max(wantPitch, 0.35), st.pullUp);
+      st.pitchV += (clamp((wantPitch - pitch) * 2.6, -1.2, 1.2) * ctrl - st.pitchV) * k(st.pullUp ? 9 : 5);
+      pitch += st.pitchV * h;
+      if (st.spd < vr * 0.95 && !landing) st.thr = Math.max(st.thr, 0.85);
+      st.spd -= f.y * 10 * h;
+      st.spd = clamp(st.spd, 0, top * 1.35);
+      v.quat.setFromEuler(_e.set(pitch, yaw, roll, 'YXZ'));
+      v.fwd(_v4);
+      v.vel.copy(_v4).multiplyScalar(st.spd);
+      v.vel.y -= (1 - clamp(st.spd / vr, 0, 1)) * (landingNow && st.clear < 7 ? 3 : 8);
+      // a landing settles onto the wheels at a gentle sink rate instead of floating down the runway
+      if (landingNow && st.clear < 7) v.vel.y = clamp(v.vel.y, -3, -1.2 - st.clear * 0.15);
+      v.angVel.set(0, 0, 0); v.force.set(0, 0, 0); v.torque.set(0, 0, 0);
+      // wheels touching down gently, nose up a little and wings near level: we are landed
+      const contacts = st.gearDown ? vGear(v, h, world, d.gear, { retracted: false }) : 0;
+      v.force.set(0, 0, 0); v.torque.set(0, 0, 0);
+      v.onGround = contacts > 0;
+      st.airT = (st.airT || 0) + h;
+      if (contacts && st.airT > 1.2 && pitch > -0.3 && Math.abs(roll) < 0.5) { st.arcGround = true; st.spd = Math.min(st.spd, Math.hypot(v.vel.x, v.vel.z)); v.vel.y = Math.max(v.vel.y, -1); if (v.driver === 'player') VEH.aim.pitch = 0; st.aimPitch = 0; }
+      v.ctl.pitch = clamp(st.pitchV, -1, 1); v.ctl.roll = clamp(st.rollV, -1, 1); v.ctl.yaw = clamp(st.yawV, -1, 1);
+      st.stall = 0;
+    }
+    st.aoa = 0;
+    st.gear += ((st.gearDown ? 1 : 0) - st.gear) * (1 - Math.exp(-h * 1.2));
+    const flapWant = st.flapUser || (st.gearDown && st.spd < vr * 1.7) ? 1 : 0;
+    st.flaps += (flapWant - st.flaps) * (1 - Math.exp(-h * 0.8));
+    v.rpm += ((0.15 + st.thr * 0.85 + (ab ? 0.15 : 0)) - v.rpm) * (1 - Math.exp(-h * (d.sound === 'jet' ? 0.9 : 2)));
+    v.load = lerp(v.load, st.thr, 1 - Math.exp(-h * 3));
+    st.agl = st.clear !== undefined ? st.clear : 0;
+  },
   visual(v, dt, world) {
     const d = v.def, st = v.state, c = v.ctl, N = v.nodes;
     st.prop += v.rpm * dt * 70;
@@ -201,10 +320,10 @@ VPhys.plane = {
   },
   hudInfo(v) {
     const st = v.state, parts = [];
-    parts.push((VEH.flightMode === 'mouse' ? 'mouse aim' : 'classic') + ' (M)');
+    parts.push((VEH.flightMode === 'arcade' ? 'easy flying' : VEH.flightMode === 'mouse' ? 'realistic' : 'classic') + ' (M)');
     parts.push('gear ' + (st.gearDown ? 'down' : 'up') + ' (G)' + (st.flaps ? ' · flaps' : ''));
     if (st.stall) parts.push('<span class="vh-warn">STALL</span>');
-    if (v.onGround && st.thr < 0.1) parts.push('W throttle up to take off');
+    if (v.onGround && st.thr < 0.1) parts.push('W or Shift throttles up, S or the mouse up lifts off');
     return parts.join(' · ');
   },
 };

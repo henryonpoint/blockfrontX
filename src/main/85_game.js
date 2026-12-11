@@ -428,7 +428,7 @@ const Game = {
     addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('mousemove', (e) => { if (this.state === 'playing' && this.player && (document.pointerLockElement === canvas || this.testMode)) this.player.look(e.movementX || 0, e.movementY || 0); });
     addEventListener('wheel', (e) => { if (this.state === 'playing' && this.player) this.player.selected = (this.player.selected + (e.deltaY > 0 ? 1 : 8)) % 9; }, { passive: true });
-    document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && this.state === 'playing' && !this.testMode) this.pause(); });
+    document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && this.state === 'playing' && !this.testMode && !BX.input.claimed && !(window.Battle && Battle.active && Battle.state === 'deploy')) this.pause(); }); // BX: overlays (shop, deploy screen) free the mouse without pausing
     addEventListener('beforeunload', () => { if (this.player && this.state !== 'title') this.save(); });
   },
 

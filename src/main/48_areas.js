@@ -150,7 +150,8 @@ const Areas = {
       if (Game.weather.kind === 'clear' || Game.weather.kind === 'cloudy') Game.setWeather(Math.random() < 0.3 ? 'storm' : 'rain', false);
     } else if (night < 0.2) this._harborNight = false;
     // ASHLAR's biome titles stay quiet inside the areas, which carry their own names
-    if (id !== 'heartlands' && window.UI) { UI.lastBiome = Game.biome; UI.biomePending = 0; }
+    // (also near an area border, while the area banner shows, and in battles, so the two titles never overlap)
+    if ((id !== 'heartlands' || info.w > 0.05 || this._bannerT > 0 || (window.Battle && Battle.active)) && window.UI) { UI.lastBiome = Game.biome; UI.biomePending = 0; }
     this._banner(dt);
   },
   _entered(id, info) {

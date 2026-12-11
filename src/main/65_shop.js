@@ -14,7 +14,7 @@
     CHEAT / CHEATS.flags          { god, ammo, money, bigboom, ... } flags honoured by combat code (god via BX.damage)
 */
 const ACHIEVEMENTS = [
-  ['first_blood', 'First Blood', 'Defeat your first soldier', (s) => s.kills >= 1],
+  ['first_blood', 'Opening Shot', 'Defeat your first soldier', (s) => s.kills >= 1],
   ['ten_down', 'Squad Leader', 'Defeat 10 soldiers', (s) => s.kills >= 10],
   ['hundred', 'Front Line Veteran', 'Defeat 100 soldiers', (s) => s.kills >= 100],
   ['headhunter', 'Steady Hand', 'Land 10 headshots', (s) => s.heads >= 10],
@@ -35,7 +35,7 @@ const Shop = {
     this.load();
     this._css();
     addEventListener('keydown', (e) => {
-      if (e.code === 'Escape' && this.ov) { this.close(); return; }
+      if (e.code === 'Escape' && this.ov) { e.stopImmediatePropagation(); this.close(); return; } // Escape closes the shop without also pausing
       if (e.code !== 'KeyB' || e.repeat) return;
       if (this.ov) { this.close(); return; }
       if (Game.state === 'playing' && Game.player && !BX.input.claimed) this.open();

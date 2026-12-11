@@ -87,6 +87,13 @@ function vSwell(x, z, t, amp) {
   return h - 0.02;
 }
 
+// how high a block step a ground vehicle drives over: one block for light wheeled vehicles, two for tanks and big trucks
+function vStepH(def) {
+  if (def.stepH !== undefined) return def.stepH;
+  if (def.phys === 'tracked') return 2.1;
+  if (def.phys === 'wheeled') return def.mass > 4000 ? 2.1 : 1.1;
+  return 0;
+}
 // static share of the weight each contact point carries: the points ahead of and behind the centre of mass split it
 // by the lever rule, so a tail wheel or a far rear axle is not loaded like a main wheel (returns fractions summing to 1)
 function vLoads(pts, comZ) {
@@ -159,6 +166,16 @@ class Vehicle {
       for (const k of ['g', 's']) { node[k].position.set(w.x, w.y, w.z); node[k].scale.setScalar(sc); }
       this.root.add(node.g); this.sroot.add(node.s);
       this.wheelNodes.push(node);
+    }
+    // road wheels of tracked vehicles: one shared unit wheel geometry, scaled per wheel, spun from the track speed
+    this.roadNodes = [];
+    if (M.roadWheel) for (const w of this.def.wheels) {
+      if (!w.road) continue;
+      const m = new THREE.Mesh(M.roadWheel.full, VMat.mat); m.userData.full = M.roadWheel.full; m.userData.lod = M.roadWheel.lod; VMat.bindMesh(m, this.look, V3(w.x, w.y, w.z));
+      const sm = new THREE.Mesh(M.roadWheel.lod, VMat.shadowMat);
+      for (const o of [m, sm]) { o.position.set(w.x, w.y, w.z); o.scale.setScalar(w.r); if (w.x < 0) o.rotation.y = Math.PI; }
+      this.root.add(m); this.sroot.add(sm); this.meshes.push(m);
+      this.roadNodes.push({ m, sm, w });
     }
     // instrument needles over every dial the model registered
     this.needles = (M.gauges || []).map((gd) => {
@@ -237,7 +254,7 @@ class Vehicle {
 
 const VEH = {
   _id: 0, types: {}, list: [], projectiles: [], models: {}, inited: false, gravityScale: 1, wrecksMax: 16,
-  seated: null, camMode: 'chase', flightMode: 'mouse', aim: { yaw: 0, pitch: 0 }, freeLook: { yaw: 0, pitch: 0, t: 9 }, mdx: 0, mdy: 0,
+  seated: null, camMode: 'chase', flightMode: 'arcade', aim: { yaw: 0, pitch: 0 }, freeLook: { yaw: 0, pitch: 0, t: 9 }, mdx: 0, mdy: 0,
   blend: null, shakeAmt: 0, hudEl: null, voices: [], lights: [], marks: null, time: 0, orbitAlt: 2600,
   onReachOrbit: null, onEnter: null, onExit: null, onDestroyed: null, onFire: null, onHit: null,
 
@@ -251,9 +268,10 @@ const VEH = {
     const out = { body: src.vb.build(), parts: {}, wheel: null, src };
     for (const [k, p] of Object.entries(src.parts || {})) out.parts[k] = { built: p.vb.build(), at: p.at, parent: p.parent };
     if (src.wheels && !def.wheels) def.wheels = src.wheels;
+    if (src.wheels && src.wheels.some((w) => w.road)) { const rv = new VB(); vRoadWheel(rv, 1); out.roadWheel = rv.build(); }
     if (src.wheels && src.wheels.length) {
       const wv = new VB();
-      if (src.meshWheels) meshWheelModel(wv, src.wheelR, src.wheelW); else if (!src.tracked) wheelModel(wv, src.wheelR || 0.4, src.wheelW || 0.25, {});
+      if (src.wheelFn) src.wheelFn(wv); else if (src.meshWheels) meshWheelModel(wv, src.wheelR, src.wheelW); else if (!src.tracked) wheelModel(wv, src.wheelR || 0.4, src.wheelW || 0.25, {});
       out.wheel = wv.full.n ? wv.build() : null;
       def.wheelR = src.wheelR;
     }
@@ -442,9 +460,9 @@ const VEH = {
     const v = this.seated.v;
     if (code === 'Escape' || code === 'F1' || code === 'F3') return false;
     if (code === 'KeyE') { this.exit(); return true; }
-    if (code === 'KeyV') { this.camMode = this.camMode === 'chase' ? 'cockpit' : 'chase'; return true; }
+    if (code === 'KeyV') { this.camMode = this.camMode === 'chase' ? 'cockpit' : 'chase'; this.blend = { t: 0, dur: 0.3, pos: Pipeline.camera.position.clone(), quat: Pipeline.camera.quaternion.clone(), fov: Pipeline.camera.fov }; UI.toast(this.camMode === 'cockpit' ? 'Cockpit view (V for outside)' : 'Outside view (V for the cockpit)', 1.6); if (this.hintEl && !this.hintEl.classList.contains('off')) this.showHints(v, this.seated.seat); return true; }
     if (code === 'KeyH') { if (this.hintEl && !this.hintEl.classList.contains('off')) { this.hintT = 0; this.hintEl.classList.add('off'); } else this.showHints(v, this.seated.seat, true); return true; }
-    if (code === 'KeyM' && (v.def.phys === 'plane')) { this.flightMode = this.flightMode === 'mouse' ? 'classic' : 'mouse'; UI.toast(this.flightMode === 'mouse' ? 'Mouse-aim flying: point with the mouse' : 'Classic flying: W S pitch, A D roll, Z X rudder, Shift Ctrl throttle', 3); return true; }
+    if (code === 'KeyM' && (v.def.phys === 'plane')) { this.flightMode = this.flightMode === 'arcade' ? 'mouse' : 'arcade'; v.state.arcGround = undefined; UI.toast(this.flightMode === 'arcade' ? 'Easy flying: the plane flies where the mouse points' : 'Realistic flying: real lift, drag and stalls (M for easy flying)', 3); return true; }
     if (code === 'KeyL') { v.lamps = v.lamps ? 0 : 1; return true; }
     if (/^Digit[1-9]$/.test(code)) { this.switchSeat(Number(code.slice(5)) - 1); return true; }
     if (v.phys.onKey && v.phys.onKey(v, code, this.seated.seat)) return true;
@@ -458,6 +476,8 @@ const VEH = {
     if (!this.list.length && !this.blend && !this.projectiles.length && !VDebris.list.length) return;
     this.ensureInit();
     this.time += dt;
+    // the area system owns gravity (the Moon is light): vehicles follow it
+    if (typeof Areas !== 'undefined' && Areas.gravity > 0) this.gravityScale = Areas.gravity > 2 ? Areas.gravity / 9.81 : Areas.gravity;
     const world = game.world, cam = Pipeline.camera;
     const p = game.player;
     // aim from the mouse while seated
@@ -479,7 +499,6 @@ const VEH = {
       // parked vehicles wait for their chunk; anything in the air keeps flying over terrain still streaming in
       if (!world.isLoaded(cx, cz)) { if (v.onGround || v.asleep || !V_AIR[v.def.phys] || !v.flown || v.pos.y < v.lastGroundY + 3) { if (this.seated && this.seated.v === v) this._visual(v, dt, world, cam); continue; } }
       else { if (!v.onGround && v.speed > 8) v.flown = true; if ((v.age * 4 | 0) !== ((v.age - dt) * 4 | 0)) v.lastGroundY = world.surfaceY(cx, cz); }
-      if (v.netProxy && window.NetSync) { NetSync.proxyStep(v, dt); this._damageState(v, dt, world); this._visual(v, dt, world, cam); continue; } // BX: driven by the host over the network
       if (v.asleep) { if (v.driver || v.vel.lengthSq() > 0.01) v.asleep = false; else { this._visual(v, dt, world, cam); continue; } }
       if (v.remote) { this._remoteStep(v, dt); this._damageState(v, dt, world); this._weapons(v, dt); this._visual(v, dt, world, cam); continue; }
       this._seatInputs(v, dt);
@@ -596,8 +615,9 @@ const VEH = {
     const ram = def.ram || 1, ramSpeed = def.ramSpeed || 5;
     // ground vehicles climb single blocks: a low probe inside a block whose top is within a step of the wheels
     // pushes the hull up instead of back, as long as there is headroom above that block
-    const stepH = def.stepH !== undefined ? def.stepH : def.phys === 'tracked' ? 1.3 : def.phys === 'wheeled' ? 1.05 : 0;
-    const stepLocalY = def.stepProbeY !== undefined ? def.stepProbeY : stepH * 0.9 + (def.clearance || 0) * 0.3;
+    const stepH = vStepH(def);
+    if (def._wheelBase === undefined) def._wheelBase = def.wheels && def.wheels.length ? Math.min(...def.wheels.map((w) => w.y - w.r)) : 0;
+    const stepLocalY = def.stepProbeY !== undefined ? def.stepProbeY : def._wheelBase + stepH * 0.95 + 0.1;
     // only while upright with wheels recently on the ground, measured from the highest wheel contact
     const canStep = stepH && v.state.groundAge !== undefined && v.state.groundAge < 0.3 && v.up(_v4).y > 0.75;
     const gY = canStep ? v.state.groundY : 0;
@@ -703,7 +723,7 @@ const VEH = {
   // ---------------------------------------------------------------- damage
   hit(v, amount, point, src) {
     if (!v || amount <= 0) return;
-    if (v.netProxy) { NetSync.vehHit(v, amount, point, src); return; } // BX: the host applies vehicle damage
+    if (v.remote && window.NetSync && NetSync.active && !NetSync.isHost) { NetSync.vehHit(v, amount, point, src); return; } // BX: the host applies vehicle damage
     if (v.dead) { v.health -= amount; return; }
     v.asleep = false;
     v.health -= amount * (v.def.armor || 1);
@@ -827,9 +847,9 @@ const VEH = {
       if (!s.weapons || v.dead) continue;
       const inp = s.inp;
       // turrets and gun mounts follow the aim of whoever sits in this seat
-      if (s.turret) this._aimTurret(v, s, dt, s.netCtl && s.netOwner ? s.netCtl.aimDir : s.occupant && (inp.player || inp.aim) ? inp.aimDir : null);
+      if (s.turret) this._aimTurret(v, s, dt, s.occupant && (inp.player || inp.aim) ? inp.aimDir : null);
       if (!s.occupant) continue;
-      const ctl = s.netCtl && s.netOwner ? s.netCtl : inp; // BX: a remote player in this seat
+      const ctl = inp;
       for (let wi = 0; wi < s.weapons.length; wi++) {
         const w = s.weapons[wi];
         const pressed = w.button === 2 ? ctl.fire2 : ctl.fire1;
@@ -958,6 +978,7 @@ const VEH = {
     v.lodFar = d2 > 75 * 75;
     if (v.lodFar !== v._lodWas) { for (const m of v.meshes) m.geometry = v.lodFar ? m.userData.lod : m.userData.full; v._lodWas = v.lodFar; }
     if (v.phys.visual) v.phys.visual(v, dt, world);
+    if (v.def.anim) v.def.anim(v, dt);
     v.syncVisual(dt);
     // light from the voxel grid at the vehicle's centre, refreshed a few times a second
     v.lightT = (v.lightT || 0) - dt;
@@ -1005,7 +1026,7 @@ const VEH = {
     const chase = this.camMode === 'chase' || !seat.eye;
     const tPos = V3(), tQuat = new THREE.Quaternion();
     let fov = camDef.fov || Settings.fov;
-    const aimView = seat.turret || seat.aimCam || (def.phys === 'plane' && this.flightMode === 'mouse') || def.phys === 'heli' || def.phys === 'lander';
+    const aimView = seat.turret || seat.aimCam || (def.phys === 'plane' && this.flightMode !== 'classic') || def.phys === 'heli' || def.phys === 'lander';
     if (chase) {
       const dist = (seat.camDist || camDef.dist || 7) * (this.zoom || 1), height = camDef.height || 2.2;
       const pivot = v.toWorld(_v1.set(0, camDef.pivotY !== undefined ? camDef.pivotY : v.model.bbox.mx.y * 0.8, camDef.pivotZ || 0)).clone();
@@ -1053,7 +1074,7 @@ const VEH = {
       else {
         if (this.freeLook.t > 1.6) { this.freeLook.yaw *= Math.exp(-dt * 3); this.freeLook.pitch *= Math.exp(-dt * 3); }
         let ly = this.freeLook.yaw, lp = this.freeLook.pitch;
-        if (def.phys === 'plane' && this.flightMode === 'mouse') { _q.copy(v.quat).invert(); const ld = vDir(this.aim.yaw, this.aim.pitch, _v2).applyQuaternion(_q); ly = clamp(Math.atan2(-ld.x, -ld.z), -1.2, 1.2) * 0.6; lp = clamp(Math.atan2(ld.y, Math.hypot(ld.x, ld.z)), -0.6, 0.8) * 0.6; }
+        if (def.phys === 'plane' && this.flightMode !== 'classic') { _q.copy(v.quat).invert(); const ld = vDir(this.aim.yaw, this.aim.pitch, _v2).applyQuaternion(_q); ly = clamp(Math.atan2(-ld.x, -ld.z), -1.2, 1.2) * 0.6; lp = clamp(Math.atan2(ld.y, Math.hypot(ld.x, ld.z)), -0.6, 0.8) * 0.6; }
         _e.set(lp, ly, 0, 'YXZ'); tQuat.copy(v.quat).multiply(_q.setFromEuler(_e));
       }
       fov = camDef.cockpitFov || fov;
@@ -1124,7 +1145,7 @@ const VEH = {
     // aim circle where the view points, pipper where the guns point
     const cam = Pipeline.camera;
     const proj = (p) => { const s = p.clone().project(cam); return s.z < 1 ? [(s.x * 0.5 + 0.5) * innerWidth, (-s.y * 0.5 + 0.5) * innerHeight] : null; };
-    const aimMode = seat.turret || (v.def.phys === 'plane' && this.flightMode === 'mouse') || v.def.phys === 'heli';
+    const aimMode = seat.turret || (v.def.phys === 'plane' && this.flightMode !== 'classic') || v.def.phys === 'heli';
     if (aimMode && this.camMode === 'chase') { const a = proj(cam.position.clone().addScaledVector(vDir(this.aim.yaw, this.aim.pitch, _v1), 400)); if (a) { this.aimEl.style.display = ''; this.aimEl.style.left = a[0] + 'px'; this.aimEl.style.top = a[1] + 'px'; } }
     const w = seat.weapons && seat.weapons[0];
     if (w) {
@@ -1136,8 +1157,6 @@ const VEH = {
   },
 };
 window.VEH = VEH;
-// test builds: evaluate code inside this module's scope (hot patching physics from tools/tests/veh_lab.mjs)
-if (QS.get('test') === '1') window.__vehEval = (src) => eval(src);
 const VPhys = {};
 
 // ---------------------------------------------------------------- tyre and track marks: a ring buffer of dithered dark quads on the ground

@@ -41,14 +41,14 @@ const NOPARTS = { motes: 0, fireflies: 0, leaves: 0, petals: 0, butterflies: 0, 
 function demoShots(F) {
   const R = F.ruin, V = F.village;
   return [
-    { // 1 — first light over the sea and the snow range
+    { // 1: first light over the sea and the snow range
       t0: 0, t1: 5.4, fadeIn: 0.9, fadeOut: 0.14, mode: 'yaw',
       cam: [[0, 2214, 126, 2079, -1.47, -0.085, 62], [0.5, 2229, 131.5, 2071, -1.545, -0.068, 61], [1, 2249, 138.5, 2060, -1.63, -0.045, 60]],
       time: (u) => 6.2 + u * 0.34, cover: 0.46, cloud: [140, 60], drift: [9, 3], wind: 0.55,
       env: { vol: 0.0011, forest: 0.0004, volMax: 170, fog: 0.00062, haze: 1.5 },
       grade: { tint: [1.025, 0.995, 0.965], sat: 1.04, exp: 1.1, bloom: 0.06 },
     },
-    { // 2 — low glide through the meadow into the shafts under the canopy
+    { // 2: low glide through the meadow into the shafts under the canopy
       t0: 5.4, t1: 10.8, fadeIn: 0.22, fadeOut: 0.14, mode: 'yaw', follow: 1.85,
       cam: [[0, -409, 0.2, -3091.2, -1.5, 0.015, 62], [0.5, -401.5, 0.02, -3089, -1.575, 0.04, 61], [1, -393.5, -0.12, -3087.2, -1.65, 0.07, 60]],
       time: (u) => 7.12 + u * 0.16, cover: 0.3, cloud: [900, 340], drift: [6, 2], wind: 0.95,
@@ -62,7 +62,7 @@ function demoShots(F) {
         { type: 'plumehare', seed: 0.52, keys: [[0, -397.6, -3084.6], [1, -394.2, -3090.8]], graze: 0 },
       ],
     },
-    { // 3 — down the sinkhole into the lava hall
+    { // 3: down the sinkhole into the lava hall
       t0: 10.8, t1: 16.4, fadeIn: 0.22, fadeOut: 0.14, mode: 'look',
       cam: [[0, -432.5, 91, -3071, 66], [0.2, -422.5, 81.5, -3065, 66], [0.42, -411, 68.5, -3058.4, 67], [0.62, -399.5, 53.5, -3051.4, 68], [0.8, -388, 42.2, -3045.6, 68], [1, -374.5, 37.2, -3043.4, 66]],
       look: [[0, -418, 72, -3062], [0.2, -411, 66, -3058], [0.42, -399, 49, -3051], [0.62, -386, 38, -3045], [0.8, -366, 31, -3041], [1, -346, 29.5, -3034]],
@@ -81,14 +81,14 @@ function demoShots(F) {
       parts: { motes: 0.5 },
       creatures: [{ type: 'hollowlantern', seed: 0.2, keys: [[0, -357, -3047.5], [1, -360.5, -3045.5]], y: [[0, 31.2], [1, 30.4]], yaw: -1.9 }],
     },
-    { // 4 — golden hour across the rust dunes
+    { // 4: golden hour across the rust dunes
       t0: 16.4, t1: 20.9, fadeIn: 0.22, fadeOut: 0.14, mode: 'yaw',
       cam: [[0, -1797.8, 103.4, -2970, 0.27, -0.082, 62], [0.5, -1800.6, 103.9, -2978.5, 0.345, -0.062, 61], [1, -1804.4, 105.2, -2988, 0.43, -0.045, 60]],
       time: (u) => 17.12 + u * 0.22, cover: 0.2, cloud: [2600, 1500], drift: [7, 3], wind: 0.65,
       env: { vol: 0.0008, forest: 0, volMax: 160, fog: 0.0007, haze: 1.7, albedo: [0.34, 0.2, 0.1] },
       grade: { tint: [1.045, 0.99, 0.93], sat: 0.99, exp: 1.06, contrast: 1.075 },
     },
-    { // 5 — the storm arrives over the ruined colonnade
+    { // 5: the storm arrives over the ruined colonnade
       t0: 20.9, t1: 25.8, fadeIn: 0.22, fadeOut: 0.16, mode: 'yaw',
       cam: [[0, R.x - 12.4, R.y + 3.5, R.z + 12.8, -0.815, 0.04, 66], [0.5, R.x - 9.2, R.y + 3.0, R.z + 9.6, -0.775, 0.065, 65], [1, R.x - 6.2, R.y + 2.7, R.z + 6.6, -0.74, 0.085, 64]],
       time: () => 17.25, cover: (u) => 0.74 + u * 0.22, cloud: [1500, 700], drift: [34, 12], wind: (u) => 1.0 + u * 0.7,
@@ -104,7 +104,7 @@ function demoShots(F) {
       dof: { aperture: 0.008, focus: () => 16 },
       creatures: [{ type: 'gloamstalker', seed: 0.41, keys: [[0, R.x + 3.4, R.z - 3.0], [1, R.x + 2.2, R.z - 1.8]], yaw: -0.8, graze: 0 }],
     },
-    { // 6 — lamps in the village under the galaxy
+    { // 6: lamps in the village under the galaxy
       t0: 25.8, t1: 30.0, fadeIn: 0.26, fadeOut: 0.75, mode: 'yaw', stars: 2.1,
       cam: [[0, V.x - 25, V.y + 7.2, V.z + 26, -0.79, -0.075, 64], [0.45, V.x - 28.5, V.y + 10.5, V.z + 30, -0.82, 0.045, 64], [1, V.x - 34, V.y + 15.5, V.z + 36, -0.865, 0.225, 66]],
       time: (u) => 22.35 + u * 0.12, cover: 0.03, cloud: [5200, 600], drift: [3, 1], wind: 0.4,

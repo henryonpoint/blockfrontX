@@ -52,7 +52,7 @@ VPhys.wheeled = {
     let lock = d.steer / (1 + Math.abs(speedF) * (d.steerFade !== undefined ? d.steerFade : 0.035));
     // keep the turn under the lateral pull that would tip a tall vehicle (track over twice the centre height)
     if (!tracked && d.wheelBase && Math.abs(speedF) > 3) { const tipA = (d.trackW || 1.6) / (2 * Math.max(0.4, v.comL.y)) * 9.81 * 0.9; lock = Math.min(lock, Math.atan(tipA * d.wheelBase / (speedF * speedF))); }
-    const nW = d.wheels.length, extra = d.stepLook !== undefined ? d.stepLook : 0.55;
+    const nW = d.wheels.length, extra = d.stepLook !== undefined ? d.stepLook : Math.min(1.25, vStepH(d) * 0.6);
     const gripK = d.grip || 1.25;
     let rise = 0, dirS = Math.abs(speedF) > 0.3 ? Math.sign(speedF) : (drive ? Math.sign(drive) : 0), contacts = 0, gy = -1e9, sL = 0, nL = 0, sR = 0, nR = 0, steerSum = 0, steerN = 0;
     for (let i = 0; i < nW; i++) {
@@ -169,6 +169,7 @@ VPhys.wheeled = {
       } else s.lastMark = null;
     }
     if (d.phys === 'tracked') { v.look.trackL = st.trackL || 0; v.look.trackR = st.trackR || 0; }
+    if (v.roadNodes.length) for (const n of v.roadNodes) { const s = n.w.side < 0 ? (st.trackL || v.look.trackL || 0) : (st.trackR || v.look.trackR || 0); n.m.rotation.x = n.sm.rotation.x = -s / n.w.r * (n.w.x < 0 ? -1 : 1); }
     else if (d.halfTrack) { const sp = v.vel.dot(v.fwd(_v2)) * dt; v.look.trackL += sp; v.look.trackR += sp; }
     v.look.dirt = Math.min(0.9, v.look.dirt + (v.speed > 3 ? dt * 0.002 : 0));
     // exhaust puffs at idle and under load
@@ -297,6 +298,7 @@ VPhys.boat = {
   visual(v, dt, world) {
     const d = v.def, hl = d.hull, st = v.state;
     if (v.nodes.ramp) { st.rampT += (st.ramp - st.rampT) * (1 - Math.exp(-dt * 1.6)); for (const k of ['g', 's', 'gl']) v.nodes.ramp[k].rotation.x = -st.rampT * 1.35; }
+    if (v.nodes.sail) { st.sailA = (st.sailA || 0) + ((v.ctl.steer || 0) * -0.5 - (st.sailA || 0)) * (1 - Math.exp(-dt * 1.5)); for (const k of ['g', 's']) v.nodes.sail[k].rotation.y = st.sailA; }
     if (v.nodes.prop) { st.propA = (st.propA || 0) + v.throttleState * dt * 30 * Math.sign(v.ctl.throttle || 1); for (const k of ['g', 's']) v.nodes.prop[k].rotation.z = st.propA; }
     if (!st.inWater) return;
     const sp = v.speed;

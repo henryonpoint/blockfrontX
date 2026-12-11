@@ -447,7 +447,7 @@ const NET = {
     this.setStatus('joining', 'Looking for room ' + code + '...');
     const ok = await new Promise((res) => {
       this._joinRes = res; this._helloT = 0;
-      setTimeout(() => { if (this._joinRes === res) { this._joinRes = null; res('No room ' + code + ' answered. Check the code, and that you use the same connection type as the host.'); } }, 9000);
+      setTimeout(() => { if (this._joinRes === res) { this._joinRes = null; res('No room ' + code + ' answered. Check the code, and that you use the same connection type as the host.'); } }, 20000);
     });
     if (ok !== true) { this.leave(); this.setStatus('failed', ok); throw new Error(ok); }
     return true;
@@ -731,8 +731,8 @@ const NET = {
       const hl = this.links.get(this.hostId);
       if (hl && now - hl.lastRx < 1500) this._hostSeen = Math.max(this._hostSeen, hl.lastRx);
       if (this._election) {
-        if (now - this._election.t > 4000) { this._election.tried.add(this._election.cand); this._elect(); }
-      } else if (this.hostId && now - this._hostSeen > 4000 && this.phase !== undefined && !this._joinRes) this._startElection('The host stopped answering');
+        if (now - this._election.t > 8000) { this._election.tried.add(this._election.cand); this._elect(); }
+      } else if (this.hostId && now - this._hostSeen > 15000 && this.phase !== undefined && !this._joinRes) this._startElection('The host stopped answering');
       if ((this._joinRes || this._resume) && now - this._helloT > 900) {
         this._helloT = now;
         const extra = this._resume ? this._resumeInfo() : {};
