@@ -21,7 +21,7 @@ export default async ({ page, url, ready, run, shot, check, logs }) => {
     const r = await run(`const inf = window.Gateways && Gateways.info(); if (!inf || !inf.runway) return 'no runway';
       const R = inf.runway, ax = R.to[0] - R.from[0], az = R.to[2] - R.from[2], L = Math.hypot(ax, az), ux = ax / L, uz = az / L;
       const yaw = Math.atan2(-ux, -uz), y0 = R.from[1];
-      const back = +(process.env.FROMEND || 0); if (back) { R.from = R.to.slice(); }
+      const back = ${+(process.env.FROMEND || 0)}; if (back) { R.from = R.to.slice(); }
       const ux2 = back ? -ux : ux, uz2 = back ? -uz : uz; const yaw2 = Math.atan2(-ux2, -uz2);
       const v = VEH.spawn('fighter', [R.from[0] - ux2 * 300, y0 + 34, R.from[2] - uz2 * 300], yaw2); VEH.enter(v); VEH.camMode = 'chase';
       v.flown = true; v.lastGroundY = y0; v.state.arcGround = false; v.state.gearDown = true; v.state.thr = 0.25; v.state.spd = 52; v.vel.set(-Math.sin(yaw2) * 52, -2, -Math.cos(yaw2) * 52); v.onGround = false;
