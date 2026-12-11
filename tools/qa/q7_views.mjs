@@ -4,7 +4,7 @@ export default async ({ page, url, ready, run, shot, check, logs }) => {
   await page.goto(url('test=1&preset=low&play=survival&seed=qa77&area=dynasty')); await ready();
   await page.waitForFunction(() => window.__ashlar.Game.state === 'playing' && window.__ashlar.Game.player, null, { timeout: 240000 });
   await sleep(3000);
-  await run(`A.Weapons.give('kopis', 0); G.player.selected = 0; G.player.pitch = G.player.camPitch = 0; return 1`); await sleep(6000);
+  console.log('kopis slot', await run(`const p = G.player; p.inventory.slots[0] = null; A.Weapons.give('kopis', 0); const i = p.inventory.slots.findIndex(s => s && s.k === 'kopis'); p.selected = Math.max(0, i); p.inventory.version++; p.pitch = p.camPitch = 0; return i`)); await sleep(6000);
   await shot('q7_kopis');
   await page.mouse.down({ button: 'right' }); await sleep(5000); await shot('q7_kopis_block'); await page.mouse.up({ button: 'right' });
   const t0 = Date.now();
