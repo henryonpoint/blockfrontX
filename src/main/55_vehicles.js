@@ -8,6 +8,7 @@ const VUP = V3(0, 1, 0);
 const V_AIR = { plane: 1, heli: 1, rocket: 1, lander: 1 };
 const V_PROBE_SKIP = /^(prop\d|rotor\d?|tail|chute|gear)$/;
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler(), _m4 = new THREE.Matrix4();
+const _vm4 = new THREE.Matrix4(); // BX perf: wheel instance matrices
 // a ring of scratch vectors for the physics sub-steps (no allocation per frame); a step uses far fewer than 128
 const _VT = Array.from({ length: 128 }, () => V3()); let _vti = 0;
 function vT() { _vti = (_vti + 1) & 127; return _VT[_vti]; }
@@ -158,28 +159,38 @@ class Vehicle {
       this.nodes[name] = node;
     }
     // wheels: a steer pivot with a spinning child
+    // BX perf: all wheels of a vehicle are one instanced mesh (and one shadow caster); the steer, suspension and spin
+    // pivots stay as empty groups whose matrices feed the instances (syncWheels)
     this.wheelNodes = [];
     if (M.wheel && !this.def.hideWheels) for (const w of this.def.wheels) {
       if (w.hidden) { this.wheelNodes.push(null); continue; }
-      const node = { g: new THREE.Group(), s: new THREE.Group(), spin: [new THREE.Group(), new THREE.Group()] };
+      const node = { g: new THREE.Group(), s: new THREE.Group(), spin: [new THREE.Group(), new THREE.Group()], local: new THREE.Matrix4().makeRotationY(w.x < 0 ? Math.PI : 0) };
       node.g.add(node.spin[0]); node.s.add(node.spin[1]);
-      const m = new THREE.Mesh(M.wheel.full, VMat.mat); m.userData.full = M.wheel.full; m.userData.lod = M.wheel.lod; VMat.bindMesh(m, this.look, V3(w.x, w.y, w.z)); if (w.x < 0) m.rotation.y = Math.PI; node.spin[0].add(m); this.meshes.push(m);
-      const sm = new THREE.Mesh(M.wheel.lod, VMat.shadowMat); if (w.x < 0) sm.rotation.y = Math.PI; node.spin[1].add(sm);
       const sc = (w.r || 1) / (this.def.wheelR || w.r || 1);
       for (const k of ['g', 's']) { node[k].position.set(w.x, w.y, w.z); node[k].scale.setScalar(sc); }
-      this.root.add(node.g); this.sroot.add(node.s);
       this.wheelNodes.push(node);
+    }
+    const nW = this.wheelNodes.filter(Boolean).length;
+    if (nW) {
+      const m = new THREE.InstancedMesh(M.wheel.full, VMat.mat, nW); m.userData.full = M.wheel.full; m.userData.lod = M.wheel.lod; VMat.bindMesh(m, this.look); this.root.add(m); this.meshes.push(m);
+      const sm = new THREE.InstancedMesh(M.wheel.lod, VMat.shadowMat, nW); this.sroot.add(sm);
+      this.wheelIM = [m, sm];
     }
     // road wheels of tracked vehicles: one shared unit wheel geometry, scaled per wheel, spun from the track speed
     this.roadNodes = [];
     if (M.roadWheel) for (const w of this.def.wheels) {
       if (!w.road) continue;
-      const m = new THREE.Mesh(M.roadWheel.full, VMat.mat); m.userData.full = M.roadWheel.full; m.userData.lod = M.roadWheel.lod; VMat.bindMesh(m, this.look, V3(w.x, w.y, w.z));
-      const sm = new THREE.Mesh(M.roadWheel.lod, VMat.shadowMat);
+      const m = new THREE.Object3D(), sm = new THREE.Object3D();
       for (const o of [m, sm]) { o.position.set(w.x, w.y, w.z); o.scale.setScalar(w.r); if (w.x < 0) o.rotation.y = Math.PI; }
-      this.root.add(m); this.sroot.add(sm); this.meshes.push(m);
       this.roadNodes.push({ m, sm, w });
     }
+    if (this.roadNodes.length) {
+      const n = this.roadNodes.length;
+      const m = new THREE.InstancedMesh(M.roadWheel.full, VMat.mat, n); m.userData.full = M.roadWheel.full; m.userData.lod = M.roadWheel.lod; VMat.bindMesh(m, this.look); this.root.add(m); this.meshes.push(m);
+      const sm = new THREE.InstancedMesh(M.roadWheel.lod, VMat.shadowMat, n); this.sroot.add(sm);
+      this.roadIM = [m, sm];
+    }
+    this.syncWheels(true);
     // instrument needles over every dial the model registered
     this.needles = (M.gauges || []).map((gd) => {
       const m = new THREE.Mesh(VEH._needleFor(gd.r), VMat.mat); VMat.bindMesh(m, this.look);
@@ -251,7 +262,25 @@ class Vehicle {
     return 1 / (1 / this.mass + rn.cross(r).dot(n));
   }
   syncVisual(dt) {
+    this.syncWheels(false);
     for (const r of [this.root, this.sroot, this.groot]) { r.position.copy(this.pos); r.quaternion.copy(this.quat); r.updateMatrixWorld(true); }
+  }
+  // BX perf: write the wheel pivots into the instanced wheel meshes (vehicle root space)
+  syncWheels(first) {
+    if (this.wheelIM) {
+      let i = 0;
+      for (const node of this.wheelNodes) {
+        if (!node) continue;
+        node.g.updateMatrix(); node.spin[0].updateMatrix();
+        _vm4.multiplyMatrices(node.g.matrix, node.spin[0].matrix).multiply(node.local);
+        this.wheelIM[0].setMatrixAt(i, _vm4); this.wheelIM[1].setMatrixAt(i, _vm4); i++;
+      }
+      for (const m of this.wheelIM) { m.instanceMatrix.needsUpdate = true; if (first) { m.computeBoundingSphere(); m.boundingSphere.radius += 0.5; } }
+    }
+    if (this.roadIM) {
+      for (let i = 0; i < this.roadNodes.length; i++) { const o = this.roadNodes[i].m; o.updateMatrix(); this.roadIM[0].setMatrixAt(i, o.matrix); this.roadIM[1].setMatrixAt(i, o.matrix); }
+      for (const m of this.roadIM) { m.instanceMatrix.needsUpdate = true; if (first) { m.computeBoundingSphere(); m.boundingSphere.radius += 0.5; } }
+    }
   }
 }
 
@@ -1011,7 +1040,10 @@ const VEH = {
       v.look.snow = lerp(v.look.snow, U.uSnowCover.value, 0.2);
       v.look.lamps = v.lamps;
     }
-    if (v.needles.length && !v.lodFar) {
+    // BX perf: dial needles are only drawn up close (they sit inside cockpits)
+    const near = d2 < 14 * 14;
+    if (v.needles.length && v._needlesOn !== near) { v._needlesOn = near; for (const n of v.needles) n.m.visible = near; }
+    if (v.needles.length && near) {
       const g = window.__ashlar.Game;
       for (const n of v.needles) {
         let f = 0;

@@ -150,6 +150,11 @@ const SoldierModels = {
       mb.tube([[0, 1.6, -0.005], [0, 1.64, -0.005]], [0.198, 0.198], 22, cloth(P.band, I.head, { emissive: 0.08 })); // white suits: the team colour rings the helmet
     }
     // the weapon rides on its own bone
+    if (weaponKey) this.appendWeapon(mb, weaponKey);
+    return mb;
+  },
+  // BX perf: the weapon alone, in the same rig space, so bodies and guns batch separately
+  appendWeapon(mb, weaponKey) {
     const d = WEAPONS[weaponKey];
     if (d) {
       const g = GK.build(d.model);
@@ -163,6 +168,17 @@ const SoldierModels = {
       if (g.shield) mbAppend(mb, g.extra, gkMatrix(0.36, 1.05, 0.12, 0, Math.PI / 2 + 0.2, 0, 0.9), SB.foreL);
     }
     return mb;
+  },
+  baseCache: new Map(),
+  // BX perf: plain skinned geometry for the instanced batches: a body per era and team, a gun per weapon
+  base(kind, a, b) {
+    const key = kind + '|' + a + '|' + b;
+    let g = this.baseCache.get(key);
+    if (g) return g;
+    const mb = kind === 'body' ? this.build(a, b, null) : this.appendWeapon(new ModelBuilder(), a);
+    g = mb.geometry(true);
+    this.baseCache.set(key, g);
+    return g;
   },
   insignia(mb, team, at, bone, side, s = 1) {
     // side 1: on the +X face of the sleeve; side 0: on the front of the helmet
@@ -220,19 +236,16 @@ class Soldier {
   alive() { return !this.dead; }
   eye(out = V3()) { return out.set(this.pos.x, this.pos.y + (this.crouching ? 1.15 : 1.6), this.pos.z); }
   _buildMesh() {
-    const g = SoldierModels.get(this.era, this.team, this.weaponKey);
-    if (!g.geo._bxPad) { g.geo.computeBoundingSphere(); g.geo.boundingSphere.radius += 0.6; g.geo._bxPad = true; }
-    if (this.mesh && this.mesh.geometry === g.geo) return;
+    // BX perf: soldiers are drawn by SoldierBatch (one instanced call per body type and per gun). mesh and shadow
+    // stay as plain objects whose visible flags the systems set; mat.uniforms holds the pose and shading inputs.
     if (!this.mat) {
-      this.mat = makeModelMaterial({ skinned: true, matClass: 0 });
-      this.shadowMat = makeModelShadowMaterial({ skinned: true }, this.mat.uniforms);
-      this.mesh = new THREE.Mesh(g.geo, this.mat); this.shadow = new THREE.Mesh(g.geo, this.shadowMat);
-      // both are culled (the shadow per cascade); the bind pose sphere is padded so swinging limbs stay inside it
-      this.mesh.frustumCulled = true; this.shadow.frustumCulled = true;
-      Pipeline.scenes.gbuf.add(this.mesh); Pipeline.scenes.shadow.add(this.shadow);
+      this.mat = { uniforms: { uBones: { value: Array.from({ length: 24 }, () => new THREE.Matrix4()) }, uLight: { value: V4(0, 0, 0, 1) }, uHit: { value: 0 }, uWetness: { value: 0 }, uDissolve: { value: 0 } }, dispose() {} };
+      this.shadowMat = { dispose() {} };
+      this.mesh = new THREE.Object3D(); this.shadow = new THREE.Object3D();
       const n = SOLDIER_RIG.bones.length;
       this.pose = { rot: Array.from({ length: n }, () => [0, 0, 0]), pos: Array.from({ length: n }, () => [0, 0, 0]) };
-    } else { this.mesh.geometry = g.geo; this.shadow.geometry = g.geo; }
+    }
+    this.bodyKey = this.era + '|' + this.team; this.gunKey = this.weaponKey;
   }
   setWeapon(key) {
     if (!WEAPONS[key] || key === this.weaponKey) return;
@@ -242,7 +255,7 @@ class Soldier {
   dispose() {
     BX.unregisterDamageable(this);
     if (this.inVehicle && this.inVehicle.seats[0].occupant === this) this.inVehicle.seats[0].occupant = null;
-    if (this.mesh) { Pipeline.scenes.gbuf.remove(this.mesh); Pipeline.scenes.shadow.remove(this.shadow); this.mat.dispose(); this.shadowMat.dispose(); }
+    if (this.mesh) { this.mesh.visible = false; this.shadow.visible = false; }
   }
   // ---------------------------------------------------------------- damage and death
   damage(n, source, kind, info) {
@@ -429,6 +442,99 @@ class Soldier {
   }
 }
 
+// BX perf: instanced soldier drawing. Every visible soldier gets a row in a float texture (12 bone matrices in world
+// space, light, hit and wetness); bodies draw in one instanced call per era and team, guns in one per weapon. So a
+// battle of 32 soldiers costs a handful of draw calls instead of one per soldier per pass.
+const _sbSphere = new THREE.Sphere(), _sbM = new THREE.Matrix4(), _sbW = new THREE.Matrix4(), _sbFr = new THREE.Frustum(), _sbPV = new THREE.Matrix4();
+const SoldierBatch = {
+  cap: 0, tex: null, data: null, mat: null, shadowMat: null, groups: new Map(), W: 38,
+  frustum() {
+    const cam = Pipeline.camera; cam.updateMatrixWorld();
+    _sbPV.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    return _sbFr.setFromProjectionMatrix(_sbPV);
+  },
+  _ensure(n) {
+    if (n <= this.cap) return;
+    const cap = Math.max(64, 1 << Math.ceil(Math.log2(n)));
+    this.cap = cap; this.data = new Float32Array(this.W * cap * 4);
+    if (this.tex) this.tex.dispose();
+    this.tex = new THREE.DataTexture(this.data, this.W, cap, THREE.RGBAFormat, THREE.FloatType);
+    this.tex.magFilter = this.tex.minFilter = THREE.NearestFilter; this.tex.needsUpdate = true;
+    if (!this.mat) {
+      this.mat = makeModelMaterial({ skinned: true, instSkin: true, matClass: 0 });
+      this.mat.uniforms.uBoneTex = { value: this.tex };
+      this.shadowMat = makeModelShadowMaterial({ skinned: true, instSkin: true }, this.mat.uniforms);
+      this.mat.name = 'soldiers'; this.shadowMat.name = 'soldierShadow';
+    }
+    this.mat.uniforms.uBoneTex.value = this.tex;
+    for (const g of this.groups.values()) this._resize(g);
+  },
+  _resize(g) {
+    const cap = this.cap;
+    if (g.cap === cap) return;
+    g.cap = cap; g.rows = new Float32Array(cap); g.srows = new Float32Array(cap);
+    const shell = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1);
+    g.geo.setAttribute('iRow', new THREE.InstancedBufferAttribute(g.rows, 1)); g.geo.setAttribute('iShell', shell);
+    g.shadowGeo.setAttribute('iRow', new THREE.InstancedBufferAttribute(g.srows, 1)); g.shadowGeo.setAttribute('iShell', shell);
+  },
+  _group(kind, key, a, b) {
+    const gk = kind + '|' + key;
+    let g = this.groups.get(gk);
+    if (g) return g;
+    const base = SoldierModels.base(kind, a, b);
+    // the colour pass draws soldiers on screen; the shadow pass a second list (within 48 m, also off screen)
+    const mk = () => { const geo = new THREE.InstancedBufferGeometry(); for (const k of Object.keys(base.attributes)) geo.setAttribute(k, base.attributes[k]); geo.setIndex(base.index); geo.instanceCount = 0; return geo; };
+    const geo = mk();
+    g = { geo, shadowGeo: mk(), cap: 0, rows: null, srows: null, n: 0, sn: 0, mesh: null, shadow: null };
+    this._resize(g);
+    g.mesh = new THREE.Mesh(geo, this.mat); g.mesh.frustumCulled = false; g.mesh.matrixAutoUpdate = false;
+    g.shadow = new THREE.Mesh(g.shadowGeo, this.shadowMat); g.shadow.frustumCulled = false; g.shadow.matrixAutoUpdate = false;
+    Pipeline.scenes.gbuf.add(g.mesh);
+    // guns are small: their shadows go to the near cascade only
+    (kind === 'gun' ? Pipeline.scenes.shadowNear : Pipeline.scenes.shadow).add(g.shadow);
+    this.groups.set(gk, g);
+    return g;
+  },
+  draw(list) {
+    let n = 0;
+    for (const s of list) if (s.mesh && (s.mesh.visible || s.shadow.visible)) n++;
+    this._ensure(n);
+    for (const g of this.groups.values()) { g.n = 0; g.sn = 0; }
+    const D = this.data, W = this.W, bones = SOLDIER_RIG.bones.length;
+    let row = 0;
+    for (const s of list) {
+      if (!s.mesh || !(s.mesh.visible || s.shadow.visible)) continue;
+      const u = s.mat.uniforms, M = u.uBones.value;
+      _sbW.makeRotationY(s.bodyYaw).setPosition(s.pos.x, s.pos.y, s.pos.z);
+      let o = row * W * 4;
+      for (let i = 0; i < bones; i++, o += 12) {
+        const e = _sbM.multiplyMatrices(_sbW, M[i]).elements;
+        D[o] = e[0]; D[o + 1] = e[4]; D[o + 2] = e[8]; D[o + 3] = e[12];
+        D[o + 4] = e[1]; D[o + 5] = e[5]; D[o + 6] = e[9]; D[o + 7] = e[13];
+        D[o + 8] = e[2]; D[o + 9] = e[6]; D[o + 10] = e[10]; D[o + 11] = e[14];
+      }
+      o = (row * W + 36) * 4;
+      const L = u.uLight.value; D[o] = L.x; D[o + 1] = L.y; D[o + 2] = L.z; D[o + 3] = L.w;
+      D[o + 4] = u.uHit.value; D[o + 5] = u.uWetness.value; D[o + 6] = 0; D[o + 7] = 0;
+      const body = this._group('body', s.bodyKey, s.era, s.team);
+      const gun = s.gunKey && WEAPONS[s.gunKey] ? this._group('gun', s.gunKey, s.gunKey, 0) : null;
+      for (const g of gun ? [body, gun] : [body]) {
+        if (s.mesh.visible) g.rows[g.n++] = row;
+        if (s.shadow.visible) g.srows[g.sn++] = row;
+      }
+      row++;
+    }
+    if (row) this.tex.needsUpdate = true;
+    for (const g of this.groups.values()) {
+      g.geo.instanceCount = g.n; g.mesh.visible = g.n > 0;
+      if (g.n) g.geo.attributes.iRow.needsUpdate = true;
+      g.shadowGeo.instanceCount = g.sn; g.shadow.visible = g.sn > 0;
+      if (g.sn) g.shadowGeo.attributes.iRow.needsUpdate = true;
+    }
+  },
+  reset() { for (const g of this.groups.values()) { g.mesh.visible = false; g.shadow.visible = false; g.geo.instanceCount = 0; g.shadowGeo.instanceCount = 0; } },
+};
+
 const Soldiers = {
   name: 'soldiers', order: 50,
   list: [], dmgScale: 1, flashes: [], animN: 0,
@@ -436,7 +542,7 @@ const Soldiers = {
   spawn(team, cls, pos, o = {}) { const s = new Soldier(team, cls, pos, o); this.list.push(s); return s; },
   civilian(pos, o = {}) { const s = new Soldier(0, 'assault', pos, Object.assign({ civilian: true, weapon: 'reedspear' }, o)); s.name = o.name || 'Civilian'; this.list.push(s); return s; },
   remove(s) { s.dispose(); const i = this.list.indexOf(s); if (i >= 0) this.list.splice(i, 1); },
-  reset() { for (const s of this.list) s.dispose(); this.list.length = 0; this.flashes.length = 0; },
+  reset() { for (const s of this.list) s.dispose(); this.list.length = 0; this.flashes.length = 0; SoldierBatch.reset(); },
   count(team) { let n = 0; for (const s of this.list) if (!s.dead && s.team === team) n++; return n; },
   flash(p, d) { this.flashes.push({ x: p.x, y: p.y, z: p.z, t: 0 }); if (this.flashes.length > 24) this.flashes.shift(); Effects.parts.push({ type: 1, p: p.clone(), v: V3(), s: d.heavy ? 0.32 : 0.22, grow: -1.5, c: [40, 22, 8], a: 1, life: 0.05, age: 0, rot: 0, g: 0 }); },
   fixed(dt) {
@@ -473,24 +579,27 @@ const Soldiers = {
     const cam = Pipeline.camera.position, t = Game.clock, w = Game.world;
     if (!w) return;
     this.animN++;
+    const fr = SoldierBatch.frustum();
     for (const s of this.list) {
       const d = Math.hypot(s.pos.x - cam.x, s.pos.z - cam.z);
       const vis = d < Q.viewDist * 16 && !s.shattered && !s.inVehicle;
-      s.mesh.visible = vis; s.shadow.visible = vis && d < 48;
-      if (!vis) continue;
-      // far soldiers animate at a lower rate
-      const every = d > 70 ? 3 : d > 35 ? 2 : 1;
+      // BX perf: on screen decides the colour pass; near (48 m) soldiers also cast shadows from off screen
+      _sv1.set(s.pos.x, s.pos.y + 0.9, s.pos.z);
+      const onScreen = vis && fr.intersectsSphere(_sbSphere.set(_sv1, 1.7));
+      s.mesh.visible = onScreen; s.shadow.visible = vis && d < 48;
+      if (!onScreen && !s.shadow.visible) continue;
+      // far soldiers animate at a lower rate, off screen ones (only their shadow shows) at a third
+      const every = !onScreen ? 3 : d > 70 ? 3 : d > 35 ? 2 : 1;
       if ((this.animN + s.id) % every === 0) s.animate(dt * every, t);
       // smooth facing
       let dy = s.yaw - s.bodyYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); s.bodyYaw += dy * (1 - Math.exp(-dt * 10));
-      s.mesh.position.copy(s.pos); s.mesh.rotation.set(0, s.bodyYaw, 0); s.mesh.updateMatrixWorld();
-      if (s.shadow.visible) { s.shadow.position.copy(s.pos); s.shadow.rotation.copy(s.mesh.rotation); s.shadow.updateMatrixWorld(); }
       const l = w.getLight(Math.floor(s.pos.x), s.pos.y + 1.2, Math.floor(s.pos.z)), k = 1 - Math.exp(-dt * 6);
       s.light.x = lerp(s.light.x, l[0], k); s.light.y = lerp(s.light.y, l[1], k); s.light.z = lerp(s.light.z, l[2], k); s.light.w = lerp(s.light.w, l[3], k);
       const u = s.mat.uniforms;
       u.uLight.value.copy(s.light); if (s.fireT > 0.02) { u.uLight.value.x = Math.min(1, u.uLight.value.x + 0.4); u.uLight.value.y = Math.min(1, u.uLight.value.y + 0.25); }
       u.uHit.value = clamp(s.hitT / 0.22, 0, 1) * 0.55; u.uWetness.value = U.uRain.value * 0.6 * s.light.w;
     }
+    SoldierBatch.draw(this.list);
     for (let i = this.flashes.length - 1; i >= 0; i--) { this.flashes[i].t += dt; if (this.flashes[i].t > 0.06) this.flashes.splice(i, 1); }
   },
   lights(list) {
