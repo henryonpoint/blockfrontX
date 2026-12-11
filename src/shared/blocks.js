@@ -172,7 +172,7 @@ defBlock('lane_x', 'Lane Paint (across)', { ...era, tex: ['lane_x', 'concrete', 
 defBlock('paint', 'Road Marking', { ...era, tex: ['paint', 'concrete', 'concrete'], hardness: 1.8, tier: 1, drop: 'asphalt' });
 defBlock('steel_beam', 'Steel Girder', { ...era, tex: 'steel_beam', hardness: 4.5, tier: 2, sound: 'metal' });
 defBlock('glass_curtain', 'Curtain Glass', { ...era, tex: 'glass_curtain', hardness: 0.6, tool: null, sound: 'glass', pane: true });
-defBlock('lit_window', 'Office Window', { ...era, tex: ['concrete', 'concrete', 'lit_window'], hardness: 0.6, tool: null, sound: 'glass', pane: true, emit: [5, 4, 2] });
+defBlock('lit_window', 'Office Window', { ...era, tex: ['concrete', 'concrete', 'lit_window'], hardness: 0.6, tool: null, sound: 'glass', pane: true }); // BX perf: the glow is in the texture; no block light, so facades mesh into large quads
 defBlock('sandbags', 'Sandbags', { ...era, tex: 'sandbags', hardness: 1.6, tool: 'shovel', sound: 'sand' });
 defBlock('corrugated', 'Corrugated Iron', { ...era, tex: 'corrugated', hardness: 1.3, sound: 'metal' });
 defBlock('barbed_wire', 'Barbed Wire', { ...era, kind: 'cross', solid: false, tex: 'barbed_wire', hardness: 0.3, tool: null, sound: 'metal', hazard: 1 });

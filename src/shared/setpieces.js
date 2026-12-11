@@ -225,8 +225,8 @@ Object.assign(WorldGen.prototype, {
       case 'glass': return corner ? B.steel_beam : hollow ? B.glass : B.glass_curtain;
       case 'band': return w === 0 || corner ? B.concrete : hollow ? B.glass : B.glass_curtain;
       case 'grid': return w === 0 || pm === 0 || corner ? B.concrete : hollow ? B.glass : B.lit_window;
-      // art deco: unbroken limestone piers, recessed windows over dark spandrels
-      case 'deco': return pm === 0 || corner || top ? B.plaster : w === 0 ? B.stone_bricks : hollow ? B.glass : B.lit_window;
+      // art deco: unbroken limestone piers between tall ribbons of windows (vertical runs also mesh into few quads)
+      case 'deco': return pm === 0 || corner || top ? B.plaster : hollow ? B.glass : B.lit_window;
       case 'warehouse': return w === 3 ? B.brick : pm === 0 || corner ? B.brick : w === 2 ? B.glass : B.brick;
       default: return w === 0 || w === 3 || pm === 0 || corner ? B.brick : hollow ? B.glass : B.lit_window;
     }
