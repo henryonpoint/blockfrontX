@@ -3588,6 +3588,184 @@ Object.assign(WorldGen.prototype, {
   },
 });
 
+// ---------------------------------------------------------------- BX: Heartlands gateways (set pieces near the home spawn)
+// A small airfield (a 112 m runway, a corrugated hangar, a windsock, a control hut), a launch site (a concrete pad,
+// a steel gantry, a blockhouse) and a signpost by the spawn. Their places are a pure function of the seed: the
+// same search Game.findSpawn makes finds the home meadow, then the flattest nearby ground is chosen for each
+// site and gently levelled, with the terrain blended back over a margin so the meadow keeps its look.
+const HG_RW_L = 112, HG_RW_W = 15, HG_AIR_W = 38, HG_PAD = 11, HG_BLEND = 10;
+
+Object.assign(WorldGen.prototype, {
+  hlGate() {
+    if (this._hlGate) return this._hlGate;
+    const col = (x, z) => this.col(Math.round(x), Math.round(z));
+    // the home spawn, as Game.findSpawn finds it
+    let sp = [0, 0];
+    search: for (let r = 0; r < 3000; r += 14) {
+      const steps = Math.max(1, Math.floor((r * 6.28) / 26));
+      for (let i = 0; i < steps; i++) {
+        const a = (i / steps) * 6.283 + r;
+        const x = Math.round(Math.cos(a) * r), z = Math.round(Math.sin(a) * r);
+        const c = this.col(x, z);
+        if (![BIOME.MEADOW, BIOME.FOREST, BIOME.GROVE].includes(c.biome) || c.h < SEA + 3 || c.h > SEA + 34 || c.river > 0.02 || c.lake > 0.02) continue;
+        if ([[6, 0], [-6, 0], [0, 6], [0, -6]].every(([dx, dz]) => Math.abs(this.col(x + dx, z + dz).h - c.h) < 3.4)) { sp = [x, z]; break search; }
+      }
+    }
+    // score a rectangle: spread of heights, water, distance; returns [score, meanHeight]
+    const rate = (x0, z0, x1, z1, nx, nz) => {
+      let mn = 1e9, mx = -1e9, sum = 0, n = 0;
+      for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) {
+        const c = col(x0 + (x1 - x0) * i / nx, z0 + (z1 - z0) * j / nz);
+        if (c.h < SEA + 2 || c.river > 0.05 || c.lake > 0.05 || c.cliff > 0.1 || c.village > 0.1) return [1e9, 0];
+        mn = Math.min(mn, c.h); mx = Math.max(mx, c.h); sum += c.h; n++;
+      }
+      return [mx - mn, sum / n];
+    };
+    const near = (r, x0, z0, x1, z1, m) => r[0] < x1 + m && r[2] > x0 - m && r[1] < z1 + m && r[3] > z0 - m;
+    // airfield: a runway along x or z with the apron on one side
+    let air = null, best = 1e9;
+    for (const R of [80, 110, 140, 175, 210]) for (let k = 0; k < 16; k++) {
+      const a = k / 16 * 6.283, cx = Math.round(sp[0] + Math.cos(a) * R), cz = Math.round(sp[1] + Math.sin(a) * R);
+      for (const axis of ['x', 'z']) {
+        const hl = HG_RW_L / 2, hw = HG_AIR_W / 2;
+        const x0 = axis === 'x' ? cx - hl : cx - hw, x1 = axis === 'x' ? cx + hl : cx + hw, z0 = axis === 'x' ? cz - hw : cz - hl, z1 = axis === 'x' ? cz + hw : cz + hl;
+        if (sp[0] > x0 - 25 && sp[0] < x1 + 25 && sp[1] > z0 - 25 && sp[1] < z1 + 25) continue;
+        const [spread, mean] = rate(x0, z0, x1, z1, axis === 'x' ? 10 : 4, axis === 'x' ? 4 : 10);
+        const s = spread + R / 70;
+        if (s < best) { best = s; air = { x0, x1, z0, z1, axis, H: Math.round(mean) }; }
+      }
+    }
+    // launch site: a square pad clear of the airfield and the spawn
+    let pad = null; best = 1e9;
+    for (const R of [55, 80, 105, 135, 165]) for (let k = 0; k < 16; k++) {
+      const a = k / 16 * 6.283 + 0.2, cx = Math.round(sp[0] + Math.cos(a) * R), cz = Math.round(sp[1] + Math.sin(a) * R);
+      const x0 = cx - 20, x1 = cx + 20, z0 = cz - 20, z1 = cz + 20;
+      if (air && near([x0, z0, x1, z1], air.x0, air.z0, air.x1, air.z1, 14)) continue;
+      if (Math.abs(sp[0] - cx) < 30 && Math.abs(sp[1] - cz) < 30) continue;
+      const [spread, mean] = rate(x0, z0, x1, z1, 5, 5);
+      const s = spread + R / 60;
+      if (s < best) { best = s; pad = { cx, cz, x0, x1, z0, z1, H: Math.round(mean) }; }
+    }
+    const sc = this.col(sp[0] + 4, sp[1] + 3);
+    this._hlGate = { sp, air, pad, sign: { x: sp[0] + 4, z: sp[1] + 3, y: Math.floor(sc.h) + 1 } };
+    return this._hlGate;
+  },
+  // world facts for the main thread: where the rocket parks, where the runway starts and which way it runs
+  hlGateInfo() {
+    const g = this.hlGate(), a = g.air;
+    const info = { spawn: g.sp, sign: g.sign };
+    if (a) info.runway = a.axis === 'x' ? { from: [a.x0 + 4, a.H + 1, a.z0 + HG_RW_W / 2], to: [a.x1 - 4, a.H + 1, a.z0 + HG_RW_W / 2], len: HG_RW_L } : { from: [a.x0 + HG_RW_W / 2, a.H + 1, a.z0 + 4], to: [a.x0 + HG_RW_W / 2, a.H + 1, a.z1 - 4], len: HG_RW_L };
+    if (g.pad) info.pad = [g.pad.cx + 0.5, g.pad.H + 1, g.pad.cz + 0.5];
+    return info;
+  },
+  stamp_heartlands(a, blocks, x0, z0, cols) {
+    const g = this.hlGate(), A = g.air, P = g.pad, S = g.sign, M = HG_BLEND;
+    const hitA = A && x0 + 16 > A.x0 - M && x0 < A.x1 + M && z0 + 16 > A.z0 - M && z0 < A.z1 + M;
+    const hitP = P && x0 + 16 > P.x0 - M && x0 < P.x1 + M && z0 + 16 > P.z0 - M && z0 < P.z1 + M;
+    const hitS = S.x >= x0 - 1 && S.x < x0 + 17 && S.z >= z0 - 1 && S.z < z0 + 17;
+    if (!hitA && !hitP && !hitS) return;
+    for (let lz = 0; lz < 16; lz++) for (let lx = 0; lx < 16; lx++) {
+      const x = x0 + lx, z = z0 + lz, c = cols[(lz + 4) * 24 + lx + 4];
+      const set = (y, id) => { if (y > 0 && y < WORLD_H) blocks[bidx(lx, y, lz)] = id; };
+      if (hitA) this._hgSite(set, x, z, c, A.x0, A.z0, A.x1, A.z1, A.H, (y) => this._hgAir(set, x, z, A));
+      if (hitP) this._hgSite(set, x, z, c, P.x0, P.z0, P.x1, P.z1, P.H, (y) => this._hgPad(set, x, z, P));
+      if (hitS) this._hgSign(set, x, z, S);
+    }
+  },
+  // level a rectangle at H (blending back over the margin), then let the site write its column
+  _hgSite(set, x, z, c, x0, z0, x1, z1, H, site) {
+    const dx = Math.max(x0 - x, 0, x - x1), dz = Math.max(z0 - z, 0, z - z1), d = Math.hypot(dx, dz);
+    if (d > HG_BLEND) return;
+    const top = Math.floor(c.h), f = sstep(0, HG_BLEND, d), t = Math.round(lerp(H, top, f));
+    if (d > 0 && t === top) return;
+    const grass = c.biome === BIOME.TAIGA ? B.snowy_grass : B.grass;
+    // cut down to t (and clear trees and plants above), or fill up to t
+    for (let y = Math.max(t, top) + 16; y > t; y--) set(y, 0);
+    for (let y = Math.min(t, top) - 2; y <= t; y++) set(y, y === t ? grass : y > t - 3 ? B.dirt : B.stone);
+    if (d === 0) site(t);
+  },
+  _hgAir(set, x, z, A) {
+    const H = A.H;
+    const s = A.axis === 'x' ? x - A.x0 : z - A.z0, w = A.axis === 'x' ? z - A.z0 : x - A.x0;
+    if (w < HG_RW_W) {
+      // runway: concrete, a dashed centre line, threshold bars, edge lamps
+      let id = B.concrete;
+      if (w === 7 && ((s >> 2) & 1) === 0 && s > 10 && s < HG_RW_L - 10) id = B.paint;
+      if ((s < 6 || s > HG_RW_L - 6) && w % 3 === 1) id = B.paint;
+      set(H, id); set(H - 1, B.concrete);
+      if ((w === 0 || w === HG_RW_W - 1) && s % 12 === 0) set(H + 1, B.lamp);
+      // windsock by the far threshold
+      return;
+    }
+    set(H, (w === HG_RW_W + 1 && s % 6 < 3) ? B.paint : B.concrete); set(H - 1, B.concrete);
+    // hangar: an arched corrugated roof open toward the runway
+    const ds = s - 52, hw = w - HG_RW_W;
+    if (Math.abs(ds) <= 10 && hw >= 6 && hw <= 22) {
+      for (let y = H + 1; y <= H + 11; y++) {
+        const dd = Math.hypot(ds, (y - H) * 1.1);
+        let id = 0;
+        if (dd >= 9 && dd < 10.2) id = B.corrugated;
+        if (hw === 22 && dd < 10.2) id = (Math.abs(ds) <= 1 && y <= H + 2) ? 0 : B.corrugated;
+        if (hw === 6 && dd >= 9 && dd < 10.2 && y > H + 7) id = B.steel_beam;
+        set(y, id);
+      }
+      if (hw === 21 && ds === 4) set(H + 1, B.lamp);
+      return;
+    }
+    // control hut with windows and a lamp on the roof
+    const hs = s - 18;
+    if (hs >= 0 && hs <= 5 && hw >= 10 && hw <= 15) {
+      const edge = hs === 0 || hs === 5 || hw === 10 || hw === 15;
+      for (let y = H + 1; y <= H + 4; y++) set(y, edge ? (y === H + 3 && !(hs % 5 === 0 && hw % 5 === 0) ? B.glass : (hw === 10 && hs === 2 && y <= H + 2 ? 0 : B.oak_planks)) : 0);
+      set(H + 5, B.oak_planks);
+      if (hs === 2 && hw === 12) set(H + 6, B.lamp);
+      return;
+    }
+    // windsock: a steel mast with a red and white sleeve
+    if (hs === -10 && hw === 2) { for (let y = H + 1; y <= H + 6; y++) set(y, B.steel_beam); set(H + 7, B.lamp); }
+    if (hs >= -9 && hs <= -7 && hw === 2) set(H + 6, hs === -8 ? B.paint : B.container_red);
+  },
+  _hgPad(set, x, z, P) {
+    const H = P.H, dx = x - P.cx, dz = z - P.cz, ad = Math.max(Math.abs(dx), Math.abs(dz));
+    if (ad <= HG_PAD) {
+      let id = B.concrete;
+      if ((dx === 0 || dz === 0) && ad > 3 && ad < HG_PAD - 1) id = B.paint;
+      if (ad <= 2) id = B.scorched;
+      if (ad === HG_PAD) id = B.paint;
+      set(H, id); set(H - 1, B.concrete); set(H - 2, B.concrete);
+      if (dz === 0 && dx >= 4) for (const y of [H + 12, H + 22]) set(y, B.steel_beam); // the gantry's swing arms
+      return;
+    }
+    // gantry: a steel lattice tower east of the pad with two swing arms toward the rocket
+    const gx = dx - (HG_PAD + 3), gz = dz;
+    if (Math.abs(gx) <= 1 && Math.abs(gz) <= 1) {
+      set(H, B.concrete);
+      const corner = Math.abs(gx) === 1 && Math.abs(gz) === 1;
+      const spine = gx === 0 && gz === 1;
+      for (let y = H + 1; y <= H + 26; y++) set(y, corner || spine || ((y - H) % 5 === 0 && !(gx === 0 && gz === 0)) ? B.steel_beam : (gx === 0 && gz === 0 ? B.ladder | (2 << 8) : 0));
+      if (gx === 0 && gz === 0) set(H + 27, B.lamp);
+      return;
+    }
+    if (gz === 0 && gx === -2) for (const y of [H + 12, H + 22]) set(y, B.steel_beam);
+    // a blockhouse to watch the launch from
+    const bx = dx + 17, bz = dz - 9;
+    if (Math.abs(bx) <= 2 && Math.abs(bz) <= 2) {
+      const edge = Math.abs(bx) === 2 || Math.abs(bz) === 2;
+      for (let y = H + 1; y <= H + 3; y++) set(y, edge ? (y === H + 2 && bx === 2 && Math.abs(bz) <= 1 ? B.glass : bx === -2 && bz === 0 && y < H + 3 ? 0 : B.concrete) : 0);
+      set(H + 4, B.concrete);
+      return;
+    }
+    // a wire fence around the site with a gate toward the blockhouse
+    if (ad === HG_PAD + 7 && !(dx < 0 && Math.abs(dz) <= 2) && Math.abs(dx - (HG_PAD + 3)) > 2) set(H + 1, B.barbed_wire);
+  },
+  // a signpost: a log post with marker arms (the main thread shows the names when you stand by it)
+  _hgSign(set, x, z, S) {
+    if (x === S.x && z === S.z) { for (let y = S.y; y < S.y + 3; y++) set(y, B.oak_log); set(S.y + 3, B.oak_planks); set(S.y + 4, B.lamp); }
+    const dx = x - S.x, dz = z - S.z;
+    if (Math.abs(dx) + Math.abs(dz) === 1) set(S.y + 2, B.oak_planks);
+  },
+});
+
 // ---------------------------------------------------------------- BX: the Moon (a separate world: WorldGen with features.world === 'moon')
 // Grey regolith crater fields around Selene Base. Craters come in four sizes on jittered grids, each a bowl with a
 // raised rim (big ones carry a central peak and terraced walls). The ground never drops to sea level, so no water forms.
@@ -11659,6 +11837,67 @@ const Areas = {
   },
 };
 BX.register(Areas);
+
+// ─── 48g_gateways.js ───
+// ================================================================ BX: Heartlands gateways at run time
+/*
+  Gateways API (window.Gateways)
+    Gateways.info()        { spawn, sign, runway: { from, to, len }, pad } from the shared set piece (sp_gateways.js)
+    The Skyward rocket is parked on the launch pad once per sandbox game (solo or host) when the pad's chunk is loaded.
+    Standing by the signpost at the home spawn shows every area's name, direction and distance.
+*/
+const Gateways = {
+  name: 'gateways', order: 21,
+  _key: null, _rocket: null,
+  init() { window.Gateways = this; if (window.__ashlar) window.__ashlar.Gateways = this; this._css(); },
+  info() { const w = Game.world; if (!w || !w.gen || !w.gen.hlGateInfo || (window.Areas && Areas.isMoon)) return null; try { return w.gen.hlGateInfo(); } catch (e) { return null; } },
+  fixed() {
+    const p = Game.player, w = Game.world;
+    if (!p || !w || Game.state !== 'playing' || (window.Areas && Areas.isMoon)) return;
+    const key = w.seed + ':' + (p.spawn ? Math.round(p.spawn.x) : 0);
+    if (this._key !== key) { this._key = key; this._parked = false; this._inf = this.info(); }
+    const inf = this._inf; if (!inf) return;
+    // park the rocket on the pad in sandbox games
+    const match = (Game.session && Game.session.match) || 'sandbox';
+    const client = window.NetSync && NetSync.active && !NetSync.isHost;
+    if (!this._parked && inf.pad && match === 'sandbox' && !client && window.VEH && VEH.types.rocket) {
+      const [x, y, z] = inf.pad;
+      if (w.isLoaded(Math.floor(x), Math.floor(z)) && w.isLoaded(Math.floor(x) + 16, Math.floor(z))) {
+        this._parked = true;
+        const near = VEH.list.find((v) => v.type === 'rocket' && Math.hypot(v.pos.x - x, v.pos.z - z) < 8);
+        if (!near) { try { this._rocket = VEH.spawn('rocket', V3(x, y + (VEH.types.rocket.spawnY || 0) + 0.2, z), 0, {}); } catch (e) { console.warn('gateways rocket', e); } }
+      }
+    }
+  },
+  update() {
+    const p = Game.player, inf = this._inf;
+    let show = false;
+    if (p && inf && Game.state === 'playing' && !(window.VEH && VEH.seated)) {
+      const dx = p.pos.x - inf.sign.x - 0.5, dz = p.pos.z - inf.sign.z - 0.5;
+      show = dx * dx + dz * dz < 36;
+    }
+    if (show !== this._shown) { this._shown = show; if (this.el) this.el.style.display = show ? 'block' : 'none'; if (show) this._fill(); }
+    if (show && (this._fillT = (this._fillT || 0) + 1) % 15 === 0) this._fill();
+  },
+  _fill() {
+    if (!this.el) { this.el = BX.hud.panel('bxgw'); this.el.className = 'bxgw'; }
+    const p = Game.player, inf = this._inf, rows = [];
+    const list = (window.Areas ? Areas.list() : []).filter((a) => a.id !== 'heartlands' && !a.world);
+    const arrow = (x, z) => { const a = Math.atan2(-(x - p.pos.x), -(z - p.pos.z)) - p.yaw; const k = Math.round(((a % 6.283) + 6.283) % 6.283 / 0.785) % 8; return ['ahead', 'ahead left', 'left', 'behind left', 'behind', 'behind right', 'right', 'ahead right'][k]; };
+    for (const a of list) rows.push(`<tr><td>${a.name}</td><td>${(Math.hypot(a.x - p.pos.x, a.z - p.pos.z) / 1000).toFixed(1)} km</td><td>${arrow(a.x, a.z)}</td></tr>`);
+    if (inf.runway) { const r = inf.runway; rows.push(`<tr><td>Airfield</td><td>${Math.round(Math.hypot(r.from[0] - p.pos.x, r.from[2] - p.pos.z))} m</td><td>${arrow((r.from[0] + r.to[0]) / 2, (r.from[2] + r.to[2]) / 2)}</td></tr>`); }
+    if (inf.pad) rows.push(`<tr><td>Launch site (to the Moon)</td><td>${Math.round(Math.hypot(inf.pad[0] - p.pos.x, inf.pad[2] - p.pos.z))} m</td><td>${arrow(inf.pad[0], inf.pad[2])}</td></tr>`);
+    this.el.innerHTML = `<b>Signpost</b><table>${rows.join('')}</table>`;
+  },
+  _css() {
+    const css = document.createElement('style');
+    css.textContent = `.bxgw { position: absolute; right: 22px; top: 120px; padding: 10px 14px; border-radius: 12px; background: rgba(14,18,22,.6); border: 1px solid rgba(255,255,255,.1); backdrop-filter: blur(6px); color: #eef0ec; font-size: 13.5px; display: none; }
+.bxgw b { display: block; font-size: 15px; font-weight: 600; margin-bottom: 4px; color: #f2e2b0; }
+.bxgw td { padding: 2px 8px 2px 0; font-variant-numeric: tabular-nums; } .bxgw td:nth-child(3) { color: #aab4b4; }`;
+    document.head.appendChild(css);
+  },
+};
+BX.register(Gateways);
 
 // ─── 50_entities.js ───
 // ================================================================ block entities, item drops, falling blocks, debris
@@ -23215,6 +23454,167 @@ const Cheats = {
   },
 };
 BX.register({ name: 'cheats', order: 60, init() { Cheats.init(); }, fixed(dt) { Cheats.fixed(dt); } });
+
+// ─── 66b_cheats_more.js ───
+// ================================================================ more cheats in Blockfront's spirit (registered through window.CHEATS)
+/*
+  Commands (type them in the cheat console, backquote key):
+    nuke             a huge, slow blooming blast where you aim (at least 60 m away): a deep crater and a mushroom cloud
+    airstrike        a line of bombs falls across the spot you aim at
+    army <n>         n friendly soldiers (default 6, at most 16) who follow you and fight
+    rift <n>         a wave of rift creatures around you (default 8); they do not burn in daylight
+    moon             travel to Selene Base (and back again from the Moon)
+    tiny / giant / normal   player scale (half size, double size, normal)
+  Civilians are never harmed: every blast goes through BX.damage, which skips them.
+  CheatsMore.mushrooms, CheatsMore.followers are the live effects (window.CheatsMore).
+*/
+const CheatsMore = {
+  name: 'cheatsmore', order: 72,
+  mushrooms: [], followers: [], strikes: [], rifts: [], scale: 1,
+  init() {
+    window.CheatsMore = this;
+    // player scale changes the body height (and the eye) for tiny and giant modes
+    const desc = Object.getOwnPropertyDescriptor(Player.prototype, 'height');
+    if (desc && desc.get) Object.defineProperty(Player.prototype, 'height', { configurable: true, get() { return desc.get.call(this) * (this.scaleK || 1); } });
+    const tryAdd = () => {
+      const R = window.CHEATS; if (!R || !R.add) return false;
+      R.add('nuke', 'nuke: a huge slow blast where you aim', () => this.nuke());
+      R.add('airstrike', 'airstrike: bombs fall across where you aim', () => this.airstrike());
+      R.add('army', 'army <n>: friendly soldiers follow you', (a) => this.army(parseInt(a && a[0], 10) || 6));
+      R.add('rift', 'rift <n>: a wave of rift creatures', (a) => this.rift(parseInt(a && a[0], 10) || 8));
+      R.add('moon', 'moon: travel to the Moon and back', () => { if (!window.Areas) return 'No travel here'; Areas.travel(Areas.isMoon ? 'heartlands' : 'moon'); return Areas.isMoon ? 'Heading home' : 'Countdown to the Moon'; });
+      R.add('tiny', 'tiny: half size', () => this.setScale(0.5));
+      R.add('giant', 'giant: double size', () => this.setScale(2));
+      R.add('normal', 'normal: normal size', () => this.setScale(1));
+      return true;
+    };
+    if (!tryAdd()) setTimeout(tryAdd, 0);
+  },
+  _aim(range = 300) {
+    const p = Game.player; if (!p) return null;
+    const eye = p.eyePos(), look = p.lookDir();
+    const h = Game.world.raycast(eye, look, range);
+    return h ? V3(h.px, h.py, h.pz) : eye.clone().addScaledVector(look, Math.min(range, 140));
+  },
+  // ---------------------------------------------------------------- nuke
+  nuke() {
+    const p = Game.player; if (!p) return '';
+    let at = this._aim(400);
+    const d = Math.hypot(at.x - p.pos.x, at.z - p.pos.z);
+    if (d < 60) { const look = p.lookDir(); at = V3(p.pos.x + look.x / Math.hypot(look.x, look.z || 1e-6) * 70, 0, p.pos.z + look.z / Math.hypot(look.x, look.z || 1e-6) * 70); at.y = Game.world.surfaceY(Math.floor(at.x), Math.floor(at.z)) + 1; }
+    this.mushrooms.push({ pos: at.clone(), t: 0, stage: 0, seed: Math.random() * 1000 });
+    BX.hud.message('Nuke inbound', { color: '#ffb08a', time: 3 });
+    return 'Nuke away';
+  },
+  _nukeStep(m, dt) {
+    m.t += dt;
+    const P = m.pos;
+    // staged blasts spread the crater work over a few ticks: centre, then a ring, then deeper
+    if (m.stage === 0 && m.t > 0.05) { m.stage = 1; Explosions.explode(P.clone(), 7, null, { weapon: 'nuke' }); Weapons.shake(1.6); this._boom(P, 1); }
+    if (m.stage === 1 && m.t > 0.5) { m.stage = 2; for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283 + m.seed; Explosions.explode(V3(P.x + Math.cos(a) * 7, P.y - 1, P.z + Math.sin(a) * 7), 5.5, null, { weapon: 'nuke' }); } Weapons.shake(1.2); }
+    if (m.stage === 2 && m.t > 1.1) { m.stage = 3; Explosions.explode(V3(P.x, P.y - 5, P.z), 6, null, { weapon: 'nuke' }); for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283; Explosions.explode(V3(P.x + Math.cos(a) * 13, P.y - 2, P.z + Math.sin(a) * 13), 4, null, { weapon: 'nuke', noDamage: true }); } }
+    // the shock wave pushes the player when it passes
+    const p = Game.player;
+    if (p && !m.hitPlayer) { const d = Math.hypot(p.pos.x - P.x, p.pos.z - P.z); if (m.t * 120 > d) { m.hitPlayer = true; const k = clamp(1 - d / 300, 0, 1); Weapons.shake(0.6 + k); if (k > 0.2) { p.vel.x += (p.pos.x - P.x) / d * 9 * k; p.vel.z += (p.pos.z - P.z) / d * 9 * k; p.vel.y += 4 * k; } } }
+    return m.t < 24;
+  },
+  _boom(P, k) { if (Audio.ready) { Audio.burst({ buf: 'brown', type: 'lowpass', freq: 160, gain: 1.2 * k, attack: 0.05, decay: 5, sweep: 0.3 }); Audio.burst({ buf: 'pink', type: 'lowpass', freq: 900, gain: 0.7 * k, attack: 0.02, decay: 2.5 }); } },
+  // ---------------------------------------------------------------- airstrike
+  airstrike() {
+    const p = Game.player; if (!p) return '';
+    const at = this._aim(300), look = p.lookDir();
+    const fx = look.x, fz = look.z, l = Math.hypot(fx, fz) || 1;
+    // a stick of bombs across the aim point, released high up, a little apart in time
+    for (let i = 0; i < 9; i++) {
+      const s = (i - 4) * 7;
+      this.strikes.push({ t: 1.5 + i * 0.22, x: at.x + fz / l * s, z: at.z - fx / l * s, y: at.y + 90 });
+    }
+    if (Audio.ready) Audio.tone({ type: 'sawtooth', freq: 90, end: 70, gain: 0.08, attack: 1.2, decay: 2.5, filter: 400, q: 1 });
+    return 'Bombers inbound';
+  },
+  // ---------------------------------------------------------------- army
+  army(n) {
+    const p = Game.player; if (!p) return '';
+    n = clamp(n, 1, 16);
+    const era = Weapons.currentEra(), cls = ['assault', 'medic', 'support', 'engineer', 'assault', 'recon'];
+    const squad = { id: 700 + Math.floor(Math.random() * 100), team: 1, members: [], objective: p.pos.clone(), objIdx: -1 };
+    for (let i = 0; i < n; i++) {
+      const a = i / n * 6.283, at = Game.safeStand(Math.floor(p.pos.x + Math.cos(a) * 4), Math.floor(p.pos.z + Math.sin(a) * 4));
+      const s = Soldiers.spawn(1, cls[i % cls.length], at, { era, squad, yaw: p.yaw });
+      new Brain(s); s.follower = true; s.brain.objective = V3().copy(p.pos); s.brain.objectiveRun = true;
+      squad.members.push(s); this.followers.push(s);
+    }
+    return n + ' soldiers follow you';
+  },
+  // ---------------------------------------------------------------- rift creatures
+  rift(n) {
+    const p = Game.player; if (!p) return '';
+    n = clamp(n, 1, 20);
+    let made = 0;
+    for (let i = 0; i < n * 3 && made < n; i++) {
+      const a = Math.random() * 6.283, r = 16 + Math.random() * 14, x = Math.floor(p.pos.x + Math.cos(a) * r), z = Math.floor(p.pos.z + Math.sin(a) * r);
+      if (!Game.world.isLoaded(x, z)) continue;
+      const s = Creatures.standable(Game.world, x, z, p.pos.y + 2, 14); if (!s) continue;
+      const c = Creatures.spawn(Math.random() < 0.65 ? 'gloamstalker' : 'hollowlantern', x + 0.5, s.y, z + 0.5);
+      c.rift = true; c.state = 'chase'; this.rifts.push(c); made++;
+      Effects.ember(V3(x + 0.5, s.y + 1, z + 0.5), [0.6, 0.3, 1]);
+    }
+    return made + ' rift creatures';
+  },
+  setScale(k) {
+    const p = Game.player; if (!p) return '';
+    if (k > 1 && aabbHits(Game.world, p.pos.x, p.pos.y, p.pos.z, 0.29, 1.8 * k)) return 'No room to grow here';
+    p.scaleK = k; p.eye = 1.62 * k; this.scale = k;
+    if (BX.cheats && BX.cheats.mods) { BX.cheats.mods.speed = k === 1 ? 1 : k > 1 ? 1.4 : 0.75; BX.cheats.mods.jump = k > 1 ? 1.35 : 1; }
+    return k === 1 ? 'Normal size' : k > 1 ? 'Giant' : 'Tiny';
+  },
+  fixed(dt) {
+    for (let i = this.mushrooms.length - 1; i >= 0; i--) if (!this._nukeStep(this.mushrooms[i], dt)) this.mushrooms.splice(i, 1);
+    for (let i = this.strikes.length - 1; i >= 0; i--) {
+      const s = this.strikes[i]; s.t -= dt;
+      if (s.t <= 0) { this.strikes.splice(i, 1); Ballistics.fire({ pos: V3(s.x, s.y, s.z), dir: V3(0, -1, 0), speed: 40, dmg: 300, kind: 'shell40', src: BX.player, team: 1, weapon: 'airstrike', grav: 1, power: 2.4 }); }
+    }
+    // followers keep near the player, a few metres behind
+    const p = Game.player;
+    this.followers = this.followers.filter((s) => Soldiers.list.includes(s) && !s.dead);
+    if (p && this.followers.length) {
+      this._fT = (this._fT || 0) - dt;
+      if (this._fT <= 0) {
+        this._fT = 1;
+        this.followers.forEach((s, i) => {
+          if (!s.brain) return;
+          const a = p.yaw + Math.PI + (i - (this.followers.length - 1) / 2) * 0.35, r = 4 + (i % 3) * 1.5;
+          s.brain.objective.set(p.pos.x - Math.sin(a) * r, p.pos.y, p.pos.z - Math.cos(a) * r);
+          s.brain.objectiveRun = s.pos.distanceTo(p.pos) > 12; s.brain.objectiveHold = !s.brain.objectiveRun;
+        });
+      }
+    }
+    // rift creatures shrug off the sun
+    this.rifts = this.rifts.filter((c) => Creatures.list.includes(c));
+    for (const c of this.rifts) c.sun = 0;
+  },
+  particles(push, dt, t, cam) {
+    // the mushroom cloud: a hot rising stem and a rolling cap that cools to grey
+    for (const m of this.mushrooms) {
+      const P = m.pos, T = m.t, rise = Math.min(1, T / 9), H = 12 + rise * 70, fade = clamp(1 - (T - 16) / 8, 0, 1);
+      const hot = clamp(1 - T / 6, 0, 1), cool = 1 - hot;
+      const sm = (k) => [lerp(18, 0.3, cool) * k, lerp(7, 0.28, cool) * k, lerp(1.6, 0.26, cool) * k];
+      for (let i = 0; i < 60; i++) {
+        const f = i / 60, y = P.y + f * H, a = rand01(i, 1, 0, m.seed | 0) * 6.283 + T * 0.3, r = 3 + 3 * rand01(i, 2, 0, 9) + f * 2;
+        const c = sm(1 - f * 0.4);
+        push(0, P.x + Math.cos(a) * r, y, P.z + Math.sin(a) * r, 3.5 + rise * 3, c[0], c[1], c[2], 0.5 * fade, a, 1, i);
+      }
+      for (let i = 0; i < 90; i++) {
+        const a = i / 90 * 6.283 + rand01(i, 3, 0, 9), ring = 8 + rise * 26 * (0.6 + 0.4 * rand01(i, 4, 0, 9)), up = Math.sin(a * 3 + T) * 3;
+        const c = sm(1.1);
+        push(0, P.x + Math.cos(a) * ring, P.y + H + up + rand01(i, 5, 0, 9) * 8, P.z + Math.sin(a) * ring, 7 + rise * 7, c[0], c[1], c[2], 0.55 * fade, a, 1, 100 + i);
+      }
+      for (let i = 0; i < 40 && T < 8; i++) { const a = i / 40 * 6.283, r = T * 40; push(0, P.x + Math.cos(a) * r, P.y + 1.5, P.z + Math.sin(a) * r, 5, 0.5, 0.45, 0.4, 0.4 * (1 - T / 8), a, 1, 200 + i); }
+    }
+  },
+  lights(list) { for (const m of this.mushrooms) { const k = clamp(1 - m.t / 7, 0, 1); if (k > 0) list.push({ x: m.pos.x, y: m.pos.y + 20, z: m.pos.z, color: [1, 0.6, 0.25], power: 120 * k, radius: 260, type: 1 }); } },
+};
+BX.register(CheatsMore);
 
 // ─── 67_touch.js ───
 // ================================================================ touch controls for phones and tablets
