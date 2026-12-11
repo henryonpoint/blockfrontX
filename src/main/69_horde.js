@@ -55,6 +55,7 @@ const HordeMode = {
     if (this.active) this.stop(true);
     if (window.Battle && Battle.active) Battle.stop(true);
     this.cfg = Object.assign({ allies: 4, lives: 3, buildTime: +(QS.get('buildtime') || 30), firstWait: +(QS.get('buildtime') || 20) }, o);
+    UI.hint.textContent = 'Horde: hold the camp through the night waves\nBuild walls between waves · right mouse places\nN calls the next wave · B quartermaster'; UI.hint.style.opacity = 1; Game.hintT = 20; // instead of the survival tips
     this.active = true; this.state = 'build'; this.wave = 0; this.score = 0; this.kills = 0; this.lives = this.cfg.lives; this.timer = this.cfg.firstWait;
     this.center = Game.safeStand(Math.floor(p.pos.x), Math.floor(p.pos.z));
     this.era = Weapons.currentEra();
