@@ -63,11 +63,11 @@ class Player {
     const wx = (-sinY * fz + cosY * fx) / len, wz = (-cosY * fz - sinY * fx) / len;
     const moving = fx !== 0 || fz !== 0;
     const space = K.has('Space') && !this.dead && game.state === 'playing';
-    let speed = this.flying ? (this.sprinting ? 24 : 10.5) : this.crouching ? 1.5 : this.sprinting ? 6.1 : 4.25;
+    let speed = this.flying ? (this.sprinting ? 24 : 10.5) : this.crouching ? 1.5 : this.sprinting ? 7.6 : 5.0; // BX: Blockfront pace (was 6.1 / 4.25)
     if (this.inWater && !this.flying) speed = this.sprinting ? 3.4 : 2.4;
     speed *= cheatMod('speed'); // BX: cheat console multiplier
     if (inLava && !this.flying) speed = 1.4;
-    const accel = this.flying ? 7 : this.onGround ? 15 : this.inWater ? 5 : 2.4;
+    const accel = this.flying ? 7 : this.onGround ? 22 : this.inWater ? 5 : 4; // BX: snappier ground and air control (was 15 / 2.4)
     const k = 1 - Math.exp(-accel * dt);
     this.vel.x += ((moving ? wx * speed : 0) - this.vel.x) * k;
     this.vel.z += ((moving ? wz * speed : 0) - this.vel.z) * k;
@@ -90,7 +90,7 @@ class Player {
     } else {
       this.vel.y -= 27 * dt * (window.Areas ? Areas.gravity : 1) * cheatMod('gravity'); // BX: Moon gravity and the cheat console
       this.vel.y = Math.max(this.vel.y, -62);
-      if (space && this.onGround) { this.vel.y = 8.35 * cheatMod('jump'); /* BX: cheat console */ this.onGround = false; this.exert(0.05); if (this.sprinting) { this.vel.x += wx * 0.8; this.vel.z += wz * 0.8; } }
+      if (space && this.onGround) { this.vel.y = 10.6 * cheatMod('jump'); /* BX: cheat console; about two blocks high (was 8.35) */ this.onGround = false; this.exert(0.05); if (this.sprinting) { this.vel.x += wx * 0.8; this.vel.z += wz * 0.8; } }
     }
     // crouching never walks off a ledge
     if (this.crouching && this.onGround) {
@@ -99,10 +99,11 @@ class Player {
       if (!supported(this.pos.x + this.vel.x * dt, this.pos.z + this.vel.z * dt)) this.vel.z = 0;
     }
     const before = this.pos.clone(), vy = this.vel.y;
-    const res = moveBody(world, this.pos, this.vel, dt, 0.29, this.height, this.flying ? 0 : 0.57, this.onGround);
+    const res = moveBody(world, this.pos, this.vel, dt, 0.29, this.height, this.flying ? 0 : this.crouching || this.inWater ? 0.57 : 1.05, this.onGround); // BX: walk up one block steps without jumping (was 0.57)
     if (res.stepped) this.stepOff -= res.stepped;
     const wasGround = this.onGround;
     this.onGround = res.ground || (wasGround && this.vel.y <= 0 && !!aabbHits(world, this.pos.x, this.pos.y - 0.03, this.pos.z, 0.29, 0.03));
+    if (wasGround && !this.onGround && !space && !this.flying && !this.inWater && !this.onLadder && !this.crouching && this.vel.y <= 0) this._stepDown(world); // BX: and down one block steps smoothly
     if (this.flying && res.ground && (K.has('KeyC') || K.has('ControlLeft'))) this.flying = false;
     // falling and landing
     if (!this.onGround && !this.flying && !this.inWater && !this.onLadder) this.peakY = this.peakY === null ? this.pos.y : Math.max(this.peakY, this.pos.y);
@@ -134,6 +135,15 @@ class Player {
     this._interact(dt, game);
   }
   _facingLadder(world) { return true; }
+  // BX: walking off a one block ledge keeps the feet on the ground (the camera eases down through stepOff)
+  _stepDown(world) {
+    const probe = this.pos.clone(), v = V3(0, -1.06, 0);
+    const r = moveBody(world, probe, v, 1, 0.29, this.height, 0, false);
+    if (!r.ground) return;
+    const drop = this.pos.y - probe.y;
+    if (drop <= 0.02 || drop > 1.06) return;
+    this.pos.y = probe.y; this.stepOff += drop; this.onGround = true; this.vel.y = 0;
+  }
   _blockedAhead(world, wx, wz) { return !!aabbHits(world, this.pos.x + wx * 0.45, this.pos.y + 0.15, this.pos.z + wz * 0.45, 0.29, 0.9); }
   _groundBlock(world) {
     const hit = aabbHits(world, this.pos.x, this.pos.y - 0.12, this.pos.z, 0.29, 0.12);
