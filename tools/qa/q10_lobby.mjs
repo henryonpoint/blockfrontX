@@ -16,9 +16,9 @@ export default async ({ page, url, ready, run, shot, check, logs }) => {
   await B.click('button:has-text("Play online")'); await sleep(1500);
   await B.fill('input[placeholder="ABCD"]', code); await B.click('button.go:has-text("Join")');
   await sleep(6000);
-  console.log('B state', await B.evaluate(() => JSON.stringify({ code: window.NET && NET.code, active: NET.active, peers: NET.peers.size, msg: (document.querySelector('.bxl-msg') || {}).textContent })));
+  console.log('B state', await B.evaluate(() => (() => { const NET = window.__ashlar.NET; return JSON.stringify({ code: NET.code, active: NET.active, peers: NET.peers.size, msg: (document.querySelector(".bxl-msg") || {}).textContent }); })()));
   await B.screenshot({ path: 'shots/q10_joined.png' });
-  console.log('A peers', await page.evaluate(() => NET.peers.size));
+  console.log('A peers', await page.evaluate(() => window.__ashlar.NET.peers.size));
   const rb = await page.$('button:has-text("Ready")'); if (rb) await rb.click();
   const rb2 = await B.$('button:has-text("Ready")'); if (rb2) await rb2.click();
   await sleep(1500);
