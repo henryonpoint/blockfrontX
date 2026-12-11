@@ -591,6 +591,8 @@ const NAVY_FLEETS = {
   atoll: { 1: ['carrier', 'tanklander', 'cruiser'], 2: ['battleship', 'destroyer', 'ptboat'] },
   ironcoast: { 1: ['cruiser', 'tanklander', 'destroyer'], 2: ['battleship', 'ptboat', 'destroyer'] },
 };
+// which anchorage kinds suit each ship type, best first
+const NAVY_ANCHOR_KINDS = { battleship: ['battleship', 'carrier'], carrier: ['carrier', 'battleship'], cruiser: ['destroyer', 'transport'], destroyer: ['destroyer', 'transport'], ptboat: ['boat', 'destroyer', 'landingcraft'], tanklander: ['landingcraft', 'transport'], landingcraft: ['landingcraft', 'boat'], speedboat: ['boat', 'landingcraft'], submarine: ['destroyer'] };
 const NAVY_MOORED = { atoll: ['battleship', 'carrier', 'tanklander', 'ptboat'], ironcoast: ['cruiser', 'destroyer', 'tanklander'], harbor: ['destroyer', 'speedboat'] };
 const _nv1 = V3(), _nv2 = V3();
 // the low angle that lands a shell of speed u at horizontal distance d and height difference h (null if out of reach)
@@ -620,21 +622,25 @@ const Navy = {
     }
   },
   // anchorages: the world's list if it has one, else open deep water searched out from a point
-  anchors(near, n, def, team) {
+  anchors(near, n, def, team, type) {
     const out = [];
     try {
-      if (typeof atollFleetAnchors === 'function') {
-        const list = atollFleetAnchors(Game.world.seed) || [];
-        for (const a of list) {
-          const x = Array.isArray(a) ? a[0] : a.x, z = Array.isArray(a) ? a[1] : a.z;
-          if (!isFinite(x) || !isFinite(z)) continue;
-          if (a.team && team && a.team !== team) continue;
-          const d = Math.hypot(x - near.x, z - near.z);
-          if (d < 450) out.push({ x, z, yaw: a.yaw, d });
-        }
-        out.sort((p, q) => p.d - q.d);
+      // the area's own anchorages (kept clear of the static wrecks and hulks); the shared function as a fallback
+      const area = VEH.currentArea();
+      let list = window.Areas && Areas.fleetAnchors ? Areas.fleetAnchors(area) : null;
+      if ((!list || !list.length) && area === 'atoll' && typeof atollFleetAnchors === 'function') list = atollFleetAnchors(Game.world.seed);
+      const want = NAVY_ANCHOR_KINDS[type] || [];
+      for (const a of list || []) {
+        const x = Array.isArray(a) ? a[0] : a.x, z = Array.isArray(a) ? a[1] : a.z;
+        if (!isFinite(x) || !isFinite(z)) continue;
+        if (a.team && team && a.team !== team) continue;
+        const d = Math.hypot(x - near.x, z - near.z);
+        const k = want.indexOf(a.kind);
+        // a matching anchorage first (in the order the type prefers), then the nearest of the rest
+        if (d < 700) out.push({ x, z, yaw: a.yaw, d: d + (k < 0 ? 5000 : k * 1000) });
       }
-    } catch (e) { /* the world has no anchor list */ }
+      out.sort((p, q) => p.d - q.d);
+    } catch (e) { /* no anchor list for this area */ }
     return out.slice(0, n);
   },
   // put a ship on the water near a point: an anchorage, else the nearest open deep water
@@ -644,7 +650,7 @@ const Navy = {
     const hl = Math.max(-bb.mn.z, bb.mx.z) + 2, hw = Math.max(-bb.mn.x, bb.mx.x) + 2;
     const w = Game.world;
     let at = null;
-    for (const a of this.anchors(near, 6, def, team)) {
+    for (const a of this.anchors(near, 8, def, team, type)) {
       if (used.some((u) => Math.hypot(u.x - a.x, u.z - a.z) < u.r + Math.max(hl, hw))) continue;
       const top = this._waterTop(w, a.x, a.z);
       if (top !== null) { at = V3(a.x, top, a.z); if (a.yaw !== undefined) yaw = a.yaw; break; }
