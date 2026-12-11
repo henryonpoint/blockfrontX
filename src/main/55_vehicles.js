@@ -313,6 +313,7 @@ const VEH = {
       def.wheelR = src.wheelR;
     }
     if (src.hull && !def.hull) def.hull = src.hull;
+    if (src.decks && !def.decks) def.decks = src.decks;   // walkable ship decks (moving platforms, see 59f)
     out.gauges = src.vb.gauges || [];
     if (src.gear && !def.gear) def.gear = src.gear;
     // bounding box of the body for hits, probes and entering: spinning blades, gear and chutes do not count
@@ -538,13 +539,18 @@ const VEH = {
     // fixed sub-steps keep stiff springs stable at any frame rate
     const steps = Math.min(8, Math.max(1, Math.ceil(dt / (1 / 120))));
     const h = dt / steps;
+    // ships with walkable decks this frame (moving platforms, see 59f)
+    this.ships.length = 0; for (const v of this.list) if (v.def.decks) this.ships.push(v);
     for (const v of this.list) {
       v.age += dt;
+      // standing on a ship's deck: move with it first, then the vehicle's own physics
+      if (v._deck) this._deckCarry(v);
+      v._deckHit = null;
       const cx = Math.floor(v.pos.x), cz = Math.floor(v.pos.z);
       // parked vehicles wait for their chunk; anything in the air keeps flying over terrain still streaming in
       if (!world.isLoaded(cx, cz)) { if (v.onGround || v.asleep || !V_AIR[v.def.phys] || !v.flown || v.pos.y < v.lastGroundY + 3) { if (this.seated && this.seated.v === v) this._visual(v, dt, world, cam); continue; } }
       else { if (!v.onGround && v.speed > 8) v.flown = true; if ((v.age * 4 | 0) !== ((v.age - dt) * 4 | 0)) v.lastGroundY = world.surfaceY(cx, cz); }
-      if (v.asleep) { if (v.driver || v.vel.lengthSq() > 0.01) v.asleep = false; else { this._visual(v, dt, world, cam); continue; } }
+      if (v.asleep) { if (v.driver || v.vel.lengthSq() > 0.01) v.asleep = false; else { if (v._deck) this._deckRecord(v); this._visual(v, dt, world, cam); continue; } }
       if (v.remote) { this._remoteStep(v, dt); this._damageState(v, dt, world); this._weapons(v, dt); this._visual(v, dt, world, cam); continue; }
       this._seatInputs(v, dt);
       for (let k = 0; k < steps; k++) {
@@ -556,6 +562,7 @@ const VEH = {
       // sleep when parked and settled
       if (!v.driver && v.vel.lengthSq() < 0.02 && v.angVel.lengthSq() < 0.01 && (v.onGround || v.submerged > 0.2)) { v.sleep += dt; if (v.sleep > 1.5 && !v.burnT) { v.asleep = true; v.vel.set(0, 0, 0); v.angVel.set(0, 0, 0); } } else v.sleep = 0;
       if (v.pos.y < -40) { this.remove(v); continue; }
+      if (v._deckHit || v._deck) this._deckRecord(v);
       this._vehicleContacts(v);
       this._damageState(v, dt, world);
       this._weapons(v, dt);
@@ -758,6 +765,7 @@ const VEH = {
     const rv = v.model.bbox, ra = Math.max(rv.mx.x - rv.mn.x, rv.mx.z - rv.mn.z) * 0.38;
     for (const o of this.list) {
       if (o === v || o.id < v.id) continue;
+      if (v.def.decks || o.def.decks) { if (v.def.decks && (!o.def.decks || v.mass >= o.mass)) this._shipContact(v, o); else this._shipContact(o, v); continue; }
       const ro = o.model.bbox, rb = Math.max(ro.mx.x - ro.mn.x, ro.mx.z - ro.mn.z) * 0.38;
       const d = _v1.subVectors(o.pos, v.pos); const dl = d.length();
       if (dl > ra + rb || dl < 1e-3) continue;
@@ -907,9 +915,12 @@ const VEH = {
         if (!pressed || w.cd > 0) continue;
         if (w.ammo !== undefined) { v.ammo[w.name] = v.ammo[w.name] === undefined ? w.ammo : v.ammo[w.name]; if (v.ammo[w.name] <= 0) continue; v.ammo[w.name]--; }
         w.cd = 1 / w.rate;
+        // a salvo fires every muzzle at once (a ship's main battery); a muzzle may name its own part (a turret's guns)
+        const shots = w.salvo ? w.muzzles.length : 1;
+        for (let si = 0; si < shots; si++) {
         w.barrel = ((w.barrel || 0) + 1) % (w.muzzles.length);
         const m = w.muzzles[w.barrel];
-        const node = w.part ? v.nodes[w.part] : null;
+        const node = (typeof m[3] === 'string' && v.nodes[m[3]]) || (w.part ? v.nodes[w.part] : null);
         const mp = V3(m[0], m[1], m[2]);
         let dir = w.dir ? V3(w.dir[0], w.dir[1], w.dir[2]).normalize() : V3(0, 0, -1);
         if (node) { node.g.updateMatrixWorld(true); mp.applyMatrix4(node.g.matrixWorld); dir.transformDirection(node.g.matrixWorld); }
@@ -922,31 +933,41 @@ const VEH = {
         this.fire(w.kind, mp, vel, v, w);
         if (w.recoil) v.addForceAt(dir.clone().multiplyScalar(-w.recoil * 60), mp);
         if (w.kind !== 'bomb' && w.kind !== 'torpedo') this._muzzleFlash(mp, dir, w);
-        VAudio.gun(mp, w.kind, w.caliber || 1);
+        if (si === 0) VAudio.gun(mp, w.kind, w.caliber || 1);
+        }
         if (s.occupant === 'player') this.shake(w.kind === 'shell' ? 0.5 : 0.05, v);
       }
     }
   },
   _aimTurret(v, s, dt, aimDir) {
     const t = s.turret;
+    let ld = null;
+    // aim point far along the view ray, expressed in the vehicle frame
+    if (aimDir) { _q.copy(v.quat).invert(); ld = _v1.copy(aimDir).applyQuaternion(_q); }
+    this._aimOne(v, t, s, dt, ld, null);
+    // linked turrets (a ship's main battery) follow the same aim, each with its own facing and limits
+    if (t.links) { const lk = s._lk || (s._lk = t.links.map(() => ({ aimYaw: 0, aimPitch: 0 }))); for (let i = 0; i < t.links.length; i++) this._aimOne(v, t.links[i], lk[i], dt, ld, t); }
+  },
+  _aimOne(v, t, st, dt, ld, base) {
     const yawNode = v.nodes[t.yaw], pitchNode = t.pitch ? v.nodes[t.pitch] : null;
     if (!yawNode) return;
-    let wantYaw = s.aimYaw, wantPitch = s.aimPitch;
-    if (aimDir) {
-      // aim point far along the view ray, expressed in the vehicle frame
-      _q.copy(v.quat).invert();
-      const ld = _v1.copy(aimDir).applyQuaternion(_q);
-      wantYaw = Math.atan2(-ld.x, -ld.z) - (t.yawOffset || 0);
+    const yawOffset = t.yawOffset || 0, yawLimit = t.yawLimit !== undefined ? t.yawLimit : base ? base.yawLimit : undefined;
+    const minP = t.minPitch !== undefined ? t.minPitch : base && base.minPitch !== undefined ? base.minPitch : -0.15;
+    const maxP = t.maxPitch !== undefined ? t.maxPitch : base && base.maxPitch !== undefined ? base.maxPitch : 0.35;
+    let wantYaw = st.aimYaw, wantPitch = st.aimPitch;
+    if (ld) {
+      wantYaw = Math.atan2(-ld.x, -ld.z) - yawOffset;
       wantPitch = Math.atan2(ld.y, Math.hypot(ld.x, ld.z));
-      if (t.yawLimit) wantYaw = clamp(wrapA(wantYaw), -t.yawLimit, t.yawLimit);
-      wantPitch = clamp(wantPitch, t.minPitch !== undefined ? t.minPitch : -0.15, t.maxPitch !== undefined ? t.maxPitch : 0.35);
+      if (yawLimit) wantYaw = clamp(wrapA(wantYaw), -yawLimit, yawLimit);
+      wantPitch = clamp(wantPitch, minP, maxP);
     }
-    const dy = wrapA(wantYaw - s.aimYaw), rate = (t.rate || 1.2) * dt;
-    s.aimYaw = wrapA(s.aimYaw + clamp(dy, -rate, rate));
-    s.aimPitch += clamp(wantPitch - s.aimPitch, -rate * 0.8, rate * 0.8);
+    const dy = wrapA(wantYaw - st.aimYaw), rate = (t.rate || (base && base.rate) || 1.2) * dt;
+    st.aimYaw = wrapA(st.aimYaw + clamp(dy, -rate, rate));
+    st.aimPitch += clamp(wantPitch - st.aimPitch, -rate * 0.8, rate * 0.8);
     for (const k of ['g', 's', 'gl']) {
-      if (!pitchNode || pitchNode === yawNode) yawNode[k].rotation.set(pitchNode ? s.aimPitch : 0, s.aimYaw + (t.yawOffset || 0), 0, 'YXZ');
-      else { yawNode[k].rotation.set(0, s.aimYaw + (t.yawOffset || 0), 0); pitchNode[k].rotation.set(s.aimPitch, 0, 0); }
+      if (!yawNode[k]) continue;
+      if (!pitchNode || pitchNode === yawNode) yawNode[k].rotation.set(pitchNode ? st.aimPitch : 0, st.aimYaw + yawOffset, 0, 'YXZ');
+      else { yawNode[k].rotation.set(0, st.aimYaw + yawOffset, 0); if (pitchNode[k]) pitchNode[k].rotation.set(st.aimPitch, 0, 0); }
     }
   },
   _muzzleFlash(p, dir, w) {

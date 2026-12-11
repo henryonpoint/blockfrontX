@@ -103,6 +103,7 @@ class Player {
     if (res.stepped) this.stepOff -= res.stepped;
     const wasGround = this.onGround;
     this.onGround = res.ground || (wasGround && this.vel.y <= 0 && !!aabbHits(world, this.pos.x, this.pos.y - 0.03, this.pos.z, 0.29, 0.03));
+    if (window.VEH && VEH.ships && (VEH.ships.length || this._deck)) VEH.ride(this, dt, 0.29); // BX: ship decks carry and hold the player
     if (wasGround && !this.onGround && !space && !this.flying && !this.inWater && !this.onLadder && !this.crouching && this.vel.y <= 0) this._stepDown(world); // BX: and down one block steps smoothly
     if (this.flying && res.ground && (K.has('KeyC') || K.has('ControlLeft'))) this.flying = false;
     // falling and landing

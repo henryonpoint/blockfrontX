@@ -18,7 +18,7 @@ function vGear(v, h, world, gear, o = {}) {
     if (o.retracted) { s.comp = 0; s.contact = false; continue; }
     const len = susp + g.r;
     const mount = v.toWorld(_v4.set(g.x, g.y + susp * 0.6, g.z), vT());
-    const hit = vRay(world, mount, down, len);
+    const hit = vRayG(world, mount, down, len, v);
     if (!hit) { s.comp = 0; s.contact = false; continue; }
     s.contact = true; contacts++;
     const first = s.comp < 0;
@@ -228,6 +228,7 @@ VPhys.plane = {
     if (st.arcGround) {
       // rolling on the wheels: the gear springs carry the weight, we set the speed along the heading
       if (st.thr < 0.05 || c.brake) st.spd = Math.max(0, st.spd - 14 * h);
+      vCarrierAssist(v, h);
       const err = wrapA(st.aimYaw - yaw);
       const turn = (clamp(err * 2, -1, 1) * 0.7 - (st.steerIn || 0) * 0.5) * clamp(st.spd / 8, 0.25, 1);
       const contacts = vGear(v, h, world, d.gear, { retracted: false, steer: 0, brake: 0, rolling: 0, mu: 0.9 });

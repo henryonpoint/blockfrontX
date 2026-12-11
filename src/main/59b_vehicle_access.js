@@ -35,7 +35,8 @@ const V_ALIAS = {
   sub: 'submarine', submarine: 'submarine', rocket: 'rocket', lander: 'lander',
   biplane: 'biplane', twinboom: 'twinboom', divebomber: 'divebomber', stuka: 'divebomber', transport: 'transport', cargo: 'transport',
   heavytank: 'heavytank', halftrack: 'halftrack', artillery: 'artillery', spg: 'artillery', mbt: 'mbt', moderntank: 'mbt',
-  destroyer: 'destroyer', ship: 'destroyer', blimp: 'blimp', airship: 'blimp', balloon: 'balloon', jetpack: 'jetpack', minecart: 'minecart', cart: 'minecart',
+  destroyer: 'destroyer', ship: 'destroyer', battleship: 'battleship', dreadnought: 'battleship', carrier: 'carrier', aircraftcarrier: 'carrier', flattop: 'carrier',
+  cruiser: 'cruiser', frigate: 'cruiser', pt: 'ptboat', ptboat: 'ptboat', torpedoboat: 'ptboat', lct: 'tanklander', tanklander: 'tanklander', tanklandingcraft: 'tanklander', blimp: 'blimp', airship: 'blimp', balloon: 'balloon', jetpack: 'jetpack', minecart: 'minecart', cart: 'minecart',
 };
 
 // ---------------------------------------------------------------- placement helpers
@@ -123,7 +124,12 @@ Object.assign(VEH, {
     const yaw = p.yaw, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
     const base = p.pos;
     let pos = null, air = false, airVel = null;
-    if (def.phys === 'boat') {
+    if (def.phys === 'boat' && def.naval && def.hull.len > 20) {
+      // big ships need deep water under the whole hull
+      const w = vFindDeepWater(world, base, hw, hl, def.hull.draft * 1.6 + 1, 200, yaw);
+      if (!w) return { v: null, msg: 'No water deep and wide enough nearby for the ' + def.name };
+      pos = V3(w.x, w.y, w.z);
+    } else if (def.phys === 'boat') {
       const w = vFindWater(world, base, Math.min(hw, 6), Math.min(hl, 12), def.hull && def.hull.len > 30 ? 80 : 48, Math.max(hw, hl) * 0.85);
       if (!w) return { v: null, msg: 'No open water nearby for the ' + def.name };
       pos = V3(w.x, w.y, w.z);
@@ -328,7 +334,9 @@ Object.assign(VEH, {
       else if (ph === 'lander') L.push(['Space', 'thrust up'], ['C', 'down'], ['W S A D', 'tilt'], ['Mouse', 'turn']);
       else if (v.phys.hints) L.push(...v.phys.hints(v));
       if (v.def.hull && !v.def.hull.sub && v.nodes.ramp) L.push(['R', 'ramp']);
+      if (v.def.carrier) L.push(['P', 'a fighter to the catapult'], ['R', 'elevator down or up']);
     }
+    if (gun && seat.weapons[0].salvo) L.push(['', 'every turret fires together; shells arc, so aim above far targets']);
     if (gun) { L.push(['Left mouse', seat.weapons[0].label]); if (seat.weapons[1]) L.push(['Right mouse', seat.weapons[1].label]); }
     if (seat.turret) L.push(['Mouse', 'aim']);
     L.push(['V', 'view: outside, cockpit, open (now ' + (VEH.camMode === 'chase' ? 'outside' : VEH.camMode) + ')'], ['E', 'get out']);
