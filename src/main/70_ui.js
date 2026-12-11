@@ -71,7 +71,7 @@ const UI = {
     const m = p.mining ? clamp(p.mining.progress, 0, 1) : 0;
     this._sty(this.progress, 'opacity', m > 0.02 ? '1' : '0');
     if (m > 0.02) this._sty(this.progress, 'background', `conic-gradient(rgba(243,223,176,.95) ${(m * 360).toFixed(0)}deg, rgba(255,255,255,.16) 0deg)`);
-    const bm = window.Battle && Battle.active ? (Battle.match === 'tdm' ? 'Team deathmatch' : Battle.match === 'conquest' ? 'Conquest' : null) : null; // BX: battles name their match
+    const bm = window.HordeMode && HordeMode.active ? 'Horde' : window.BuildBattle && BuildBattle.active ? 'Build and Battle' : window.Battle && Battle.active ? (Battle.match === 'tdm' ? 'Team deathmatch' : Battle.match === 'conquest' ? 'Conquest' : null) : null; // BX: modes name themselves
     this._txt(this.modeTag, (bm || (p.mode === 'creative' ? (p.flying ? 'Creative · flying' : 'Creative') : 'Survival')) + ' · day ' + game.day + ' · ' + String(Math.floor(game.time)).padStart(2, '0') + ':' + String(Math.floor((game.time % 1) * 60)).padStart(2, '0'));
     const bio = game.biome;
     if (bio !== this.lastBiome && bio >= 0) { this.biomePending = (this.biomePending || 0) + dt; if (this.biomePending > 2.5) { this.lastBiome = bio; this.biomePending = 0; this.biomeEl.textContent = BIOME_NAMES[bio]; this.biomeT = 3.4; } } else this.biomePending = 0;
