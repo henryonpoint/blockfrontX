@@ -553,7 +553,7 @@ const Weapons = {
       }
       if (vm.mag) vm.mag.position.set(0.012, 0.0, dr * 0.48 + 0.02);
     } else if (vm.extra && info.spinAt) { this._spinA = (this._spinA || 0) + dt * st.spin * 40; vm.extra.position.fromArray(info.spinAt); vm.extra.rotation.set(0, 0, this._spinA); }
-    else if (vm.extra && info.shield) { vm.extra.position.set(-0.32 + (this.blocking ? 0.18 : 0), -0.1, -0.15); vm.extra.rotation.set(0, this.blocking ? 0.2 : 0.7, 0); }
+    else if (vm.extra && info.shield) { vm.extra.position.set(this.blocking ? -0.14 : -0.5, this.blocking ? -0.1 : -0.3, -0.15); vm.extra.rotation.set(0, this.blocking ? 0.2 : 0.95, 0); } // the buckler rests low at the left edge and only covers the view while blocking
     // muzzle flash
     const flashing = this.flashT > 0 && d.kind === 'gun' && d.proj !== 'rocket';
     vm.flash.visible = flashing;
