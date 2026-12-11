@@ -78,7 +78,9 @@ const Battle = {
     const era = o.era || Weapons.currentEra();
     const per = o.perTeam || { low: 8, medium: 10, high: 12, ultra: 16 }[Q.name] || 12;
     const D = o.distance || 62;
-    const yaw = p.yaw, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    // lay the front along dry, walkable land: of eight headings, the one with the least water and fewest steep
+    // steps between the bases (an ancient battle across the great river never met)
+    const yaw = o.yaw !== undefined ? o.yaw : this._bestAxis(p, D), fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
     const o0 = p.pos.clone();
     this.active = true; this.match = match; this.state = 'deploy'; this.time = 0; this.era = era;
     this.cfg = { per, era, D };
@@ -130,6 +132,21 @@ const Battle = {
     if (Game.testMode && !QS.get('deployui')) this.deploy('assault', 0);
     else this._deployScreen();
     return true;
+  },
+  _bestAxis(p, D) {
+    const g = Game.world.gen; let best = p.yaw, bs = 1e9;
+    for (let k = 0; k < 8; k++) {
+      const yaw = p.yaw + k * Math.PI / 4, fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+      let cost = k ? 0.6 : 0, prev = null;
+      for (let i = -12; i <= 12; i++) {
+        const t = i / 12 * D * 1.05, h = g.column(p.pos.x + fx * t, p.pos.z + fz * t, {}).h;
+        if (h < SEA + 0.5) cost += 4;
+        if (prev !== null) cost += Math.max(0, Math.abs(h - prev) - 2) * 0.8;
+        prev = h;
+      }
+      if (cost < bs) { bs = cost; best = yaw; }
+    }
+    return best;
   },
   _spawnSoldier(team, i) {
     const pattern = ['assault', 'medic', 'assault', 'support', 'engineer', 'recon', 'assault', 'medic', 'support', 'recon', 'engineer', 'assault'];
