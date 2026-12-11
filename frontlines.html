@@ -27649,7 +27649,15 @@ const Lobby = {
   mk(tag, cls, parent, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; if (parent) parent.appendChild(e); return e; },
   setMsg(t, bad) { this.msg = t; this.msgBad = !!bad; if (this.statusEl) { this.statusEl.textContent = t; this.statusEl.classList.toggle('bad', !!bad); } },
   render() { if (this.state === 'room') this.renderRoom(); else this.renderMenu(); },
-  renderRoomSoon() { const now = performance.now(); if (now - this.rosterT < 120) { clearTimeout(this._rt); this._rt = setTimeout(() => this.renderRoom(), 130); return; } this.rosterT = now; this.renderRoom(); },
+  // the host repeats the roster every second: rebuild the room only when something visible changed, otherwise just
+  // refresh the pings in place (a rebuild every second swallowed clicks on Ready and Start that spanned it)
+  _roomSig() { return [NET.phase, NET.code, NET.isHost, NET.team, NET.ready, NetSync.cheatsAllowed, (NET.room || {}).name, ...[...NET.peers.values()].map((p) => p.id + '|' + p.name + '|' + p.team + '|' + p.ready + '|' + p.joinOrder)].join(','); },
+  renderRoomSoon() {
+    if (this.state === 'room' && this.box && this._sig === this._roomSig()) {
+      for (const n of this.box.querySelectorAll('.bxl-pl .meta[data-id]')) { const p = NET.peers.get(+n.dataset.id) || NET.peers.get(n.dataset.id); if (p) n.textContent = (p.ping | 0) + ' ms'; }
+      return;
+    }
+    const now = performance.now(); if (now - this.rosterT < 120) { clearTimeout(this._rt); this._rt = setTimeout(() => this.renderRoom(), 130); return; } this.rosterT = now; this.renderRoom(); },
   areaOptions() { try { const a = areaTable(1234); const out = []; for (const q of a) out.push([q.id, q.name]); return out; } catch (e) { return [['heartlands', 'The Heartlands']]; } },
   matchOptions() {
     const B = window.Battle; let l = B && (B.modes || B.matches);
@@ -27738,6 +27746,7 @@ const Lobby = {
   // ---------------------------------------------------------------- inside a room
   renderRoom() {
     if (this.state !== 'room') return;
+    this._sig = this._roomSig();
     const box = this.box, mk = this.mk; box.textContent = '';
     const room = NET.room || {}, host = NET.isHost;
     const top = mk('div', 'row', box);
@@ -27761,7 +27770,7 @@ const Lobby = {
       const d = mk('div', 'bxl-pl', c); mk('span', 'dot' + (p.ready ? ' ready' : ''), d);
       mk('span', 'nm', d, p.name + (p.id === NET.myId ? '  (you)' : '') + (p.id === NET.hostId ? '  · host' : ''));
       const tg = mk('span', 'bxl-tag', d, p.team && BX.teams[p.team] ? BX.teams[p.team].name : 'No team'); if (BX.teams[p.team]) { tg.style.color = BX.teams[p.team].color; tg.style.borderColor = BX.teams[p.team].color; }
-      mk('span', 'meta', d, p.id === NET.myId ? '' : (p.ping | 0) + ' ms');
+      const me = mk('span', 'meta', d, p.id === NET.myId ? '' : (p.ping | 0) + ' ms'); if (p.id !== NET.myId) me.dataset.id = p.id;
     }
     if (host) {
       const sb = mk('button', 'go', R, 'Start the match'); sb.style.width = '100%'; sb.style.padding = '13px';
