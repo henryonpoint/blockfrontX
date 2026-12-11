@@ -6,7 +6,7 @@
 const AREA_DEFS = [
   { id: 'heartlands', name: 'The Heartlands', era: 'Frontier', radius: 700, trans: 0, angle: 0, dist: 0,
     weather: 'clear', fog: { density: 1, color: [0.7, 0.8, 0.95] }, grade: { tint: [1, 1, 1], sat: 1, contrast: 1 }, mood: 'calm' },
-  { id: 'harbor', name: 'Harbor City', era: 'Modern', radius: 470, trans: 260, angle: 0.15, dist: 1650,
+  { id: 'harbor', name: 'Harbor City', era: 'Modern', radius: 740, trans: 280, angle: 0.15, dist: 2050,
     weather: 'cloudy', fog: { density: 1.25, color: [0.66, 0.72, 0.8] }, grade: { tint: [0.98, 1.0, 1.04], sat: 0.94, contrast: 1.03 }, mood: 'urban' },
   { id: 'ironcoast', name: 'Iron Coast, 1944', era: '1944', radius: 470, trans: 260, angle: 1.45, dist: 1700,
     weather: 'cloudy', fog: { density: 1.6, color: [0.68, 0.7, 0.72] }, grade: { tint: [1.02, 1.0, 0.95], sat: 0.8, contrast: 1.06 }, mood: 'war' },
@@ -85,4 +85,4 @@ function areaSpawn(id, seed) {
 // spawn spots in area-local (u, v) coordinates, chosen beside each area's landmarks
 const AREA_SPAWN = { harbor: [-150, -20], ironcoast: [-60, 40], atoll: [-120, 60], dynasty: [-30, 10], frostspire: [-330, 4], moon: [0, -30] };
 // where a new arrival looks first (area-local u, v): the beach, the city core, the runway, the pyramid, the dam
-const AREA_LOOK = { harbor: [-100, -40], ironcoast: [230, 0], atoll: [-284, 40], dynasty: [-170, -65], frostspire: [-256, 0] };
+const AREA_LOOK = { harbor: [-198, -280], ironcoast: [230, 0], atoll: [-284, 40], dynasty: [-170, -65], frostspire: [-256, 0] };

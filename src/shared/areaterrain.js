@@ -48,7 +48,7 @@ Object.assign(WorldGen.prototype, {
     const toward = (cur, tgt, k) => lerp(cur, tgt, k);
     switch (best.id) {
       case 'harbor': {
-        const coast = 175 + this.sD.n2(v / 160, 4.2) * 40 * sstep(380, 520, Math.abs(v));
+        const coast = HC.COAST + this.sD.n2(v / 160, 4.2) * 40 * sstep(HC.V1 - 40, HC.V1 + 80, Math.abs(v));
         const land = sstep(coast + 70, coast - 30, u) * 0.16 + sstep(coast - 30, coast + 70, u) * -0.4;
         P.cont = toward(P.cont, land, w); P.temp = toward(P.temp, 0.02, w); P.hum = toward(P.hum, 0.08, w);
         break;
@@ -83,21 +83,21 @@ Object.assign(WorldGen.prototype, {
     o.urban = 0;
     switch (a.id) {
       case 'harbor': {
-        const H = SEA + 4;
-        // the city plate with a straight quay facing the bay
-        const plate = sstep(60, 0, rectDist(u, v, -440, 180, -440, 440)) * w;
-        const sea = sstep(178, 186, u) * sstep(470, 420, Math.abs(v));
+        const H = HC.H;
+        // the city plate on its island grid, a straight quay facing the bay, two rivers cut across it
+        const plate = sstep(70, 0, rectDist(u, v, HC.U0, HC.COAST, -HC.V1, HC.V1)) * w;
+        const sea = sstep(HC.COAST - 2, HC.COAST + 6, u) * sstep(HC.V1 + 60, HC.V1, Math.abs(v));
         h = lerp(h, H + this.sD.n2(x / 90, z / 90) * 0.4 * (1 - plate), plate);
-        if (sea > 0) h = lerp(h, Math.min(h, SEA - 7 - sstep(186, 260, u) * 6), sea * w);
-        // a canal river crossing the city to the bay
-        const rv = Math.abs(v - 150 - Math.sin(u / 160) * 18);
-        if (u > -520 && u < 186) {
-          const ch = sstep(16, 13, rv) * w * sstep(-520, -440, u);
-          if (ch > 0) { h = lerp(h, SEA - 4.5, ch); o.river = Math.max(o.river, ch); }
-        }
+        if (sea > 0) h = lerp(h, Math.min(h, SEA - 8 - sstep(HC.COAST + 6, HC.COAST + 120, u) * 7), sea * w);
+        const riv = Math.abs(Math.abs(v) - HC.RIV);
+        const ch = sstep(HC.RW + 4, HC.RW - 2, riv) * w * sstep(HC.U0 - 260, HC.U0 - 40, u) * sstep(HC.COAST + 12, HC.COAST, u);
+        if (ch > 0) { h = lerp(h, SEA - 7, ch); o.river = Math.max(o.river, ch); }
+        // the colossus' island in the bay
+        const sd = Math.hypot(u - HC_STATUE[0], v - HC_STATUE[1]);
+        if (sd < 56) h = lerp(h, SEA + 5.6, sstep(56, 44, sd) * w);
         o.urban = plate * (1 - sea);
         o.village = Math.max(o.village, plate > 0.3 ? 1 : plate * 2);
-        o.lake = 0; if (plate > 0.4 && rv > 16) o.river = 0;
+        o.lake = 0; if (plate > 0.4 && riv > HC.RW + 4) o.river = 0;
         o.swamp *= 1 - plate;
         break;
       }
