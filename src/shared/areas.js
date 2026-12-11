@@ -8,7 +8,7 @@ const AREA_DEFS = [
     weather: 'clear', fog: { density: 1, color: [0.7, 0.8, 0.95] }, grade: { tint: [1, 1, 1], sat: 1, contrast: 1 }, mood: 'calm' },
   { id: 'harbor', name: 'Harbor City', era: 'Modern', radius: 740, trans: 280, angle: 0.15, dist: 2050,
     weather: 'cloudy', fog: { density: 1.25, color: [0.66, 0.72, 0.8] }, grade: { tint: [0.98, 1.0, 1.04], sat: 0.94, contrast: 1.03 }, mood: 'urban' },
-  { id: 'ironcoast', name: 'Iron Coast, 1944', era: '1944', radius: 470, trans: 260, angle: 1.45, dist: 1700,
+  { id: 'ironcoast', name: 'Iron Coast, 1944', era: '1944', radius: 740, trans: 280, angle: 1.45, dist: 2100,
     weather: 'cloudy', fog: { density: 1.6, color: [0.68, 0.7, 0.72] }, grade: { tint: [1.02, 1.0, 0.95], sat: 0.8, contrast: 1.06 }, mood: 'war' },
   { id: 'atoll', name: 'The Atoll', era: '1943', radius: 520, trans: 300, angle: 2.55, dist: 2150,
     weather: 'clear', fog: { density: 0.8, color: [0.62, 0.78, 0.92] }, grade: { tint: [1.0, 1.01, 0.99], sat: 1.08, contrast: 1.02 }, mood: 'tropic' },

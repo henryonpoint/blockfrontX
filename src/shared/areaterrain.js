@@ -102,7 +102,7 @@ Object.assign(WorldGen.prototype, {
         break;
       }
       case 'ironcoast': {
-        const vw = sstep(470, 400, Math.abs(v));
+        const vw = sstep(720, 650, Math.abs(v));
         const draw = Math.max(0, 1 - Math.abs(v - 60) / 22, 1 - Math.abs(v + 210) / 18);
         const bluffU = 150 + this.sD.n2(v / 70, 9.1) * 8;
         const top = SEA + 21 + this.sD.fbm2(x / 160, z / 160, 3) * 4 - draw * 9 * sstep(bluffU - 90, bluffU, u);
@@ -112,15 +112,30 @@ Object.assign(WorldGen.prototype, {
         else if (u < 270) prof = SEA + 2.2 - (u - bluffU - 22) / (270 - bluffU - 22) * 4.2 + this.sD.n2(x / 23, z / 23) * 0.25;
         else prof = Math.max(SEA - 15, SEA - 2 - (u - 270) * 0.09);
         const k = w * vw;
-        h = lerp(h, prof, k * sstep(-480, -300, u));
+        h = lerp(h, prof, k * sstep(-820, -700, u));
         if (u > bluffU) { o.river *= 1 - k; o.lake *= 1 - k; }
         o.beach = u > bluffU + 12 ? k : 0;
         o.cliffK = u > bluffU - 2 && u < bluffU + 22 ? k * (1 - draw) : 0;
-        // town and airstrip are levelled plates; the fields carry no wild trees
-        const town = sstep(40, 0, Math.hypot(u + 170, v - 140) - 90) * k;
-        const strip = sstep(30, 0, rectDist(u, v, -290, -230, -420, -40)) * k;
-        if (town > 0) h = lerp(h, SEA + 20, town);
+        // the city of Kaltmark and the airstrip are levelled plates; the fields carry no wild trees
+        const town = sstep(40, 0, rectDist(u, v, IC_CITY.u0, IC_CITY.u1, IC_CITY.v0, IC_CITY.v1)) * k;
+        const S_ = IC_STRIP, strip = sstep(30, 0, rectDist(u, v, S_.u0 - 2, S_.u1 + 2, S_.v0, S_.v1)) * k;
+        if (town > 0) h = lerp(h, IC_H, town);
         if (strip > 0) h = lerp(h, SEA + 19, strip);
+        if (town > 0.2) {
+          // the river through the city, held between stone quays (raised water like the reservoir)
+          const ru = icRiverU(v), dr = Math.abs(u - ru);
+          if (dr < 30) { const ch = sstep(30, 25, dr) * town; h = lerp(h, IC_WL - 5 + this.sD.n2(x / 13, z / 13) * 0.6, ch); if (dr < 25 && ch > 0.5) o.wl = IC_WL; }
+          // the castle hill and the road that climbs it
+          const hd = Math.hypot(u - IC_CASTLE.u, v - IC_CASTLE.v);
+          if (hd < 120) {
+            const cone = IC_CASTLE.top - Math.max(0, hd - 46) * 0.55 + this.sD.fbm2(x / 19, z / 19, 3) * 3 * sstep(48, 70, hd);
+            let hh = Math.max(h, lerp(h, cone, sstep(120, 100, hd)));
+            if (hd < 48) hh = IC_CASTLE.top;
+            const rd = Math.abs(v - IC_CASTLE.v - 12), ramp = u > IC_CASTLE.u + 40 && u < IC_CASTLE.u + 130 && rd < 7;
+            if (ramp) hh = lerp(IC_CASTLE.top, IC_H, clamp((u - IC_CASTLE.u - 44) / 84, 0, 1));
+            h = hh;
+          }
+        }
         o.village = Math.max(o.village, Math.max(town, strip) > 0.3 ? 1 : u < bluffU - 8 ? 0.4 * k : 0);
         o.urban = Math.max(town, strip);
         // sandbars off the beach, half drowned at this tide
@@ -130,7 +145,7 @@ Object.assign(WorldGen.prototype, {
         }
         // shell craters over the beach, the bluffs and the fields
         o.crater = 0;
-        if (u > -330 && town < 0.5) {
+        if (u > IC_CITY.u1 + 4 && town < 0.2) {
           const gu = Math.floor(u / 23), gv = Math.floor(v / 23);
           for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
             const cu = gu + i, cv = gv + j, rr = rand01(cu, cv, 811, this.seed);
@@ -293,7 +308,7 @@ Object.assign(WorldGen.prototype, {
         if (y < SEA - 1) return n1 > 0.4 ? [B.gravel, B.sand, 2] : [B.sand, B.sand, 4];
         if (slope >= 1.6 && y > SEA + 2) return n2 > 0.25 ? [B.stone, 0, 0] : [B.limestone, 0, 0];
         if (c.crater > 0.15) return c.crater > 0.5 || n2 > 0.2 ? [B.scorched, B.dirt, 2] : [B.dirt, B.dirt, 3];
-        if (c.urban > 0.5 && Math.hypot(c.au - IC_TOWN[0], c.av - IC_TOWN[1]) < IC_TOWN_R) return [B.cobble, B.dirt, 2];
+        if (c.urban > 0.5 && c.au < IC_CITY.u1 + 10) return [B.cobble, B.dirt, 2];
         if (y > SEA + 2) return n1 < -0.6 ? [B.moss_block, B.dirt, 3] : [B.grass, B.dirt, 3];
         return null;
       }
