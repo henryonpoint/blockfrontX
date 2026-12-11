@@ -213,8 +213,16 @@ const Battle = {
     const p = Game.player; if (!p || !this.active) return false;
     this.playerCls = cls || this.playerCls;
     const opts = this.spawnOptions(), at = (opts[spawnIdx] || opts[0]).pos;
-    const a = Math.random() * 6.283;
-    const pos = this.ground(at.x + Math.cos(a) * 2.5, at.z + Math.sin(a) * 2.5);
+    // a spot with a clear view toward the enemy, so you never open your eyes facing a wall
+    const e0 = this.bases[2];
+    let pos = null;
+    for (let k = 0; k < 8 && !pos; k++) {
+      const a = Math.random() * 6.283, r = k < 2 ? 2.5 : 4 + k * 2;
+      const c = this.ground(at.x + Math.cos(a) * r, at.z + Math.sin(a) * r);
+      const eye = V3(c.x, c.y + 1.6, c.z), dx = e0.x - c.x, dz = e0.z - c.z, l = Math.hypot(dx, dz) || 1;
+      if (!vRay(Game.world, eye, V3(dx / l, 0, dz / l), 10)) pos = c;
+    }
+    if (!pos) pos = this.ground(at.x, at.z);
     p.dead = false; p.health = 20; p.hunger = 20; p.air = 10; p.vel.set(0, 0, 0); p.pos.copy(pos); p.peakY = null; p.spawn.copy(pos);
     const e = this.bases[2]; p.yaw = p.camYaw = Math.atan2(-(e.x - pos.x), -(e.z - pos.z)); p.pitch = p.camPitch = 0;
     // the class loadout goes in the first slots; the rest of the hotbar keeps building blocks
