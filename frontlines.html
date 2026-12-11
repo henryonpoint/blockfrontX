@@ -21926,6 +21926,8 @@ const NAVY_FLEETS = {
   atoll: { 1: ['carrier', 'tanklander', 'cruiser'], 2: ['battleship', 'destroyer', 'ptboat'] },
   ironcoast: { 1: ['cruiser', 'tanklander', 'destroyer'], 2: ['battleship', 'ptboat', 'destroyer'] },
 };
+// which anchorage kinds suit each ship type, best first
+const NAVY_ANCHOR_KINDS = { battleship: ['battleship', 'carrier'], carrier: ['carrier', 'battleship'], cruiser: ['destroyer', 'transport'], destroyer: ['destroyer', 'transport'], ptboat: ['boat', 'destroyer', 'landingcraft'], tanklander: ['landingcraft', 'transport'], landingcraft: ['landingcraft', 'boat'], speedboat: ['boat', 'landingcraft'], submarine: ['destroyer'] };
 const NAVY_MOORED = { atoll: ['battleship', 'carrier', 'tanklander', 'ptboat'], ironcoast: ['cruiser', 'destroyer', 'tanklander'], harbor: ['destroyer', 'speedboat'] };
 const _nv1 = V3(), _nv2 = V3();
 // the low angle that lands a shell of speed u at horizontal distance d and height difference h (null if out of reach)
@@ -21955,21 +21957,25 @@ const Navy = {
     }
   },
   // anchorages: the world's list if it has one, else open deep water searched out from a point
-  anchors(near, n, def, team) {
+  anchors(near, n, def, team, type) {
     const out = [];
     try {
-      if (typeof atollFleetAnchors === 'function') {
-        const list = atollFleetAnchors(Game.world.seed) || [];
-        for (const a of list) {
-          const x = Array.isArray(a) ? a[0] : a.x, z = Array.isArray(a) ? a[1] : a.z;
-          if (!isFinite(x) || !isFinite(z)) continue;
-          if (a.team && team && a.team !== team) continue;
-          const d = Math.hypot(x - near.x, z - near.z);
-          if (d < 450) out.push({ x, z, yaw: a.yaw, d });
-        }
-        out.sort((p, q) => p.d - q.d);
+      // the area's own anchorages (kept clear of the static wrecks and hulks); the shared function as a fallback
+      const area = VEH.currentArea();
+      let list = window.Areas && Areas.fleetAnchors ? Areas.fleetAnchors(area) : null;
+      if ((!list || !list.length) && area === 'atoll' && typeof atollFleetAnchors === 'function') list = atollFleetAnchors(Game.world.seed);
+      const want = NAVY_ANCHOR_KINDS[type] || [];
+      for (const a of list || []) {
+        const x = Array.isArray(a) ? a[0] : a.x, z = Array.isArray(a) ? a[1] : a.z;
+        if (!isFinite(x) || !isFinite(z)) continue;
+        if (a.team && team && a.team !== team) continue;
+        const d = Math.hypot(x - near.x, z - near.z);
+        const k = want.indexOf(a.kind);
+        // a matching anchorage first (in the order the type prefers), then the nearest of the rest
+        if (d < 700) out.push({ x, z, yaw: a.yaw, d: d + (k < 0 ? 5000 : k * 1000) });
       }
-    } catch (e) { /* the world has no anchor list */ }
+      out.sort((p, q) => p.d - q.d);
+    } catch (e) { /* no anchor list for this area */ }
     return out.slice(0, n);
   },
   // put a ship on the water near a point: an anchorage, else the nearest open deep water
@@ -21979,7 +21985,7 @@ const Navy = {
     const hl = Math.max(-bb.mn.z, bb.mx.z) + 2, hw = Math.max(-bb.mn.x, bb.mx.x) + 2;
     const w = Game.world;
     let at = null;
-    for (const a of this.anchors(near, 6, def, team)) {
+    for (const a of this.anchors(near, 8, def, team, type)) {
       if (used.some((u) => Math.hypot(u.x - a.x, u.z - a.z) < u.r + Math.max(hl, hw))) continue;
       const top = this._waterTop(w, a.x, a.z);
       if (top !== null) { at = V3(a.x, top, a.z); if (a.yaw !== undefined) yaw = a.yaw; break; }
@@ -22072,9 +22078,10 @@ const Navy = {
     // the sandbox: moor ships once per area per session, when the player is there and the water is loaded
     this._t -= dt;
     if (this._t <= 0 && !(B_ && B_.active)) {
-      this._t = 3;
+      this._t = 6;
+      // keep trying until the harbour water near the player has loaded (ships appear once you reach the waterfront)
       const area = VEH.currentArea();
-      if (NAVY_MOORED[area] && !this.moored[area] && (Game.mode === 'creative' || (Game.session && Game.session.play === 'creative')) && !Game.testMode) this.moored[area] = this.moor(area) || 0.5;
+      if (NAVY_MOORED[area] && !this.moored[area] && (Game.mode === 'creative' || (Game.session && Game.session.play === 'creative')) && !Game.testMode) { const n = this.moor(area); if (n) this.moored[area] = n; }
     }
     for (let i = this.ships.length - 1; i >= 0; i--) {
       const v = this.ships[i];
@@ -22165,8 +22172,9 @@ const Navy = {
     s._nvLay = (s._nvLay || 0) + dt;
     const laid = Math.abs(e) < (aa ? 0.08 : 0.05) || s._nvLay > (w.salvo ? 9 : 4);
     const wasFire = a.fire;
+    // each salvo closes in on the target (spotting); ships stay harder to hit than the shore
     a.fire = laid && (!w.cd || w.cd <= 0.05);
-    if (a.fire && !wasFire) { s._nvLay = 0; s._nvErr = Math.max(0.15, (s._nvErr || 1) * 0.6); s._nvJx = Math.random() * 2 - 1; s._nvJz = Math.random() * 2 - 1; }
+    if (a.fire && !wasFire) { s._nvLay = 0; s._nvErr = Math.max(t.v && t.v.def.naval ? 0.4 : 0.15, (s._nvErr || 1) * 0.75); s._nvJx = Math.random() * 2 - 1; s._nvJz = Math.random() * 2 - 1; }
   },
   // ---------------------------------------------------------------- amphibious waves: load at anchor, run in, drop the ramp, unload
   _wave(v, n, a, dt) {
@@ -22279,7 +22287,7 @@ const Navy = {
     a.throttle = 1; a.aimYaw = Math.atan2(-dx, -dz);
     if (n.mode === 'attack') {
       // cruise at about 70 m, then dive on the target and fire, pull out low
-      if (hd > 260) a.aimPitch = clamp((70 - agl) / 60, -0.25, 0.3);
+      if (hd > 260) a.aimPitch = clamp((70 - agl) / 60, -0.35, 0.3);
       else { a.aimPitch = clamp(Math.atan2(dy, hd), -0.7, 0.1); }
       const e = Math.abs(wrapA(a.aimYaw - p.yaw));
       a.fire = hd < 280 && e < 0.12 && agl > 12;
@@ -22287,7 +22295,7 @@ const Navy = {
       if (agl < 22 || hd < 50) { n.mode = 'climb'; n.t = 0; a.fire = a.fire2 = false; }
     } else if (n.mode === 'climb') {
       a.aimPitch = 0.35; a.fire = a.fire2 = false;
-      if (n.t > 6 && agl > 50) { n.mode = 'attack'; n.t = 0; }
+      if ((n.t > 6 && agl > 50) || agl > 140) { n.mode = 'attack'; n.t = 0; }
     }
     // a sortie lasts three minutes, then the plane heads out to sea and is gone
     if (n.t > 600 || (n.sortieAge = (n.sortieAge || 0) + dt) > 180) {
