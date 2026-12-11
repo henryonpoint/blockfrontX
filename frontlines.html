@@ -27153,6 +27153,7 @@ async function boot() {
     if (++frames === 20) {
       window.__ready = true;
       if (QS.get('play')) Game.startNew(QS.get('seed') || '4242', QS.get('play'), { area: QS.get('area') || 'heartlands', match: QS.get('match') || 'sandbox' }); // BX: area and match from the query string
+      else if (QS.get('join') && window.Lobby) { Lobby.open(); Lobby.joinFromQuery(); } // BX: invite links (?join=CODE)
     }
   }
   requestAnimationFrame(loop);
