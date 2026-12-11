@@ -653,6 +653,7 @@ class WorldGen {
         continue;
       }
       if (above !== 0 || c.village > 0.55) continue;
+      if (c.area && c.aw > 0.4 && this['decor_' + c.area]) { const d = this['decor_' + c.area](c, ground, r, r2, patch, x, z, top); if (d !== undefined) { if (d) { set(d[0]); if (d[1]) set(d[1], 2); } continue; } } // BX: area ground cover
       const nearWater = top <= SEA + 1 && (tops[ci + 1] < SEA || tops[ci - 1] < SEA || tops[ci + 24] < SEA || tops[ci - 24] < SEA);
       if (nearWater && c.temp > -0.2 && patch > 0.05 && r < 0.3 && c.desert < 0.4) {
         set(B.reeds, 1); if (r2 < 0.6) set(B.reeds, 2);

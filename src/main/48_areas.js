@@ -12,6 +12,14 @@
     Areas.gravity              1 on Earth, AREA.moon.gravity on the Moon (player, drops and falling blocks use it)
     Areas.isMoon               true while the Moon world is loaded
     Areas.onEnter(fn)          fn(id, prevId) whenever the camera enters a new area
+    Areas.fleetAnchors(id)     anchor points kept clear for drivable ships: [{ kind, x, z, y, yaw, dir, depth }]
+                               (kind 'battleship', 'carrier', 'destroyer', 'transport', 'landingcraft', 'boat')
+    Areas.seaLane(id)          four world corners [x, z] of the deep water lane kept clear for ships, or null
+    Areas.battleSpaces(id)     designed Conquest grounds: [{ name, center, bases: [[x, z] x2], points: [[x, z] x5] }]
+    Areas.battleHere()         the designed ground the player stands in (within 150 m of its centre, chunks loaded)
+    Areas.battleAt(k, match)   travel to ground k of the current area, wait for it to load, start a battle there
+  A battle started inside a designed ground (Battle.start, the battle cheat, a conquest session) uses its bases and
+  points instead of the generic line through the player; anywhere else Battle places them as before.
   Game.session = { area, match, world }  match: 'sandbox' | 'conquest' | 'tdm' | 'buildbattle'; world: 'earth' | 'moon'
   Each area applies its weather default, fog density and colour grade smoothly as you cross its border.
 */
@@ -19,7 +27,7 @@ const AREA_BLURBS = {
   heartlands: { era: 'Frontier', blurb: 'Forests, meadows, rivers and caves. Your homestead and the road to everywhere else.' },
   harbor: { era: 'Modern', blurb: 'A coastal city of glass towers, an elevated highway, a canal and a container port.' },
   ironcoast: { era: '1944', blurb: 'A long landing beach under bunkered bluffs, hedgerow farmland and a ruined old town.' },
-  atoll: { era: '1943', blurb: 'Lagoons and reefs, palm motus, a jungle ridge and a fortified island airstrip.' },
+  atoll: { era: '1943', blurb: 'A jungle island with a volcano and a waterfall, landing beaches, a fortified airfield and harbor, a lagoon village, and warships off shore.' },
   dynasty: { era: 'Ancient', blurb: 'A great river in the desert: a pyramid rising on its ramps, painted temples, a granite quarry.' },
   frostspire: { era: 'Cold War', blurb: 'A snowbound pass, a great concrete dam, a cable car and a fortress on the peak.' },
   moon: { era: 'Future', blurb: 'Selene Base under a black sky: domes, landing pads, a helium mine, and the Earth overhead.' },
@@ -52,6 +60,7 @@ const Areas = {
     if (typeof VEH !== 'undefined') VEH.onReachOrbit = () => { this.travel(this.isMoon ? 'heartlands' : 'moon'); };
     this._buildBanner();
     this._titleView();
+    this._wrapBattle();
   },
   // the live title view looks across the great river at the pyramid in the evening light
   _titleView() {
@@ -79,6 +88,63 @@ const Areas = {
   list() { const g = Game.world && Game.world.gen; return g && g.areaDefs ? g.areaDefs() : []; },
   def(id) { return this.list().find((a) => a.id === id) || null; },
   blurb(id) { return AREA_BLURBS[id] || { era: '', blurb: '' }; },
+  fleetAnchors(id = 'atoll') { const g = Game.world && Game.world.gen; return g && g.areaFleetAnchors && !this.isMoon ? g.areaFleetAnchors(id) : []; },
+  seaLane(id = 'atoll') { const g = Game.world && Game.world.gen; return g && g.areaSeaLane && !this.isMoon ? g.areaSeaLane(id) : null; },
+  battleSpaces(id) { const g = Game.world && Game.world.gen; if (!g || !g.areaBattles || this.isMoon) return []; try { return g.areaBattles(id || this.current()); } catch (e) { return []; } },
+  battleHere() {
+    const p = Game.player, w = Game.world; if (!p || !w) return null;
+    let best = null, bd = 150;
+    for (const b of this.battleSpaces(this.current())) { const d = Math.hypot(b.center[0] - p.pos.x, b.center[1] - p.pos.z); if (d < bd) { bd = d; best = b; } }
+    if (!best) return null;
+    for (const q of [...best.bases, ...best.points]) if (!w.isLoaded(Math.floor(q[0]), Math.floor(q[1]))) return null;
+    return best;
+  },
+  async battleAt(k = 0, match = 'conquest') {
+    const b = this.battleSpaces(this.current())[k], p = Game.player, w = Game.world;
+    if (!b || !p || !w) return false;
+    p.pos.copy(Game.safeStand(Math.floor(b.center[0]), Math.floor(b.center[1]))); p.vel.set(0, 0, 0);
+    for (let i = 0; i < 400; i++) {
+      if ([...b.bases, ...b.points].every((q) => w.isLoaded(Math.floor(q[0]), Math.floor(q[1])))) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    p.pos.copy(Game.safeStand(Math.floor(b.center[0]), Math.floor(b.center[1])));
+    return Battle.start(match);
+  },
+  // Battle.start inside a designed ground: lay the line between its bases, then move the flags to its points
+  _wrapBattle() {
+    if (typeof Battle === 'undefined' || Battle._areaWrap) return;
+    const start0 = Battle.start, self = this;
+    Battle._areaWrap = true;
+    Battle.start = function (match = 'conquest', o = {}) {
+      const b = o.yaw === undefined && !o.noLayout ? self.battleHere() : null;
+      if (!b) return start0.call(this, match, o);
+      const p = Game.player, keep = p.pos.clone();
+      const [b1, b2] = b.bases, fx = b2[0] - b1[0], fz = b2[1] - b1[1], L = Math.hypot(fx, fz);
+      p.pos.set(b.center[0], keep.y, b.center[1]);
+      let ok;
+      try { ok = start0.call(this, match, Object.assign({}, o, { yaw: Math.atan2(-fx / L, -fz / L), distance: L / 2 })); } finally { p.pos.copy(keep); }
+      if (!ok || !this.active) return ok;
+      if (match === 'conquest') {
+        const pts = this.points.filter((q) => !q.hidden), m = b.points.length;
+        pts.forEach((pt, i) => {
+          const q = b.points[pts.length === 1 ? (m >> 1) : Math.round(i * (m - 1) / (pts.length - 1))];
+          const pos = this.ground(q[0], q[1]);
+          if (pt.flag) this._removeFlag(pt.flag);
+          pt.pos = pos; pt.flag = this._flag(pos, pt.owner, false);
+        });
+      }
+      this.ground0 = b.name;
+      if (window.BX && BX.hud) BX.hud.message('Battlefield: ' + b.name, { color: '#e8e0c0', time: 5 });
+      return ok;
+    };
+    if (typeof CheatRegistry !== 'undefined' && CheatRegistry.add) CheatRegistry.add('battlefield', 'Fight on a designed ground of this area: battlefield [number] [conquest|tdm]', (args) => {
+      const list = self.battleSpaces(self.current());
+      if (!list.length) return 'No designed battlefields here';
+      const k = Math.max(0, Math.min(list.length - 1, (parseInt(args[0], 10) || 1) - 1));
+      self.battleAt(k, args[1] === 'tdm' ? 'tdm' : 'conquest');
+      return 'Heading to ' + list[k].name + ' (' + list.map((q, i) => (i + 1) + ' ' + q.name).join(', ') + ')';
+    });
+  },
   spawnFor(gen, id) { return gen && gen.areaSpawnSearch ? gen.areaSpawnSearch(id) : null; },
   onEnter(fn) { this._enter.push(fn); },
 

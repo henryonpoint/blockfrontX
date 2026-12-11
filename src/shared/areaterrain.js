@@ -146,95 +146,9 @@ Object.assign(WorldGen.prototype, {
         }
         break;
       }
-      case 'atoll': {
-        const d = Math.hypot(u, v), ang = Math.atan2(v, u);
-        const ring = 300 + this.sD.n2(ang * 1.9, 3.3) * 26;
-        const dr = d - ring;
-        let prof;
-        if (dr > 40) prof = SEA - 6 - Math.min(26, (dr - 40) * 0.35);
-        else if (dr > -50) prof = SEA - 2.6 + this.sD.n2(x / 17, z / 17) * 0.8;
-        else prof = SEA - 6.5 + this.sD.n2(x / 41, z / 41) * 2.2 + sstep(-50, -80, dr) * -1;
-        // motus: little islands along the ring, with passes for boats
-        const motu = sstep(0.05, 0.25, this.sF.n2(ang * 3.1 + 5, d / 400)) * sstep(26, 10, Math.abs(dr + 4));
-        if (motu > 0) prof = lerp(prof, SEA + 1.4 + this.sD.n2(x / 13, z / 13) * 0.9, motu);
-        // the main island facing the Heartlands: airfield flats and a jungle ridge
-        const mi = sstep(26, -8, rectDist(u, v, -345, -228, -250, 300) + this.sD.n2(x / 37, z / 37) * 14);
-        if (mi > 0) {
-          const ridge = sstep(150, 300, v) * sstep(-170, -300, u) * 30 * (0.7 + 0.3 * this.sD.n2(x / 33, z / 33));
-          prof = lerp(prof, SEA + 2.6 + ridge + this.sD.n2(x / 19, z / 19) * 0.6, mi);
-        }
-        // a volcanic islet inside the lagoon
-        const vd = Math.hypot(u - 70, v + 90);
-        if (vd < 80) prof = Math.max(prof, SEA + 38 * Math.pow(sstep(80, 6, vd + this.sD.n2(x / 15, z / 15) * 9), 1.6) - 3);
-        h = lerp(h, prof, w);
-        const strip = sstep(14, 0, rectDist(u, v, -300, -268, -230, 160)) * w;
-        if (strip > 0) h = lerp(h, SEA + 2.6, strip);
-        o.urban = strip; o.village = Math.max(o.village, strip > 0.2 ? 1 : 0);
-        o.island = mi; o.river = 0; o.lake = 0; o.swamp = 0;
-        break;
-      }
-      case 'dynasty': {
-        const ru = dynRiverU(v), du = u - ru;
-        const vw = sstep(560, 470, Math.abs(v)) * w;
-        // flat green floodplain on both banks, the river cut into it
-        const flood = sstep(120, 70, Math.abs(du) + this.sD.n2(x / 60, z / 60) * 18) * vw;
-        h = lerp(h, SEA + 1.4 + this.sD.n2(x / 33, z / 33) * 0.5, flood);
-        const marsh = sstep(150, 60, Math.abs(v + 260)) * sstep(95, 40, Math.abs(du)) * vw;
-        if (marsh > 0) h = lerp(h, SEA - 0.4 + this.sD.n2(x / 7, z / 7) * 0.7, marsh);
-        const ch = sstep(30, 20, Math.abs(du)) * vw;
-        if (ch > 0) { h = lerp(h, SEA - 4.2, ch); o.river = Math.max(o.river, ch); }
-        // the west-bank plateau where the builders work
-        const west = sstep(-70, -130, du) * vw;
-        h = lerp(h, Math.max(h * 0.25 + (SEA + 8) * 0.75, SEA + 6), west * sstep(560, 300, Math.abs(v)) * (1 - flood));
-        const pyr = sstep(30, 0, rectDist(u, v, -250, -90, -150, 20)) * vw;
-        const tem = sstep(24, 0, rectDist(u, v, -132, -26, 108, 202)) * vw;
-        const qua = sstep(50, 0, Math.hypot(u + 310, v - 120) - 60) * vw;
-        if (pyr > 0) h = lerp(h, SEA + 8, pyr);
-        if (tem > 0) h = lerp(h, SEA + 3, tem);
-        if (qua > 0) h = lerp(h, SEA + 24 + this.sD.n2(x / 40, z / 40) * 3, qua);
-        o.flood = Math.max(flood, marsh) * (1 - ch);
-        o.desert *= 1 - Math.max(flood, marsh) * 0.95;
-        o.mesa *= 1 - Math.max(pyr, tem, qua, flood);
-        o.urban = Math.max(pyr, tem);
-        o.village = Math.max(o.village, Math.max(pyr, tem, qua) > 0.3 ? 1 : 0);
-        o.swamp = marsh > 0.4 ? marsh : o.swamp * (1 - vw);
-        o.lake = 0;
-        break;
-      }
-      case 'frostspire': {
-        const vc = frostValleyV(u), dv = Math.abs(v - vc);
-        const along = sstep(-560, -470, u) * sstep(-40, -90, u);
-        // the pass: a glacial valley climbing gently from the Heartlands to the dam
-        if (u < -240) {
-          const floor = SEA + 7 + (u + 560) * 0.012 + this.sD.n2(x / 41, z / 41) * 0.7;
-          const prof = floor + Math.max(0, dv - 22) * 1.35 + Math.max(0, dv - 50) * 0.8;
-          if (prof < h) h = lerp(h, prof, along * w);
-        } else if (u < -60) {
-          // the reservoir basin behind the dam, closed upstream by a rising floor
-          const floor = SEA + 18 + Math.max(0, u + 130 + this.sD.n2(v / 31, 5.5) * 22) * 0.55 + this.sD.n2(x / 29, z / 29) * 1.2;
-          const prof = floor + Math.max(0, dv - 46) * 1.25;
-          const k = along * w;
-          if (prof < h) h = lerp(h, prof, k);
-          const WL = SEA + 44;
-          // an organic shoreline: the banks wander, and rise as natural slopes rather than terraces
-          const dw = dv + this.sD.n2(u / 47, 3.7) * 11 + this.sD.n2(u / 13, 8.1) * 2.5 - Math.max(0, u + 120) * 0.25;
-          if (dw < 60 && k > 0.6 && h < WL) o.wl = WL;
-          if (dw >= 46 && dw < 95 && k > 0.6) { const bank = WL + 1 + (dw - 46) * 0.55 + this.sD.n2(x / 9, z / 9) * 1.2; if (h < bank) h = bank; }
-          if (o.wl && dw >= 46) o.wl = 0;
-        }
-        // the fortress peak: a crag lifted above the range with a level crown
-        const fd = Math.hypot(u - 70, v + 40);
-        if (fd < 260) {
-          const crown = SEA + 128;
-          const cone = crown - Math.max(0, fd - 36) * 1.05 + this.sD.fbm2(x / 23, z / 23, 3) * 6 * sstep(36, 70, fd);
-          h = Math.max(h, lerp(h, cone, w));
-          if (fd < 44) { h = lerp(h, crown, sstep(44, 32, fd) * w); o.village = 1; o.urban = 1; }
-        }
-        // the dam crest stands on solid ground
-        if (u > -275 && u < -232 && dv < 80) { o.village = 1; o.urban = Math.max(o.urban, 0.5); }
-        o.lake = 0; o.river *= 1 - w; o.swamp = 0;
-        break;
-      }
+      case 'atoll': h = this.atShape(x, z, o, u, v, w, h); break; // sp_atoll.js
+      case 'dynasty': h = this.dyShape(x, z, o, u, v, w, h); break; // sp_dynasty.js
+      case 'frostspire': h = this.fsShape(x, z, o, u, v, w, h); break; // sp_frostspire.js
     }
     o.h = h;
     o.area = a.id; o.aw = w; o.au = u; o.av = v;
@@ -308,13 +222,7 @@ Object.assign(WorldGen.prototype, {
         if (talus) return [B.sand, B.sandstone, 2];
         return n2 > 0.55 && n1 > 0.3 ? [B.pebbles === undefined ? B.sand : B.sand, B.pale_sandstone, 2] : [B.sand, B.sandstone, 5];
       }
-      case 'atoll': {
-        if (y < SEA - 1) return n1 > 0.62 ? [B.gravel, B.sand, 2] : [B.sand, B.sand, 4];
-        if (c.urban > 0.5) return [B.concrete, B.sand, 2];
-        if (y <= SEA + 2.5 && slope < 1.6 && !(c.island > 0.97 && n1 > -0.25 && (c.au < -300 || c.av > 170 || c.av < -240))) return [B.sand, B.sand, 4];
-        if (slope >= 1.75) return [B.basalt, 0, 0];
-        return null;
-      }
+      case 'atoll': return this.atSurface(x, y, z, c, slope, talus, n1, n2); // sp_atoll.js
       case 'harbor': {
         if (y < SEA - 1) return n1 > 0.3 ? [B.mud, B.gravel, 2] : [B.gravel, B.gravel, 3];
         if (c.urban > 0.5) return n2 > 0.3 ? [B.asphalt, B.concrete, 2] : [B.concrete, B.dirt, 2];
@@ -342,12 +250,7 @@ Object.assign(WorldGen.prototype, {
   areaTree(c, r, r2, clearing, tx, tz) {
     if (c.aw < 0.35) return undefined;
     switch (c.area) {
-      case 'atoll': {
-        if (c.h < SEA + 0.6) return null;
-        if (c.au > -302 && c.au < -226 && c.av > -236 && c.av < 166) return r < 0.03 && c.au > -268 && c.au < -258 ? null : (c.au < -298 || c.au > -230) && r < 0.1 ? 'palm' : null;
-        if (c.h < SEA + 4 && !(c.island > 0.97)) return r < 0.13 ? 'palm' : null;
-        return r < (clearing < -0.25 ? 0.08 : 0.5) ? (r2 < 0.3 ? 'palm' : r2 < 0.85 ? 'jungle' : 'bigjungle') : null;
-      }
+      case 'atoll': return this.atTree(c, r, r2, clearing, tx, tz); // sp_atoll.js
       case 'dynasty': {
         if (c.flood > 0.3 && c.h > SEA + 0.8) return r < 0.035 + c.flood * 0.03 ? 'datepalm' : null;
         if (c.desert > 0.5) return r < 0.004 ? 'datepalm' : null;
