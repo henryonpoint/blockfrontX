@@ -12392,14 +12392,16 @@ const Areas = {
     this._bannerT = Math.max(0, this._bannerT - dt);
     const t = this._bannerT, a = t <= 0 ? 0 : Math.min(1, (5.2 - t) / 0.9, t / 1.4);
     const hide = Game.state !== 'playing' && Game.state !== 'screen';
-    // in a battle the score and build panels own the top of the screen: the banner sits lower
-    const top = window.Battle && Battle.active ? 'max(30%, 215px)' : '12%';
-    if (top !== this._bannerTop) { this._bannerTop = top; this.bannerEl.style.top = top; }
+    // in a battle the score panel (and in Build and Battle the build panel) own the top of the screen: the banner
+    // shrinks and tucks in under them, well above the crosshair
+    const bb = window.BuildBattle && BuildBattle.active && BuildBattle.phase === 'build';
+    const top = window.Battle && Battle.active ? (bb ? '204px' : '118px') : '12%', sc = window.Battle && Battle.active ? (bb ? 0.5 : 0.62) : 1;
+    if (top !== this._bannerTop) { this._bannerTop = top; this._bannerSc = sc; this.bannerEl.style.top = top; this.bannerEl.style.transformOrigin = '50% 0'; this._bannerOp = null; }
     const op = hide ? '0' : a.toFixed(3);
     if (op === this._bannerOp) return; // nothing to restyle while the banner is hidden or still
     this._bannerOp = op;
     this.bannerEl.style.opacity = op;
-    this.bannerEl.style.transform = `translateX(-50%) translateY(${((1 - a) * -6).toFixed(1)}px)`;
+    this.bannerEl.style.transform = `translateX(-50%) translateY(${((1 - a) * -6).toFixed(1)}px) scale(${this._bannerSc || 1})`;
   },
 };
 BX.register(Areas);
@@ -17964,7 +17966,7 @@ BX.register({
     if (this._depotDone) return;
     this._depotT += BX.STEP;
     const p = g.player;
-    if (!this._fresh || (typeof NET !== 'undefined' && NET.active && !NET.isHost) || (g.session && g.session.noDepot) || VEH.noDepot) { this._depotDone = true; return; }
+    if (!this._fresh || (typeof NET !== 'undefined' && NET.active && !NET.isHost) || (g.session && (g.session.noDepot || (g.session.match && g.session.match !== 'sandbox'))) || (window.Battle && Battle.active) || (window.HordeMode && HordeMode.active) || VEH.noDepot) { this._depotDone = true; return; }
     // wait for the ground around the spawn to stream in
     const r = 40; let ok = true;
     for (const [dx, dz] of [[r, 0], [-r, 0], [0, r], [0, -r], [0, 0]]) if (!g.world.isLoaded(Math.floor(p.pos.x + dx), Math.floor(p.pos.z + dz))) ok = false;
@@ -23717,7 +23719,9 @@ const Battle = {
     if (this._orderT <= 0) { this._orderT = 2; this._orders(); }
     // reinforcements
     for (const team of [1, 2]) {
-      const want = team === 1 ? this.cfg.per - 1 : this.cfg.per;
+      // the player fills one Larkspur slot only while actually fighting (deployed, alive, on foot rules); otherwise a bot does
+      const P = Game.player, playing = P && !P.dead && P.mode === 'survival' && this.state === 'live';
+      const want = team === 1 && playing ? this.cfg.per - 1 : this.cfg.per;
       const alive = Soldiers.list.filter((s) => s.battle && s.team === team && !s.dead).length;
       const queued = this.deathQueue.filter((q) => q.team === team).length;
       if (alive + queued < want && this.teams[team].tickets > 0) this.deathQueue.push({ team, t: 5 + Math.random() * 3 });
@@ -25094,6 +25098,8 @@ const BuildBattle = {
     Battle._nextRound = function () { if (BuildBattle.active) return BuildBattle._nextRound(); return next0.call(this); };
     const stop0 = Battle.stop;
     Battle.stop = function (silent) { const r = stop0.call(this, silent); if (BuildBattle.active && !BuildBattle._restarting) BuildBattle._off(); return r; };
+    // a right click is remembered until the next frame, so a quick click on a slow frame still places the prefab
+    addEventListener('mousedown', (e) => { if (e.button === 2 && Game.state === 'playing') this._rLatch = true; });
     addEventListener('keydown', (e) => { if (e.code === 'KeyN' && this.phase === 'build' && Game.state === 'playing' && !e.repeat) this.skip(); });
     this._css();
   },
@@ -25269,7 +25275,9 @@ const BuildBattle = {
     const BB = ctx.B;
     this._placeCd = Math.max(0, (this._placeCd || 0) - dt);
     const a = this._aim();
-    if (a && p.mouse && p.mouse.right && this._placeCd <= 0) {
+    const want = !!(p.mouse && p.mouse.right) || this._rLatch;
+    this._rLatch = false;
+    if (a && want && this._placeCd <= 0) {
       this._placeCd = 0.45;
       if (!a.own) this._warn(BB === this ? 'Build on your own half' : 'Build near the camp');
       else if (BB.spent + a.cost > BB.budget) this._warn('Not enough budget for a ' + BB_PREFABS[a.prefab].name.toLowerCase());
