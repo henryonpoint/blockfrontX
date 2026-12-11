@@ -103,6 +103,7 @@ const BuildBattle = {
     this._restarting = false;
     if (!ok) { this.active = false; return false; }
     this.phase = 'build'; this.timeLeft = this.cfg.buildTime; this.budget = this.cfg.budget; this.spent = 0;
+    UI.hint.textContent = 'Build phase: fortify your half of the field\nRight mouse builds · the last slots are prefabs\nN starts the battle early'; UI.hint.style.opacity = 1; Game.hintT = 20; // first time players need to know what to do
     const b1 = Battle.bases[1], b2 = Battle.bases[2];
     this.mid = V3((b1.x + b2.x) / 2, (b1.y + b2.y) / 2, (b1.z + b2.z) / 2);
     const nx = b2.x - b1.x, nz = b2.z - b1.z, l = Math.hypot(nx, nz) || 1;

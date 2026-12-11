@@ -232,6 +232,8 @@ const Areas = {
     if (!this.bannerEl) return;
     this.bannerName.textContent = name; this.bannerEra.textContent = name.includes(era) ? '' : era;
     this._bannerT = 5.2;
+    // in a battle the score and build panels own the top of the screen: the banner sits lower
+    this.bannerEl.style.top = window.Battle && Battle.active ? '30%' : '12%';
   },
   _banner(dt) {
     if (!this.bannerEl) return;
