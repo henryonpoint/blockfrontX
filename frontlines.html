@@ -23634,8 +23634,18 @@ const Battle = {
           if (s < bs) { bs = s; best = i; }
         }
       } else {
-        // deathmatch: drift toward the middle zones and the enemy's side
-        best = (sq.id + Math.floor(this.time / 40)) % pts.length;
+        // deathmatch: hunt the nearest enemy (squads used to drift to separate zones and could stand 70 m apart for
+        // a whole round); the first orders send everyone through the middle so the opening clash comes quickly
+        let foe = null, fd = 1e9;
+        for (const o of Soldiers.list) { if (!o.battle || o.dead || o.team === sq.team || o.civilian) continue; const d = o.pos.distanceTo(lead.pos); if (d < fd) { fd = d; foe = o; } }
+        const P = Game.player;
+        if (sq.team === 2 && P && !P.dead && P.mode === 'survival' && this.state === 'live' && P.pos.distanceTo(lead.pos) < fd) foe = { pos: P.pos };
+        if (foe && this.time > 6) {
+          sq.objIdx = -1; sq.objective = foe.pos.clone();
+          for (const m of sq.members) if (m.brain) { m.brain.objective = sq.objective; m.brain.objectiveRun = true; m.brain.objectiveHold = false; }
+          continue;
+        }
+        best = 1;
       }
       if (best === null) continue;
       sq.objIdx = best;
