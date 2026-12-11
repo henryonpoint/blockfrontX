@@ -168,7 +168,7 @@ const Cheats = {
   weaponList() {
     const W = window.Weapons || (typeof Weapons !== 'undefined' ? Weapons : null);
     if (!W) return [];
-    let l = W.list || W.defs || W.types || W.all;
+    let l = W.list || W.defs || W.types || W.all || window.WEAPONS; // the roster lives in WEAPONS (62_weapons.js)
     if (typeof l === 'function') l = l.call(W);
     if (!l) return [];
     const out = [];
@@ -313,7 +313,10 @@ const Cheats = {
     btn(r, 'Low gravity', () => this.setMod('gravity', this.mods.gravity < 1 ? 1 : 0.28), { dis: !ok, get: () => this.mods.gravity < 1 });
     btn(r, 'Slow motion', () => this.setSlow(this.slow < 1 ? 1 : 0.35), { dis: !ok || net, get: () => this.slow < 1 });
     const ws = this.weaponList(), reg = this.registry();
-    if (ws.length) { mk('h3', null, box, 'Weapons'); r = mk('div', 'bxc-row', box); for (const w of ws) btn(r, w.name, () => this.give(w.id), { dis: !ok }); }
+    // the weapons of the era you are in (the whole roster is too long for buttons; give <name> reaches any of them)
+    const era = window.Weapons && Weapons.currentEra ? Weapons.currentEra() : null, W = window.WEAPONS || {};
+    const wsEra = era ? ws.filter((w) => W[w.id] && W[w.id].era === era) : ws;
+    if (wsEra.length) { mk('h3', null, box, 'Weapons of this era  (type give <name> for any other)'); r = mk('div', 'bxc-row', box); for (const w of wsEra) btn(r, w.name, () => this.give(w.id), { dis: !ok }); }
     if (reg && reg.list && reg.list.size) {
       mk('h3', null, box, 'More commands'); r = mk('div', 'bxc-row', box);
       for (const [n, c] of reg.list) { const b = btn(r, n, () => this.run(n), { dis: !ok }); b.title = c.desc || ''; }

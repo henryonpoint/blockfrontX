@@ -14,7 +14,7 @@ export default async ({ page, url, ready, run, check, logs }) => {
         const a0 = JSON.stringify(W.ammoOf(key)), n0 = A.Ballistics.nextId, e0 = window.__lastError;
         let fired = false, swung = false;
         for (let k = 0; k < 40 && !fired; k++) { p.mouse.left = true; W.update(0.016); BX.simulate(1 / 30); if (A.Ballistics.nextId !== n0 || JSON.stringify(W.ammoOf(key)) !== a0) fired = true; if (W.st.swingT >= 0) swung = true; }
-        p.mouse.left = false; W.update(0.016); BX.simulate(2.5); W.update(0.016);
+        p.mouse.left = false; for (let k = 0; k < 30 && !fired; k++) { W.update(0.016); BX.simulate(1 / 30); if (A.Ballistics.nextId !== n0 || JSON.stringify(W.ammoOf(key)) !== a0) fired = true; } BX.simulate(2); W.update(0.016);
         if (window.__lastError && window.__lastError !== e0) { out.bad.push(key + ': error ' + String(window.__lastError).slice(0, 160)); window.__lastError = null; continue; }
         if (!fired && !swung) out.bad.push(key + ' (' + d.kind + '): nothing happened'); else out.ok++;
       } catch (e) { out.bad.push(key + ': throw ' + String(e).slice(0, 160)); }
