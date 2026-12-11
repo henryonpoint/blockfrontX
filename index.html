@@ -22485,6 +22485,7 @@ class Brain {
   // ---------------------------------------------------------------- the decision every tick
   think(dt) {
     const s = this.s, now = BX.simTime, D = this.D;
+    if (this._pendingHit && BX.simTime >= this._pendingHit.at) this._landHit();
     this.lookT -= dt; this.coverT -= dt; this.nadeCd -= dt; this.repathT -= dt; this.reactT -= dt; this.pause -= dt; this.strafeT -= dt;
     if (this.lookT <= 0) { this.lookT = 0.25 + Math.random() * 0.12; this.perceive(); }
     // slow regeneration out of contact, faster near a medic
@@ -22624,15 +22625,19 @@ class Brain {
     if (w.auto) { if (--this.burst <= 0) { this.burst = 3 + Math.floor(Math.random() * 5); this.pause = 0.35 + Math.random() * 0.7; } }
     else if (Math.random() < 0.3) this.pause = 0.4 + Math.random() * 0.6;
   }
-  _meleeHit(t) {
-    const s = this.s;
-    setTimeout(() => {
+  // the blow lands a moment into the swing, on simulation time (a wall clock timer skipped stepped simulations and
+  // ignored slow motion, so ancient battles fought in BX.simulate never scored)
+  _meleeHit(t) { this._pendingHit = { t, at: BX.simTime + 0.16 }; }
+  _landHit() {
+    const s = this.s, t = this._pendingHit.t;
+    this._pendingHit = null;
+    {
       if (s.dead || !t.alive()) return;
       if (t.pos.distanceTo(s.pos) < (s.weapon.reach || 2.4) + 0.4) {
         Ballistics.applyDamage(t, s.weapon.dmg * Soldiers.dmgScale, s, 'melee', { weapon: s.weapon.name, from: s.pos.clone(), point: V3(t.pos.x, t.pos.y + 1.2, t.pos.z), dir: V3(Math.sin(s.yaw), 0, Math.cos(s.yaw)) });
         Ballistics.fleshPuff(V3(t.pos.x, t.pos.y + 1.2, t.pos.z), V3(Math.sin(s.yaw), 0, Math.cos(s.yaw)), t);
       }
-    }, 160);
+    }
   }
   // ---------------------------------------------------------------- moving along paths
   _toward(goal, dt) {
