@@ -11135,6 +11135,7 @@ const BX = {
     if (!target || !target.alive() || !(amount > 0)) return 0;
     if (target.civilian) return 0;
     if (target.isPlayer && this.cheatFlag('god')) return 0;
+    if (target.isPlayer && window.Battle && Battle.protectUntil > this.simTime) return 0; // three seconds of spawn protection after a deploy
     if (source && source !== target && source.team && target.team === source.team && !this.friendlyFire && target.team !== 0) return 0;
     if (source && source.isPlayer) amount *= this.playerDamageScale || 1;
     const killed = target.damage(amount, source, kind, info);
@@ -16247,6 +16248,9 @@ VPhys.plane = {
         else if (!ground && c.fw > 0) st.thr = Math.min(1, st.thr + dt * 0.7);
         else if (c.fw < 0) A.pitch = Math.max(A.pitch, 0.25);
         A.yaw = wrapA(A.yaw - c.st * 1.5 * dt);
+        // the aim may lead the nose by at most about 70 degrees: holding A or D used to wind it past 180, and the
+        // plane then turned the short way round, the opposite way to the key
+        { const lead = wrapA(A.yaw - v.yaw); if (Math.abs(lead) > 1.2) A.yaw = wrapA(v.yaw + Math.sign(lead) * 1.2); }
         st.aimYaw = A.yaw; st.aimPitch = A.pitch;
       }
       if (mode === 'ai') { st.aimYaw = c.aimYaw; st.aimPitch = c.aimPitch; }
@@ -17534,7 +17538,7 @@ VEH.define('rover', { name: 'Selene lunar rover', model: VModels.rover, phys: 'w
   seats: [{ role: 'driver', eye: [-0.35, 1.85, 0.1], figure: [-0.35, 1.15, 0.05] }, { role: 'passenger', eye: [0.35, 1.85, 0.1], figure: [0.35, 1.15, 0.05] }],
   cam: { dist: 6, height: 2.0 } });
 
-VEH.define('fighter', { name: 'Kite fighter', model: VModels.fighter, phys: 'plane', mass: 2400, health: 420, com: [0, 1.5, -0.7], inertia: [16000, 20000, 9000], wingArea: 25, span: 11.2, cl0: 0.3, cla: 5.2, stall: 0.28, cd0: 0.022, k: 0.05, thrust: 28000, vmax: 165, rates: [3.4, 1.2, 5.0], stab: [8, 3], side: 0.6, sound: 'prop', idleHz: 18, topHz: 62, hearDist: 400, loud: 1.2, engine: [0, 1.6, -3.2], paint: [[0.42, 0.43, 0.3], [0.35, 0.3, 0.2], [0.25, 0.27, 0.18]], camo: 0.8, wear: 0.4, dirt: 0.3, crashDamage: 10, wreckPower: 2.5, closed: true, bellyFriction: 0.4,
+VEH.define('fighter', { name: 'Kite fighter', cockpitLift: -0.07, model: VModels.fighter, phys: 'plane', mass: 2400, health: 420, com: [0, 1.5, -0.7], inertia: [16000, 20000, 9000], wingArea: 25, span: 11.2, cl0: 0.3, cla: 5.2, stall: 0.28, cd0: 0.022, k: 0.05, thrust: 28000, vmax: 165, rates: [3.4, 1.2, 5.0], stab: [8, 3], side: 0.6, sound: 'prop', idleHz: 18, topHz: 62, hearDist: 400, loud: 1.2, engine: [0, 1.6, -3.2], paint: [[0.42, 0.43, 0.3], [0.35, 0.3, 0.2], [0.25, 0.27, 0.18]], camo: 0.8, wear: 0.4, dirt: 0.3, crashDamage: 10, wreckPower: 2.5, closed: true, bellyFriction: 0.4,
   seats: [{ role: 'pilot', eye: [0, 2.32, 0.38], figure: [0, 1.7, 0.42], weapons: [{ name: 'mg', label: '4 × MG', kind: 'bullet', rate: 22, speed: 900, dmg: 10, spread: 0.008, muzzles: [[-2.25, 1.15, -2.35], [2.25, 1.15, -2.35], [-2.6, 1.17, -2.25], [2.6, 1.17, -2.25]] }] }],
   cam: { dist: 13, height: 3.2, pivotY: 1.6 } });
 VEH.define('bomber', { name: 'Atlas heavy bomber', model: VModels.bomber, phys: 'plane', mass: 18000, health: 2400, armor: 0.7, com: [0, 2.5, -1.8], inertia: [4.8e5, 6.2e5, 5.5e5], wingArea: 150, span: 31.6, cl0: 0.4, cla: 5.2, stall: 0.25, cd0: 0.026, k: 0.045, thrust: 100000, vmax: 130, rates: [1.1, 0.45, 1.3], stab: [5, 2.5], side: 0.5, sound: 'bomber', idleHz: 16, topHz: 52, hearDist: 700, loud: 1.8, engine: [4.4, 2.3, -4.5], paint: [[0.62, 0.63, 0.6], [0.55, 0.56, 0.54], [0.5, 0.5, 0.48]], wear: 0.35, dirt: 0.25, crashDamage: 6, wreckPower: 4, counterProps: false, closed: true, bellyFriction: 0.4, gearSusp: 0.45,
@@ -23094,7 +23098,8 @@ class Brain {
     else if (s.weaponKey !== s.primary && s.reloadT < 0) s.setWeapon(s.primary);
     if (mode === 'fight') {
       const d = t.pos.distanceTo(s.pos);
-      const want = melee ? 1.4 : clamp((s.weapon.range || 50) * 0.55, 8, 70);
+      // close to a fighting distance where shots land (they used to trade misses at 60 to 70 m all round); scoped rifles hang back
+      const want = melee ? 1.4 : s.weapon.scope ? clamp((s.weapon.range || 50) * 0.5, 20, 55) : clamp((s.weapon.range || 50) * 0.3, 8, 30);
       this.trackT += dt;
       this._face(t.pos, t.height * 0.72, dt, D.turn);
       if (melee) {
@@ -23136,7 +23141,19 @@ class Brain {
       else this._faceMove(dt);
       if (now - s.lastHitT > 6) s.hp = Math.max(s.hp, s.maxHp * 0.32);
     } else if (mode === 'move') {
-      const goal = this._formationGoal();
+      let goal = this._formationGoal();
+      // no progress toward the goal for 8 s (a river, a cliff or a wall the path search cannot see round): take a
+      // detour to one side for a few seconds, then try again
+      const gd = goal.distanceTo(s.pos);
+      this.progT = (this.progT || 0) + dt;
+      if (this.progD === undefined || gd < this.progD - 2) { this.progD = gd; this.progT = 0; }
+      if (this.progT > 8 && gd > 6 && !this.detourT) {
+        const side = Math.random() < 0.5 ? 1 : -1, dx = goal.x - s.pos.x, dz = goal.z - s.pos.z, l = Math.hypot(dx, dz) || 1;
+        const r = 12 + Math.random() * 10;
+        this.detour = V3(s.pos.x + (-dz / l * side + dx / l * 0.3) * r, s.pos.y, s.pos.z + (dx / l * side + dz / l * 0.3) * r);
+        this.detourT = 5; this.progT = 0; this.progD = undefined; this.path = null; this.repathT = 0;
+      }
+      if (this.detourT) { this.detourT = Math.max(0, this.detourT - dt); if (this.detourT > 0 && this.detour.distanceTo(s.pos) > 1.5) goal = this.detour; else this.detourT = 0; }
       if (goal.distanceTo(s.pos) > 3) { wish = this._toward(goal, dt); speed = this.objectiveRun ? 5.2 : 4.4; }
       else { this._holdLook(dt); crouch = this.objectiveHold && Math.sin(now * 0.3 + s.id) > 0.3; }
       if (wish) this._faceMove(dt);
@@ -23448,7 +23465,7 @@ const Battle = {
   },
   // the nearest open standing spot: sky above and room around it, so nobody spawns inside a building or against a wall
   // room: how far around must be clear (2 for a soldier, 4 or more for a vehicle, which also wants level ground)
-  ground(x, z, room = 2) {
+  ground(x, z, room = 2, avoid = null) {
     const w = Game.world, bx = Math.floor(x), bz = Math.floor(z);
     const solid = (X, Y, Z) => { const id = w.getId(X, Y, Z); return T_SOLID[id] || id === B.water; };
     const open = (s) => {
@@ -23474,7 +23491,7 @@ const Battle = {
       for (let y = Math.max(SEA + 1, top - 3); y <= Math.min(WORLD_H - 20, top + 7); y++) {
         const below = w.getId(X, y - 1, Z);
         if (!T_SOLID[below] || T_KIND[below] === KIND.leaves || solid(X, y, Z) || solid(X, y + 1, Z)) continue;
-        const s = V3(X + 0.5, y, Z + 0.5); if (open(s)) return s;
+        const s = V3(X + 0.5, y, Z + 0.5); if (open(s) && !(avoid && avoid.some((q) => Math.hypot(q.x - s.x, q.z - s.z) < 7))) return s;
         break;
       }
     }
@@ -23526,7 +23543,7 @@ const Battle = {
     // vehicles parked at each base
     if (window.VEH && !o.noVehicles) {
       const kinds = VEH.eraVehicles ? VEH.eraVehicles(VEH.currentArea(), { battle: true }) : ({ ww2: ['jeep', 'tank'], modern: ['jeep', 'tank', 'attackheli'], moon: ['rover'], ancient: [] }[era] || []); // BX: the area's own vehicles
-      for (const team of [1, 2]) kinds.forEach((k, i) => { if (VEH.types[k]) { const b = this.bases[team]; const side = (i - (kinds.length - 1) / 2) * 7; const pos = this.ground(b.x + rx * side + (team === 1 ? -fx : fx) * 8, b.z + rz * side + (team === 1 ? -fz : fz) * 8, 4); this.vehicles.push({ type: k, pos, yaw: team === 1 ? yaw : yaw + Math.PI, team, v: null, deadT: 0 }); } });
+      for (const team of [1, 2]) kinds.forEach((k, i) => { if (VEH.types[k]) { const b = this.bases[team]; const side = (i - (kinds.length - 1) / 2) * 7; const pos = this.ground(b.x + rx * side + (team === 1 ? -fx : fx) * 8, b.z + rz * side + (team === 1 ? -fz : fz) * 8, 4, this.vehicles.map((q) => q.pos)); this.vehicles.push({ type: k, pos, yaw: team === 1 ? yaw : yaw + Math.PI, team, v: null, deadT: 0 }); } });
       for (const vs of this.vehicles) this._spawnVehicle(vs);
     }
     // the player joins the Larkspur Accord
@@ -23545,9 +23562,10 @@ const Battle = {
     const g = Game.world.gen; let best = p.yaw, bs = 1e9;
     for (let k = 0; k < 8; k++) {
       const yaw = p.yaw + k * Math.PI / 4, fx = -Math.sin(yaw), fz = -Math.cos(yaw);
-      let cost = k ? 0.6 : 0, prev = null;
+      let cost = k ? 0.6 : 0, prev = null, h0 = 0;
       for (let i = -12; i <= 12; i++) {
         const t = i / 12 * D * 1.05, h = g.column(p.pos.x + fx * t, p.pos.z + fz * t, {}).h;
+        if (i === -12) h0 = h; else if (i === 12) cost += Math.abs(h - h0) * 0.6; // neither side should hold the high ground
         if (h < SEA + 0.5) cost += 4;
         if (prev !== null) cost += Math.max(0, Math.abs(h - prev) - 2) * 0.8;
         prev = h;
@@ -23611,8 +23629,16 @@ const Battle = {
     const p = Game.player; if (!p || !this.active) return false;
     this.playerCls = cls || this.playerCls;
     const opts = this.spawnOptions(), at = (opts[spawnIdx] || opts[0]).pos;
-    const a = Math.random() * 6.283;
-    const pos = this.ground(at.x + Math.cos(a) * 2.5, at.z + Math.sin(a) * 2.5);
+    // a spot with a clear view toward the enemy, so you never open your eyes facing a wall
+    const e0 = this.bases[2];
+    let pos = null;
+    for (let k = 0; k < 8 && !pos; k++) {
+      const a = Math.random() * 6.283, r = k < 2 ? 2.5 : 4 + k * 2;
+      const c = this.ground(at.x + Math.cos(a) * r, at.z + Math.sin(a) * r);
+      const eye = V3(c.x, c.y + 1.6, c.z), dx = e0.x - c.x, dz = e0.z - c.z, l = Math.hypot(dx, dz) || 1;
+      if (!vRay(Game.world, eye, V3(dx / l, 0, dz / l), 10)) pos = c;
+    }
+    if (!pos) pos = this.ground(at.x, at.z);
     p.dead = false; p.health = 20; p.hunger = 20; p.air = 10; p.vel.set(0, 0, 0); p.pos.copy(pos); p.peakY = null; p.spawn.copy(pos);
     const e = this.bases[2]; p.yaw = p.camYaw = Math.atan2(-(e.x - pos.x), -(e.z - pos.z)); p.pitch = p.camPitch = 0;
     // the class loadout goes in the first slots; the rest of the hotbar keeps building blocks
@@ -23623,7 +23649,7 @@ const Battle = {
     const blocks = { ancient: 'mudbrick', ww2: 'sandbags', modern: 'sandbags', moon: 'hull_panel' }[this.era];
     if (ITEMS[blocks] && !p.inventory.slots[lo.length]) p.inventory.slots[lo.length] = { k: blocks, n: 32 };
     p.inventory.version++; p.selected = 0;
-    this.state = 'live';
+    this.state = 'live'; this.protectUntil = BX.simTime + 3;
     this._closeOverlay();
     if (Game.state === 'dead' || Game.state === 'playing') { Game.state = 'playing'; UI.clearLayer(); UI.screen = null; UI.setHUD(true); Game.captureMouse(); }
     return true;
@@ -23726,8 +23752,18 @@ const Battle = {
           if (s < bs) { bs = s; best = i; }
         }
       } else {
-        // deathmatch: drift toward the middle zones and the enemy's side
-        best = (sq.id + Math.floor(this.time / 40)) % pts.length;
+        // deathmatch: hunt the nearest enemy (squads used to drift to separate zones and could stand 70 m apart for
+        // a whole round); the first orders send everyone through the middle so the opening clash comes quickly
+        let foe = null, fd = 1e9;
+        for (const o of Soldiers.list) { if (!o.battle || o.dead || o.team === sq.team || o.civilian) continue; const d = o.pos.distanceTo(lead.pos); if (d < fd) { fd = d; foe = o; } }
+        const P = Game.player;
+        if (sq.team === 2 && P && !P.dead && P.mode === 'survival' && this.state === 'live' && P.pos.distanceTo(lead.pos) < fd) foe = { pos: P.pos };
+        if (foe && this.time > 6) {
+          sq.objIdx = -1; sq.objective = foe.pos.clone();
+          for (const m of sq.members) if (m.brain) { m.brain.objective = sq.objective; m.brain.objectiveRun = true; m.brain.objectiveHold = false; }
+          continue;
+        }
+        best = 1;
       }
       if (best === null) continue;
       sq.objIdx = best;
@@ -24345,7 +24381,7 @@ const Cheats = {
   weaponList() {
     const W = window.Weapons || (typeof Weapons !== 'undefined' ? Weapons : null);
     if (!W) return [];
-    let l = W.list || W.defs || W.types || W.all;
+    let l = W.list || W.defs || W.types || W.all || window.WEAPONS; // the roster lives in WEAPONS (62_weapons.js)
     if (typeof l === 'function') l = l.call(W);
     if (!l) return [];
     const out = [];
@@ -24490,7 +24526,10 @@ const Cheats = {
     btn(r, 'Low gravity', () => this.setMod('gravity', this.mods.gravity < 1 ? 1 : 0.28), { dis: !ok, get: () => this.mods.gravity < 1 });
     btn(r, 'Slow motion', () => this.setSlow(this.slow < 1 ? 1 : 0.35), { dis: !ok || net, get: () => this.slow < 1 });
     const ws = this.weaponList(), reg = this.registry();
-    if (ws.length) { mk('h3', null, box, 'Weapons'); r = mk('div', 'bxc-row', box); for (const w of ws) btn(r, w.name, () => this.give(w.id), { dis: !ok }); }
+    // the weapons of the era you are in (the whole roster is too long for buttons; give <name> reaches any of them)
+    const era = window.Weapons && Weapons.currentEra ? Weapons.currentEra() : null, W = window.WEAPONS || {};
+    const wsEra = era ? ws.filter((w) => W[w.id] && W[w.id].era === era) : ws;
+    if (wsEra.length) { mk('h3', null, box, 'Weapons of this era  (type give <name> for any other)'); r = mk('div', 'bxc-row', box); for (const w of wsEra) btn(r, w.name, () => this.give(w.id), { dis: !ok }); }
     if (reg && reg.list && reg.list.size) {
       mk('h3', null, box, 'More commands'); r = mk('div', 'bxc-row', box);
       for (const [n, c] of reg.list) { const b = btn(r, n, () => this.run(n), { dis: !ok }); b.title = c.desc || ''; }
@@ -25735,12 +25774,15 @@ const UI = {
     const p = game.player;
     this.toastT -= dt; if (this.toastT <= 0) this.toastEl.classList.remove('show');
     if (!p) return;
+    // BX: seated in a vehicle the vehicle HUD takes the bottom of the screen: no hotbar, item name or hearts under it
+    const seated = !!(window.VEH && VEH.seated);
+    this._sty(this.hotbar, 'opacity', seated ? '0' : '1'); // opacity: the slot icons set their own visibility this._sty(this.nameTag, 'visibility', seated ? 'hidden' : 'visible');
     for (let i = 0; i < 9; i++) { this._paint(this.hotSlots[i], p.inventory.slots[i]); this.hotSlots[i].classList.toggle('sel', i === p.selected); }
     const heldKey = p.held ? p.held.k : '';
     if (p.selected !== this.lastSel || heldKey !== this.lastHeld) { this.lastSel = p.selected; this.lastHeld = heldKey; this.nameTag.textContent = heldKey ? ITEMS[heldKey].name : ''; this.nameT = 2.2; }
     this.nameT -= dt; this._sty(this.nameTag, 'opacity', this.nameT > 0 ? Math.min(1, this.nameT * 2).toFixed(2) : '0');
     const survival = p.mode === 'survival';
-    this._sty(this.healthRow.parentElement, 'visibility', survival ? 'visible' : 'hidden');
+    this._sty(this.healthRow.parentElement, 'visibility', survival && !seated ? 'visible' : 'hidden');
     const fill = (row, v) => { for (let i = 0; i < 10; i++) { const f = clamp(v / 2 - i, 0, 1); const n = row.children[i].firstChild; const w = f >= 0.75 ? '100%' : f >= 0.25 ? '50%' : '0%'; if (n._w !== w) { n._w = w; n.style.width = w; } } };
     fill(this.healthRow, p.health); fill(this.hungerRow, p.hunger);
     this.healthRow.classList.toggle('low', p.health <= 6);
@@ -28672,6 +28714,7 @@ const Game = {
     this.mode = mode;
     const p = this.player = new Player();
     p.mode = mode; p.pos.copy(this.safeStand(sx, sz)); p.spawn.copy(p.pos);
+    try { if (window.Battle && Battle.ground) { const o = Battle.ground(sx, sz); if (o && Math.hypot(o.x - sx, o.z - sz) < 40) { p.pos.copy(o); p.spawn.copy(o); } } } catch (e) { /* keep the plain spot */ } // BX: start on open, level ground with sky above
     // look toward the highest ground on the horizon
     let best = 0, bh = -1e9;
     for (let i = 0; i < 24; i++) { const a = (i / 24) * 6.283; const h = this.world.gen.column(p.pos.x - Math.sin(a) * 180, p.pos.z - Math.cos(a) * 180, {}).h; if (h > bh) { bh = h; best = a; } }

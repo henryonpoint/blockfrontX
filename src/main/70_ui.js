@@ -56,12 +56,15 @@ const UI = {
     const p = game.player;
     this.toastT -= dt; if (this.toastT <= 0) this.toastEl.classList.remove('show');
     if (!p) return;
+    // BX: seated in a vehicle the vehicle HUD takes the bottom of the screen: no hotbar, item name or hearts under it
+    const seated = !!(window.VEH && VEH.seated);
+    this._sty(this.hotbar, 'opacity', seated ? '0' : '1'); // opacity: the slot icons set their own visibility this._sty(this.nameTag, 'visibility', seated ? 'hidden' : 'visible');
     for (let i = 0; i < 9; i++) { this._paint(this.hotSlots[i], p.inventory.slots[i]); this.hotSlots[i].classList.toggle('sel', i === p.selected); }
     const heldKey = p.held ? p.held.k : '';
     if (p.selected !== this.lastSel || heldKey !== this.lastHeld) { this.lastSel = p.selected; this.lastHeld = heldKey; this.nameTag.textContent = heldKey ? ITEMS[heldKey].name : ''; this.nameT = 2.2; }
     this.nameT -= dt; this._sty(this.nameTag, 'opacity', this.nameT > 0 ? Math.min(1, this.nameT * 2).toFixed(2) : '0');
     const survival = p.mode === 'survival';
-    this._sty(this.healthRow.parentElement, 'visibility', survival ? 'visible' : 'hidden');
+    this._sty(this.healthRow.parentElement, 'visibility', survival && !seated ? 'visible' : 'hidden');
     const fill = (row, v) => { for (let i = 0; i < 10; i++) { const f = clamp(v / 2 - i, 0, 1); const n = row.children[i].firstChild; const w = f >= 0.75 ? '100%' : f >= 0.25 ? '50%' : '0%'; if (n._w !== w) { n._w = w; n.style.width = w; } } };
     fill(this.healthRow, p.health); fill(this.hungerRow, p.hunger);
     this.healthRow.classList.toggle('low', p.health <= 6);

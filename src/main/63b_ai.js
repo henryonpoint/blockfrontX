@@ -184,7 +184,8 @@ class Brain {
     else if (s.weaponKey !== s.primary && s.reloadT < 0) s.setWeapon(s.primary);
     if (mode === 'fight') {
       const d = t.pos.distanceTo(s.pos);
-      const want = melee ? 1.4 : clamp((s.weapon.range || 50) * 0.55, 8, 70);
+      // close to a fighting distance where shots land (they used to trade misses at 60 to 70 m all round); scoped rifles hang back
+      const want = melee ? 1.4 : s.weapon.scope ? clamp((s.weapon.range || 50) * 0.5, 20, 55) : clamp((s.weapon.range || 50) * 0.3, 8, 30);
       this.trackT += dt;
       this._face(t.pos, t.height * 0.72, dt, D.turn);
       if (melee) {
@@ -226,7 +227,19 @@ class Brain {
       else this._faceMove(dt);
       if (now - s.lastHitT > 6) s.hp = Math.max(s.hp, s.maxHp * 0.32);
     } else if (mode === 'move') {
-      const goal = this._formationGoal();
+      let goal = this._formationGoal();
+      // no progress toward the goal for 8 s (a river, a cliff or a wall the path search cannot see round): take a
+      // detour to one side for a few seconds, then try again
+      const gd = goal.distanceTo(s.pos);
+      this.progT = (this.progT || 0) + dt;
+      if (this.progD === undefined || gd < this.progD - 2) { this.progD = gd; this.progT = 0; }
+      if (this.progT > 8 && gd > 6 && !this.detourT) {
+        const side = Math.random() < 0.5 ? 1 : -1, dx = goal.x - s.pos.x, dz = goal.z - s.pos.z, l = Math.hypot(dx, dz) || 1;
+        const r = 12 + Math.random() * 10;
+        this.detour = V3(s.pos.x + (-dz / l * side + dx / l * 0.3) * r, s.pos.y, s.pos.z + (dx / l * side + dz / l * 0.3) * r);
+        this.detourT = 5; this.progT = 0; this.progD = undefined; this.path = null; this.repathT = 0;
+      }
+      if (this.detourT) { this.detourT = Math.max(0, this.detourT - dt); if (this.detourT > 0 && this.detour.distanceTo(s.pos) > 1.5) goal = this.detour; else this.detourT = 0; }
       if (goal.distanceTo(s.pos) > 3) { wish = this._toward(goal, dt); speed = this.objectiveRun ? 5.2 : 4.4; }
       else { this._holdLook(dt); crouch = this.objectiveHold && Math.sin(now * 0.3 + s.id) > 0.3; }
       if (wish) this._faceMove(dt);

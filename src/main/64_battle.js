@@ -49,7 +49,7 @@ const Battle = {
   },
   // the nearest open standing spot: sky above and room around it, so nobody spawns inside a building or against a wall
   // room: how far around must be clear (2 for a soldier, 4 or more for a vehicle, which also wants level ground)
-  ground(x, z, room = 2) {
+  ground(x, z, room = 2, avoid = null) {
     const w = Game.world, bx = Math.floor(x), bz = Math.floor(z);
     const solid = (X, Y, Z) => { const id = w.getId(X, Y, Z); return T_SOLID[id] || id === B.water; };
     const open = (s) => {
@@ -75,7 +75,7 @@ const Battle = {
       for (let y = Math.max(SEA + 1, top - 3); y <= Math.min(WORLD_H - 20, top + 7); y++) {
         const below = w.getId(X, y - 1, Z);
         if (!T_SOLID[below] || T_KIND[below] === KIND.leaves || solid(X, y, Z) || solid(X, y + 1, Z)) continue;
-        const s = V3(X + 0.5, y, Z + 0.5); if (open(s)) return s;
+        const s = V3(X + 0.5, y, Z + 0.5); if (open(s) && !(avoid && avoid.some((q) => Math.hypot(q.x - s.x, q.z - s.z) < 7))) return s;
         break;
       }
     }
@@ -127,7 +127,7 @@ const Battle = {
     // vehicles parked at each base
     if (window.VEH && !o.noVehicles) {
       const kinds = VEH.eraVehicles ? VEH.eraVehicles(VEH.currentArea(), { battle: true }) : ({ ww2: ['jeep', 'tank'], modern: ['jeep', 'tank', 'attackheli'], moon: ['rover'], ancient: [] }[era] || []); // BX: the area's own vehicles
-      for (const team of [1, 2]) kinds.forEach((k, i) => { if (VEH.types[k]) { const b = this.bases[team]; const side = (i - (kinds.length - 1) / 2) * 7; const pos = this.ground(b.x + rx * side + (team === 1 ? -fx : fx) * 8, b.z + rz * side + (team === 1 ? -fz : fz) * 8, 4); this.vehicles.push({ type: k, pos, yaw: team === 1 ? yaw : yaw + Math.PI, team, v: null, deadT: 0 }); } });
+      for (const team of [1, 2]) kinds.forEach((k, i) => { if (VEH.types[k]) { const b = this.bases[team]; const side = (i - (kinds.length - 1) / 2) * 7; const pos = this.ground(b.x + rx * side + (team === 1 ? -fx : fx) * 8, b.z + rz * side + (team === 1 ? -fz : fz) * 8, 4, this.vehicles.map((q) => q.pos)); this.vehicles.push({ type: k, pos, yaw: team === 1 ? yaw : yaw + Math.PI, team, v: null, deadT: 0 }); } });
       for (const vs of this.vehicles) this._spawnVehicle(vs);
     }
     // the player joins the Larkspur Accord
@@ -146,9 +146,10 @@ const Battle = {
     const g = Game.world.gen; let best = p.yaw, bs = 1e9;
     for (let k = 0; k < 8; k++) {
       const yaw = p.yaw + k * Math.PI / 4, fx = -Math.sin(yaw), fz = -Math.cos(yaw);
-      let cost = k ? 0.6 : 0, prev = null;
+      let cost = k ? 0.6 : 0, prev = null, h0 = 0;
       for (let i = -12; i <= 12; i++) {
         const t = i / 12 * D * 1.05, h = g.column(p.pos.x + fx * t, p.pos.z + fz * t, {}).h;
+        if (i === -12) h0 = h; else if (i === 12) cost += Math.abs(h - h0) * 0.6; // neither side should hold the high ground
         if (h < SEA + 0.5) cost += 4;
         if (prev !== null) cost += Math.max(0, Math.abs(h - prev) - 2) * 0.8;
         prev = h;
@@ -212,8 +213,16 @@ const Battle = {
     const p = Game.player; if (!p || !this.active) return false;
     this.playerCls = cls || this.playerCls;
     const opts = this.spawnOptions(), at = (opts[spawnIdx] || opts[0]).pos;
-    const a = Math.random() * 6.283;
-    const pos = this.ground(at.x + Math.cos(a) * 2.5, at.z + Math.sin(a) * 2.5);
+    // a spot with a clear view toward the enemy, so you never open your eyes facing a wall
+    const e0 = this.bases[2];
+    let pos = null;
+    for (let k = 0; k < 8 && !pos; k++) {
+      const a = Math.random() * 6.283, r = k < 2 ? 2.5 : 4 + k * 2;
+      const c = this.ground(at.x + Math.cos(a) * r, at.z + Math.sin(a) * r);
+      const eye = V3(c.x, c.y + 1.6, c.z), dx = e0.x - c.x, dz = e0.z - c.z, l = Math.hypot(dx, dz) || 1;
+      if (!vRay(Game.world, eye, V3(dx / l, 0, dz / l), 10)) pos = c;
+    }
+    if (!pos) pos = this.ground(at.x, at.z);
     p.dead = false; p.health = 20; p.hunger = 20; p.air = 10; p.vel.set(0, 0, 0); p.pos.copy(pos); p.peakY = null; p.spawn.copy(pos);
     const e = this.bases[2]; p.yaw = p.camYaw = Math.atan2(-(e.x - pos.x), -(e.z - pos.z)); p.pitch = p.camPitch = 0;
     // the class loadout goes in the first slots; the rest of the hotbar keeps building blocks
@@ -224,7 +233,7 @@ const Battle = {
     const blocks = { ancient: 'mudbrick', ww2: 'sandbags', modern: 'sandbags', moon: 'hull_panel' }[this.era];
     if (ITEMS[blocks] && !p.inventory.slots[lo.length]) p.inventory.slots[lo.length] = { k: blocks, n: 32 };
     p.inventory.version++; p.selected = 0;
-    this.state = 'live';
+    this.state = 'live'; this.protectUntil = BX.simTime + 3;
     this._closeOverlay();
     if (Game.state === 'dead' || Game.state === 'playing') { Game.state = 'playing'; UI.clearLayer(); UI.screen = null; UI.setHUD(true); Game.captureMouse(); }
     return true;
@@ -327,8 +336,18 @@ const Battle = {
           if (s < bs) { bs = s; best = i; }
         }
       } else {
-        // deathmatch: drift toward the middle zones and the enemy's side
-        best = (sq.id + Math.floor(this.time / 40)) % pts.length;
+        // deathmatch: hunt the nearest enemy (squads used to drift to separate zones and could stand 70 m apart for
+        // a whole round); the first orders send everyone through the middle so the opening clash comes quickly
+        let foe = null, fd = 1e9;
+        for (const o of Soldiers.list) { if (!o.battle || o.dead || o.team === sq.team || o.civilian) continue; const d = o.pos.distanceTo(lead.pos); if (d < fd) { fd = d; foe = o; } }
+        const P = Game.player;
+        if (sq.team === 2 && P && !P.dead && P.mode === 'survival' && this.state === 'live' && P.pos.distanceTo(lead.pos) < fd) foe = { pos: P.pos };
+        if (foe && this.time > 6) {
+          sq.objIdx = -1; sq.objective = foe.pos.clone();
+          for (const m of sq.members) if (m.brain) { m.brain.objective = sq.objective; m.brain.objectiveRun = true; m.brain.objectiveHold = false; }
+          continue;
+        }
+        best = 1;
       }
       if (best === null) continue;
       sq.objIdx = best;
