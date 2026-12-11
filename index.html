@@ -4197,8 +4197,9 @@ function meshChunk(gen, cx, cz, nb, opts) {
   };
 
   // generic oriented box for modelled blocks
-  const box = (vb, o, ax, ay, az, hx, hy, hz, layer, flags, li, ao, uvScale = 1, layerTop = -1, tint = null) => {
+  const box = (vb, o, ax, ay, az, hx, hy, hz, layer, flags, li, ao, uvScale = 1, layerTop = -1, tint = null, skip = 0) => {
     for (let f = 0; f < 6; f++) {
+      if (skip & (1 << f)) continue;
       const F = FACES[f];
       const nx = ax[0] * F.n[0] + ay[0] * F.n[1] + az[0] * F.n[2];
       const ny = ax[1] * F.n[0] + ay[1] * F.n[1] + az[1] * F.n[2];
@@ -4303,12 +4304,15 @@ function meshChunk(gen, cx, cz, nb, opts) {
     }
   };
 
+  const mergeQ = [], mergeKeys = new Map(), mergeInfo = [];
+  const keepRanges = []; let openKeep = -1; // opaque vertex ranges that stay surface geometry (models seen through water)
   const grassDensity = opts.grass !== undefined ? opts.grass : 1;
   const leafCards = opts.leafCards || 6;
   const isOpq = (x, y, z) => T_OPAQUE[get(x, y, z)] === 1;
   const aoVal = (x, y, z) => { const id = get(x, y, z); return T_OPAQUE[id] ? 1 : T_KIND[id] === 2 ? 0.45 : 0; };
 
   for (let y = 0; y < H - 1; y++) for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) {
+    if (openKeep >= 0) { keepRanges.push(openKeep, opaque.n); openKeep = -1; }
     const raw = center[bidx(x, y, z)];
     const id = raw & 255;
     if (id === 0) continue;
@@ -4377,6 +4381,24 @@ function meshChunk(gen, cx, cz, nb, opts) {
           if (slab && f === 2) { const l = cellLight(x, y + 1, z); r = l[0]; g = l[1]; b = l[2]; s = l[3]; cnt = 1; }
           cnt = cnt || 1;
           ls.push([(r / cnt) * 17, (g / cnt) * 17, (b / cnt) * 17, (s / cnt) * 17]);
+        }
+        // BX perf: a face with identical light, AO and tint at all four corners is queued for greedy merging
+        if (vb === opaque && !slab && !(flags & FLAG.ROT)) {
+          const q = (v) => (v < 0 ? 0 : v > 255 ? 255 : v | 0);
+          let flat = true, t0 = null;
+          const a0 = q(aos[0] * 255), l0 = ls[0];
+          for (let k = 1; k < 4 && flat; k++) { const l = ls[k]; if (q(aos[k] * 255) !== a0 || q(l[0]) !== q(l0[0]) || q(l[1]) !== q(l0[1]) || q(l[2]) !== q(l0[2]) || q(l[3]) !== q(l0[3])) flat = false; }
+          if (flat && def.tint === 1 && f !== 3) {
+            for (let k = 0; k < 4 && flat; k++) { const c = F.c[k], t = tintAt(x + c[0], z + c[2], 0); if (!t0) t0 = [q(t[0]), q(t[1]), q(t[2])]; else if (q(t[0]) !== t0[0] || q(t[1]) !== t0[1] || q(t[2]) !== t0[2]) flat = false; }
+          }
+          if (flat) {
+            if (!t0) t0 = [q(tr), q(tg), q(tb)];
+            const key = layer + ',' + flags + ',' + edge + ',' + q(l0[0]) + ',' + q(l0[1]) + ',' + q(l0[2]) + ',' + q(l0[3]) + ',' + a0 + ',' + t0[0] + ',' + t0[1] + ',' + t0[2];
+            let kid = mergeKeys.get(key);
+            if (kid === undefined) { kid = mergeInfo.length; mergeKeys.set(key, kid); mergeInfo.push([layer, flags, edge, q(l0[0]), q(l0[1]), q(l0[2]), q(l0[3]), a0, t0[0], t0[1], t0[2]]); }
+            mergeQ.push(f, x, y, z, kid);
+            continue;
+          }
         }
         const lum = (k) => aos[k] * 600 + ls[k][3] + ls[k][0] + ls[k][1];
         const start = lum(0) + lum(2) < lum(1) + lum(3) ? 1 : 0;
@@ -4526,6 +4548,7 @@ function meshChunk(gen, cx, cz, nb, opts) {
 
     // ---- everything below is modelled geometry
     const li = maxLight(x, y, z);
+    if (li[3] === 0) { for (let f = 0; f < 6; f++) { const n = FACES[f].n; if (get(x + n[0], y + n[1], z + n[2]) === B.water) { openKeep = opaque.n; break; } } }
     const rng = mulberry32(ihash(wx, y, wz, 77));
     const submerged = id === B.seagrass || id === B.kelp ? FLAG.SUBMERGED : 0;
     if (kind === 3) {
@@ -4661,8 +4684,11 @@ function meshChunk(gen, cx, cz, nb, opts) {
       const d = [[0, -1], [-1, 0], [0, 1], [1, 0]][meta & 3];
       const ax = [-d[1], 0, d[0]], az = [d[0], 0, d[1]];
       const c = [x + 0.5 + d[0] * 0.43, y + 0.5, z + 0.5 + d[1] * 0.43];
-      for (const s of [-0.34, 0.34]) box(opaque, [c[0] + ax[0] * s, c[1], c[2] + ax[2] * s], ax, [0, 1, 0], az, 0.045, 0.5, 0.045, LAYER.oak_planks, 0, li, 240);
-      for (let k = 0; k < 4; k++) box(opaque, [c[0], y + 0.125 + k * 0.25, c[2]], ax, [0, 1, 0], az, 0.34, 0.03, 0.03, LAYER.pine_planks, 0, li, 230);
+      // BX perf: faces that can never be seen are left out: the backs against the wall, rung ends inside the rails,
+      // rail tops and bottoms where the ladder continues
+      const railSkip = 16 | (T_KIND[get(x, y + 1, z)] === KIND.ladder ? 4 : 0) | (T_KIND[get(x, y - 1, z)] === KIND.ladder ? 8 : 0);
+      for (const s of [-0.34, 0.34]) box(opaque, [c[0] + ax[0] * s, c[1], c[2] + ax[2] * s], ax, [0, 1, 0], az, 0.045, 0.5, 0.045, LAYER.oak_planks, 0, li, 240, 1, -1, null, railSkip);
+      for (let k = 0; k < 4; k++) box(opaque, [c[0], y + 0.125 + k * 0.25, c[2]], ax, [0, 1, 0], az, 0.34, 0.03, 0.03, LAYER.pine_planks, 0, li, 230, 1, -1, null, 1 | 2 | 16);
       continue;
     }
 
@@ -4708,6 +4734,72 @@ function meshChunk(gen, cx, cz, nb, opts) {
     }
   }
 
+  if (openKeep >= 0) { keepRanges.push(openKeep, opaque.n); openKeep = -1; }
+  // BX perf: greedy merge of the queued flat faces, per face direction and plane. Every merged block keeps the
+  // exact light, AO, tint, edge mask and texture phase it had as a single quad, so the picture does not change.
+  if (mergeQ.length) {
+    const groups = new Map();
+    for (let i = 0; i < mergeQ.length; i += 5) {
+      const f = mergeQ[i], ni = f < 2 ? 0 : f < 4 ? 1 : 2, p = mergeQ[i + 1 + ni];
+      const gk = f * 1024 + p;
+      let g = groups.get(gk); if (!g) groups.set(gk, g = []);
+      g.push(i);
+    }
+    const dims = [16, H, 16];
+    const grid = new Int32Array(16 * Math.max(16, H)).fill(-1);
+    for (const [gk, list] of groups) {
+      const f = (gk / 1024) | 0, F = FACES[f], p = gk - f * 1024;
+      const ni = f < 2 ? 0 : f < 4 ? 1 : 2;
+      const ui = F.u[0] ? 0 : F.u[1] ? 1 : 2, vi = F.v[0] ? 0 : F.v[1] ? 1 : 2;
+      const su = F.u[ui], sv = F.v[vi], dU = dims[ui], dV = dims[vi];
+      let mnU = 1e9, mxU = -1, mnV = 1e9, mxV = -1;
+      for (const i of list) {
+        const pos = [mergeQ[i + 1], mergeQ[i + 2], mergeQ[i + 3]];
+        const iu = su > 0 ? pos[ui] : dU - 1 - pos[ui], iv = sv > 0 ? pos[vi] : dV - 1 - pos[vi];
+        grid[iv * dU + iu] = mergeQ[i + 4];
+        if (iu < mnU) mnU = iu; if (iu > mxU) mxU = iu; if (iv < mnV) mnV = iv; if (iv > mxV) mxV = iv;
+      }
+      for (let iv = mnV; iv <= mxV; iv++) for (let iu = mnU; iu <= mxU; iu++) {
+        const k = grid[iv * dU + iu];
+        if (k < 0) continue;
+        let w = 1; while (iu + w <= mxU && grid[iv * dU + iu + w] === k) w++;
+        let h = 1;
+        grow: while (iv + h <= mxV) { for (let j = 0; j < w; j++) if (grid[(iv + h) * dU + iu + j] !== k) break grow; h++; }
+        for (let jv = 0; jv < h; jv++) grid.fill(-1, (iv + jv) * dU + iu, (iv + jv) * dU + iu + w);
+        const o = [0, 0, 0]; o[ni] = p; o[ui] = su > 0 ? iu : dU - 1 - iu; o[vi] = sv > 0 ? iv : dV - 1 - iv;
+        const m = mergeInfo[k];
+        for (let q = 0; q < 4; q++) {
+          const c = F.c[q], eu = UVQ[q][0] * (w - 1), ev = UVQ[q][1] * (h - 1);
+          opaque.v(o[0] + c[0] + F.u[0] * eu + F.v[0] * ev, o[1] + c[1] + F.u[1] * eu + F.v[1] * ev, o[2] + c[2] + F.u[2] * eu + F.v[2] * ev,
+            F.n[0], F.n[1], F.n[2], 0, f, m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[8], m[9], m[10], m[7], UVQ[q][0] * w, UVQ[q][1] * h);
+        }
+      }
+    }
+  }
+  // BX perf: faces that no sky light reaches (cave interiors) go to their own mesh. It casts no sun shadow and is
+  // drawn only when the camera is near or underground. Underwater faces stay surface geometry.
+  let deepOut = null;
+  if (opaque.n) {
+    const nQ = opaque.n / 4, keep = new Uint8Array(nQ);
+    for (let i = 0; i < keepRanges.length; i += 2) for (let v = keepRanges[i]; v < keepRanges[i + 1]; v += 4) keep[v >> 2] = 1;
+    let nDeep = 0;
+    for (let qd = 0; qd < nQ; qd++) {
+      const b4 = qd * 16;
+      if (keep[qd] || (opaque.info[b4 + 2] & FLAG.SUBMERGED) || opaque.light[b4 + 3] || opaque.light[b4 + 7] || opaque.light[b4 + 11] || opaque.light[b4 + 15]) keep[qd] = 1;
+      else nDeep++;
+    }
+    if (nDeep > 0) {
+      const surf = new VB(Math.max(4, (nQ - nDeep) * 4)), deep = new VB(nDeep * 4);
+      for (let qd = 0; qd < nQ; qd++) {
+        const t = keep[qd] ? surf : deep, d = t.n, sv = qd * 4;
+        t.pos.set(opaque.pos.subarray(sv * 3, sv * 3 + 12), d * 3); t.uv.set(opaque.uv.subarray(sv * 2, sv * 2 + 8), d * 2);
+        t.nrm.set(opaque.nrm.subarray(sv * 4, sv * 4 + 16), d * 4); t.info.set(opaque.info.subarray(sv * 4, sv * 4 + 16), d * 4);
+        t.light.set(opaque.light.subarray(sv * 4, sv * 4 + 16), d * 4); t.tint.set(opaque.tint.subarray(sv * 4, sv * 4 + 16), d * 4);
+        t.n += 4;
+      }
+      deepOut = deep.out(); opaque.pos = surf.pos; opaque.nrm = surf.nrm; opaque.info = surf.info; opaque.light = surf.light; opaque.tint = surf.tint; opaque.uv = surf.uv; opaque.n = surf.n; opaque.cap = surf.cap;
+    }
+  }
   // turf blades on exposed grass blocks, plus the rain-occlusion heightmap
   const GD = [0, 0, 0.3, 3.6, 1.7, 2.9, 0, 0, 0.35, 2.2, 1.8];
   for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) {
@@ -4775,8 +4867,8 @@ function meshChunk(gen, cx, cz, nb, opts) {
     for (let i = 1; i < vb.pos.length; i += 3) { const v = vb.pos[i]; if (v < mn) mn = v; if (v > mx) mx = v; }
     vb.minY = mn; vb.maxY = mx;
   };
-  const out = { opaque: opaque.out(), cutout: cutout.out(), water: water.out(), glass: glass.out(), grass: grassOut, lights: lightList, entities, heightmap, lightVol, lightH: H };
-  bounds(out.opaque); bounds(out.cutout); bounds(out.water); bounds(out.glass);
+  const out = { opaque: opaque.out(), deep: deepOut, cutout: cutout.out(), water: water.out(), glass: glass.out(), grass: grassOut, lights: lightList, entities, heightmap, lightVol, lightH: H };
+  bounds(out.opaque); bounds(out.deep); bounds(out.cutout); bounds(out.water); bounds(out.glass);
   return out;
 }
 
@@ -4915,6 +5007,8 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
   const sm = new Uint8Array(P * P);
   for (let k = P; k < P * P - P; k++) if (surf[k] && !stL[k] && hs[k] > SEA + 2 && surf[k].slope > 1.1 && !(colsL[k].urban > 0.3)) sm[k] = 1;
   const ch = (i, j) => { const b = j * P + i; return (Math.max(hs[b], SEA) + Math.max(hs[b - 1], SEA) + Math.max(hs[b - P], SEA) + Math.max(hs[b - P - 1], SEA)) * 0.25; };
+  const lodGrid = new Int32Array(N * N).fill(-1), lodKeys = new Map(), lodKeyInfo = [], skirtQ = [];
+  const qc = (v) => (v < 0 ? 0 : v > 255 ? 255 : v | 0), qn = (v) => (v * 127) | 0;
   for (let j = M; j < N + M; j++) for (let i = M; i < N + M; i++) {
     const idx = j * P + i, c = colsL[idx];
     const x = (i - M) * cell, z = (j - M) * cell;
@@ -4950,7 +5044,14 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
     }
     const s = surf[idx];
     const a = corner(i, j + 1), b = corner(i + 1, j + 1), d = corner(i + 1, j), e = corner(i, j);
-    quadL([[x, top, z + cell], [x + cell, top, z + cell], [x + cell, top, z], [x, top, z]], [a.n, b.n, d.n, e.n], [a.c, b.c, d.c, e.c], 0, s.layer);
+    // BX perf: a flat cell whose four corners carry the same colour and normal is queued for greedy merging
+    const ck = (o) => qc(o.c[0]) + ',' + qc(o.c[1]) + ',' + qc(o.c[2]) + ',' + qn(o.n[0]) + ',' + qn(o.n[1]) + ',' + qn(o.n[2]);
+    const ka = ck(a);
+    if (ka === ck(b) && ka === ck(d) && ka === ck(e)) {
+      const key = top + '|' + s.layer + '|' + ka;
+      let kid = lodKeys.get(key); if (kid === undefined) { kid = lodKeyInfo.length; lodKeys.set(key, kid); lodKeyInfo.push([top, s.layer, a]); }
+      lodGrid[(j - M) * N + (i - M)] = kid;
+    } else quadL([[x, top, z + cell], [x + cell, top, z + cell], [x + cell, top, z], [x, top, z]], [a.n, b.n, d.n, e.n], [a.c, b.c, d.c, e.c], 0, s.layer);
     // skirts toward lower neighbours, banded with strata colours
     const nbs = [[idx + 1, [1, 0, 0]], [idx - 1, [-1, 0, 0]], [idx + P, [0, 0, 1]], [idx - P, [0, 0, -1]]];
     const sn = [snorm[idx * 3], snorm[idx * 3 + 1], snorm[idx * 3 + 2]];
@@ -4986,9 +5087,35 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
         const bl = [lerp(n[0], sn[0], k), lerp(n[1], sn[1], k), lerp(n[2], sn[2], k)];
         const il = 1 / (Math.hypot(bl[0], bl[1], bl[2]) || 1);
         const nn = [bl[0] * il, bl[1] * il, bl[2] * il];
-        quadL([[p0[0], yb, p0[2]], [p1[0], yb, p1[2]], [p1[0], yt, p1[2]], [p0[0], yt, p0[2]]], [nn], [color], 0, layer);
+        // BX perf: skirts are queued and merged along straight walls (same band, colour and normal)
+        const dir = n[0] === 1 ? 0 : n[0] === -1 ? 1 : n[2] === 1 ? 2 : 3, line = dir === 0 ? x + cell : dir === 1 ? x : dir === 2 ? z + cell : z, along = dir < 2 ? z : x;
+        skirtQ.push([dir + '|' + line + '|' + yb + '|' + yt + '|' + layer + '|' + qc(color[0]) + ',' + qc(color[1]) + ',' + qc(color[2]) + '|' + qn(nn[0]) + ',' + qn(nn[1]) + ',' + qn(nn[2]), along, dir, line, yb, yt, nn, color, layer]);
         yt = yb;
       }
+    }
+  }
+  // BX perf: emit the merged flat tops (same corner order as a single cell: +z edge first, then toward -z)
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const k = lodGrid[j * N + i];
+    if (k < 0) continue;
+    let w = 1; while (i + w < N && lodGrid[j * N + i + w] === k) w++;
+    let h = 1;
+    grow: while (j + h < N) { for (let q = 0; q < w; q++) if (lodGrid[(j + h) * N + i + q] !== k) break grow; h++; }
+    for (let jj = 0; jj < h; jj++) lodGrid.fill(-1, (j + jj) * N + i, (j + jj) * N + i + w);
+    const [top, layer, cr] = lodKeyInfo[k], x = i * cell, z = j * cell, xe = (i + w) * cell, ze = (j + h) * cell;
+    quadL([[x, top, ze], [xe, top, ze], [xe, top, z], [x, top, z]], [cr.n], [cr.c], 0, layer);
+  }
+  if (skirtQ.length) {
+    skirtQ.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] - b[1]));
+    for (let q = 0; q < skirtQ.length;) {
+      const f = skirtQ[q];
+      let r = q + 1, end = f[1] + cell;
+      while (r < skirtQ.length && skirtQ[r][0] === f[0] && Math.abs(skirtQ[r][1] - end) < 1e-6) { end += cell; r++; }
+      const [, a0, dir, line, yb, yt, nn, color, layer] = f;
+      const P0 = dir === 0 ? [line, end] : dir === 1 ? [line, a0] : dir === 2 ? [a0, line] : [end, line];
+      const P1 = dir === 0 ? [line, a0] : dir === 1 ? [line, end] : dir === 2 ? [end, line] : [a0, line];
+      quadL([[P0[0], yb, P0[1]], [P1[0], yb, P1[1]], [P1[0], yt, P1[1]], [P0[0], yt, P0[1]]], [nn], [color], 0, layer);
+      q = r;
     }
   }
   // forests: alpha-tested foliage cards standing exactly where the voxel trees grow
@@ -6730,7 +6857,7 @@ function paintLayerBX(name, m, s) {
       // fine grey dust, darker fresh patches, little craterlets and scattered rock chips
       m.each((u, v, i) => {
         const big = pfbm(u, v, 3, 3, 5, s) * 0.7 + pfbm(u, v, 9, 9, 3, s + 1) * 0.3, fine = pnoise(u * 190, v * 190, 190, 190, s + 2);
-        m.col(i, [112, 109, 104], 0.9 + big * 0.2 + fine * 0.06); // near the real albedo of lunar dust (about 0.12), so it reads grey, not white
+        m.col(i, [134, 131, 126], 0.9 + big * 0.2 + fine * 0.06);
         m.h[i] = 0.5 + big * 0.06 + fine * 0.008; m.ro[i] = 0.97;
       });
       const r = mulberry32(s + 3);
@@ -7939,6 +8066,7 @@ const WorldMats = {
     this.shadowOpaque = mk(G_VOXEL_VERT, G_SHADOW_FRAG, uni('uTime', 'uWind'), shadowOpts);
     this.shadowCutout = mk(G_VOXEL_VERT, G_SHADOW_CUTOUT_FRAG, uni('uTime', 'uWind', 'uExtraArr', 'uTexSize'), shadowOpts);
     this.shadowGrass = mk(G_GRASS_VERT, G_SHADOW_GRASS_FRAG, uni('uTime', 'uWind', 'uCamPos', 'uPlayerPos', 'uGrassDist'), shadowOpts);
+    for (const k of Object.keys(this)) if (this[k] && this[k].isMaterial) this[k].name = k; // BX perf: names for the draw call probes
   },
 };
 
@@ -8395,7 +8523,7 @@ const Sky = {
     U.uNight.value = night;
     U.uMoonIllum.value.set(0, 0, 0);
     const ed = EARTH_DIR, earthLit = clamp(0.5 - 0.5 * (ed.x * sun.x + ed.y * sun.y + ed.z * sun.z), 0, 1);
-    const earthC = [0.05 * earthLit, 0.075 * earthLit, 0.13 * earthLit];
+    const earthC = [0.1 * earthLit, 0.15 * earthLit, 0.25 * earthLit]; // earthshine is far brighter than moonlight on Earth
     const useSun = sunFade > 0.02;
     U.uLightDir.value.copy(useSun ? sun : ed);
     if (U.uLightDir.value.y < 0.02) { U.uLightDir.value.y = 0.02; U.uLightDir.value.normalize(); }
@@ -8411,7 +8539,10 @@ const Sky = {
         const y = 1 - 2 * (i + 0.5) / N, r = Math.sqrt(1 - y * y), ph = i * 2.39996323;
         const d = [Math.cos(ph) * r, y, Math.sin(ph) * r];
         const eL = Math.pow(Math.max(0, d[0] * ed.x + d[1] * ed.y + d[2] * ed.z), 24) * 0.9;
-        const L = y > 0 ? [0.0004 + earthC[0] * eL, 0.0005 + earthC[1] * eL, 0.0008 + earthC[2] * eL] : ground;
+        // sunlit regolith all around bounces light in low from the horizon: shadows stay dark but readable
+        // (even at a low sun the sunward faces of the dust and rocks glow, so the bounce never falls below a floor)
+        const hb = y > 0 ? Math.pow(1 - y, 2.5) * 1.6 * Math.max(up, 0.45) / Math.max(up, 1e-3) : 0;
+        const L = y > 0 ? [0.0004 + earthC[0] * eL + ground[0] * hb, 0.0005 + earthC[1] * eL + ground[1] * hb, 0.0008 + earthC[2] * eL + ground[2] * hb] : ground;
         const Y = [0.282095, 0.488603 * d[1], 0.488603 * d[2], 0.488603 * d[0], 1.092548 * d[0] * d[1], 1.092548 * d[1] * d[2], 0.315392 * (3 * d[2] * d[2] - 1), 1.092548 * d[0] * d[2], 0.546274 * (d[0] * d[0] - d[1] * d[1])];
         for (let k = 0; k < 9; k++) for (let c = 0; c < 3; c++) coef[k][c] += L[c] * Y[k] * dW;
       }
@@ -9784,6 +9915,7 @@ const Pipeline = {
     this.copyPass = new FSPass(G_COPY_FRAG, { uSrc: t() });
     this.waterMat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: G_WATER_VERT, fragmentShader: G_WATER_FRAG, side: THREE.DoubleSide, uniforms: this._forwardUniforms() });
     this.glassMat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: G_VOXEL_VERT, fragmentShader: G_GLASS_FRAG, side: THREE.DoubleSide, uniforms: Object.assign(this._forwardUniforms(), uni('uAlbedoArr', 'uNormalArr', 'uExtraArr', 'uWind')) });
+    this.waterMat.name = 'water'; this.glassMat.name = 'glass'; // BX perf: names for the draw call probes
     this.forwardTex = { uScene: this.waterMat.uniforms.uScene, uOpaqueDepth: this.waterMat.uniforms.uOpaqueDepth };
     this.glassMat.uniforms.uScene = this.waterMat.uniforms.uScene; this.glassMat.uniforms.uOpaqueDepth = this.waterMat.uniforms.uOpaqueDepth;
   },
@@ -10128,20 +10260,24 @@ class World {
     this.farTex.magFilter = this.farTex.minFilter = renderer.extensions.has('OES_texture_float_linear') ? THREE.LinearFilter : THREE.NearestFilter; this.farTex.needsUpdate = true;
     this.farOrigin = null; this.farPending = false;
     U.uFarHeight.value = this.farTex; U.uFarInfo.value.set(0, 0, 1, 0);
-    this.lodMats = [WorldMats.lod.clone(), WorldMats.lod.clone()];
+    this.lodMats = [WorldMats.lod.clone(), WorldMats.lod.clone()]; this.lodMats[0].name = 'lod0'; this.lodMats[1].name = 'lod1';
     for (const [i, m] of this.lodMats.entries()) {
       m.uniforms = surfUniforms({ uLoadedMask: { value: this.maskTex }, uMaskInfo: { value: V4(0, 0, 64, i === 0 ? 1 : 1) }, uHole: { value: V4() }, uFarShift: { value: i === 0 ? -0.06 : -1.6 } });
     }
     this.lodWaterMats = this.lodMats.map((m, i) => {
       const w = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, defines: { LOD_WATER: 1 }, vertexShader: G_WATER_VERT, fragmentShader: G_WATER_FRAG, side: THREE.DoubleSide, uniforms: Object.assign({}, Pipeline.waterMat.uniforms, { uLoadedMask: m.uniforms.uLoadedMask, uMaskInfo: m.uniforms.uMaskInfo, uHole: m.uniforms.uHole }) });
       if (i === 1) { w.polygonOffset = true; w.polygonOffsetFactor = 2; w.polygonOffsetUnits = 2; }
+      w.name = 'lodWater' + i;
       return w;
     });
+    this.sreg = new Map(); // BX perf: render regions (see _buildRegion)
     this.clump = grassClumpGeometry(Q.name === 'ultra' ? 12 : Q.name === 'high' ? 10 : Q.name === 'medium' ? 8 : 6);
   }
   dispose() {
     this.disposed = true;
     for (const c of this.chunks.values()) this._freeMeshes(c);
+    for (const reg of this.sreg.values()) this._clearRegion(reg);
+    this.sreg.clear();
     for (const m of this.lod) { for (const t of m.values()) this._freeLod(t); m.clear(); }
     this.chunks.clear(); this.maskTex.dispose(); this.rainTex.dispose();
   }
@@ -10182,6 +10318,7 @@ class World {
       e.set(i, value);
     }
     this._markDirty(cx, cz, true);
+    c.editT = performance.now(); // BX perf: recently edited chunks keep their own meshes (see _buildRegion)
     const lx = x & 15, lz = z & 15, a = old & 255, b = value & 255;
     const lightChange = T_OPAQUE[a] !== T_OPAQUE[b] || T_EMIT_ANY(a) || T_EMIT_ANY(b) || T_LIGHT[a] !== T_LIGHT[b];
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
@@ -10363,7 +10500,8 @@ class World {
   }
   _freeMeshes(c) {
     for (const m of c.meshes) { m.parent && m.parent.remove(m); if (m.geometry && !m.userData.shared) { m.geometry.index = null; m.geometry.dispose(); } }
-    c.meshes = []; c.grass = null;
+    if (c.region) this._leaveRegion(c);
+    c.meshes = []; c.grass = null; c.deep = null; c.parts = null;
     if (this.onEntities) this.onEntities(c, []);
   }
   _applyMesh(c, r) {
@@ -10380,10 +10518,13 @@ class World {
       geo.boundingBox = new THREE.Box3(V3(-pad, minY - pad, -pad), V3(16 + pad, maxY + pad, 16 + pad));
       geo.boundingSphere = new THREE.Sphere(); geo.boundingBox.getBoundingSphere(geo.boundingSphere);
     };
-    if (r.opaque) { const g = voxelGeometry(r.opaque); setBounds(g, r.opaque.minY, r.opaque.maxY); add(g, WorldMats.terrain, S.gbuf).renderOrder = 1; add(g, WorldMats.shadowOpaque, S.shadow, true); }
-    if (r.cutout) { const g = voxelGeometry(r.cutout); setBounds(g, r.cutout.minY, r.cutout.maxY); add(g, WorldMats.cutout, S.gbuf).renderOrder = 2; add(g, WorldMats.shadowCutout, S.shadow, true); }
-    if (r.water) { const g = voxelGeometry(r.water); setBounds(g, r.water.minY, r.water.maxY); add(g, Pipeline.waterMat, S.water); }
-    if (r.glass) { const g = voxelGeometry(r.glass); setBounds(g, r.glass.minY, r.glass.maxY); add(g, Pipeline.glassMat, S.glass); }
+    const P = c.parts = {};
+    if (r.opaque) { const g = voxelGeometry(r.opaque); setBounds(g, r.opaque.minY, r.opaque.maxY); const m = add(g, WorldMats.terrain, S.gbuf); m.renderOrder = 1; P.opaque = { g, meshes: [m, add(g, WorldMats.shadowOpaque, S.shadow, true)] }; }
+    // BX perf: cave interiors no sky light reaches: no sun shadow, drawn only when the camera can see them (updateGrass)
+    if (r.deep) { const g = voxelGeometry(r.deep); setBounds(g, r.deep.minY, r.deep.maxY); const m = add(g, WorldMats.terrain, S.gbuf); m.renderOrder = 1; m.visible = false; c.deep = { mesh: m, maxY: r.deep.maxY }; }
+    if (r.cutout) { const g = voxelGeometry(r.cutout); setBounds(g, r.cutout.minY, r.cutout.maxY); const m = add(g, WorldMats.cutout, S.gbuf); m.renderOrder = 2; P.cutout = { g, meshes: [m, add(g, WorldMats.shadowCutout, S.shadow, true)] }; }
+    if (r.water) { const g = voxelGeometry(r.water); setBounds(g, r.water.minY, r.water.maxY); P.water = { g, meshes: [add(g, Pipeline.waterMat, S.water)] }; }
+    if (r.glass) { const g = voxelGeometry(r.glass); setBounds(g, r.glass.minY, r.glass.maxY); P.glass = { g, meshes: [add(g, Pipeline.glassMat, S.glass)] }; }
     if (r.grass) {
       const g = new THREE.InstancedBufferGeometry();
       const k = this.clump;
@@ -10399,6 +10540,7 @@ class World {
     }
     c.lights = r.lights; c.entities = r.entities; c.heightmap = r.heightmap; c.lightVol = r.lightVol; c.lightH = r.lightH;
     c.meshed = true; c.version++;
+    this._regionTouch(c);
     this.maskDirty = true; this.rainDirty = true;
     if (this.onEntities) this.onEntities(c, r.entities);
   }
@@ -10417,6 +10559,139 @@ class World {
       c.grass.mesh.visible = vis; c.grass.shadow.visible = d < 20;
       if (vis) c.grass.geo.instanceCount = Math.ceil(c.grass.n * clamp(1.25 - d / D, 0.18, 1));
     }
+    this.updateDeep(camPos);
+    this.updateRegions();
+  }
+  // ---------------------------------------------------------------- BX perf: render regions
+  // Every chunk would cost a draw call per pass (opaque, leaves, water, glass, and each shadow cascade). Settled chunks
+  // are merged, 4 by 4, into one mesh per region and kind, so a 64 m square costs one call where it cost up to 16.
+  // A merged chunk frees its own GPU buffers. When a member changes (an edit, a remesh, leaving the view radius) its
+  // range is cut out of the region at once (draw groups, no copying) and it draws on its own until the region is
+  // rebuilt; chunks edited in the last 15 s stay on their own, so fights do not keep rebuilding regions.
+  _regionTouch(c) {
+    if (DEMO) return;
+    const k = (c.cx >> 2) + ',' + (c.cz >> 2);
+    let reg = this.sreg.get(k);
+    if (!reg) this.sreg.set(k, reg = { k, rx: c.cx >> 2, rz: c.cz >> 2, kinds: {}, members: [], dirtyT: 0 });
+    reg.dirtyT = reg.dirtyT || performance.now();
+  }
+  updateRegions() {
+    if (DEMO || !this.sreg.size) return;
+    const now = performance.now();
+    let pick = null, pickAge = 1100;
+    for (const reg of this.sreg.values()) if (reg.dirtyT && now - reg.dirtyT > pickAge) { pickAge = now - reg.dirtyT; pick = reg; }
+    if (pick) this._buildRegion(pick, now);
+  }
+  _regionOk(c, now) { return c.meshed && c.parts && !c.dirty && !c.pending && this._inView(c) && !(c.editT && now - c.editT < 15000); }
+  _leaveRegion(c) {
+    const reg = c.region; c.region = null;
+    if (!reg) return;
+    for (const K of Object.values(reg.kinds)) {
+      const e = K.members.get(c);
+      if (e && !e.hidden) { e.hidden = true; this._regionGroups(K); }
+    }
+    reg.dirtyT = reg.dirtyT || performance.now();
+  }
+  _regionGroups(K) {
+    const g = K.geo; g.clearGroups();
+    let run = -1, end = 0, any = false;
+    for (const e of K.order) {
+      if (e.hidden) { if (run >= 0) { g.addGroup(run, end - run, 0); run = -1; } continue; }
+      if (run < 0) run = e.start; end = e.start + e.count; any = true;
+    }
+    if (run >= 0) g.addGroup(run, end - run, 0);
+    for (const m of K.meshes) m.visible = any;
+  }
+  _clearRegion(reg) {
+    for (const K of Object.values(reg.kinds)) { for (const m of K.meshes) m.parent && m.parent.remove(m); K.geo.index = null; K.geo.dispose(); }
+    reg.kinds = {};
+    for (const c of reg.members) if (c.region === reg) { c.region = null; this._soloShow(c); }
+    reg.members = [];
+  }
+  _soloShow(c) {
+    if (!c.parts) return;
+    const vis = this._inView(c);
+    for (const P of Object.values(c.parts)) for (const m of P.meshes) m.visible = vis;
+  }
+  _buildRegion(reg, now) {
+    reg.dirtyT = 0;
+    const list = [];
+    for (let dz = 0; dz < 4; dz++) for (let dx = 0; dx < 4; dx++) { const c = this.chunk(reg.rx * 4 + dx, reg.rz * 4 + dz); if (c && this._regionOk(c, now)) list.push(c); }
+    this._clearRegion(reg);
+    if (list.length < 2) { if (!this._regionHasChunks(reg)) this.sreg.delete(reg.k); return; }
+    if (!World.regionMat) World.regionMat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: G_SHADOW_FRAG, side: THREE.DoubleSide, colorWrite: false, name: 'shadowRegion' });
+    const S = Pipeline.scenes;
+    const KINDS = {
+      opaque: [[WorldMats.terrain, S.gbuf, 1], [World.regionMat, S.shadow, 0]],
+      cutout: [[WorldMats.cutout, S.gbuf, 2], [WorldMats.shadowCutout, S.shadow, 0]],
+      water: [[Pipeline.waterMat, S.water, 0]],
+      glass: [[Pipeline.glassMat, S.glass, 0]],
+    };
+    const ATTR = [['position', Float32Array, 3], ['aNrm', Int8Array, 4], ['aInfo', Uint8Array, 4], ['aLight', Uint8Array, 4], ['aTint', Uint8Array, 4], ['aUv', Float32Array, 2]];
+    for (const [kind, passes] of Object.entries(KINDS)) {
+      let verts = 0, minY = 1e9, maxY = -1e9;
+      const mem = [];
+      for (const c of list) { const P = c.parts[kind]; if (!P) continue; mem.push(c); verts += P.g.attributes.position.count; minY = Math.min(minY, P.g.boundingBox.min.y); maxY = Math.max(maxY, P.g.boundingBox.max.y); }
+      if (!mem.length) continue;
+      const g = new THREE.BufferGeometry();
+      const arrs = ATTR.map(([name, T, n]) => new T(verts * n));
+      const K = { geo: g, meshes: [], members: new Map(), order: [] };
+      let v0 = 0;
+      for (const c of mem) {
+        const src = c.parts[kind].g, n = src.attributes.position.count, ox = (c.cx - reg.rx * 4) * 16, oz = (c.cz - reg.rz * 4) * 16;
+        for (let a = 0; a < ATTR.length; a++) {
+          const [name, , w] = ATTR[a], sa = src.attributes[name].array, da = arrs[a];
+          if (a === 0) { for (let i = 0, o = v0 * 3; i < n * 3; i += 3, o += 3) { da[o] = sa[i] + ox; da[o + 1] = sa[i + 1]; da[o + 2] = sa[i + 2] + oz; } }
+          else da.set(sa.subarray(0, n * w), v0 * w);
+        }
+        const e = { c, start: v0 / 4 * 6, count: n / 4 * 6, hidden: false };
+        K.members.set(c, e); K.order.push(e);
+        v0 += n;
+      }
+      ATTR.forEach(([name, T, n], a) => g.setAttribute(name, new THREE.BufferAttribute(arrs[a], n, name === 'aNrm' || name === 'aLight' || name === 'aTint')));
+      g.setIndex(quadIndex(verts / 4)); g.setDrawRange(0, verts / 4 * 6);
+      g.boundingBox = new THREE.Box3(V3(-1.2, minY, -1.2), V3(65.2, maxY, 65.2)); g.boundingSphere = new THREE.Sphere(); g.boundingBox.getBoundingSphere(g.boundingSphere);
+      for (const [mat, scene, order] of passes) {
+        const m = new THREE.Mesh(g, [mat]);
+        m.position.set(reg.rx * 64, 0, reg.rz * 64); m.matrixAutoUpdate = false; m.updateMatrix(); m.matrixWorld.copy(m.matrix); m.matrixWorldAutoUpdate = false; m.renderOrder = order;
+        scene.add(m); K.meshes.push(m);
+      }
+      this._regionGroups(K);
+      reg.kinds[kind] = K;
+      // the members' own meshes hide and give back their GPU buffers (the arrays stay for a later solo draw)
+      for (const c of mem) { const P = c.parts[kind]; for (const m of P.meshes) m.visible = false; const idx = P.g.index; P.g.index = null; P.g.dispose(); P.g.index = idx; }
+    }
+    for (const c of list) {
+      // a chunk is a member when every one of its kinds went into the region; otherwise it stays solo
+      const all = Object.keys(c.parts).every((k) => reg.kinds[k] && reg.kinds[k].members.has(c));
+      if (all) { c.region = reg; reg.members.push(c); }
+      else { for (const K of Object.values(reg.kinds)) { const e = K.members.get(c); if (e) { e.hidden = true; this._regionGroups(K); } } this._soloShow(c); }
+    }
+  }
+  _regionHasChunks(reg) {
+    for (let dz = 0; dz < 4; dz++) for (let dx = 0; dx < 4; dx++) if (this.chunk(reg.rx * 4 + dx, reg.rz * 4 + dz)) return true;
+    return false;
+  }
+  // BX perf: cave interior meshes show when the camera is underground or in a dark interior, when it is within 44 m
+  // of the chunk, or when it is not well above the deepest-reaching faces. Seen from the street or the sky they are
+  // hidden behind the ground anyway, so the GPU skips them.
+  updateDeep(camPos) {
+    const L = this.getLight(Math.floor(camPos.x), camPos.y, Math.floor(camPos.z), this._dl || (this._dl = [0, 0, 0, 1]));
+    const under = DEMO || L[3] < 0.86 || camPos.y < this.roofAt(camPos.x, camPos.z) - 1.5;
+    const R2 = (this.viewDist + 0.5) ** 2;
+    let shown = 0;
+    for (const c of this.chunks.values()) {
+      if (!c.deep) continue;
+      const dx = c.cx - this.centerX, dz = c.cz - this.centerZ;
+      let vis = dx * dx + dz * dz <= R2;
+      if (vis) {
+        const ex = Math.max(c.cx * 16 - camPos.x, 0, camPos.x - c.cx * 16 - 16), ez = Math.max(c.cz * 16 - camPos.z, 0, camPos.z - c.cz * 16 - 16), e2 = ex * ex + ez * ez;
+        // underground or indoors the view is closed in: 96 m of caves around the camera is plenty
+        vis = under && !DEMO ? e2 < 96 * 96 : under || e2 < 44 * 44 || camPos.y < c.deep.maxY + 6;
+      }
+      c.deep.mesh.visible = vis; if (vis) shown++;
+    }
+    this.deepShown = shown;
   }
   _unload() {
     const R = (this.viewDist || 8) + 3.5;
@@ -10438,11 +10713,39 @@ class World {
     for (const c of this.chunks.values()) {
       if (!c.meshed) continue;
       const dx = c.cx - this.centerX, dz = c.cz - this.centerZ, vis = dx * dx + dz * dz <= R2;
-      for (const m of c.meshes) if (!c.grass || (m !== c.grass.mesh && m !== c.grass.shadow)) m.visible = vis;
+      for (const m of c.meshes) if ((!c.grass || (m !== c.grass.mesh && m !== c.grass.shadow)) && !(c.deep && m === c.deep.mesh)) m.visible = vis;
+      if (c.region) { if (vis) { for (const P of Object.values(c.parts)) for (const m of P.meshes) m.visible = false; } else this._leaveRegion(c); }
+      else if (c.parts && vis && !c.dirty && !c.pending && (!c.editT || performance.now() - c.editT > 15000)) this._regionTouch(c);
       if (c.grass && !vis) { c.grass.mesh.visible = false; c.grass.shadow.visible = false; }
     }
     this.maskTex.needsUpdate = true;
     for (const m of this.lodMats) m.uniforms.uMaskInfo.value.set(ox, oz, 64, 1);
+    this._lodCull();
+  }
+  // BX perf: a distant terrain tile whose every fragment the shader would discard (all of it lies over loaded voxel
+  // chunks, or inside the finer ring) is not drawn at all. One cell of margin covers the shader's normal offset.
+  _lodCull() {
+    if (!this.lod) return;
+    const ox = this.centerX - 32, oz = this.centerZ - 32, M = this.maskData;
+    const hole = this.lodMats[1].uniforms.uHole.value;
+    const sizes = [128, 512];
+    for (let li = 0; li < 2; li++) {
+      const size = sizes[li];
+      for (const [key, t] of this.lod[li]) {
+        if (!t.mesh && !t.water) continue;
+        const [ax, az] = key.split(',').map(Number);
+        const x0 = ax * size - 1, z0 = az * size - 1, x1 = (ax + 1) * size + 1, z1 = (az + 1) * size + 1;
+        let covered = li === 1 && hole.z > hole.x && x0 > hole.x && z0 > hole.y && x1 < hole.z && z1 < hole.w;
+        if (!covered && size <= 256) {
+          covered = true;
+          const c0x = Math.floor(x0 / 16) - ox, c1x = Math.floor(x1 / 16) - ox, c0z = Math.floor(z0 / 16) - oz, c1z = Math.floor(z1 / 16) - oz;
+          if (c0x < 0 || c0z < 0 || c1x > 63 || c1z > 63) covered = false;
+          for (let j = c0z; j <= c1z && covered; j++) for (let i = c0x; i <= c1x; i++) if (!M[j * 64 + i]) { covered = false; break; }
+        }
+        if (t.mesh) t.mesh.visible = !covered;
+        if (t.water) t.water.visible = !covered;
+      }
+    }
   }
   _updateRain() {
     this.rainDirty = false;
@@ -10550,7 +10853,9 @@ class World {
       if (li === 0) rectA = complete ? [(tx - L.k) * L.size, (tz - L.k) * L.size, (tx + L.k + 1) * L.size, (tz + L.k + 1) * L.size] : null;
     }
     const hole = this.lodMats[1].uniforms.uHole.value;
+    const hk = rectA ? rectA.join(',') : '';
     if (rectA) hole.set(rectA[0] + 2, rectA[1] + 2, rectA[2] - 2, rectA[3] - 2); else hole.set(0, 0, 0, 0);
+    if (hk !== this._holeKey || this._lodCount !== this.lod[0].size + this.lod[1].size * 1000 + this.lodInflight) { this._holeKey = hk; this._lodCount = this.lod[0].size + this.lod[1].size * 1000 + this.lodInflight; this._lodCull(); }
     this.lodPending = pending;
   }
   _freeLod(t) {
@@ -11249,6 +11554,17 @@ uniform mat4 uBones[24];
 uniform float uShellLen;
 out float vShell; out float vFur; out vec3 vRest;
 #endif
+#ifdef INST_SKIN
+// BX perf: instanced skinning. Each instance reads its world space bone matrices (3 rows each), light and hit/wet
+// from one row of a float texture, so a whole squad draws in one call.
+in float iRow;
+uniform sampler2D uBoneTex;
+out vec4 vSkLight; out vec4 vSkFx;
+mat4 boneM(int b, int row) {
+  vec4 r0 = texelFetch(uBoneTex, ivec2(b * 3, row), 0), r1 = texelFetch(uBoneTex, ivec2(b * 3 + 1, row), 0), r2 = texelFetch(uBoneTex, ivec2(b * 3 + 2, row), 0);
+  return mat4(vec4(r0.x, r1.x, r2.x, 0.0), vec4(r0.y, r1.y, r2.y, 0.0), vec4(r0.z, r1.z, r2.z, 0.0), vec4(r0.w, r1.w, r2.w, 1.0));
+}
+#endif
 #ifdef USE_INSTANCING
 in vec4 iData; in vec4 iLight;
 out vec4 vInstLight;
@@ -11261,7 +11577,13 @@ void main(){
 #ifdef SKINNED
   vRest = position;
   float w = aBone.z;
+#ifdef INST_SKIN
+  int row = int(iRow + 0.5);
+  mat4 m = boneM(int(aBone.x + 0.5), row) * (1.0 - w) + boneM(int(aBone.y + 0.5), row) * w;
+  vSkLight = texelFetch(uBoneTex, ivec2(36, row), 0); vSkFx = texelFetch(uBoneTex, ivec2(37, row), 0);
+#else
   mat4 m = uBones[int(aBone.x + 0.5)] * (1.0 - w) + uBones[int(aBone.y + 0.5)] * w;
+#endif
   vShell = iShell; vFur = aBone.w;
   p += normalize(normal) * aBone.w * iShell * uShellLen;
   p.y -= aBone.w * iShell * iShell * uShellLen * 0.55;
@@ -11297,9 +11619,17 @@ in float vShell; in float vFur; in vec3 vRest;
 #ifdef USE_INSTANCING
 in vec4 vInstLight;
 #endif
+#ifdef INST_SKIN
+in vec4 vSkLight; in vec4 vSkFx;
+#endif
 ${G_COMMON}
 ${G_GBUF}
 void main(){
+#ifdef INST_SKIN
+  float hitV = vSkFx.x, wetV = vSkFx.y;
+#else
+  float hitV = uHit, wetV = uWetness;
+#endif
   vec3 N = normalize(vNormal);
   if (!gl_FrontFacing) N = -N;
   vec3 dpx = dFdx(vWorld), dpy = dFdy(vWorld);
@@ -11353,10 +11683,12 @@ void main(){
   }
   emis *= uEmisBoost;
 #endif
-  if (uWetness > 0.0) { albedo *= 1.0 - 0.35 * uWetness; rough = mix(rough, 0.28, uWetness); }
-  if (uHit > 0.0) { albedo = mix(albedo, vec3(0.5, 0.05, 0.03), uHit * 0.5); emis = max(emis, uHit * 0.4); }
+  if (wetV > 0.0) { albedo *= 1.0 - 0.35 * wetV; rough = mix(rough, 0.28, wetV); }
+  if (hitV > 0.0) { albedo = mix(albedo, vec3(0.5, 0.05, 0.03), hitV * 0.5); emis = max(emis, hitV * 0.4); }
 #ifdef USE_INSTANCING
   vec4 light = vInstLight;
+#elif defined(INST_SKIN)
+  vec4 light = vSkLight;
 #else
   vec4 light = uLight;
 #endif
@@ -11413,6 +11745,7 @@ function modelUniforms(extra = {}) {
 function makeModelMaterial(opts = {}) {
   const defines = {};
   if (opts.skinned) defines.SKINNED = 1;
+  if (opts.instSkin) defines.INST_SKIN = 1; // BX perf: instanced skinning (needs uBoneTex)
   if (opts.viewmodel) defines.VIEWMODEL = 1;
   const u = modelUniforms(opts.skinned ? { uBones: { value: Array.from({ length: 24 }, () => new THREE.Matrix4()) }, uShellLen: { value: 0 } } : {});
   if (opts.viewmodel) u.uObjFlags.value = 3;
@@ -11422,7 +11755,8 @@ function makeModelMaterial(opts = {}) {
 function makeModelShadowMaterial(opts = {}, shared) {
   const defines = {};
   if (opts.skinned) defines.SKINNED = 1;
-  return new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: G_MODEL_VERT, fragmentShader: G_MODEL_SHADOW_FRAG, defines, side: THREE.DoubleSide, colorWrite: false, uniforms: Object.assign(uni('uAlbedoArr', 'uExtraArr', 'uTime'), opts.skinned ? { uBones: shared.uBones, uShellLen: shared.uShellLen } : {}) });
+  if (opts.instSkin) defines.INST_SKIN = 1;
+  return new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: G_MODEL_VERT, fragmentShader: G_MODEL_SHADOW_FRAG, defines, side: THREE.DoubleSide, colorWrite: false, uniforms: Object.assign(uni('uAlbedoArr', 'uExtraArr', 'uTime'), opts.skinned ? { uBones: shared.uBones, uShellLen: shared.uShellLen } : {}, opts.instSkin ? { uBoneTex: shared.uBoneTex } : {}) });
 }
 
 // ─── 46_items.js ───
@@ -11907,7 +12241,7 @@ const Areas = {
     } else if (night < 0.2) this._harborNight = false;
     // ASHLAR's biome titles stay quiet inside the areas, which carry their own names
     // (also near an area border, while the area banner shows, and in battles, so the two titles never overlap)
-    if ((id !== 'heartlands' || info.w > 0.05 || this._bannerT > 0 || (window.Battle && Battle.active)) && window.UI) { UI.lastBiome = Game.biome; UI.biomePending = 0; }
+    if ((id !== 'heartlands' || this.isMoon || info.w > 0.05 || this._bannerT > 0 || (window.Battle && Battle.active)) && window.UI) { UI.lastBiome = Game.biome; UI.biomePending = 0; if (UI.biomeT > 0 && (this.isMoon || this._bannerT > 0)) UI.biomeT = 0; }
     this._banner(dt);
   },
   _entered(id, info) {
@@ -11962,10 +12296,17 @@ const Areas = {
       U.uFogDensity.value = 0; this._fogMul = 1; U.uHaze.value = 0; U.uCloudCover.value = 0;
       const v = Pipeline.volPass.u;
       v.uVolDensity.value = 0; v.uForestHaze.value = 0; v.uGlow.value = 0; v.uCaveHaze.value = 0;
-      // the meter sees mostly black sky: hold the exposure down so the regolith is not blown out, and keep bloom
-      // small so the bright ground does not wash a glow over the black sky
-      G.tint.set(1, 1, 1.01); G.sat = 0.92; G.contrast = 1.12; G.bloom = 0.01;
-      G.expComp = 0.42; G.lift.set(0, 0, 0);
+      // a camera on the Moon is set like one in full sun on Earth ("sunny sixteen"): the meter, which sees mostly black
+      // sky, may only fine tune around the Heartlands daylight exposure, so the regolith reads bright grey and is never
+      // blown out or sunk into darkness. At night (earthshine) the range opens so the ground stays dimly readable.
+      // Keep bloom small so the bright ground does not wash a glow over the black sky.
+      G.tint.set(1, 1, 1.01); G.sat = 0.92; G.contrast = 1.1; G.bloom = 0.01;
+      G.expComp = 1; G.lift.set(0, 0, 0);
+      const n = U.uNight.value, a = Pipeline.adaptPass.u;
+      a.uMinExp.value = 0.62; a.uMaxExp.value = lerp(0.95, 9, n);
+      this._moonExp = true;
+    } else if (this._moonExp) {
+      const a = Pipeline.adaptPass.u; a.uMinExp.value = 0.05; a.uMaxExp.value = 12.5; this._moonExp = false;
     }
   },
 
@@ -11981,12 +12322,16 @@ const Areas = {
     if (!this.bannerEl) return;
     this.bannerName.textContent = name; this.bannerEra.textContent = name.includes(era) ? '' : era;
     this._bannerT = 5.2;
+
   },
   _banner(dt) {
     if (!this.bannerEl) return;
     this._bannerT = Math.max(0, this._bannerT - dt);
     const t = this._bannerT, a = t <= 0 ? 0 : Math.min(1, (5.2 - t) / 0.9, t / 1.4);
     const hide = Game.state !== 'playing' && Game.state !== 'screen';
+    // in a battle the score and build panels own the top of the screen: the banner sits lower
+    const top = window.Battle && Battle.active ? '30%' : '12%';
+    if (top !== this._bannerTop) { this._bannerTop = top; this.bannerEl.style.top = top; }
     const op = hide ? '0' : a.toFixed(3);
     if (op === this._bannerOp) return; // nothing to restyle while the banner is hidden or still
     this._bannerOp = op;
@@ -13419,6 +13764,7 @@ const VUP = V3(0, 1, 0);
 const V_AIR = { plane: 1, heli: 1, rocket: 1, lander: 1 };
 const V_PROBE_SKIP = /^(prop\d|rotor\d?|tail|chute|gear)$/;
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler(), _m4 = new THREE.Matrix4();
+const _vm4 = new THREE.Matrix4(); // BX perf: wheel instance matrices
 // a ring of scratch vectors for the physics sub-steps (no allocation per frame); a step uses far fewer than 128
 const _VT = Array.from({ length: 128 }, () => V3()); let _vti = 0;
 function vT() { _vti = (_vti + 1) & 127; return _VT[_vti]; }
@@ -13569,28 +13915,38 @@ class Vehicle {
       this.nodes[name] = node;
     }
     // wheels: a steer pivot with a spinning child
+    // BX perf: all wheels of a vehicle are one instanced mesh (and one shadow caster); the steer, suspension and spin
+    // pivots stay as empty groups whose matrices feed the instances (syncWheels)
     this.wheelNodes = [];
     if (M.wheel && !this.def.hideWheels) for (const w of this.def.wheels) {
       if (w.hidden) { this.wheelNodes.push(null); continue; }
-      const node = { g: new THREE.Group(), s: new THREE.Group(), spin: [new THREE.Group(), new THREE.Group()] };
+      const node = { g: new THREE.Group(), s: new THREE.Group(), spin: [new THREE.Group(), new THREE.Group()], local: new THREE.Matrix4().makeRotationY(w.x < 0 ? Math.PI : 0) };
       node.g.add(node.spin[0]); node.s.add(node.spin[1]);
-      const m = new THREE.Mesh(M.wheel.full, VMat.mat); m.userData.full = M.wheel.full; m.userData.lod = M.wheel.lod; VMat.bindMesh(m, this.look, V3(w.x, w.y, w.z)); if (w.x < 0) m.rotation.y = Math.PI; node.spin[0].add(m); this.meshes.push(m);
-      const sm = new THREE.Mesh(M.wheel.lod, VMat.shadowMat); if (w.x < 0) sm.rotation.y = Math.PI; node.spin[1].add(sm);
       const sc = (w.r || 1) / (this.def.wheelR || w.r || 1);
       for (const k of ['g', 's']) { node[k].position.set(w.x, w.y, w.z); node[k].scale.setScalar(sc); }
-      this.root.add(node.g); this.sroot.add(node.s);
       this.wheelNodes.push(node);
+    }
+    const nW = this.wheelNodes.filter(Boolean).length;
+    if (nW) {
+      const m = new THREE.InstancedMesh(M.wheel.full, VMat.mat, nW); m.userData.full = M.wheel.full; m.userData.lod = M.wheel.lod; VMat.bindMesh(m, this.look); this.root.add(m); this.meshes.push(m);
+      const sm = new THREE.InstancedMesh(M.wheel.lod, VMat.shadowMat, nW); this.sroot.add(sm);
+      this.wheelIM = [m, sm];
     }
     // road wheels of tracked vehicles: one shared unit wheel geometry, scaled per wheel, spun from the track speed
     this.roadNodes = [];
     if (M.roadWheel) for (const w of this.def.wheels) {
       if (!w.road) continue;
-      const m = new THREE.Mesh(M.roadWheel.full, VMat.mat); m.userData.full = M.roadWheel.full; m.userData.lod = M.roadWheel.lod; VMat.bindMesh(m, this.look, V3(w.x, w.y, w.z));
-      const sm = new THREE.Mesh(M.roadWheel.lod, VMat.shadowMat);
+      const m = new THREE.Object3D(), sm = new THREE.Object3D();
       for (const o of [m, sm]) { o.position.set(w.x, w.y, w.z); o.scale.setScalar(w.r); if (w.x < 0) o.rotation.y = Math.PI; }
-      this.root.add(m); this.sroot.add(sm); this.meshes.push(m);
       this.roadNodes.push({ m, sm, w });
     }
+    if (this.roadNodes.length) {
+      const n = this.roadNodes.length;
+      const m = new THREE.InstancedMesh(M.roadWheel.full, VMat.mat, n); m.userData.full = M.roadWheel.full; m.userData.lod = M.roadWheel.lod; VMat.bindMesh(m, this.look); this.root.add(m); this.meshes.push(m);
+      const sm = new THREE.InstancedMesh(M.roadWheel.lod, VMat.shadowMat, n); this.sroot.add(sm);
+      this.roadIM = [m, sm];
+    }
+    this.syncWheels(true);
     // instrument needles over every dial the model registered
     this.needles = (M.gauges || []).map((gd) => {
       const m = new THREE.Mesh(VEH._needleFor(gd.r), VMat.mat); VMat.bindMesh(m, this.look);
@@ -13662,7 +14018,25 @@ class Vehicle {
     return 1 / (1 / this.mass + rn.cross(r).dot(n));
   }
   syncVisual(dt) {
+    this.syncWheels(false);
     for (const r of [this.root, this.sroot, this.groot]) { r.position.copy(this.pos); r.quaternion.copy(this.quat); r.updateMatrixWorld(true); }
+  }
+  // BX perf: write the wheel pivots into the instanced wheel meshes (vehicle root space)
+  syncWheels(first) {
+    if (this.wheelIM) {
+      let i = 0;
+      for (const node of this.wheelNodes) {
+        if (!node) continue;
+        node.g.updateMatrix(); node.spin[0].updateMatrix();
+        _vm4.multiplyMatrices(node.g.matrix, node.spin[0].matrix).multiply(node.local);
+        this.wheelIM[0].setMatrixAt(i, _vm4); this.wheelIM[1].setMatrixAt(i, _vm4); i++;
+      }
+      for (const m of this.wheelIM) { m.instanceMatrix.needsUpdate = true; if (first) { m.computeBoundingSphere(); m.boundingSphere.radius += 0.5; } }
+    }
+    if (this.roadIM) {
+      for (let i = 0; i < this.roadNodes.length; i++) { const o = this.roadNodes[i].m; o.updateMatrix(); this.roadIM[0].setMatrixAt(i, o.matrix); this.roadIM[1].setMatrixAt(i, o.matrix); }
+      for (const m of this.roadIM) { m.instanceMatrix.needsUpdate = true; if (first) { m.computeBoundingSphere(); m.boundingSphere.radius += 0.5; } }
+    }
   }
 }
 
@@ -14422,7 +14796,10 @@ const VEH = {
       v.look.snow = lerp(v.look.snow, U.uSnowCover.value, 0.2);
       v.look.lamps = v.lamps;
     }
-    if (v.needles.length && !v.lodFar) {
+    // BX perf: dial needles are only drawn up close (they sit inside cockpits)
+    const near = d2 < 14 * 14;
+    if (v.needles.length && v._needlesOn !== near) { v._needlesOn = near; for (const n of v.needles) n.m.visible = near; }
+    if (v.needles.length && near) {
       const g = window.__ashlar.Game;
       for (const n of v.needles) {
         let f = 0;
@@ -14760,8 +15137,15 @@ out vec3 vWorld; out vec3 vNormal; out vec2 vUv; out vec4 vMat; out vec4 vTint; 
 uniform vec3 uPartOff;
 void main(){
   vMat = aMat; vTint = aTint; vUv = uv; vPaint = aPaint; vLocal = position + uPartOff;
+#ifdef USE_INSTANCING
+  // BX perf: wheels and road wheels of a vehicle draw as one instanced mesh; the instance origin is the part offset
+  vLocal = position + instanceMatrix[3].xyz;
+  vec4 wp = modelMatrix * (instanceMatrix * vec4(position, 1.0));
+  vWorld = wp.xyz; vNormal = mat3(modelMatrix) * (mat3(instanceMatrix) * normal);
+#else
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vWorld = wp.xyz; vNormal = mat3(modelMatrix) * normal;
+#endif
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
 
@@ -15065,6 +15449,7 @@ const VMat = {
     const fu = Pipeline._forwardUniforms();
     fu.uScene = Pipeline.waterMat.uniforms.uScene; fu.uOpaqueDepth = Pipeline.waterMat.uniforms.uOpaqueDepth;
     this.glassMat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: G_VGLASS_VERT, fragmentShader: G_VGLASS_FRAG, side: THREE.DoubleSide, uniforms: Object.assign(fu, { uLight: { value: V4(0, 0, 0, 1) }, uDamage: { value: 0 } }) });
+    this.mat.name = 'veh'; this.shadowMat.name = 'vehShadow'; this.glassMat.name = 'vehGlass'; // BX perf: names for the draw call probes
   },
   // per-mesh uniforms come from the owning vehicle's look block
   bindMesh(mesh, look, partOff) {
@@ -17463,7 +17848,7 @@ Object.assign(VEH, {
     if (!this.hintEl) {
       const ui = document.getElementById('ui'); if (!ui) return;
       const st = document.createElement('style');
-      st.textContent = `#veh-hints{position:absolute;right:18px;bottom:110px;pointer-events:none;font:13px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#f1efe8;background:rgba(14,16,18,.42);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:10px 14px;transition:opacity .6s;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+      st.textContent = `#veh-hints{position:absolute;right:18px;bottom:196px;pointer-events:none;font:13px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#f1efe8;background:rgba(14,16,18,.42);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:10px 14px;transition:opacity .6s;text-shadow:0 1px 2px rgba(0,0,0,.6)}
 #veh-hints div{display:flex;gap:12px;justify-content:space-between}#veh-hints b{font-weight:600;min-width:84px}#veh-hints span{opacity:.82}#veh-hints.off{opacity:0}`;
       document.head.appendChild(st);
       this.hintEl = document.createElement('div'); this.hintEl.id = 'veh-hints'; this.hintEl.className = 'off'; ui.appendChild(this.hintEl);
@@ -21906,7 +22291,8 @@ const SoldierModels = {
       const arm = s > 0 ? I.armL : I.armR, fore = s > 0 ? I.foreL : I.foreR;
       box([s * 0.27, 1.28, 0], [0.074 * bulk, 0.15, 0.08 * bulk], ancient ? skin(arm) : cloth(P.coat, arm));
       if (ancient) box([s * 0.27, 1.37, 0], [0.08, 0.06, 0.085], cloth(P.coat, arm));
-      box([s * 0.27, 1.3, 0], [0.079 * bulk, 0.028, 0.085 * bulk], cloth(P.band, arm));
+      // wide armbands with a faint glow so the team reads at mid range and in shade
+      box([s * 0.27, 1.3, 0], [0.08 * bulk, 0.048, 0.086 * bulk], cloth(P.band, arm, { emissive: 0.07 }));
       box([s * 0.27, 0.99, 0], [0.068 * bulk, 0.15, 0.074 * bulk], ancient ? skin(fore) : cloth(P.coat, fore));
       if (ancient) box([s * 0.27, 0.97, 0], [0.072, 0.07, 0.078], Object.assign({}, M.bronze, { bone: fore }));
       box([s * 0.27, 0.8, 0.0], [0.055, 0.058, 0.06], modern ? leather(fore, [0.2, 0.19, 0.17]) : moon ? cloth([0.8, 0.8, 0.78], fore) : skin(fore));
@@ -21927,12 +22313,14 @@ const SoldierModels = {
       mb.tube([[0, 1.68, -0.01], [0, 1.69, -0.01]], [0.19, 0.19], 20, { layer: LAYER.iron, colorFn: chip, rough: 0.6, metal: 0.25, bone: I.head }, 0.92);
       for (const s of [1, -1]) box([s * 0.125, 1.56, 0.02], [0.004, 0.09, 0.01], leather(I.head, [0.3, 0.22, 0.14]));
       this.insignia(mb, team, [0, 1.73, 0.17], I.head, 0, 0.55);
+      mb.tube([[0, 1.705, -0.01], [0, 1.735, -0.01]], [0.18, 0.178], 20, cloth(P.band, I.head, { emissive: 0.05 })); // team band round the helmet
     } else if (modern) {
       mb.ellipsoid([0, 1.69, 0.0], [0.155, 0.12, 0.165], 18, 10, { layer: LAYER.leather, color: P.helmet, rough: 0.7, metal: 0, uvScale: 4, bone: I.head }, (d) => (d[1] < -0.1 ? 0.3 : 1));
       for (const s of [1, -1]) box([s * 0.15, 1.66, 0.0], [0.012, 0.018, 0.06], { layer: LAYER.iron, color: [0.2, 0.2, 0.2], rough: 0.5, metal: 0.6, uvScale: 3, bone: I.head });
       box([0, 1.73, 0.16], [0.03, 0.025, 0.02], { layer: LAYER.iron, color: [0.18, 0.18, 0.19], rough: 0.5, metal: 0.6, uvScale: 3, bone: I.head });
       box([0, 1.66, 0.13], [0.11, 0.025, 0.012], { color: [0.08, 0.1, 0.12], rough: 0.08, metal: 0.6, bone: I.head });
       box([0, 1.66, 0.0], [0.15, 0.01, 0.15], leather(I.head, [0.15, 0.15, 0.15]));
+      mb.tube([[0, 1.7, -0.005], [0, 1.73, -0.005]], [0.169, 0.167], 20, cloth(P.band, I.head, { emissive: 0.05 })); // team band round the helmet
     } else if (ancient) {
       // bronze helmet with cheek guards and a crest in the team colour
       mb.ellipsoid([0, 1.67, 0.0], [0.15, 0.14, 0.16], 18, 10, Object.assign({}, M.bronze, { bone: I.head }), (d) => (d[1] < -0.2 ? 0.5 : 1));
@@ -21943,8 +22331,14 @@ const SoldierModels = {
       mb.ellipsoid([0, 1.62, 0.035], [0.155, 0.12, 0.165], 20, 14, { color: [0.6, 0.45, 0.2], rough: 0.04, metal: 1, bone: I.head });
       box([0, 1.43, 0], [0.13, 0.03, 0.13], { layer: LAYER.hull_panel, color: [0.3, 0.32, 0.35], rough: 0.4, metal: 0.4, uvScale: 3, bone: I.head });
       box([0.12, 1.75, 0], [0.012, 0.04, 0.012], GK.glow(P.band, 7));
+      mb.tube([[0, 1.6, -0.005], [0, 1.64, -0.005]], [0.198, 0.198], 22, cloth(P.band, I.head, { emissive: 0.08 })); // white suits: the team colour rings the helmet
     }
     // the weapon rides on its own bone
+    if (weaponKey) this.appendWeapon(mb, weaponKey);
+    return mb;
+  },
+  // BX perf: the weapon alone, in the same rig space, so bodies and guns batch separately
+  appendWeapon(mb, weaponKey) {
     const d = WEAPONS[weaponKey];
     if (d) {
       const g = GK.build(d.model);
@@ -21958,6 +22352,17 @@ const SoldierModels = {
       if (g.shield) mbAppend(mb, g.extra, gkMatrix(0.36, 1.05, 0.12, 0, Math.PI / 2 + 0.2, 0, 0.9), SB.foreL);
     }
     return mb;
+  },
+  baseCache: new Map(),
+  // BX perf: plain skinned geometry for the instanced batches: a body per era and team, a gun per weapon
+  base(kind, a, b) {
+    const key = kind + '|' + a + '|' + b;
+    let g = this.baseCache.get(key);
+    if (g) return g;
+    const mb = kind === 'body' ? this.build(a, b, null) : this.appendWeapon(new ModelBuilder(), a);
+    g = mb.geometry(true);
+    this.baseCache.set(key, g);
+    return g;
   },
   insignia(mb, team, at, bone, side, s = 1) {
     // side 1: on the +X face of the sleeve; side 0: on the front of the helmet
@@ -22015,19 +22420,16 @@ class Soldier {
   alive() { return !this.dead; }
   eye(out = V3()) { return out.set(this.pos.x, this.pos.y + (this.crouching ? 1.15 : 1.6), this.pos.z); }
   _buildMesh() {
-    const g = SoldierModels.get(this.era, this.team, this.weaponKey);
-    if (!g.geo._bxPad) { g.geo.computeBoundingSphere(); g.geo.boundingSphere.radius += 0.6; g.geo._bxPad = true; }
-    if (this.mesh && this.mesh.geometry === g.geo) return;
+    // BX perf: soldiers are drawn by SoldierBatch (one instanced call per body type and per gun). mesh and shadow
+    // stay as plain objects whose visible flags the systems set; mat.uniforms holds the pose and shading inputs.
     if (!this.mat) {
-      this.mat = makeModelMaterial({ skinned: true, matClass: 0 });
-      this.shadowMat = makeModelShadowMaterial({ skinned: true }, this.mat.uniforms);
-      this.mesh = new THREE.Mesh(g.geo, this.mat); this.shadow = new THREE.Mesh(g.geo, this.shadowMat);
-      // both are culled (the shadow per cascade); the bind pose sphere is padded so swinging limbs stay inside it
-      this.mesh.frustumCulled = true; this.shadow.frustumCulled = true;
-      Pipeline.scenes.gbuf.add(this.mesh); Pipeline.scenes.shadow.add(this.shadow);
+      this.mat = { uniforms: { uBones: { value: Array.from({ length: 24 }, () => new THREE.Matrix4()) }, uLight: { value: V4(0, 0, 0, 1) }, uHit: { value: 0 }, uWetness: { value: 0 }, uDissolve: { value: 0 } }, dispose() {} };
+      this.shadowMat = { dispose() {} };
+      this.mesh = new THREE.Object3D(); this.shadow = new THREE.Object3D();
       const n = SOLDIER_RIG.bones.length;
       this.pose = { rot: Array.from({ length: n }, () => [0, 0, 0]), pos: Array.from({ length: n }, () => [0, 0, 0]) };
-    } else { this.mesh.geometry = g.geo; this.shadow.geometry = g.geo; }
+    }
+    this.bodyKey = this.era + '|' + this.team; this.gunKey = this.weaponKey;
   }
   setWeapon(key) {
     if (!WEAPONS[key] || key === this.weaponKey) return;
@@ -22037,7 +22439,7 @@ class Soldier {
   dispose() {
     BX.unregisterDamageable(this);
     if (this.inVehicle && this.inVehicle.seats[0].occupant === this) this.inVehicle.seats[0].occupant = null;
-    if (this.mesh) { Pipeline.scenes.gbuf.remove(this.mesh); Pipeline.scenes.shadow.remove(this.shadow); this.mat.dispose(); this.shadowMat.dispose(); }
+    if (this.mesh) { this.mesh.visible = false; this.shadow.visible = false; }
   }
   // ---------------------------------------------------------------- damage and death
   damage(n, source, kind, info) {
@@ -22224,6 +22626,99 @@ class Soldier {
   }
 }
 
+// BX perf: instanced soldier drawing. Every visible soldier gets a row in a float texture (12 bone matrices in world
+// space, light, hit and wetness); bodies draw in one instanced call per era and team, guns in one per weapon. So a
+// battle of 32 soldiers costs a handful of draw calls instead of one per soldier per pass.
+const _sbSphere = new THREE.Sphere(), _sbM = new THREE.Matrix4(), _sbW = new THREE.Matrix4(), _sbFr = new THREE.Frustum(), _sbPV = new THREE.Matrix4();
+const SoldierBatch = {
+  cap: 0, tex: null, data: null, mat: null, shadowMat: null, groups: new Map(), W: 38,
+  frustum() {
+    const cam = Pipeline.camera; cam.updateMatrixWorld();
+    _sbPV.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    return _sbFr.setFromProjectionMatrix(_sbPV);
+  },
+  _ensure(n) {
+    if (n <= this.cap) return;
+    const cap = Math.max(64, 1 << Math.ceil(Math.log2(n)));
+    this.cap = cap; this.data = new Float32Array(this.W * cap * 4);
+    if (this.tex) this.tex.dispose();
+    this.tex = new THREE.DataTexture(this.data, this.W, cap, THREE.RGBAFormat, THREE.FloatType);
+    this.tex.magFilter = this.tex.minFilter = THREE.NearestFilter; this.tex.needsUpdate = true;
+    if (!this.mat) {
+      this.mat = makeModelMaterial({ skinned: true, instSkin: true, matClass: 0 });
+      this.mat.uniforms.uBoneTex = { value: this.tex };
+      this.shadowMat = makeModelShadowMaterial({ skinned: true, instSkin: true }, this.mat.uniforms);
+      this.mat.name = 'soldiers'; this.shadowMat.name = 'soldierShadow';
+    }
+    this.mat.uniforms.uBoneTex.value = this.tex;
+    for (const g of this.groups.values()) this._resize(g);
+  },
+  _resize(g) {
+    const cap = this.cap;
+    if (g.cap === cap) return;
+    g.cap = cap; g.rows = new Float32Array(cap); g.srows = new Float32Array(cap);
+    const shell = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1);
+    g.geo.setAttribute('iRow', new THREE.InstancedBufferAttribute(g.rows, 1)); g.geo.setAttribute('iShell', shell);
+    g.shadowGeo.setAttribute('iRow', new THREE.InstancedBufferAttribute(g.srows, 1)); g.shadowGeo.setAttribute('iShell', shell);
+  },
+  _group(kind, key, a, b) {
+    const gk = kind + '|' + key;
+    let g = this.groups.get(gk);
+    if (g) return g;
+    const base = SoldierModels.base(kind, a, b);
+    // the colour pass draws soldiers on screen; the shadow pass a second list (within 48 m, also off screen)
+    const mk = () => { const geo = new THREE.InstancedBufferGeometry(); for (const k of Object.keys(base.attributes)) geo.setAttribute(k, base.attributes[k]); geo.setIndex(base.index); geo.instanceCount = 0; return geo; };
+    const geo = mk();
+    g = { geo, shadowGeo: mk(), cap: 0, rows: null, srows: null, n: 0, sn: 0, mesh: null, shadow: null };
+    this._resize(g);
+    g.mesh = new THREE.Mesh(geo, this.mat); g.mesh.frustumCulled = false; g.mesh.matrixAutoUpdate = false;
+    g.shadow = new THREE.Mesh(g.shadowGeo, this.shadowMat); g.shadow.frustumCulled = false; g.shadow.matrixAutoUpdate = false;
+    Pipeline.scenes.gbuf.add(g.mesh);
+    // guns are small: their shadows go to the near cascade only
+    (kind === 'gun' ? Pipeline.scenes.shadowNear : Pipeline.scenes.shadow).add(g.shadow);
+    this.groups.set(gk, g);
+    return g;
+  },
+  draw(list) {
+    let n = 0;
+    for (const s of list) if (s.mesh && (s.mesh.visible || s.shadow.visible)) n++;
+    this._ensure(n);
+    for (const g of this.groups.values()) { g.n = 0; g.sn = 0; }
+    const D = this.data, W = this.W, bones = SOLDIER_RIG.bones.length;
+    let row = 0;
+    for (const s of list) {
+      if (!s.mesh || !(s.mesh.visible || s.shadow.visible)) continue;
+      const u = s.mat.uniforms, M = u.uBones.value;
+      _sbW.makeRotationY(s.bodyYaw).setPosition(s.pos.x, s.pos.y, s.pos.z);
+      let o = row * W * 4;
+      for (let i = 0; i < bones; i++, o += 12) {
+        const e = _sbM.multiplyMatrices(_sbW, M[i]).elements;
+        D[o] = e[0]; D[o + 1] = e[4]; D[o + 2] = e[8]; D[o + 3] = e[12];
+        D[o + 4] = e[1]; D[o + 5] = e[5]; D[o + 6] = e[9]; D[o + 7] = e[13];
+        D[o + 8] = e[2]; D[o + 9] = e[6]; D[o + 10] = e[10]; D[o + 11] = e[14];
+      }
+      o = (row * W + 36) * 4;
+      const L = u.uLight.value; D[o] = L.x; D[o + 1] = L.y; D[o + 2] = L.z; D[o + 3] = L.w;
+      D[o + 4] = u.uHit.value; D[o + 5] = u.uWetness.value; D[o + 6] = 0; D[o + 7] = 0;
+      const body = this._group('body', s.bodyKey, s.era, s.team);
+      const gun = s.gunKey && WEAPONS[s.gunKey] ? this._group('gun', s.gunKey, s.gunKey, 0) : null;
+      for (const g of gun ? [body, gun] : [body]) {
+        if (s.mesh.visible) g.rows[g.n++] = row;
+        if (s.shadow.visible) g.srows[g.sn++] = row;
+      }
+      row++;
+    }
+    if (row) this.tex.needsUpdate = true;
+    for (const g of this.groups.values()) {
+      g.geo.instanceCount = g.n; g.mesh.visible = g.n > 0;
+      if (g.n) g.geo.attributes.iRow.needsUpdate = true;
+      g.shadowGeo.instanceCount = g.sn; g.shadow.visible = g.sn > 0;
+      if (g.sn) g.shadowGeo.attributes.iRow.needsUpdate = true;
+    }
+  },
+  reset() { for (const g of this.groups.values()) { g.mesh.visible = false; g.shadow.visible = false; g.geo.instanceCount = 0; g.shadowGeo.instanceCount = 0; } },
+};
+
 const Soldiers = {
   name: 'soldiers', order: 50,
   list: [], dmgScale: 1, flashes: [], animN: 0,
@@ -22231,7 +22726,7 @@ const Soldiers = {
   spawn(team, cls, pos, o = {}) { const s = new Soldier(team, cls, pos, o); this.list.push(s); return s; },
   civilian(pos, o = {}) { const s = new Soldier(0, 'assault', pos, Object.assign({ civilian: true, weapon: 'reedspear' }, o)); s.name = o.name || 'Civilian'; this.list.push(s); return s; },
   remove(s) { s.dispose(); const i = this.list.indexOf(s); if (i >= 0) this.list.splice(i, 1); },
-  reset() { for (const s of this.list) s.dispose(); this.list.length = 0; this.flashes.length = 0; },
+  reset() { for (const s of this.list) s.dispose(); this.list.length = 0; this.flashes.length = 0; SoldierBatch.reset(); },
   count(team) { let n = 0; for (const s of this.list) if (!s.dead && s.team === team) n++; return n; },
   flash(p, d) { this.flashes.push({ x: p.x, y: p.y, z: p.z, t: 0 }); if (this.flashes.length > 24) this.flashes.shift(); Effects.parts.push({ type: 1, p: p.clone(), v: V3(), s: d.heavy ? 0.32 : 0.22, grow: -1.5, c: [40, 22, 8], a: 1, life: 0.05, age: 0, rot: 0, g: 0 }); },
   fixed(dt) {
@@ -22268,24 +22763,27 @@ const Soldiers = {
     const cam = Pipeline.camera.position, t = Game.clock, w = Game.world;
     if (!w) return;
     this.animN++;
+    const fr = SoldierBatch.frustum();
     for (const s of this.list) {
       const d = Math.hypot(s.pos.x - cam.x, s.pos.z - cam.z);
       const vis = d < Q.viewDist * 16 && !s.shattered && !s.inVehicle;
-      s.mesh.visible = vis; s.shadow.visible = vis && d < 48;
-      if (!vis) continue;
-      // far soldiers animate at a lower rate
-      const every = d > 70 ? 3 : d > 35 ? 2 : 1;
+      // BX perf: on screen decides the colour pass; near (48 m) soldiers also cast shadows from off screen
+      _sv1.set(s.pos.x, s.pos.y + 0.9, s.pos.z);
+      const onScreen = vis && fr.intersectsSphere(_sbSphere.set(_sv1, 1.7));
+      s.mesh.visible = onScreen; s.shadow.visible = vis && d < 48;
+      if (!onScreen && !s.shadow.visible) continue;
+      // far soldiers animate at a lower rate, off screen ones (only their shadow shows) at a third
+      const every = !onScreen ? 3 : d > 70 ? 3 : d > 35 ? 2 : 1;
       if ((this.animN + s.id) % every === 0) s.animate(dt * every, t);
       // smooth facing
       let dy = s.yaw - s.bodyYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); s.bodyYaw += dy * (1 - Math.exp(-dt * 10));
-      s.mesh.position.copy(s.pos); s.mesh.rotation.set(0, s.bodyYaw, 0); s.mesh.updateMatrixWorld();
-      if (s.shadow.visible) { s.shadow.position.copy(s.pos); s.shadow.rotation.copy(s.mesh.rotation); s.shadow.updateMatrixWorld(); }
       const l = w.getLight(Math.floor(s.pos.x), s.pos.y + 1.2, Math.floor(s.pos.z)), k = 1 - Math.exp(-dt * 6);
       s.light.x = lerp(s.light.x, l[0], k); s.light.y = lerp(s.light.y, l[1], k); s.light.z = lerp(s.light.z, l[2], k); s.light.w = lerp(s.light.w, l[3], k);
       const u = s.mat.uniforms;
       u.uLight.value.copy(s.light); if (s.fireT > 0.02) { u.uLight.value.x = Math.min(1, u.uLight.value.x + 0.4); u.uLight.value.y = Math.min(1, u.uLight.value.y + 0.25); }
       u.uHit.value = clamp(s.hitT / 0.22, 0, 1) * 0.55; u.uWetness.value = U.uRain.value * 0.6 * s.light.w;
     }
+    SoldierBatch.draw(this.list);
     for (let i = this.flashes.length - 1; i >= 0; i--) { this.flashes[i].t += dt; if (this.flashes[i].t > 0.06) this.flashes.splice(i, 1); }
   },
   lights(list) {
@@ -22472,6 +22970,7 @@ class Brain {
   // ---------------------------------------------------------------- the decision every tick
   think(dt) {
     const s = this.s, now = BX.simTime, D = this.D;
+    if (this._pendingHit && BX.simTime >= this._pendingHit.at) this._landHit();
     this.lookT -= dt; this.coverT -= dt; this.nadeCd -= dt; this.repathT -= dt; this.reactT -= dt; this.pause -= dt; this.strafeT -= dt;
     if (this.lookT <= 0) { this.lookT = 0.25 + Math.random() * 0.12; this.perceive(); }
     // slow regeneration out of contact, faster near a medic
@@ -22611,15 +23110,19 @@ class Brain {
     if (w.auto) { if (--this.burst <= 0) { this.burst = 3 + Math.floor(Math.random() * 5); this.pause = 0.35 + Math.random() * 0.7; } }
     else if (Math.random() < 0.3) this.pause = 0.4 + Math.random() * 0.6;
   }
-  _meleeHit(t) {
-    const s = this.s;
-    setTimeout(() => {
+  // the blow lands a moment into the swing, on simulation time (a wall clock timer skipped stepped simulations and
+  // ignored slow motion, so ancient battles fought in BX.simulate never scored)
+  _meleeHit(t) { this._pendingHit = { t, at: BX.simTime + 0.16 }; }
+  _landHit() {
+    const s = this.s, t = this._pendingHit.t;
+    this._pendingHit = null;
+    {
       if (s.dead || !t.alive()) return;
       if (t.pos.distanceTo(s.pos) < (s.weapon.reach || 2.4) + 0.4) {
         Ballistics.applyDamage(t, s.weapon.dmg * Soldiers.dmgScale, s, 'melee', { weapon: s.weapon.name, from: s.pos.clone(), point: V3(t.pos.x, t.pos.y + 1.2, t.pos.z), dir: V3(Math.sin(s.yaw), 0, Math.cos(s.yaw)) });
         Ballistics.fleshPuff(V3(t.pos.x, t.pos.y + 1.2, t.pos.z), V3(Math.sin(s.yaw), 0, Math.cos(s.yaw)), t);
       }
-    }, 160);
+    }
   }
   // ---------------------------------------------------------------- moving along paths
   _toward(goal, dt) {
@@ -22847,10 +23350,32 @@ const Battle = {
     const m = (Game.session && Game.session.match) || QS.get('match');
     if (m === 'conquest' || m === 'tdm') this.start(m);
   },
+  // the nearest open standing spot: sky above and room around it, so nobody spawns inside a building or against a wall
   ground(x, z) {
     const w = Game.world, bx = Math.floor(x), bz = Math.floor(z);
-    const s = Game.safeStand(bx, bz);
-    return s;
+    const solid = (X, Y, Z) => { const id = w.getId(X, Y, Z); return T_SOLID[id] || id === B.water; };
+    const open = (s) => {
+      const X = Math.floor(s.x), Y = Math.floor(s.y), Z = Math.floor(s.z);
+      if (!w.isLoaded(X, Z)) return false;
+      for (let k = 2; k < 18; k++) if (solid(X, Y + k, Z)) return false;
+      let free = 0;
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if ((dx || dz) && !solid(X + dx * 2, Y, Z + dz * 2) && !solid(X + dx * 2, Y + 1, Z + dz * 2)) free++;
+      return free >= 7;
+    };
+    for (let r = 0; r <= 18; r += 2) for (let dx = -r; dx <= r; dx += 2) for (let dz = -r; dz <= r; dz += 2) {
+      if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+      if (!w.isLoaded(bx + dx, bz + dz)) continue;
+      const X = bx + dx, Z = bz + dz;
+      // stand within a few blocks of the natural ground (streets and plazas can sit above it), never on a roof
+      const top = w.gen.topSolid(X, Z);
+      for (let y = Math.max(SEA + 1, top - 3); y <= Math.min(WORLD_H - 20, top + 7); y++) {
+        const below = w.getId(X, y - 1, Z);
+        if (!T_SOLID[below] || T_KIND[below] === KIND.leaves || solid(X, y, Z) || solid(X, y + 1, Z)) continue;
+        const s = V3(X + 0.5, y, Z + 0.5); if (open(s)) return s;
+        break;
+      }
+    }
+    return Game.safeStand(bx, bz);
   },
   start(match = 'conquest', o = {}) {
     if (this.active) this.stop(true);
@@ -22858,7 +23383,9 @@ const Battle = {
     const era = o.era || Weapons.currentEra();
     const per = o.perTeam || { low: 8, medium: 10, high: 12, ultra: 16 }[Q.name] || 12;
     const D = o.distance || 62;
-    const yaw = p.yaw, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    // lay the front along dry, walkable land: of eight headings, the one with the least water and fewest steep
+    // steps between the bases (an ancient battle across the great river never met)
+    const yaw = o.yaw !== undefined ? o.yaw : this._bestAxis(p, D), fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
     const o0 = p.pos.clone();
     this.active = true; this.match = match; this.state = 'deploy'; this.time = 0; this.era = era;
     this.cfg = { per, era, D };
@@ -22910,6 +23437,21 @@ const Battle = {
     if (Game.testMode && !QS.get('deployui')) this.deploy('assault', 0);
     else this._deployScreen();
     return true;
+  },
+  _bestAxis(p, D) {
+    const g = Game.world.gen; let best = p.yaw, bs = 1e9;
+    for (let k = 0; k < 8; k++) {
+      const yaw = p.yaw + k * Math.PI / 4, fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+      let cost = k ? 0.6 : 0, prev = null;
+      for (let i = -12; i <= 12; i++) {
+        const t = i / 12 * D * 1.05, h = g.column(p.pos.x + fx * t, p.pos.z + fz * t, {}).h;
+        if (h < SEA + 0.5) cost += 4;
+        if (prev !== null) cost += Math.max(0, Math.abs(h - prev) - 2) * 0.8;
+        prev = h;
+      }
+      if (cost < bs) { bs = cost; best = yaw; }
+    }
+    return best;
   },
   _spawnSoldier(team, i) {
     const pattern = ['assault', 'medic', 'assault', 'support', 'engineer', 'recon', 'assault', 'medic', 'support', 'recon', 'engineer', 'assault'];
@@ -24432,6 +24974,7 @@ const BuildBattle = {
     this._restarting = false;
     if (!ok) { this.active = false; return false; }
     this.phase = 'build'; this.timeLeft = this.cfg.buildTime; this.budget = this.cfg.budget; this.spent = 0;
+    UI.hint.textContent = 'Build phase: fortify your half of the field\nRight mouse builds · the last slots are prefabs\nN starts the battle early'; UI.hint.style.opacity = 1; Game.hintT = 20; // first time players need to know what to do
     const b1 = Battle.bases[1], b2 = Battle.bases[2];
     this.mid = V3((b1.x + b2.x) / 2, (b1.y + b2.y) / 2, (b1.z + b2.z) / 2);
     const nx = b2.x - b1.x, nz = b2.z - b1.z, l = Math.hypot(nx, nz) || 1;
@@ -24808,6 +25351,7 @@ const HordeMode = {
     if (this.active) this.stop(true);
     if (window.Battle && Battle.active) Battle.stop(true);
     this.cfg = Object.assign({ allies: 4, lives: 3, buildTime: +(QS.get('buildtime') || 30), firstWait: +(QS.get('buildtime') || 20) }, o);
+    UI.hint.textContent = 'Horde: hold the camp through the night waves\nBuild walls between waves · right mouse places\nN calls the next wave · B quartermaster'; UI.hint.style.opacity = 1; Game.hintT = 20; // instead of the survival tips
     this.active = true; this.state = 'build'; this.wave = 0; this.score = 0; this.kills = 0; this.lives = this.cfg.lives; this.timer = this.cfg.firstWait;
     this.center = Game.safeStand(Math.floor(p.pos.x), Math.floor(p.pos.z));
     this.era = Weapons.currentEra();
@@ -25102,7 +25646,7 @@ const UI = {
     const m = p.mining ? clamp(p.mining.progress, 0, 1) : 0;
     this._sty(this.progress, 'opacity', m > 0.02 ? '1' : '0');
     if (m > 0.02) this._sty(this.progress, 'background', `conic-gradient(rgba(243,223,176,.95) ${(m * 360).toFixed(0)}deg, rgba(255,255,255,.16) 0deg)`);
-    const bm = window.Battle && Battle.active ? (Battle.match === 'tdm' ? 'Team deathmatch' : Battle.match === 'conquest' ? 'Conquest' : null) : null; // BX: battles name their match
+    const bm = window.HordeMode && HordeMode.active ? 'Horde' : window.BuildBattle && BuildBattle.active ? 'Build and Battle' : window.Battle && Battle.active ? (Battle.match === 'tdm' ? 'Team deathmatch' : Battle.match === 'conquest' ? 'Conquest' : null) : null; // BX: modes name themselves
     this._txt(this.modeTag, (bm || (p.mode === 'creative' ? (p.flying ? 'Creative · flying' : 'Creative') : 'Survival')) + ' · day ' + game.day + ' · ' + String(Math.floor(game.time)).padStart(2, '0') + ':' + String(Math.floor((game.time % 1) * 60)).padStart(2, '0'));
     const bio = game.biome;
     if (bio !== this.lastBiome && bio >= 0) { this.biomePending = (this.biomePending || 0) + dt; if (this.biomePending > 2.5) { this.lastBiome = bio; this.biomePending = 0; this.biomeEl.textContent = BIOME_NAMES[bio]; this.biomeT = 3.4; } } else this.biomePending = 0;
@@ -27589,7 +28133,15 @@ const Lobby = {
   mk(tag, cls, parent, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; if (parent) parent.appendChild(e); return e; },
   setMsg(t, bad) { this.msg = t; this.msgBad = !!bad; if (this.statusEl) { this.statusEl.textContent = t; this.statusEl.classList.toggle('bad', !!bad); } },
   render() { if (this.state === 'room') this.renderRoom(); else this.renderMenu(); },
-  renderRoomSoon() { const now = performance.now(); if (now - this.rosterT < 120) { clearTimeout(this._rt); this._rt = setTimeout(() => this.renderRoom(), 130); return; } this.rosterT = now; this.renderRoom(); },
+  // the host repeats the roster every second: rebuild the room only when something visible changed, otherwise just
+  // refresh the pings in place (a rebuild every second swallowed clicks on Ready and Start that spanned it)
+  _roomSig() { return [NET.phase, NET.code, NET.isHost, NET.team, NET.ready, NetSync.cheatsAllowed, (NET.room || {}).name, ...[...NET.peers.values()].map((p) => p.id + '|' + p.name + '|' + p.team + '|' + p.ready + '|' + p.joinOrder)].join(','); },
+  renderRoomSoon() {
+    if (this.state === 'room' && this.box && this._sig === this._roomSig()) {
+      for (const n of this.box.querySelectorAll('.bxl-pl .meta[data-id]')) { const p = NET.peers.get(+n.dataset.id) || NET.peers.get(n.dataset.id); if (p) n.textContent = (p.ping | 0) + ' ms'; }
+      return;
+    }
+    const now = performance.now(); if (now - this.rosterT < 120) { clearTimeout(this._rt); this._rt = setTimeout(() => this.renderRoom(), 130); return; } this.rosterT = now; this.renderRoom(); },
   areaOptions() { try { const a = areaTable(1234); const out = []; for (const q of a) out.push([q.id, q.name]); return out; } catch (e) { return [['heartlands', 'The Heartlands']]; } },
   matchOptions() {
     const B = window.Battle; let l = B && (B.modes || B.matches);
@@ -27678,6 +28230,7 @@ const Lobby = {
   // ---------------------------------------------------------------- inside a room
   renderRoom() {
     if (this.state !== 'room') return;
+    this._sig = this._roomSig();
     const box = this.box, mk = this.mk; box.textContent = '';
     const room = NET.room || {}, host = NET.isHost;
     const top = mk('div', 'row', box);
@@ -27701,7 +28254,7 @@ const Lobby = {
       const d = mk('div', 'bxl-pl', c); mk('span', 'dot' + (p.ready ? ' ready' : ''), d);
       mk('span', 'nm', d, p.name + (p.id === NET.myId ? '  (you)' : '') + (p.id === NET.hostId ? '  · host' : ''));
       const tg = mk('span', 'bxl-tag', d, p.team && BX.teams[p.team] ? BX.teams[p.team].name : 'No team'); if (BX.teams[p.team]) { tg.style.color = BX.teams[p.team].color; tg.style.borderColor = BX.teams[p.team].color; }
-      mk('span', 'meta', d, p.id === NET.myId ? '' : (p.ping | 0) + ' ms');
+      const me = mk('span', 'meta', d, p.id === NET.myId ? '' : (p.ping | 0) + ' ms'); if (p.id !== NET.myId) me.dataset.id = p.id;
     }
     if (host) {
       const sb = mk('button', 'go', R, 'Start the match'); sb.style.width = '100%'; sb.style.padding = '13px';
