@@ -58,7 +58,7 @@ const UI = {
     if (!p) return;
     // BX: seated in a vehicle the vehicle HUD takes the bottom of the screen: no hotbar, item name or hearts under it
     const seated = !!(window.VEH && VEH.seated);
-    this._sty(this.hotbar, 'visibility', seated ? 'hidden' : 'visible'); this._sty(this.nameTag, 'visibility', seated ? 'hidden' : 'visible');
+    this._sty(this.hotbar, 'opacity', seated ? '0' : '1'); // opacity: the slot icons set their own visibility this._sty(this.nameTag, 'visibility', seated ? 'hidden' : 'visible');
     for (let i = 0; i < 9; i++) { this._paint(this.hotSlots[i], p.inventory.slots[i]); this.hotSlots[i].classList.toggle('sel', i === p.selected); }
     const heldKey = p.held ? p.held.k : '';
     if (p.selected !== this.lastSel || heldKey !== this.lastHeld) { this.lastSel = p.selected; this.lastHeld = heldKey; this.nameTag.textContent = heldKey ? ITEMS[heldKey].name : ''; this.nameT = 2.2; }
