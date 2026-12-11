@@ -79,7 +79,33 @@ const Areas = {
   list() { const g = Game.world && Game.world.gen; return g && g.areaDefs ? g.areaDefs() : []; },
   def(id) { return this.list().find((a) => a.id === id) || null; },
   blurb(id) { return AREA_BLURBS[id] || { era: '', blurb: '' }; },
-  spawnFor(gen, id) { return gen && gen.areaSpawnSearch ? gen.areaSpawnSearch(id) : null; },
+  spawnFor(gen, id) {
+    // battles in the big cities start at one of their authored battle sites
+    const m = Game.session && Game.session.match;
+    if ((m === 'conquest' || m === 'tdm') && gen && gen.areaBattleSites) {
+      const S = gen.areaBattleSites(id);
+      if (S.length) { const k = Game.session.site !== undefined ? Game.session.site % S.length : (gen.seed >>> 3) % S.length; return [Math.round(S[k].c[0]), Math.round(S[k].c[1])]; }
+    }
+    return gen && gen.areaSpawnSearch ? gen.areaSpawnSearch(id) : null;
+  },
+  battleSites(id) { const g = Game.world && Game.world.gen; return g && g.areaBattleSites ? g.areaBattleSites(id || this._cur) : []; },
+  // the authored battle layout nearest to pos (within 90 m of a site's centre), or null for the generic one:
+  // { name, centre: V3, yaw, bases: [V3, V3] (y from the ground search unless set), points: [{ name, x, z, pos|null }] }
+  battleLayout(pos, match) {
+    const g = Game.world && Game.world.gen;
+    if (!g || !g.areaBattleSites || this.isMoon) return null;
+    const id = this.at(pos.x, pos.z).id;
+    let best = null, bd = 90;
+    for (const s of g.areaBattleSites(id)) { const d = Math.hypot(s.c[0] - pos.x, s.c[1] - pos.z); if (d < bd) { bd = d; best = s; } }
+    if (!best) return null;
+    const b1 = best.bases[0], b2 = best.bases[1];
+    const fx = b2[0] - b1[0], fz = b2[2] - b1[2];
+    return {
+      name: best.name, centre: V3(best.c[0], pos.y, best.c[1]), yaw: Math.atan2(-fx, -fz),
+      bases: [b1, b2].map((b) => ({ x: b[0] + 0.5, z: b[2] + 0.5, y: b[1] })),
+      points: best.pts.map((q) => ({ name: q.name, x: q.x + 0.5, z: q.z + 0.5, pos: q.y !== null ? V3(q.x + 0.5, q.y, q.z + 0.5) : null })),
+    };
+  },
   onEnter(fn) { this._enter.push(fn); },
 
   // ---------------------------------------------------------------- travel

@@ -259,6 +259,17 @@ Object.assign(WorldGen.prototype, {
 // ---------------------------------------------------------------- BX: area queries usable from the main thread through Game.world.gen
 Object.assign(WorldGen.prototype, {
   areaDefs() { return AREAS; },
+  // battle sites in world coordinates: [{ name, c: [x, z], bases: [[x, y|null, z]...], pts: [{ name, x, y|null, z }] }]
+  areaBattleSites(id) {
+    const a = AREA[id], L = AREA_BATTLE[id];
+    if (!a || !L || a.world) return [];
+    buildAreas(this.seed);
+    const Y = AREA_STREET_Y[id] || null;
+    const w = (u, v) => areaToWorld(a, u, v);
+    return L.map((s) => ({ name: s.name, c: w(s.c[0], s.c[1]),
+      bases: s.bases.map((b) => { const p = w(b[0], b[1]); return [p[0], b[2] !== undefined ? Y + b[2] : null, p[1]]; }),
+      pts: s.pts.map((q) => { const p = w(q[1], q[2]); return { name: q[0], x: p[0], y: q[3] !== undefined ? Y + q[3] : null, z: p[1] }; }) }));
+  },
   // the world point a new arrival in an area should face, or null
   areaLookPoint(id) { const a = AREA[id], l = AREA_LOOK[id]; if (!a || !l || a.world) return null; buildAreas(this.seed); return areaToWorld(a, l[0], l[1]); },
   // which area a point belongs to: { id, name, era, w (0..1 strength), def }

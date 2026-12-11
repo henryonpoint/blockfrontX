@@ -15,7 +15,7 @@ const IC_CASTLE = { u: -610, v: 400, top: SEA + 52 };
 const IC_STATION = { u0: -150, u1: -90, v0: -480, v1: -400 };
 const IC_YARD = { u0: -200, u1: -40, v0: -660, v1: -484 };
 const IC_PARK = { u0: -640, u1: -440, v0: -540, v1: -300 };
-const IC_FLAK = { u: -540, v: -420, half: 20, top: IC_H + 42 };
+const IC_FLAK = { u: -540, v: -420, half: 20, top: IC_H + 40 };
 const IC_BRIDGES_V = [-448, -320, -40, 128, 256, 512];
 function icBluffU(gen, v) { return 150 + gen.sD.n2(v / 70, 9.1) * 8; }
 function icTrenchU(gen, v) { const z = ((v % 28) + 28) % 28; return icBluffU(gen, v) - 27 + (z < 14 ? z - 7 : 21 - z) * 0.6; }
@@ -223,6 +223,18 @@ Object.assign(WorldGen.prototype, {
     // hedgerow oaks at some field corners
     const L = { u: 0, v: 0 };
     areaLocal(a, x0 + 8, z0 + 8, L);
+    // the park's trees, many of them stripped by the fighting
+    const T = IC_PARK;
+    if (L.u > T.u0 - 20 && L.u < T.u1 + 20 && L.v > T.v0 - 20 && L.v < T.v1 + 20) {
+      for (let gu = Math.floor((L.u - 24) / 9); gu <= Math.floor((L.u + 24) / 9); gu++) for (let gv = Math.floor((L.v - 24) / 9); gv <= Math.floor((L.v + 24) / 9); gv++) {
+        const pu = gu * 9 + Math.floor(rand01(gu, gv, 86, this.seed) * 6), pv = gv * 9 + Math.floor(rand01(gu, gv, 87, this.seed) * 6);
+        if (pu < T.u0 + 3 || pu > T.u1 - 3 || pv < T.v0 + 3 || pv > T.v1 - 3 || rand01(gu, gv, 88, this.seed) > 0.55) continue;
+        if (Math.max(Math.abs(pu - IC_FLAK.u), Math.abs(pv - IC_FLAK.v)) < IC_FLAK.half + 12) continue;
+        if (Math.abs(pv - IC_FLAK.v - Math.sin(pu / 23) * 9) < 4 || Math.abs(pu - IC_FLAK.u - Math.sin(pv / 29) * 11) < 4) continue;
+        const [x, z] = areaToWorld(a, pu, pv), k = rand01(gu, gv, 89, this.seed);
+        this._growAt(blocks, x0, z0, x, IC_H, z, k < 0.3 ? 'fallen' : k < 0.75 ? 'oak' : 'birch', ihash(gu, gv, 90, this.seed));
+      }
+    }
     if (L.u > IC_CITY.u1 - 20 && L.u < 110 && Math.abs(L.v) < 700) {
       const iu0 = Math.floor((L.u + 400 - 30) / 54), iv0 = Math.floor((L.v + 600 - 30) / 42);
       for (let iu = iu0; iu <= iu0 + 2; iu++) for (let iv = iv0; iv <= iv0 + 2; iv++) {
