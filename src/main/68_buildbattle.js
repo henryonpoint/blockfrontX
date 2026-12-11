@@ -81,6 +81,8 @@ const BuildBattle = {
     Battle._nextRound = function () { if (BuildBattle.active) return BuildBattle._nextRound(); return next0.call(this); };
     const stop0 = Battle.stop;
     Battle.stop = function (silent) { const r = stop0.call(this, silent); if (BuildBattle.active && !BuildBattle._restarting) BuildBattle._off(); return r; };
+    // a right click is remembered until the next frame, so a quick click on a slow frame still places the prefab
+    addEventListener('mousedown', (e) => { if (e.button === 2 && Game.state === 'playing') this._rLatch = true; });
     addEventListener('keydown', (e) => { if (e.code === 'KeyN' && this.phase === 'build' && Game.state === 'playing' && !e.repeat) this.skip(); });
     this._css();
   },
@@ -256,7 +258,9 @@ const BuildBattle = {
     const BB = ctx.B;
     this._placeCd = Math.max(0, (this._placeCd || 0) - dt);
     const a = this._aim();
-    if (a && p.mouse && p.mouse.right && this._placeCd <= 0) {
+    const want = !!(p.mouse && p.mouse.right) || this._rLatch;
+    this._rLatch = false;
+    if (a && want && this._placeCd <= 0) {
       this._placeCd = 0.45;
       if (!a.own) this._warn(BB === this ? 'Build on your own half' : 'Build near the camp');
       else if (BB.spent + a.cost > BB.budget) this._warn('Not enough budget for a ' + BB_PREFABS[a.prefab].name.toLowerCase());
