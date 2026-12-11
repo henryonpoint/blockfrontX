@@ -8,7 +8,7 @@ export default async ({ page, url, ready, run, shot, check, logs }) => {
   await sleep(3000);
   if (part === 'views') {
     // the airfield apron is flat and open, so every vehicle can be dropped there
-    await run(`const R = Gateways.info().runway, p = G.player; p.pos.set(R.from[0] + 14, R.from[1] + 1, (R.from[2] + R.to[2]) / 2); p.flying = false; p.yaw = p.camYaw = Math.PI / 2; return 1`);
+    await run(`const R = Gateways.info().runway, p = G.player; p.pos.set(R.from[0], R.from[1] + 1, R.from[2] + 12); p.flying = false; p.yaw = p.camYaw = Math.PI; p.pitch = p.camPitch = 0; return 1`);
     await sleep(25000);
     for (const t of (process.env.TYPES || 'jet,bomber,biplane,heli,attackheli,tank,mbt').split(',')) {
       console.log(t, await run(`if (VEH.seated) VEH.exit(true); const r = VEH.spawnNear('${t}', { enter: true }); VEH.camMode = 'cockpit'; return r.msg + ' seated ' + !!VEH.seated`));
