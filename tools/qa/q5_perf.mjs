@@ -3,7 +3,7 @@
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export default async ({ page, url, ready, run, shot, check, logs }) => {
   const preset = process.env.PRESET || 'high', area = process.env.AREA || 'harbor', match = process.env.MATCH || 'conquest';
-  await page.goto(url(`test=1&preset=${preset}&play=survival&seed=qa77&area=${area}&match=${match}`)); await ready();
+  await page.goto(url(`test=1&preset=${preset}&play=survival&seed=qa77&area=${area}&match=${match}`).replace('frontlines.html', process.env.FILE || 'frontlines.html')); await ready();
   await page.waitForFunction(() => window.__ashlar.Game.state === 'playing' && window.__ashlar.Game.world.missing < 10, null, { timeout: 300000 });
   await sleep(4000);
   // wrap the frame pieces with timers
