@@ -11,7 +11,7 @@ function vCarBody(vb, st, P, glass, gtint = [0.42, 0.47, 0.5]) {
     vb.glassRings(rings, gtint, 0.28, [false, false], true);
     // window frames: a pillar at each station and a roof spine strip, so the glass reads as a cabin
     for (const r of rings) vb.tube([r[0], r[2], r[5], r[8], r[10]], 0.018, 4, { color: [0.05, 0.05, 0.05], rough: 0.5, detail: true });
-    vb.tube(rings.map((r) => r[5]), 0.03, 5, P);
+    if (rings.length > 3) vb.tube(rings.slice(1, -1).map((r) => r[5]), 0.03, 5, P);   // roof spine over the roof only, never down the windscreen
   }
 }
 function vCarLights(vb, H, zf, zr, xw, y = 0.5) {
@@ -22,8 +22,9 @@ function vCarLights(vb, H, zf, zr, xw, y = 0.5) {
 }
 function vCarInterior(vb, H, z, wheelX = -0.38, gauges = true) {
   vb.box([0, H + 0.62, z - 0.55], [0.75, 0.07, 0.14], { kind: VK.interior });
-  vb.lathe([[0.16, 0], [0.175, 0.025]], 14, { color: [0.08, 0.08, 0.08], rough: 0.6 }, [wheelX, H + 0.72, z - 0.38], [0.55, 0, 0]);
-  if (gauges) { vb.gauge([wheelX - 0.07, H + 0.7, z - 0.45], [0, 0.35, 1], [0, 1, 0], 0.045, 0, 'speed', 260); vb.gauge([wheelX + 0.07, H + 0.7, z - 0.45], [0, 0.35, 1], [0, 1, 0], 0.04, 3, 'rpm', 1); }
+  // the wheel and dials sit low, at the bottom edge of the driver's view, so the road ahead stays clear
+  vb.lathe([[0.16, 0], [0.175, 0.025]], 14, { color: [0.08, 0.08, 0.08], rough: 0.6 }, [wheelX, H + 0.56, z - 0.3], [0.9, 0, 0]);
+  if (gauges) { vb.gauge([wheelX - 0.07, H + 0.6, z - 0.5], [0, 0.6, 1], [0, 1, 0], 0.045, 0, 'speed', 260); vb.gauge([wheelX + 0.07, H + 0.6, z - 0.5], [0, 0.6, 1], [0, 1, 0], 0.04, 3, 'rpm', 1); }
   for (const s of [-1, 1]) vb.bbox([s * 0.38, H + 0.45, z + 0.05], [0.24, 0.06, 0.25], 0.04, { layer: LAYER.leather, color: [0.14, 0.13, 0.12], kind: VK.plain });
 }
 
@@ -32,7 +33,7 @@ VModels.sportscar = () => {
   const vb = new VB(), P = { kind: VK.paint, py: -1 };
   const H = 0.3;
   vCarBody(vb, [[-2.25, 0.5, 0.12, 0.12, H + 0.32, 2.6], [-2.05, 0.86, 0.22, 0.2, H + 0.34, 3], [-1.0, 0.92, 0.3, 0.22, H + 0.36, 3.4], [0.4, 0.95, 0.32, 0.22, H + 0.36, 3.4], [1.5, 0.96, 0.34, 0.22, H + 0.38, 3.4], [2.15, 0.88, 0.3, 0.2, H + 0.4, 3], [2.3, 0.7, 0.22, 0.14, H + 0.42, 2.6]], P,
-    [[-0.75, 0.82, H + 0.66, H + 0.7], [-0.25, 0.78, H + 0.66, H + 1.06], [0.55, 0.74, H + 0.68, H + 1.1], [1.25, 0.72, H + 0.7, H + 0.86], [1.7, 0.7, H + 0.72, H + 0.74]]);
+    [[-0.85, 0.84, H + 0.66, H + 0.69], [-0.2, 0.8, H + 0.66, H + 1.02], [0.5, 0.76, H + 0.67, H + 1.04], [1.3, 0.72, H + 0.69, H + 0.8], [1.8, 0.7, H + 0.71, H + 0.73]]);
   vCarLights(vb, H, -2.2, 2.31, 0.62, 0.38);
   vb.box([0, H + 0.2, -2.26], [0.55, 0.07, 0.02], { color: [0.04, 0.04, 0.04], rough: 0.6 });            // intake
   vb.box([0, H + 0.72, 2.18], [0.8, 0.02, 0.12], P);                                                       // rear wing
@@ -274,7 +275,7 @@ VPhys.hover = {
 
 // ---------------------------------------------------------------- definitions
 VEH.define('sportscar', { name: 'Vela sports coupe', blurb: 'very fast, grippy', model: VModels.sportscar, phys: 'wheeled', mass: 1350, health: 300, susp: 0.16, power: 15000, vmax: 52, steer: 0.55, drag: 0.55, antiRoll: 3.2, grip: 1.6, ram: 1, ramSpeed: 4, sound: 'piston', idleHz: 38, topHz: 170, exhaust: [0.35, 0.48, 2.42], engine: [0, 0.8, 1.6], lampPos: [0, 0.8, -2.3], paint: [[0.75, 0.08, 0.06], [0.75, 0.08, 0.06], [0.75, 0.08, 0.06]], wear: 0.05, dirt: 0.08, clearance: 0.3, gears: 6, closed: true,
-  seats: [{ role: 'driver', eye: [-0.38, 1.12, 0.25] }, { role: 'passenger', eye: [0.38, 1.12, 0.25] }], cam: { dist: 6.5, height: 1.8 } });
+  seats: [{ role: 'driver', eye: [-0.38, 1.02, 0.3] }, { role: 'passenger', eye: [0.38, 1.02, 0.3] }], cam: { dist: 6.5, height: 1.8 } });
 VEH.define('pickup', { name: 'Rook pickup', blurb: 'tough, rides two in the bed', model: VModels.pickup, phys: 'wheeled', mass: 2100, health: 480, susp: 0.27, power: 11000, vmax: 34, steer: 0.58, drag: 0.85, antiRoll: 2.4, grip: 1.3, ram: 2, ramSpeed: 3, sound: 'piston', idleHz: 24, topHz: 100, exhaust: [0.6, 0.45, 2.55], engine: [0, 1.1, -1.8], lampPos: [0, 1.0, -2.55], paint: [[0.2, 0.32, 0.45], [0.2, 0.32, 0.45], [0.2, 0.32, 0.45]], wear: 0.2, dirt: 0.3, clearance: 0.55, gears: 5, closed: true,
   seats: [{ role: 'driver', eye: [-0.38, 1.66, -0.25] }, { role: 'passenger', eye: [0.38, 1.66, -0.25] }, { role: 'bed', eye: [-0.5, 2.2, 1.3], figure: [-0.5, 1.15, 1.3], figureYaw: -Math.PI / 2 }, { role: 'bed', eye: [0.5, 2.2, 1.3], figure: [0.5, 1.15, 1.3], figureYaw: Math.PI / 2 }],
   cam: { dist: 7, height: 2.2 } });

@@ -334,7 +334,7 @@ Object.assign(VEH, {
     if (!this.hintEl) {
       const ui = document.getElementById('ui'); if (!ui) return;
       const st = document.createElement('style');
-      st.textContent = `#veh-hints{position:absolute;right:18px;bottom:110px;pointer-events:none;font:13px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#f1efe8;background:rgba(14,16,18,.5);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:10px 14px;transition:opacity .6s;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+      st.textContent = `#veh-hints{position:absolute;right:18px;bottom:110px;pointer-events:none;font:13px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#f1efe8;background:rgba(14,16,18,.42);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:10px 14px;transition:opacity .6s;text-shadow:0 1px 2px rgba(0,0,0,.6)}
 #veh-hints div{display:flex;gap:12px;justify-content:space-between}#veh-hints b{font-weight:600;min-width:84px}#veh-hints span{opacity:.82}#veh-hints.off{opacity:0}`;
       document.head.appendChild(st);
       this.hintEl = document.createElement('div'); this.hintEl.id = 'veh-hints'; this.hintEl.className = 'off'; ui.appendChild(this.hintEl);
@@ -343,7 +343,7 @@ Object.assign(VEH, {
     el.textContent = '';
     for (const [k, t] of this.hintsFor(v, seat)) { const row = document.createElement('div'); const b = document.createElement('b'); b.textContent = k; const s = document.createElement('span'); s.textContent = t; row.append(b, s); el.appendChild(row); }
     el.classList.remove('off');
-    this.hintT = force ? 1e9 : 9;
+    this.hintT = force ? 1e9 : 6;   // short, so it never sits over the view for long
   },
   _hintsTick(dt) {
     if (!this.hintEl) return;

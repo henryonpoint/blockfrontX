@@ -117,7 +117,7 @@ VPhys.wheeled = {
     }
     v.onGround = contacts > 0;
     if (contacts) { st.groundY = gy; st.groundAge = 0; } else st.groundAge = (st.groundAge || 0) + h;
-    if (rise > 0.03 && up.y > 0.75 && !v.dead) { v.pos.y += Math.min(rise, clamp(Math.abs(speedF) * 1.1, d.climbRate || 2.2, 6) * h); if (v.vel.y < 0) v.vel.y *= 0.5; }
+    if (rise > 0.03 && up.y > 0.75 && !v.dead) { v.pos.y += Math.min(rise, clamp(Math.abs(speedF) * 1.1, d.climbRate || 2.2, 4.5) * h); if (v.vel.y < 0) v.vel.y *= 0.5; }
     const yawRate = v.angVel.dot(up);
     if (tracked) {
       st.trackL = (st.trackL || 0) + (nL ? sL / nL : 0) * h;

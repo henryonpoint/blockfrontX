@@ -650,7 +650,10 @@ const VEH = {
       const tough = blockTough(id);
       let depth = 0, step = false;
       n.set(0, 1, 0);
-      if (canStep && lp[1] < stepLocalY && by + topY - gY <= stepH && by + topY - gY > 0.05 && ((wp.x - cxw) * hvx + (wp.z - czw) * hvz > 0 || hsp < 0.5) && !solidAt(world, wp.x, by + topY + 0.5, wp.z) && !solidAt(world, wp.x, by + topY + 1.5, wp.z) && !(tough <= Math.min(ram, 2))) { depth = topY - fy; step = true; }
+      // the top of the whole column within step reach (a staircase or a two block wall), not just this block
+      let colTop = by + topY;
+      if (canStep && lp[1] < stepLocalY) for (let yy = by + 1; yy - gY < stepH + 0.05 && solidAt(world, wp.x, yy + 0.5, wp.z); yy++) colTop = yy + 1;
+      if (canStep && lp[1] < stepLocalY && colTop - gY <= stepH && colTop - gY > -stepH - 0.5 && (colTop - gY <= 0.6 || (wp.x - cxw) * hvx + (wp.z - czw) * hvz > 0 || hsp < 0.5) && !solidAt(world, wp.x, colTop + 0.5, wp.z) && !solidAt(world, wp.x, colTop + 1.5, wp.z) && !(tough <= Math.min(ram, 2))) { depth = colTop - wp.y; step = true; }
       else {
         // push out along the shallowest open face, preferring the one the probe came through
         let bestS = 1e9;
@@ -689,10 +692,11 @@ const VEH = {
     // climbing a block: lift the whole hull kinematically (no point impulses and no leftover upward speed, so it
     // neither flips nor hops), faster when driving faster, then the suspension takes the weight again
     if (stepN) {
-      const rate = clamp(hsp * 1.1, def.climbRate || 2.2, 6);
+      const rate = clamp(hsp * 1.1, def.climbRate || 2.2, 4.5);
       v.pos.y += Math.min(stepRise + 0.02, rate * dt);
       if (v.vel.y < 0) v.vel.y = 0;
       v.onGround = true;
+      v.state.groundAge = 0;   // resting on the step: keep climbing even while the wheels are briefly off the ground
     }
     return contacts;
   },
