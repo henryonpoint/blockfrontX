@@ -427,7 +427,9 @@ const Sky = {
         const y = 1 - 2 * (i + 0.5) / N, r = Math.sqrt(1 - y * y), ph = i * 2.39996323;
         const d = [Math.cos(ph) * r, y, Math.sin(ph) * r];
         const eL = Math.pow(Math.max(0, d[0] * ed.x + d[1] * ed.y + d[2] * ed.z), 24) * 0.9;
-        const L = y > 0 ? [0.0004 + earthC[0] * eL, 0.0005 + earthC[1] * eL, 0.0008 + earthC[2] * eL] : ground;
+        // sunlit regolith all around bounces light in low from the horizon: shadows stay dark but readable
+        const hb = y > 0 ? Math.pow(1 - y, 3) * 0.55 : 0;
+        const L = y > 0 ? [0.0004 + earthC[0] * eL + ground[0] * hb, 0.0005 + earthC[1] * eL + ground[1] * hb, 0.0008 + earthC[2] * eL + ground[2] * hb] : ground;
         const Y = [0.282095, 0.488603 * d[1], 0.488603 * d[2], 0.488603 * d[0], 1.092548 * d[0] * d[1], 1.092548 * d[1] * d[2], 0.315392 * (3 * d[2] * d[2] - 1), 1.092548 * d[0] * d[2], 0.546274 * (d[0] * d[0] - d[1] * d[1])];
         for (let k = 0; k < 9; k++) for (let c = 0; c < 3; c++) coef[k][c] += L[c] * Y[k] * dW;
       }

@@ -47,10 +47,30 @@ const Battle = {
     const m = (Game.session && Game.session.match) || QS.get('match');
     if (m === 'conquest' || m === 'tdm') this.start(m);
   },
+  // the nearest open standing spot: sky above and room around it, so nobody spawns inside a building or against a wall
   ground(x, z) {
     const w = Game.world, bx = Math.floor(x), bz = Math.floor(z);
-    const s = Game.safeStand(bx, bz);
-    return s;
+    const solid = (X, Y, Z) => { const id = w.getId(X, Y, Z); return T_SOLID[id] || id === B.water; };
+    const open = (s) => {
+      const X = Math.floor(s.x), Y = Math.floor(s.y), Z = Math.floor(s.z);
+      if (!w.isLoaded(X, Z)) return false;
+      for (let k = 2; k < 18; k++) if (solid(X, Y + k, Z)) return false;
+      let free = 0;
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if ((dx || dz) && !solid(X + dx * 2, Y, Z + dz * 2) && !solid(X + dx * 2, Y + 1, Z + dz * 2)) free++;
+      return free >= 7;
+    };
+    for (let r = 0; r <= 18; r += 2) for (let dx = -r; dx <= r; dx += 2) for (let dz = -r; dz <= r; dz += 2) {
+      if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+      if (!w.isLoaded(bx + dx, bz + dz)) continue;
+      const X = bx + dx, Z = bz + dz;
+      for (let y = Math.min(WORLD_H - 4, w.gen.topSolid(X, Z) + 3); y > SEA; y--) {
+        const below = w.getId(X, y - 1, Z);
+        if (!T_SOLID[below]) continue;
+        if (T_KIND[below] !== KIND.leaves && !solid(X, y, Z) && !solid(X, y + 1, Z)) { const s = V3(X + 0.5, y, Z + 0.5); if (open(s)) return s; }
+        break;
+      }
+    }
+    return Game.safeStand(bx, bz);
   },
   start(match = 'conquest', o = {}) {
     if (this.active) this.stop(true);

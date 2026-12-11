@@ -107,7 +107,8 @@ const SoldierModels = {
       const arm = s > 0 ? I.armL : I.armR, fore = s > 0 ? I.foreL : I.foreR;
       box([s * 0.27, 1.28, 0], [0.074 * bulk, 0.15, 0.08 * bulk], ancient ? skin(arm) : cloth(P.coat, arm));
       if (ancient) box([s * 0.27, 1.37, 0], [0.08, 0.06, 0.085], cloth(P.coat, arm));
-      box([s * 0.27, 1.3, 0], [0.079 * bulk, 0.028, 0.085 * bulk], cloth(P.band, arm));
+      // wide armbands with a faint glow so the team reads at mid range and in shade
+      box([s * 0.27, 1.3, 0], [0.08 * bulk, 0.048, 0.086 * bulk], cloth(P.band, arm, { emissive: 0.07 }));
       box([s * 0.27, 0.99, 0], [0.068 * bulk, 0.15, 0.074 * bulk], ancient ? skin(fore) : cloth(P.coat, fore));
       if (ancient) box([s * 0.27, 0.97, 0], [0.072, 0.07, 0.078], Object.assign({}, M.bronze, { bone: fore }));
       box([s * 0.27, 0.8, 0.0], [0.055, 0.058, 0.06], modern ? leather(fore, [0.2, 0.19, 0.17]) : moon ? cloth([0.8, 0.8, 0.78], fore) : skin(fore));
@@ -128,12 +129,14 @@ const SoldierModels = {
       mb.tube([[0, 1.68, -0.01], [0, 1.69, -0.01]], [0.19, 0.19], 20, { layer: LAYER.iron, colorFn: chip, rough: 0.6, metal: 0.25, bone: I.head }, 0.92);
       for (const s of [1, -1]) box([s * 0.125, 1.56, 0.02], [0.004, 0.09, 0.01], leather(I.head, [0.3, 0.22, 0.14]));
       this.insignia(mb, team, [0, 1.73, 0.17], I.head, 0, 0.55);
+      mb.tube([[0, 1.705, -0.01], [0, 1.735, -0.01]], [0.18, 0.178], 20, cloth(P.band, I.head, { emissive: 0.05 })); // team band round the helmet
     } else if (modern) {
       mb.ellipsoid([0, 1.69, 0.0], [0.155, 0.12, 0.165], 18, 10, { layer: LAYER.leather, color: P.helmet, rough: 0.7, metal: 0, uvScale: 4, bone: I.head }, (d) => (d[1] < -0.1 ? 0.3 : 1));
       for (const s of [1, -1]) box([s * 0.15, 1.66, 0.0], [0.012, 0.018, 0.06], { layer: LAYER.iron, color: [0.2, 0.2, 0.2], rough: 0.5, metal: 0.6, uvScale: 3, bone: I.head });
       box([0, 1.73, 0.16], [0.03, 0.025, 0.02], { layer: LAYER.iron, color: [0.18, 0.18, 0.19], rough: 0.5, metal: 0.6, uvScale: 3, bone: I.head });
       box([0, 1.66, 0.13], [0.11, 0.025, 0.012], { color: [0.08, 0.1, 0.12], rough: 0.08, metal: 0.6, bone: I.head });
       box([0, 1.66, 0.0], [0.15, 0.01, 0.15], leather(I.head, [0.15, 0.15, 0.15]));
+      mb.tube([[0, 1.7, -0.005], [0, 1.73, -0.005]], [0.169, 0.167], 20, cloth(P.band, I.head, { emissive: 0.05 })); // team band round the helmet
     } else if (ancient) {
       // bronze helmet with cheek guards and a crest in the team colour
       mb.ellipsoid([0, 1.67, 0.0], [0.15, 0.14, 0.16], 18, 10, Object.assign({}, M.bronze, { bone: I.head }), (d) => (d[1] < -0.2 ? 0.5 : 1));
@@ -144,6 +147,7 @@ const SoldierModels = {
       mb.ellipsoid([0, 1.62, 0.035], [0.155, 0.12, 0.165], 20, 14, { color: [0.6, 0.45, 0.2], rough: 0.04, metal: 1, bone: I.head });
       box([0, 1.43, 0], [0.13, 0.03, 0.13], { layer: LAYER.hull_panel, color: [0.3, 0.32, 0.35], rough: 0.4, metal: 0.4, uvScale: 3, bone: I.head });
       box([0.12, 1.75, 0], [0.012, 0.04, 0.012], GK.glow(P.band, 7));
+      mb.tube([[0, 1.6, -0.005], [0, 1.64, -0.005]], [0.198, 0.198], 22, cloth(P.band, I.head, { emissive: 0.08 })); // white suits: the team colour rings the helmet
     }
     // the weapon rides on its own bone
     const d = WEAPONS[weaponKey];

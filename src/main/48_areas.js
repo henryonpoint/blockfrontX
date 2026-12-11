@@ -206,10 +206,17 @@ const Areas = {
       U.uFogDensity.value = 0; this._fogMul = 1; U.uHaze.value = 0; U.uCloudCover.value = 0;
       const v = Pipeline.volPass.u;
       v.uVolDensity.value = 0; v.uForestHaze.value = 0; v.uGlow.value = 0; v.uCaveHaze.value = 0;
-      // the meter sees mostly black sky: hold the exposure down so the regolith is not blown out, and keep bloom
-      // small so the bright ground does not wash a glow over the black sky
-      G.tint.set(1, 1, 1.01); G.sat = 0.92; G.contrast = 1.12; G.bloom = 0.01;
-      G.expComp = 0.42; G.lift.set(0, 0, 0);
+      // a camera on the Moon is set like one in full sun on Earth ("sunny sixteen"): the meter, which sees mostly black
+      // sky, may only fine tune around the Heartlands daylight exposure, so the regolith reads bright grey and is never
+      // blown out or sunk into darkness. At night (earthshine) the range opens so the ground stays dimly readable.
+      // Keep bloom small so the bright ground does not wash a glow over the black sky.
+      G.tint.set(1, 1, 1.01); G.sat = 0.92; G.contrast = 1.1; G.bloom = 0.01;
+      G.expComp = 1; G.lift.set(0, 0, 0);
+      const n = U.uNight.value, a = Pipeline.adaptPass.u;
+      a.uMinExp.value = 0.62; a.uMaxExp.value = lerp(0.95, 7, n);
+      this._moonExp = true;
+    } else if (this._moonExp) {
+      const a = Pipeline.adaptPass.u; a.uMinExp.value = 0.05; a.uMaxExp.value = 12.5; this._moonExp = false;
     }
   },
 
