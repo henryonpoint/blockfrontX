@@ -49,6 +49,9 @@ const UI = {
   },
   toast(text, dur = 2.6) { this.toastEl.textContent = text; this.toastEl.classList.add('show'); this.toastT = dur; },
 
+  // BX: per frame HUD writes skip unchanged values (no style recalculation or layout for nothing)
+  _sty(n, k, v) { const c = n._bxs || (n._bxs = {}); if (c[k] !== v) { c[k] = v; n.style[k] = v; } },
+  _txt(n, v) { if (n._bxt !== v) { n._bxt = v; n.textContent = v; } },
   updateHUD(dt, game) {
     const p = game.player;
     this.toastT -= dt; if (this.toastT <= 0) this.toastEl.classList.remove('show');
@@ -56,23 +59,23 @@ const UI = {
     for (let i = 0; i < 9; i++) { this._paint(this.hotSlots[i], p.inventory.slots[i]); this.hotSlots[i].classList.toggle('sel', i === p.selected); }
     const heldKey = p.held ? p.held.k : '';
     if (p.selected !== this.lastSel || heldKey !== this.lastHeld) { this.lastSel = p.selected; this.lastHeld = heldKey; this.nameTag.textContent = heldKey ? ITEMS[heldKey].name : ''; this.nameT = 2.2; }
-    this.nameT -= dt; this.nameTag.style.opacity = this.nameT > 0 ? Math.min(1, this.nameT * 2) : 0;
+    this.nameT -= dt; this._sty(this.nameTag, 'opacity', this.nameT > 0 ? Math.min(1, this.nameT * 2).toFixed(2) : '0');
     const survival = p.mode === 'survival';
-    this.healthRow.parentElement.style.visibility = survival ? 'visible' : 'hidden';
+    this._sty(this.healthRow.parentElement, 'visibility', survival ? 'visible' : 'hidden');
     const fill = (row, v) => { for (let i = 0; i < 10; i++) { const f = clamp(v / 2 - i, 0, 1); const n = row.children[i].firstChild; const w = f >= 0.75 ? '100%' : f >= 0.25 ? '50%' : '0%'; if (n._w !== w) { n._w = w; n.style.width = w; } } };
     fill(this.healthRow, p.health); fill(this.hungerRow, p.hunger);
     this.healthRow.classList.toggle('low', p.health <= 6);
-    this.airRow.style.visibility = survival && p.air < 9.9 ? 'visible' : 'hidden';
+    this._sty(this.airRow, 'visibility', survival && p.air < 9.9 ? 'visible' : 'hidden');
     fill(this.airRow, p.air * 2);
-    this.vignette.style.opacity = Math.max(p.hurtT * 1.15, p.health <= 5 && survival ? 0.28 + Math.sin(performance.now() / 260) * 0.08 : 0);
+    this._sty(this.vignette, 'opacity', Math.max(p.hurtT * 1.15, p.health <= 5 && survival ? 0.28 + Math.sin(performance.now() / 260) * 0.08 : 0).toFixed(2));
     const m = p.mining ? clamp(p.mining.progress, 0, 1) : 0;
-    this.progress.style.opacity = m > 0.02 ? 1 : 0;
-    this.progress.style.background = `conic-gradient(rgba(243,223,176,.95) ${m * 360}deg, rgba(255,255,255,.16) 0deg)`;
+    this._sty(this.progress, 'opacity', m > 0.02 ? '1' : '0');
+    if (m > 0.02) this._sty(this.progress, 'background', `conic-gradient(rgba(243,223,176,.95) ${(m * 360).toFixed(0)}deg, rgba(255,255,255,.16) 0deg)`);
     const bm = window.Battle && Battle.active ? (Battle.match === 'tdm' ? 'Team deathmatch' : Battle.match === 'conquest' ? 'Conquest' : null) : null; // BX: battles name their match
-    this.modeTag.textContent = (bm || (p.mode === 'creative' ? (p.flying ? 'Creative · flying' : 'Creative') : 'Survival')) + ' · day ' + game.day + ' · ' + String(Math.floor(game.time)).padStart(2, '0') + ':' + String(Math.floor((game.time % 1) * 60)).padStart(2, '0');
+    this._txt(this.modeTag, (bm || (p.mode === 'creative' ? (p.flying ? 'Creative · flying' : 'Creative') : 'Survival')) + ' · day ' + game.day + ' · ' + String(Math.floor(game.time)).padStart(2, '0') + ':' + String(Math.floor((game.time % 1) * 60)).padStart(2, '0'));
     const bio = game.biome;
     if (bio !== this.lastBiome && bio >= 0) { this.biomePending = (this.biomePending || 0) + dt; if (this.biomePending > 2.5) { this.lastBiome = bio; this.biomePending = 0; this.biomeEl.textContent = BIOME_NAMES[bio]; this.biomeT = 3.4; } } else this.biomePending = 0;
-    this.biomeT -= dt; this.biomeEl.style.opacity = clamp(Math.min(this.biomeT, 3.4 - this.biomeT) * 1.6, 0, 1);
+    this.biomeT -= dt; this._sty(this.biomeEl, 'opacity', clamp(Math.min(this.biomeT, 3.4 - this.biomeT) * 1.6, 0, 1).toFixed(2));
     if (this.screen === 'furnace') this._refreshFurnace();
     if (this.container) this.refresh();
   },
@@ -84,6 +87,7 @@ const UI = {
     this.debugEl.textContent = [
       `BlockfrontX debug  ·  preset ${Q.name}  ·  ${Pipeline.W}×${Pipeline.H}`,
       `fps ${stats.fps.toFixed(0)}   frame ${stats.ft.toFixed(1)} ms   cpu ${stats.cpu.toFixed(1)} ms`,
+      window.DynRes ? DynRes.label() : '', // BX: dynamic resolution
       `draw calls ${stats.calls}   triangles ${(stats.tris / 1e6).toFixed(2)} M`,
       `xyz ${p.x.toFixed(2)} / ${p.y.toFixed(2)} / ${p.z.toFixed(2)}   chunk ${Math.floor(p.x) >> 4}, ${Math.floor(p.z) >> 4}`,
       `facing ${((((-game.player.yaw * 180) / Math.PI) % 360 + 360) % 360).toFixed(0)}°   seed ${w.seed}`,
@@ -240,9 +244,10 @@ const UI = {
     addRange('Volume', 0, 1, 0.05, Settings.volume, (v) => Math.round(v * 100) + '%', (v) => { Settings.volume = v; Audio.setVolume(v); });
     addRange('Day length', 5, 60, 1, Settings.dayLength, (v) => v + ' min', (v) => { Settings.dayLength = v; });
     const bob = document.createElement('input'); bob.type = 'checkbox'; bob.checked = Settings.bob; row('Head bob', bob);
+    const dyn = document.createElement('input'); dyn.type = 'checkbox'; dyn.checked = Settings.dynRes !== false; row('Dynamic resolution (holds 60 fps)', dyn); // BX
     this.button(p, 'Apply and return', async () => {
       const changed = preset.value !== Settings.preset || rd !== Settings.renderDist || shadows.value !== Settings.shadows;
-      Settings.preset = preset.value; Settings.renderDist = rd; Settings.shadows = shadows.value; Settings.bob = bob.checked; Settings.save();
+      Settings.preset = preset.value; Settings.renderDist = rd; Settings.shadows = shadows.value; Settings.bob = bob.checked; Settings.dynRes = dyn.checked; Settings.save();
       if (changed) await game.applyGraphics();
       back();
     }, 'primary');

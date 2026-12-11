@@ -217,12 +217,14 @@ class Soldier {
   eye(out = V3()) { return out.set(this.pos.x, this.pos.y + (this.crouching ? 1.15 : 1.6), this.pos.z); }
   _buildMesh() {
     const g = SoldierModels.get(this.era, this.team, this.weaponKey);
+    if (!g.geo._bxPad) { g.geo.computeBoundingSphere(); g.geo.boundingSphere.radius += 0.6; g.geo._bxPad = true; }
     if (this.mesh && this.mesh.geometry === g.geo) return;
     if (!this.mat) {
       this.mat = makeModelMaterial({ skinned: true, matClass: 0 });
       this.shadowMat = makeModelShadowMaterial({ skinned: true }, this.mat.uniforms);
       this.mesh = new THREE.Mesh(g.geo, this.mat); this.shadow = new THREE.Mesh(g.geo, this.shadowMat);
-      this.mesh.frustumCulled = true; this.shadow.frustumCulled = false;
+      // both are culled (the shadow per cascade); the bind pose sphere is padded so swinging limbs stay inside it
+      this.mesh.frustumCulled = true; this.shadow.frustumCulled = true;
       Pipeline.scenes.gbuf.add(this.mesh); Pipeline.scenes.shadow.add(this.shadow);
       const n = SOLDIER_RIG.bones.length;
       this.pose = { rot: Array.from({ length: n }, () => [0, 0, 0]), pos: Array.from({ length: n }, () => [0, 0, 0]) };
@@ -477,7 +479,8 @@ const Soldiers = {
       if ((this.animN + s.id) % every === 0) s.animate(dt * every, t);
       // smooth facing
       let dy = s.yaw - s.bodyYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); s.bodyYaw += dy * (1 - Math.exp(-dt * 10));
-      for (const m of [s.mesh, s.shadow]) { m.position.copy(s.pos); m.rotation.set(0, s.bodyYaw, 0); m.updateMatrixWorld(); }
+      s.mesh.position.copy(s.pos); s.mesh.rotation.set(0, s.bodyYaw, 0); s.mesh.updateMatrixWorld();
+      if (s.shadow.visible) { s.shadow.position.copy(s.pos); s.shadow.rotation.copy(s.mesh.rotation); s.shadow.updateMatrixWorld(); }
       const l = w.getLight(Math.floor(s.pos.x), s.pos.y + 1.2, Math.floor(s.pos.z)), k = 1 - Math.exp(-dt * 6);
       s.light.x = lerp(s.light.x, l[0], k); s.light.y = lerp(s.light.y, l[1], k); s.light.z = lerp(s.light.z, l[2], k); s.light.w = lerp(s.light.w, l[3], k);
       const u = s.mat.uniforms;

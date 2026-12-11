@@ -6850,9 +6850,9 @@ const PRESETS = {
 };
 
 const Settings = {
-  preset: 'high', renderDist: 0, shadows: 'preset', fov: 74, sensitivity: 1.0, volume: 0.8, dayLength: 20, bob: true,
+  preset: 'high', renderDist: 0, shadows: 'preset', dynRes: true, fov: 74, sensitivity: 1.0, volume: 0.8, dayLength: 20, bob: true,
   load() { try { Object.assign(this, JSON.parse(localStorage.getItem('ashlar.settings') || '{}')); } catch (e) { /* storage unavailable */ } if (QS.get('preset') && PRESETS[QS.get('preset')]) this.preset = QS.get('preset'); },
-  save() { try { localStorage.setItem('ashlar.settings', JSON.stringify({ preset: this.preset, renderDist: this.renderDist, shadows: this.shadows, fov: this.fov, sensitivity: this.sensitivity, volume: this.volume, dayLength: this.dayLength, bob: this.bob })); } catch (e) { /* ignore */ } },
+  save() { try { localStorage.setItem('ashlar.settings', JSON.stringify({ preset: this.preset, renderDist: this.renderDist, shadows: this.shadows, dynRes: this.dynRes, fov: this.fov, sensitivity: this.sensitivity, volume: this.volume, dayLength: this.dayLength, bob: this.bob })); } catch (e) { /* ignore */ } },
 };
 Settings.load();
 let Q = Object.assign({}, PRESETS[DEMO ? 'ultra' : Settings.preset] || PRESETS.high);
@@ -9709,14 +9709,19 @@ const Pipeline = {
 
   setLights(list) {
     // keep the most influential emitters within the budget
-    const cp = this.camera.position, fwd = V3(0, 0, -1).applyQuaternion(this.camera.quaternion);
+    const cp = this.camera.position, fwd = (this._fwd || (this._fwd = V3())).set(0, 0, -1).applyQuaternion(this.camera.quaternion);
+    // BX: only lights that can score are sorted (a lit city puts hundreds of far lamps in the list)
+    const cand = this._lightCand || (this._lightCand = []);
+    cand.length = 0;
     for (const l of list) {
       const dx = l.x - cp.x, dy = l.y - cp.y, dz = l.z - cp.z, d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 > 80 * 80) { l.score = 0; continue; }
       const front = dx * fwd.x + dy * fwd.y + dz * fwd.z;
       l.score = (l.power * (l.boost || 1)) / (1 + d2 / 60) * (front < -l.radius ? 0.15 : 1);
-      if (d2 > 80 * 80) l.score = 0;
+      if (l.score > 0) cand.push(l);
     }
-    list.sort((a, b) => b.score - a.score);
+    cand.sort((a, b) => b.score - a.score);
+    list = cand;
     const n = Math.min(Q.maxLights, list.length);
     let m = 0;
     for (let i = 0; i < n; i++) {
@@ -9837,6 +9842,8 @@ const Pipeline = {
     sh.uSrc.value = rt.ldr.texture; sh.uTexel.value.set(1 / this.outW, 1 / this.outH); sh.uSharp.value = G.sharp; sh.uGrain.value = G.grain; sh.uGrainSeed.value = opts.grainSeed || (this.frameIndex % 64);
     sh.uDownsample.value = this.W > this.outW * 1.5 ? 1 : 0;
     if (sh.uDownsample.value) sh.uTexel.value.set(1 / this.W, 1 / this.H);
+    // BX: upscaling (dynamic or preset render scale): sharpen across source texels, harder the further below native
+    else if (this.W < this.outW * 0.99) { sh.uTexel.value.set(1 / this.W, 1 / this.H); sh.uSharp.value = Math.min(1, G.sharp + (1 - this.W / this.outW) * 1.1); }
     this.sharpPass.render(null);
   },
   prepareSky() {
@@ -9869,6 +9876,142 @@ const Pipeline = {
     this.dirtyHistory = false;
   },
 };
+
+// ─── 31_dynres.js ───
+// ================================================================ BX: dynamic resolution and the first launch preset
+/*
+  DynRes (window.DynRes, also window.__ashlar.DynRes)
+    DynRes.scale            current internal render scale multiplier (1 = the preset's native scale)
+    DynRes.enabled          Settings.dynRes (Settings screen switch); off in demo renders and in test runs
+                            unless the page has ?dynres=1
+    DynRes.gpuMs            smoothed GPU time of the frame (EXT_disjoint_timer_query_webgl2), or -1 without it
+    DynRes.frameMs          smoothed time between frames
+  It holds 60 fps by stepping the internal resolution down only while frames run long, never below a floor, and
+  climbs back toward native when there is headroom. With a GPU timer it judges the GPU alone (so a CPU bound frame
+  never costs resolution); without one it watches the frame interval and backs off its climb attempts when a climb
+  fails. TAA plus the contrast adaptive sharpen (stronger when upscaling, see Pipeline.present) keep the image clean.
+  Steps are coarse (8 percent) and held for at least 1.2 s, because each step reallocates the render targets.
+
+  pickDefaultPreset()       on first launch (no saved preset) read the GPU name and choose a preset: discrete
+                            desktop GPUs of the last generations get High (an RTX 3060 lands on High with dynamic
+                            resolution), older or integrated GPUs Medium or Low.
+*/
+const DYN_STEPS = [1.0, 0.92, 0.85, 0.78, 0.71, 0.64];
+const DynRes = {
+  name: 'dynres', order: 1,
+  scale: 1, step: 0, gpuMs: -1, frameMs: 16.7, enabled: false,
+  _last: 0, _overT: 0, _underT: 0, _holdT: 0, _climbWait: 2.5, _lastClimbT: -99, _clock: 0,
+  _ext: null, _gl: null, _queries: [], _free: [],
+  init() {
+    window.DynRes = this; if (window.__ashlar) window.__ashlar.DynRes = this;
+    this.enabled = this.allowed();
+    const gl = renderer.getContext();
+    this._gl = gl;
+    try { this._ext = gl.getExtension('EXT_disjoint_timer_query_webgl2'); } catch (e) { this._ext = null; }
+    // time the whole frame on the GPU
+    const self = this, rf = Pipeline.renderFrame;
+    Pipeline.renderFrame = function (dt, opts) {
+      const q = self._begin();
+      try { return rf.call(this, dt, opts); } finally { self._end(q); }
+    };
+  },
+  allowed() { return !DEMO && Settings.dynRes !== false && (QS.get('test') !== '1' || QS.get('dynres') === '1'); },
+  _begin() {
+    if (!this._ext || !this.enabled || this._queries.length > 6) return null;
+    const gl = this._gl, q = this._free.pop() || gl.createQuery();
+    gl.beginQuery(this._ext.TIME_ELAPSED_EXT, q);
+    return q;
+  },
+  _end(q) { if (!q) return; this._gl.endQuery(this._ext.TIME_ELAPSED_EXT); this._queries.push(q); },
+  _poll() {
+    const gl = this._gl, ext = this._ext;
+    if (!ext) return;
+    const disjoint = gl.getParameter(ext.GPU_DISJOINT_EXT);
+    while (this._queries.length) {
+      const q = this._queries[0];
+      if (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) break;
+      this._queries.shift();
+      if (!disjoint) {
+        const ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6;
+        if (ms > 0 && ms < 200) this.gpuMs = this.gpuMs < 0 ? ms : this.gpuMs + (ms - this.gpuMs) * 0.12;
+      }
+      this._free.push(q);
+    }
+  },
+  update() {
+    const now = performance.now(), raw = this._last ? now - this._last : 16.7;
+    this._last = now;
+    const want = this.allowed();
+    if (want !== this.enabled) { this.enabled = want; if (!want && this.step) this._set(0); }
+    if (!this.enabled) return;
+    this._poll();
+    // ignore hitches (loading, tab switches) and screens that do not render the world in full
+    if (raw > 120 || Game.state === 'loading') return;
+    const dt = raw / 1000;
+    this._clock += dt;
+    this.frameMs += (raw - this.frameMs) * 0.08;
+    this._holdT -= dt;
+    const target = 16.7, gpu = this.gpuMs;
+    // over budget: the GPU (or, without a timer, the frame) runs long while the main thread is not the cause
+    const over = gpu > 0 ? gpu > target * 0.92 : this.frameMs > target * 1.07 && Stats.cpu < target * 0.75;
+    const next = DYN_STEPS[this.step - 1];
+    let under = false;
+    if (this.step > 0) {
+      const gain = (next / this.scale) ** 2;
+      under = gpu > 0 ? gpu * gain < target * 0.78 : this.frameMs < target * 1.015;
+    }
+    this._overT = over ? this._overT + dt : Math.max(0, this._overT - dt * 2);
+    this._underT = under ? this._underT + dt : 0;
+    if (this._holdT > 0) return;
+    let floor = DYN_STEPS.length - 1;
+    while (floor > 0 && Q.renderScale * DYN_STEPS[floor] < 0.5) floor--; // never below half the canvas resolution
+    if (this._overT > 0.6 && this.step < floor) {
+      // a climb that fails at once makes the next climb wait longer (no timer: the only way to learn the limit)
+      if (this._clock - this._lastClimbT < 3) this._climbWait = Math.min(30, this._climbWait * 2);
+      this._set(this.step + 1);
+    } else if (this._underT > (gpu > 0 ? 1.5 : this._climbWait) && this.step > 0) {
+      this._lastClimbT = this._clock;
+      this._set(this.step - 1);
+    }
+  },
+  _set(step) {
+    this.step = step; this.scale = DYN_STEPS[step];
+    this._overT = 0; this._underT = 0; this._holdT = 1.2;
+    Game.resize();
+  },
+  label() {
+    if (!this.enabled) return `render scale ${Math.round(Q.renderScale * 100)}%  (dynamic off)`;
+    return `render scale ${Math.round(Q.renderScale * this.scale * 100)}%  dynamic  ·  gpu ${this.gpuMs > 0 ? this.gpuMs.toFixed(1) + ' ms' : 'timer n/a'}  ·  frame ${this.frameMs.toFixed(1)} ms`;
+  },
+};
+BX.register(DynRes);
+
+// first launch: choose a preset from the GPU name (Settings.load already applied a saved choice or ?preset=)
+function pickDefaultPreset() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem('ashlar.settings') || 'null'); } catch (e) { saved = null; }
+  if ((saved && saved.preset) || QS.get('preset') || DEMO) return null;
+  let name = '';
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    if (gl) {
+      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      name = String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+      const lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
+    }
+  } catch (e) { name = ''; }
+  const n = name.toLowerCase();
+  let preset = 'medium';
+  if (/swiftshader|llvmpipe|software|basic render/.test(n)) preset = 'low';
+  else if (/rtx|radeon rx [5-9]\d{3}|rx [67]\d{3}|radeon pro w[67]|arc a[57]\d{2}|apple m\d (pro|max|ultra)|titan|quadro rtx|rtx a\d/.test(n)) preset = 'high';
+  else if (/gtx 1[06][6-8]0|gtx 10[78]0|gtx 16|rx 5[5-9]0|rx 580|vega|apple m\d|arc/.test(n)) preset = 'medium';
+  else if (/intel|iris|uhd|hd graphics|adreno|mali|powervr|apple gpu/.test(n)) preset = 'low';
+  Settings.preset = preset;
+  Settings.autoPreset = name;
+  applyQuality();
+  return preset;
+}
+pickDefaultPreset();
 
 // ─── 40_world.js ───
 // ================================================================ world streaming, voxel access and edits
@@ -10093,7 +10236,7 @@ class World {
       const R = viewDist + 1;
       for (let dz = -R - 1; dz <= R + 1; dz++) for (let dx = -R - 1; dx <= R + 1; dx++) {
         const d = Math.hypot(dx, dz);
-        if (d <= R + 1.45) this.ring.push({ dx, dz, d });
+        if (d <= R + 1.45) this.ring.push({ dx, dz, d, k: chunkKey(ccx + dx, ccz + dz) }); // BX: key cached while the centre holds
       }
       this.ring.sort((a, b) => a.d - b.d);
       this._unload();
@@ -10102,7 +10245,7 @@ class World {
     const maxGen = this.pool.workers.length + 2, maxMesh = this.pool.workers.length + 1;
     let missing = 0;
     for (const r of this.ring) {
-      const cx = ccx + r.dx, cz = ccz + r.dz, k = chunkKey(cx, cz);
+      const cx = ccx + r.dx, cz = ccz + r.dz, k = r.k;
       let c = this.chunks.get(k);
       const behind = r.d > 2 && (r.dx * dirx + r.dz * dirz) / r.d < -0.2 ? r.d * 0.8 : 0;
       if (!c) {
@@ -10115,7 +10258,7 @@ class World {
     // meshing: urgent rebuilds first, then nearest
     for (const r of this.ring) {
       if (r.d > viewDist + 0.5) continue;
-      const c = this.chunks.get(chunkKey(ccx + r.dx, ccz + r.dz));
+      const c = this.chunks.get(r.k);
       if (!c || !c.blocks) { missing++; continue; }
       if (c.meshed && !c.dirty) continue;
       if (!c.meshed) missing++;
@@ -11654,7 +11797,10 @@ const Areas = {
     this._bannerT = Math.max(0, this._bannerT - dt);
     const t = this._bannerT, a = t <= 0 ? 0 : Math.min(1, (5.2 - t) / 0.9, t / 1.4);
     const hide = Game.state !== 'playing' && Game.state !== 'screen';
-    this.bannerEl.style.opacity = hide ? 0 : a.toFixed(3);
+    const op = hide ? '0' : a.toFixed(3);
+    if (op === this._bannerOp) return; // nothing to restyle while the banner is hidden or still
+    this._bannerOp = op;
+    this.bannerEl.style.opacity = op;
     this.bannerEl.style.transform = `translateX(-50%) translateY(${((1 - a) * -6).toFixed(1)}px)`;
   },
 };
@@ -12970,20 +13116,24 @@ const Effects = {
       if (n >= this.max) return;
       A.iPos.setXYZW(n, x, y, z, size); A.iColor.setXYZW(n, r, g, b, a); A.iMisc.setXYZW(n, type, rot, stretch, seed); n++;
     };
-    for (let i = this.parts.length - 1; i >= 0; i--) {
-      const p = this.parts[i];
-      p.age += dt;
-      if (p.age > p.life) { this.parts.splice(i, 1); continue; }
+    // BX: keep the newest 900, drop spent ones by compacting in place (no splice per particle: big battles spawn hundreds)
+    const P = this.parts;
+    if (P.length > 900) P.splice(0, P.length - 900);
+    let keep = 0;
+    for (let i = 0; i < P.length; i++) { const p = P[i]; p.age += dt; if (p.age <= p.life) P[keep++] = p; }
+    P.length = keep;
+    for (let i = P.length - 1; i >= 0; i--) {
+      const p = P[i];
       p.v.y -= p.g * dt; p.v.multiplyScalar(1 - dt * (p.type === 0 ? 1.6 : 0.4)); p.p.addScaledVector(p.v, dt);
       const f = p.age / p.life;
       push(p.type, p.p.x, p.p.y, p.p.z, p.s + p.grow * p.age, p.c[0], p.c[1], p.c[2], p.a * (1 - f * f) * Math.min(1, p.age * 18), p.rot, 1, i);
     }
-    if (this.parts.length > 900) this.parts.splice(0, this.parts.length - 900);
     this.ambient(t, cam, world, env, push);
     this.fires(t, cam, lights, push);
     BX.hook('particles', push, dt, t, cam); // BX: smoke, fireballs, sparks
     this.partGeo.g.instanceCount = n;
-    A.iPos.needsUpdate = true; A.iColor.needsUpdate = true; A.iMisc.needsUpdate = true;
+    // BX: upload only the instances in use this frame, not the whole 3200 slot buffers
+    for (const at of [A.iPos, A.iColor, A.iMisc]) { if (at.clearUpdateRanges) { at.clearUpdateRanges(); at.addUpdateRange(0, Math.max(1, n) * 4); } at.needsUpdate = true; }
     // precipitation
     const amounts = [env.rain, env.snowfall, env.rain * 0.9];
     const sh = U.uSH.value[0];
@@ -14151,41 +14301,49 @@ const VEH = {
     this.aimEl = document.createElement('div'); this.aimEl.id = 'veh-aim'; ui.appendChild(this.aimEl);
     this.pipEl = document.createElement('div'); this.pipEl.id = 'veh-pip'; ui.appendChild(this.pipEl);
   },
+  // per frame HUD: cached nodes, and every write skips an unchanged value (no style or layout work for nothing)
+  _hs(n, k, v) { const c = n._bxs || (n._bxs = {}); if (c[k] !== v) { c[k] = v; n.style[k] = v; } },
+  _ht(n, v, html) { v = String(v); if (n._bxt !== v) { n._bxt = v; if (html) n.innerHTML = v; else n.textContent = v; } },
   _updateHud(dt) {
     if (!this.hudEl) return;
+    const S = this._hs, T = this._ht;
     const show = !!this.seated && !window.__ashlar.Game.hideHud;
-    this.hudEl.style.display = show ? '' : 'none';
-    this.aimEl.style.display = 'none'; this.pipEl.style.display = 'none';
-    if (!show) return;
-    const { v, seat } = this.seated, q = this.hudQ;
-    q('.vh-name').textContent = v.def.name; q('.vh-role').textContent = seat.role + (v.seats.length > 1 ? '  ' + (seat.index + 1) + '/' + v.seats.length : '');
-    const air = ['plane', 'heli', 'rocket', 'lander'].includes(v.def.phys);
-    const spd = v.speed * 3.6;
-    q('.vh-spd').textContent = Math.round(spd);
-    q('.vh-altw').style.display = air || v.def.phys === 'boat' ? '' : 'none';
-    const g = window.__ashlar.Game;
-    const ground = v.def.phys === 'boat' ? (v.def.hull && v.def.hull.sub ? -(v.depth || 0) : 0) : v.pos.y - (g.world.surfaceY(Math.floor(v.pos.x), Math.floor(v.pos.z)) + 1);
-    q('.vh-alt').textContent = Math.round(v.def.phys === 'rocket' ? v.pos.y : ground);
-    const hd = ((-v.yaw * 180 / Math.PI) % 360 + 360) % 360;
-    q('.vh-hdg').textContent = String(Math.round(hd) % 360).padStart(3, '0'); q('.vh-hdgl').textContent = 'heading ' + ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(hd / 45) % 8];
-    q('.vh-thr').style.width = Math.round(clamp(Math.abs(v.throttleState), 0, 1) * 100) + '%';
-    q('.vh-hp').style.width = Math.round(clamp(v.health / v.maxHealth, 0, 1) * 100) + '%';
-    q('.vh-hp').style.background = v.health / v.maxHealth < 0.3 ? '#ff8a5a' : '#e9e4d6';
-    const info = v.phys.hudInfo ? v.phys.hudInfo(v, seat) : '';
-    const wi = seat.weapons ? seat.weapons.map((w) => w.label + (w.ammo !== undefined ? ' ' + (v.ammo[w.name] !== undefined ? v.ammo[w.name] : w.ammo) : '')).join(' · ') : '';
-    q('.vh-info').innerHTML = [info, wi].filter(Boolean).join('<br>');
-    // aim circle where the view points, pipper where the guns point
-    const cam = Pipeline.camera;
-    const proj = (p) => { const s = p.clone().project(cam); return s.z < 1 ? [(s.x * 0.5 + 0.5) * innerWidth, (-s.y * 0.5 + 0.5) * innerHeight] : null; };
-    const aimMode = seat.turret || (v.def.phys === 'plane' && this.flightMode !== 'classic') || v.def.phys === 'heli';
-    if (aimMode) { const a = proj(cam.position.clone().addScaledVector(vDir(this.aim.yaw, this.aim.pitch, _v1), 400)); if (a) { this.aimEl.style.display = ''; this.aimEl.style.left = a[0] + 'px'; this.aimEl.style.top = a[1] + 'px'; } }
-    const w = seat.weapons && seat.weapons[0];
-    if (w) {
-      const node = w.part ? v.nodes[w.part] : null;
-      const m = w.muzzles[0]; const mp = V3(m[0], m[1], m[2]); let dir = V3(0, 0, -1);
-      if (node) { node.g.updateMatrixWorld(true); mp.applyMatrix4(node.g.matrixWorld); dir.transformDirection(node.g.matrixWorld); } else { v.toWorld(mp, mp); v.dirWorld(dir, dir); }
-      if (!w.dropDir) { const a = proj(mp.addScaledVector(dir, w.kind === 'shell' ? 300 : 250)); if (a) { this.pipEl.style.display = ''; this.pipEl.style.left = a[0] + 'px'; this.pipEl.style.top = a[1] + 'px'; } }
+    S(this.hudEl, 'display', show ? '' : 'none');
+    let aimAt = null, pipAt = null;
+    if (show) {
+      const { v, seat } = this.seated;
+      const N = this._hn || (this._hn = Object.fromEntries(['.vh-name', '.vh-role', '.vh-spd', '.vh-altw', '.vh-alt', '.vh-hdg', '.vh-hdgl', '.vh-thr', '.vh-hp', '.vh-info'].map((k) => [k, this.hudQ(k)])));
+      T(N['.vh-name'], v.def.name); T(N['.vh-role'], seat.role + (v.seats.length > 1 ? '  ' + (seat.index + 1) + '/' + v.seats.length : ''));
+      const air = V_AIR[v.def.phys] === 1;
+      const spd = v.speed * 3.6;
+      T(N['.vh-spd'], Math.round(spd));
+      S(N['.vh-altw'], 'display', air || v.def.phys === 'boat' ? '' : 'none');
+      const g = window.__ashlar.Game;
+      const ground = v.def.phys === 'boat' ? (v.def.hull && v.def.hull.sub ? -(v.depth || 0) : 0) : v.pos.y - (g.world.surfaceY(Math.floor(v.pos.x), Math.floor(v.pos.z)) + 1);
+      T(N['.vh-alt'], Math.round(v.def.phys === 'rocket' ? v.pos.y : ground));
+      const hd = ((-v.yaw * 180 / Math.PI) % 360 + 360) % 360;
+      T(N['.vh-hdg'], String(Math.round(hd) % 360).padStart(3, '0')); T(N['.vh-hdgl'], 'heading ' + ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(hd / 45) % 8]);
+      S(N['.vh-thr'], 'width', Math.round(clamp(Math.abs(v.throttleState), 0, 1) * 100) + '%');
+      S(N['.vh-hp'], 'width', Math.round(clamp(v.health / v.maxHealth, 0, 1) * 100) + '%');
+      S(N['.vh-hp'], 'background', v.health / v.maxHealth < 0.3 ? '#ff8a5a' : '#e9e4d6');
+      const info = v.phys.hudInfo ? v.phys.hudInfo(v, seat) : '';
+      const wi = seat.weapons ? seat.weapons.map((w) => w.label + (w.ammo !== undefined ? ' ' + (v.ammo[w.name] !== undefined ? v.ammo[w.name] : w.ammo) : '')).join(' · ') : '';
+      T(N['.vh-info'], (info && wi) ? info + '<br>' + wi : info || wi, true);
+      // aim circle where the view points, pipper where the guns point
+      const cam = Pipeline.camera;
+      const proj = (p) => { const s = p.project(cam); return s.z < 1 ? [Math.round((s.x * 0.5 + 0.5) * innerWidth), Math.round((-s.y * 0.5 + 0.5) * innerHeight)] : null; };
+      const aimMode = seat.turret || (v.def.phys === 'plane' && this.flightMode !== 'classic') || v.def.phys === 'heli';
+      if (aimMode) aimAt = proj(_v2.copy(cam.position).addScaledVector(vDir(this.aim.yaw, this.aim.pitch, _v1), 400));
+      const w = seat.weapons && seat.weapons[0];
+      if (w && !w.dropDir) {
+        const node = w.part ? v.nodes[w.part] : null;
+        const m = w.muzzles[0]; const mp = _v3.set(m[0], m[1], m[2]), dir = _v4.set(0, 0, -1);
+        if (node) { node.g.updateMatrixWorld(true); mp.applyMatrix4(node.g.matrixWorld); dir.transformDirection(node.g.matrixWorld); } else { v.toWorld(mp, mp); v.dirWorld(dir, dir); }
+        pipAt = proj(mp.addScaledVector(dir, w.kind === 'shell' ? 300 : 250));
+      }
     }
+    S(this.aimEl, 'display', aimAt ? '' : 'none'); if (aimAt) { S(this.aimEl, 'left', aimAt[0] + 'px'); S(this.aimEl, 'top', aimAt[1] + 'px'); }
+    S(this.pipEl, 'display', pipAt ? '' : 'none'); if (pipAt) { S(this.pipEl, 'left', pipAt[0] + 'px'); S(this.pipEl, 'top', pipAt[1] + 'px'); }
   },
 };
 window.VEH = VEH;
@@ -18994,35 +19152,39 @@ const Weapons = {
     root.appendChild(n);
     setTimeout(() => { n.style.opacity = '0'; n.style.transform = 'translate(-50%, -14px)'; setTimeout(() => n.remove(), 450); }, 1100);
   },
+  // style writes skip unchanged values so the HUD never forces a style or layout pass for nothing
+  _css(el, k, v) { const c = el._bxs || (el._bxs = {}); if (c[k] !== v) { c[k] = v; el.style[k] = v; } },
   _updateHud(dt, d) {
     const show = !!d && !(window.VEH && VEH.seated) && Game.player && !Game.player.dead;
-    this.ammoEl.style.display = show ? '' : 'none';
+    const S = this._css;
+    S(this.ammoEl, 'display', show ? '' : 'none');
     const scoped = show && d.scope && this.aimT > 0.88 && this.st.boltT < 0;
-    this.scopeEl.style.display = scoped ? 'block' : 'none';
+    S(this.scopeEl, 'display', scoped ? 'block' : 'none');
     const crossOn = show && !scoped && (this.aimT < 0.5 || d.pellets > 1) && d.kind !== 'melee';
-    this.cross.style.opacity = crossOn ? 1 : 0;
+    S(this.cross, 'opacity', crossOn ? '1' : '0');
     if (show) {
       const a = this.ammoOf(d.key);
       const key = d.key + a.mag + '/' + a.reserve + (BX.cheatFlag('ammo') ? 'i' : '');
+      if (!this._ammoN) { this._ammoN = this.ammoEl.querySelector('.n'); this._ammoC = this.ammoEl.querySelector('.c'); this._ammoU = this.ammoEl.querySelector('u'); }
       if (this._ammoKey !== key) {
         this._ammoKey = key;
-        this.ammoEl.querySelector('.n').textContent = d.name;
-        const c = this.ammoEl.querySelector('.c');
+        this._ammoN.textContent = d.name;
+        const c = this._ammoC;
         if (d.kind === 'melee') c.innerHTML = '<small>ready</small>';
         else if (d.kind === 'throw' || d.kind === 'c4') c.innerHTML = `${a.mag + a.reserve}<small>${d.kind === 'c4' ? 'charges' : 'left'}</small>`;
         else c.innerHTML = `${a.mag}<small>/ ${BX.cheatFlag('ammo') ? '∞' : a.reserve}</small>`;
       }
       const r = this.st.reloadT >= 0 ? clamp(this.st.reloadT / (d.perShell ? d.reload : d.reload), 0, 1) : d.kind === 'bow' ? this.st.draw : 0;
-      this.ammoEl.querySelector('u').style.width = (r * 100).toFixed(1) + '%';
-      // crosshair gap follows the real spread
+      S(this._ammoU, 'width', (r * 100).toFixed(0) + '%');
+      // crosshair gap follows the real spread (whole pixels, so it only restyles when it visibly moves)
       const p = Game.player;
-      const gap = 6 + this._spread(d, p) * (innerHeight / (Pipeline.camera.fov * Math.PI / 180)) * 1.0;
+      const gap = Math.round(6 + this._spread(d, p) * (innerHeight / (Pipeline.camera.fov * Math.PI / 180)) * 1.0);
       const t = this.ticks;
-      t[0].style.left = (-gap - 9) + 'px'; t[1].style.left = gap + 'px'; t[2].style.top = (-gap - 9) + 'px'; t[3].style.top = gap + 'px';
+      S(t[0], 'left', (-gap - 9) + 'px'); S(t[1], 'left', gap + 'px'); S(t[2], 'top', (-gap - 9) + 'px'); S(t[3], 'top', gap + 'px');
     }
-    this.hitT -= dt; this.hitEl.style.opacity = this.hitT > 0 ? Math.min(1, this.hitT * 8) : 0;
+    this.hitT -= dt; S(this.hitEl, 'opacity', this.hitT > 0 ? Math.min(1, this.hitT * 8).toFixed(2) : '0');
     const p = Game.player;
-    if (p) { const hurt = p.hurtT > 0 ? p.hurtT / 0.55 : 0; this.hurtEl.style.opacity = (hurt * 0.9 + (p.health < 7 && !p.dead ? 0.35 + Math.sin(performance.now() / 300) * 0.1 : 0)).toFixed(2); }
+    if (p) { const hurt = p.hurtT > 0 ? p.hurtT / 0.55 : 0; S(this.hurtEl, 'opacity', (hurt * 0.9 + (p.health < 7 && !p.dead ? 0.35 + Math.sin(performance.now() / 300) * 0.1 : 0)).toFixed(2)); }
   },
   _spread(d, p) {
     const moving = Math.hypot(p.vel.x, p.vel.z) > 1 ? 1 : 0;
@@ -19748,7 +19910,9 @@ const Ballistics = {
       }
     }
     this.trGeo.instanceCount = n;
-    A.iA.needsUpdate = A.iB.needsUpdate = A.iC.needsUpdate = true;
+    // upload only the live tracers (nothing at all when none were drawn this frame and none the frame before)
+    if (n || this._trN) for (const at of [A.iA, A.iB, A.iC]) { if (at.clearUpdateRanges) { at.clearUpdateRanges(); at.addUpdateRange(0, Math.max(1, n) * 4); } at.needsUpdate = true; }
+    this._trN = n;
   },
   lights(list) {
     let k = 0;
@@ -20890,12 +21054,14 @@ class Soldier {
   eye(out = V3()) { return out.set(this.pos.x, this.pos.y + (this.crouching ? 1.15 : 1.6), this.pos.z); }
   _buildMesh() {
     const g = SoldierModels.get(this.era, this.team, this.weaponKey);
+    if (!g.geo._bxPad) { g.geo.computeBoundingSphere(); g.geo.boundingSphere.radius += 0.6; g.geo._bxPad = true; }
     if (this.mesh && this.mesh.geometry === g.geo) return;
     if (!this.mat) {
       this.mat = makeModelMaterial({ skinned: true, matClass: 0 });
       this.shadowMat = makeModelShadowMaterial({ skinned: true }, this.mat.uniforms);
       this.mesh = new THREE.Mesh(g.geo, this.mat); this.shadow = new THREE.Mesh(g.geo, this.shadowMat);
-      this.mesh.frustumCulled = true; this.shadow.frustumCulled = false;
+      // both are culled (the shadow per cascade); the bind pose sphere is padded so swinging limbs stay inside it
+      this.mesh.frustumCulled = true; this.shadow.frustumCulled = true;
       Pipeline.scenes.gbuf.add(this.mesh); Pipeline.scenes.shadow.add(this.shadow);
       const n = SOLDIER_RIG.bones.length;
       this.pose = { rot: Array.from({ length: n }, () => [0, 0, 0]), pos: Array.from({ length: n }, () => [0, 0, 0]) };
@@ -21150,7 +21316,8 @@ const Soldiers = {
       if ((this.animN + s.id) % every === 0) s.animate(dt * every, t);
       // smooth facing
       let dy = s.yaw - s.bodyYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); s.bodyYaw += dy * (1 - Math.exp(-dt * 10));
-      for (const m of [s.mesh, s.shadow]) { m.position.copy(s.pos); m.rotation.set(0, s.bodyYaw, 0); m.updateMatrixWorld(); }
+      s.mesh.position.copy(s.pos); s.mesh.rotation.set(0, s.bodyYaw, 0); s.mesh.updateMatrixWorld();
+      if (s.shadow.visible) { s.shadow.position.copy(s.pos); s.shadow.rotation.copy(s.mesh.rotation); s.shadow.updateMatrixWorld(); }
       const l = w.getLight(Math.floor(s.pos.x), s.pos.y + 1.2, Math.floor(s.pos.z)), k = 1 - Math.exp(-dt * 6);
       s.light.x = lerp(s.light.x, l[0], k); s.light.y = lerp(s.light.y, l[1], k); s.light.z = lerp(s.light.z, l[2], k); s.light.w = lerp(s.light.w, l[3], k);
       const u = s.mat.uniforms;
@@ -23771,6 +23938,9 @@ const UI = {
   },
   toast(text, dur = 2.6) { this.toastEl.textContent = text; this.toastEl.classList.add('show'); this.toastT = dur; },
 
+  // BX: per frame HUD writes skip unchanged values (no style recalculation or layout for nothing)
+  _sty(n, k, v) { const c = n._bxs || (n._bxs = {}); if (c[k] !== v) { c[k] = v; n.style[k] = v; } },
+  _txt(n, v) { if (n._bxt !== v) { n._bxt = v; n.textContent = v; } },
   updateHUD(dt, game) {
     const p = game.player;
     this.toastT -= dt; if (this.toastT <= 0) this.toastEl.classList.remove('show');
@@ -23778,23 +23948,23 @@ const UI = {
     for (let i = 0; i < 9; i++) { this._paint(this.hotSlots[i], p.inventory.slots[i]); this.hotSlots[i].classList.toggle('sel', i === p.selected); }
     const heldKey = p.held ? p.held.k : '';
     if (p.selected !== this.lastSel || heldKey !== this.lastHeld) { this.lastSel = p.selected; this.lastHeld = heldKey; this.nameTag.textContent = heldKey ? ITEMS[heldKey].name : ''; this.nameT = 2.2; }
-    this.nameT -= dt; this.nameTag.style.opacity = this.nameT > 0 ? Math.min(1, this.nameT * 2) : 0;
+    this.nameT -= dt; this._sty(this.nameTag, 'opacity', this.nameT > 0 ? Math.min(1, this.nameT * 2).toFixed(2) : '0');
     const survival = p.mode === 'survival';
-    this.healthRow.parentElement.style.visibility = survival ? 'visible' : 'hidden';
+    this._sty(this.healthRow.parentElement, 'visibility', survival ? 'visible' : 'hidden');
     const fill = (row, v) => { for (let i = 0; i < 10; i++) { const f = clamp(v / 2 - i, 0, 1); const n = row.children[i].firstChild; const w = f >= 0.75 ? '100%' : f >= 0.25 ? '50%' : '0%'; if (n._w !== w) { n._w = w; n.style.width = w; } } };
     fill(this.healthRow, p.health); fill(this.hungerRow, p.hunger);
     this.healthRow.classList.toggle('low', p.health <= 6);
-    this.airRow.style.visibility = survival && p.air < 9.9 ? 'visible' : 'hidden';
+    this._sty(this.airRow, 'visibility', survival && p.air < 9.9 ? 'visible' : 'hidden');
     fill(this.airRow, p.air * 2);
-    this.vignette.style.opacity = Math.max(p.hurtT * 1.15, p.health <= 5 && survival ? 0.28 + Math.sin(performance.now() / 260) * 0.08 : 0);
+    this._sty(this.vignette, 'opacity', Math.max(p.hurtT * 1.15, p.health <= 5 && survival ? 0.28 + Math.sin(performance.now() / 260) * 0.08 : 0).toFixed(2));
     const m = p.mining ? clamp(p.mining.progress, 0, 1) : 0;
-    this.progress.style.opacity = m > 0.02 ? 1 : 0;
-    this.progress.style.background = `conic-gradient(rgba(243,223,176,.95) ${m * 360}deg, rgba(255,255,255,.16) 0deg)`;
+    this._sty(this.progress, 'opacity', m > 0.02 ? '1' : '0');
+    if (m > 0.02) this._sty(this.progress, 'background', `conic-gradient(rgba(243,223,176,.95) ${(m * 360).toFixed(0)}deg, rgba(255,255,255,.16) 0deg)`);
     const bm = window.Battle && Battle.active ? (Battle.match === 'tdm' ? 'Team deathmatch' : Battle.match === 'conquest' ? 'Conquest' : null) : null; // BX: battles name their match
-    this.modeTag.textContent = (bm || (p.mode === 'creative' ? (p.flying ? 'Creative · flying' : 'Creative') : 'Survival')) + ' · day ' + game.day + ' · ' + String(Math.floor(game.time)).padStart(2, '0') + ':' + String(Math.floor((game.time % 1) * 60)).padStart(2, '0');
+    this._txt(this.modeTag, (bm || (p.mode === 'creative' ? (p.flying ? 'Creative · flying' : 'Creative') : 'Survival')) + ' · day ' + game.day + ' · ' + String(Math.floor(game.time)).padStart(2, '0') + ':' + String(Math.floor((game.time % 1) * 60)).padStart(2, '0'));
     const bio = game.biome;
     if (bio !== this.lastBiome && bio >= 0) { this.biomePending = (this.biomePending || 0) + dt; if (this.biomePending > 2.5) { this.lastBiome = bio; this.biomePending = 0; this.biomeEl.textContent = BIOME_NAMES[bio]; this.biomeT = 3.4; } } else this.biomePending = 0;
-    this.biomeT -= dt; this.biomeEl.style.opacity = clamp(Math.min(this.biomeT, 3.4 - this.biomeT) * 1.6, 0, 1);
+    this.biomeT -= dt; this._sty(this.biomeEl, 'opacity', clamp(Math.min(this.biomeT, 3.4 - this.biomeT) * 1.6, 0, 1).toFixed(2));
     if (this.screen === 'furnace') this._refreshFurnace();
     if (this.container) this.refresh();
   },
@@ -23806,6 +23976,7 @@ const UI = {
     this.debugEl.textContent = [
       `BlockfrontX debug  ·  preset ${Q.name}  ·  ${Pipeline.W}×${Pipeline.H}`,
       `fps ${stats.fps.toFixed(0)}   frame ${stats.ft.toFixed(1)} ms   cpu ${stats.cpu.toFixed(1)} ms`,
+      window.DynRes ? DynRes.label() : '', // BX: dynamic resolution
       `draw calls ${stats.calls}   triangles ${(stats.tris / 1e6).toFixed(2)} M`,
       `xyz ${p.x.toFixed(2)} / ${p.y.toFixed(2)} / ${p.z.toFixed(2)}   chunk ${Math.floor(p.x) >> 4}, ${Math.floor(p.z) >> 4}`,
       `facing ${((((-game.player.yaw * 180) / Math.PI) % 360 + 360) % 360).toFixed(0)}°   seed ${w.seed}`,
@@ -23962,9 +24133,10 @@ const UI = {
     addRange('Volume', 0, 1, 0.05, Settings.volume, (v) => Math.round(v * 100) + '%', (v) => { Settings.volume = v; Audio.setVolume(v); });
     addRange('Day length', 5, 60, 1, Settings.dayLength, (v) => v + ' min', (v) => { Settings.dayLength = v; });
     const bob = document.createElement('input'); bob.type = 'checkbox'; bob.checked = Settings.bob; row('Head bob', bob);
+    const dyn = document.createElement('input'); dyn.type = 'checkbox'; dyn.checked = Settings.dynRes !== false; row('Dynamic resolution (holds 60 fps)', dyn); // BX
     this.button(p, 'Apply and return', async () => {
       const changed = preset.value !== Settings.preset || rd !== Settings.renderDist || shadows.value !== Settings.shadows;
-      Settings.preset = preset.value; Settings.renderDist = rd; Settings.shadows = shadows.value; Settings.bob = bob.checked; Settings.save();
+      Settings.preset = preset.value; Settings.renderDist = rd; Settings.shadows = shadows.value; Settings.bob = bob.checked; Settings.dynRes = dyn.checked; Settings.save();
       if (changed) await game.applyGraphics();
       back();
     }, 'primary');
@@ -27041,7 +27213,7 @@ const Game = {
     const budget = Q.name === 'ultra' ? 3840 * 2160 : Q.name === 'high' ? 1920 * 1080 : Q.name === 'medium' ? 1920 * 1080 : 1600 * 900;
     const outK = Math.min(1, Math.sqrt((Math.max(budget, 1920 * 1080)) / (cw * ch)));
     const ow = Math.round(cw * outK), oh = Math.round(ch * outK);
-    const k = Math.min(Q.renderScale, Math.sqrt(budget / (ow * oh)));
+    const k = Math.min(Q.renderScale, Math.sqrt(budget / (ow * oh))) * (window.DynRes && DynRes.enabled ? DynRes.scale : 1); // BX: dynamic resolution
     renderer.setSize(ow, oh, false);
     Pipeline.resize(ow * k, oh * k, ow, oh);
   },

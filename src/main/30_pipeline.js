@@ -160,14 +160,19 @@ const Pipeline = {
 
   setLights(list) {
     // keep the most influential emitters within the budget
-    const cp = this.camera.position, fwd = V3(0, 0, -1).applyQuaternion(this.camera.quaternion);
+    const cp = this.camera.position, fwd = (this._fwd || (this._fwd = V3())).set(0, 0, -1).applyQuaternion(this.camera.quaternion);
+    // BX: only lights that can score are sorted (a lit city puts hundreds of far lamps in the list)
+    const cand = this._lightCand || (this._lightCand = []);
+    cand.length = 0;
     for (const l of list) {
       const dx = l.x - cp.x, dy = l.y - cp.y, dz = l.z - cp.z, d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 > 80 * 80) { l.score = 0; continue; }
       const front = dx * fwd.x + dy * fwd.y + dz * fwd.z;
       l.score = (l.power * (l.boost || 1)) / (1 + d2 / 60) * (front < -l.radius ? 0.15 : 1);
-      if (d2 > 80 * 80) l.score = 0;
+      if (l.score > 0) cand.push(l);
     }
-    list.sort((a, b) => b.score - a.score);
+    cand.sort((a, b) => b.score - a.score);
+    list = cand;
     const n = Math.min(Q.maxLights, list.length);
     let m = 0;
     for (let i = 0; i < n; i++) {
@@ -288,6 +293,8 @@ const Pipeline = {
     sh.uSrc.value = rt.ldr.texture; sh.uTexel.value.set(1 / this.outW, 1 / this.outH); sh.uSharp.value = G.sharp; sh.uGrain.value = G.grain; sh.uGrainSeed.value = opts.grainSeed || (this.frameIndex % 64);
     sh.uDownsample.value = this.W > this.outW * 1.5 ? 1 : 0;
     if (sh.uDownsample.value) sh.uTexel.value.set(1 / this.W, 1 / this.H);
+    // BX: upscaling (dynamic or preset render scale): sharpen across source texels, harder the further below native
+    else if (this.W < this.outW * 0.99) { sh.uTexel.value.set(1 / this.W, 1 / this.H); sh.uSharp.value = Math.min(1, G.sharp + (1 - this.W / this.outW) * 1.1); }
     this.sharpPass.render(null);
   },
   prepareSky() {

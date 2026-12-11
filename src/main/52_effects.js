@@ -441,20 +441,24 @@ const Effects = {
       if (n >= this.max) return;
       A.iPos.setXYZW(n, x, y, z, size); A.iColor.setXYZW(n, r, g, b, a); A.iMisc.setXYZW(n, type, rot, stretch, seed); n++;
     };
-    for (let i = this.parts.length - 1; i >= 0; i--) {
-      const p = this.parts[i];
-      p.age += dt;
-      if (p.age > p.life) { this.parts.splice(i, 1); continue; }
+    // BX: keep the newest 900, drop spent ones by compacting in place (no splice per particle: big battles spawn hundreds)
+    const P = this.parts;
+    if (P.length > 900) P.splice(0, P.length - 900);
+    let keep = 0;
+    for (let i = 0; i < P.length; i++) { const p = P[i]; p.age += dt; if (p.age <= p.life) P[keep++] = p; }
+    P.length = keep;
+    for (let i = P.length - 1; i >= 0; i--) {
+      const p = P[i];
       p.v.y -= p.g * dt; p.v.multiplyScalar(1 - dt * (p.type === 0 ? 1.6 : 0.4)); p.p.addScaledVector(p.v, dt);
       const f = p.age / p.life;
       push(p.type, p.p.x, p.p.y, p.p.z, p.s + p.grow * p.age, p.c[0], p.c[1], p.c[2], p.a * (1 - f * f) * Math.min(1, p.age * 18), p.rot, 1, i);
     }
-    if (this.parts.length > 900) this.parts.splice(0, this.parts.length - 900);
     this.ambient(t, cam, world, env, push);
     this.fires(t, cam, lights, push);
     BX.hook('particles', push, dt, t, cam); // BX: smoke, fireballs, sparks
     this.partGeo.g.instanceCount = n;
-    A.iPos.needsUpdate = true; A.iColor.needsUpdate = true; A.iMisc.needsUpdate = true;
+    // BX: upload only the instances in use this frame, not the whole 3200 slot buffers
+    for (const at of [A.iPos, A.iColor, A.iMisc]) { if (at.clearUpdateRanges) { at.clearUpdateRanges(); at.addUpdateRange(0, Math.max(1, n) * 4); } at.needsUpdate = true; }
     // precipitation
     const amounts = [env.rain, env.snowfall, env.rain * 0.9];
     const sh = U.uSH.value[0];

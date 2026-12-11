@@ -377,7 +377,9 @@ const Ballistics = {
       }
     }
     this.trGeo.instanceCount = n;
-    A.iA.needsUpdate = A.iB.needsUpdate = A.iC.needsUpdate = true;
+    // upload only the live tracers (nothing at all when none were drawn this frame and none the frame before)
+    if (n || this._trN) for (const at of [A.iA, A.iB, A.iC]) { if (at.clearUpdateRanges) { at.clearUpdateRanges(); at.addUpdateRange(0, Math.max(1, n) * 4); } at.needsUpdate = true; }
+    this._trN = n;
   },
   lights(list) {
     let k = 0;

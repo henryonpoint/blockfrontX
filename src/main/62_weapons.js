@@ -230,35 +230,39 @@ const Weapons = {
     root.appendChild(n);
     setTimeout(() => { n.style.opacity = '0'; n.style.transform = 'translate(-50%, -14px)'; setTimeout(() => n.remove(), 450); }, 1100);
   },
+  // style writes skip unchanged values so the HUD never forces a style or layout pass for nothing
+  _css(el, k, v) { const c = el._bxs || (el._bxs = {}); if (c[k] !== v) { c[k] = v; el.style[k] = v; } },
   _updateHud(dt, d) {
     const show = !!d && !(window.VEH && VEH.seated) && Game.player && !Game.player.dead;
-    this.ammoEl.style.display = show ? '' : 'none';
+    const S = this._css;
+    S(this.ammoEl, 'display', show ? '' : 'none');
     const scoped = show && d.scope && this.aimT > 0.88 && this.st.boltT < 0;
-    this.scopeEl.style.display = scoped ? 'block' : 'none';
+    S(this.scopeEl, 'display', scoped ? 'block' : 'none');
     const crossOn = show && !scoped && (this.aimT < 0.5 || d.pellets > 1) && d.kind !== 'melee';
-    this.cross.style.opacity = crossOn ? 1 : 0;
+    S(this.cross, 'opacity', crossOn ? '1' : '0');
     if (show) {
       const a = this.ammoOf(d.key);
       const key = d.key + a.mag + '/' + a.reserve + (BX.cheatFlag('ammo') ? 'i' : '');
+      if (!this._ammoN) { this._ammoN = this.ammoEl.querySelector('.n'); this._ammoC = this.ammoEl.querySelector('.c'); this._ammoU = this.ammoEl.querySelector('u'); }
       if (this._ammoKey !== key) {
         this._ammoKey = key;
-        this.ammoEl.querySelector('.n').textContent = d.name;
-        const c = this.ammoEl.querySelector('.c');
+        this._ammoN.textContent = d.name;
+        const c = this._ammoC;
         if (d.kind === 'melee') c.innerHTML = '<small>ready</small>';
         else if (d.kind === 'throw' || d.kind === 'c4') c.innerHTML = `${a.mag + a.reserve}<small>${d.kind === 'c4' ? 'charges' : 'left'}</small>`;
         else c.innerHTML = `${a.mag}<small>/ ${BX.cheatFlag('ammo') ? '∞' : a.reserve}</small>`;
       }
       const r = this.st.reloadT >= 0 ? clamp(this.st.reloadT / (d.perShell ? d.reload : d.reload), 0, 1) : d.kind === 'bow' ? this.st.draw : 0;
-      this.ammoEl.querySelector('u').style.width = (r * 100).toFixed(1) + '%';
-      // crosshair gap follows the real spread
+      S(this._ammoU, 'width', (r * 100).toFixed(0) + '%');
+      // crosshair gap follows the real spread (whole pixels, so it only restyles when it visibly moves)
       const p = Game.player;
-      const gap = 6 + this._spread(d, p) * (innerHeight / (Pipeline.camera.fov * Math.PI / 180)) * 1.0;
+      const gap = Math.round(6 + this._spread(d, p) * (innerHeight / (Pipeline.camera.fov * Math.PI / 180)) * 1.0);
       const t = this.ticks;
-      t[0].style.left = (-gap - 9) + 'px'; t[1].style.left = gap + 'px'; t[2].style.top = (-gap - 9) + 'px'; t[3].style.top = gap + 'px';
+      S(t[0], 'left', (-gap - 9) + 'px'); S(t[1], 'left', gap + 'px'); S(t[2], 'top', (-gap - 9) + 'px'); S(t[3], 'top', gap + 'px');
     }
-    this.hitT -= dt; this.hitEl.style.opacity = this.hitT > 0 ? Math.min(1, this.hitT * 8) : 0;
+    this.hitT -= dt; S(this.hitEl, 'opacity', this.hitT > 0 ? Math.min(1, this.hitT * 8).toFixed(2) : '0');
     const p = Game.player;
-    if (p) { const hurt = p.hurtT > 0 ? p.hurtT / 0.55 : 0; this.hurtEl.style.opacity = (hurt * 0.9 + (p.health < 7 && !p.dead ? 0.35 + Math.sin(performance.now() / 300) * 0.1 : 0)).toFixed(2); }
+    if (p) { const hurt = p.hurtT > 0 ? p.hurtT / 0.55 : 0; S(this.hurtEl, 'opacity', (hurt * 0.9 + (p.health < 7 && !p.dead ? 0.35 + Math.sin(performance.now() / 300) * 0.1 : 0)).toFixed(2)); }
   },
   _spread(d, p) {
     const moving = Math.hypot(p.vel.x, p.vel.z) > 1 ? 1 : 0;

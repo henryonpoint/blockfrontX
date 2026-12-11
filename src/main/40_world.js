@@ -220,7 +220,7 @@ class World {
       const R = viewDist + 1;
       for (let dz = -R - 1; dz <= R + 1; dz++) for (let dx = -R - 1; dx <= R + 1; dx++) {
         const d = Math.hypot(dx, dz);
-        if (d <= R + 1.45) this.ring.push({ dx, dz, d });
+        if (d <= R + 1.45) this.ring.push({ dx, dz, d, k: chunkKey(ccx + dx, ccz + dz) }); // BX: key cached while the centre holds
       }
       this.ring.sort((a, b) => a.d - b.d);
       this._unload();
@@ -229,7 +229,7 @@ class World {
     const maxGen = this.pool.workers.length + 2, maxMesh = this.pool.workers.length + 1;
     let missing = 0;
     for (const r of this.ring) {
-      const cx = ccx + r.dx, cz = ccz + r.dz, k = chunkKey(cx, cz);
+      const cx = ccx + r.dx, cz = ccz + r.dz, k = r.k;
       let c = this.chunks.get(k);
       const behind = r.d > 2 && (r.dx * dirx + r.dz * dirz) / r.d < -0.2 ? r.d * 0.8 : 0;
       if (!c) {
@@ -242,7 +242,7 @@ class World {
     // meshing: urgent rebuilds first, then nearest
     for (const r of this.ring) {
       if (r.d > viewDist + 0.5) continue;
-      const c = this.chunks.get(chunkKey(ccx + r.dx, ccz + r.dz));
+      const c = this.chunks.get(r.k);
       if (!c || !c.blocks) { missing++; continue; }
       if (c.meshed && !c.dirty) continue;
       if (!c.meshed) missing++;
