@@ -263,11 +263,7 @@ Object.assign(WorldGen.prototype, {
   const wrap = (id, spec) => { specs[id] = spec; };
   wrap('ironcoast', function () { const S = IC_STRIP; return { along: 'v', s0: S.v0, s1: S.v1, wc: () => (S.u0 + S.u1) / 2, W: S.u1 - S.u0, H0: () => SEA + 19, H1: () => SEA + 19 }; });
   wrap('atoll', function () { const R = AT_RW; return { along: 'v', s0: R.v0, s1: R.v1, wc: () => (R.u0 + R.u1) / 2, W: R.u1 - R.u0, H0: () => AT_H, H1: () => AT_H }; });
-  wrap('frostspire', function (a) {
-    const S = FS_STRIP, gen = this;
-    const end = (u) => { const k = '_fsEnd' + u; if (gen[k] === undefined) { const p = areaToWorld(a, u, frostValleyV(u)); gen[k] = Math.floor(gen.col(Math.round(p[0]), Math.round(p[1])).h); } return gen[k]; };
-    return { along: 'u', s0: S.u0, s1: S.u1, wc: (u) => frostValleyV(u), W: S.half * 2, H0: () => end(S.u0), H1: () => end(S.u1) };
-  });
+  wrap('frostspire', function () { const S = FS_STRIP; return { along: 'u', s0: S.u0, s1: S.u1, wc: () => S.vc, W: S.half * 2, H0: () => S.H, H1: () => S.H }; });
 }
 // no trees grow on the runways or in their approach cores at all (so no cut crowns, and the distant forest
 // cards drawn by lod.js agree with the voxels)
@@ -279,8 +275,8 @@ Object.assign(WorldGen.prototype, {
     if (A) { const cw = HG_SH + HG_RW_W / 2; Z.push(A.axis === 'x' ? { a: null, along: 'u', s0: A.x0, s1: A.x1, wc: () => A.z0 + cw, W: HG_AIR_W, half: HG_AIR_W / 2 + 4 } : { a: null, along: 'v', s0: A.z0, s1: A.z1, wc: () => A.x0 + cw, W: HG_AIR_W, half: HG_AIR_W / 2 + 4 }); }
     for (const a of this.areaList || []) {
       if (a.id === 'ironcoast') Z.push({ a, along: 'v', s0: IC_STRIP.v0, s1: IC_STRIP.v1, wc: () => (IC_STRIP.u0 + IC_STRIP.u1) / 2, W: 26, half: 18 });
-      if (a.id === 'atoll') Z.push({ a, along: 'v', s0: AT_RW.v0, s1: AT_RW.v1, wc: () => (AT_RW.u0 + AT_RW.u1) / 2, W: 25, half: 18 });
-      if (a.id === 'frostspire') Z.push({ a, along: 'u', s0: FS_STRIP.u0, s1: FS_STRIP.u1, wc: (u) => frostValleyV(u), W: 27, half: 19 });
+      if (a.id === 'atoll') Z.push({ a, along: 'v', s0: AT_RW.v0, s1: AT_RW.v1, wc: () => (AT_RW.u0 + AT_RW.u1) / 2, W: 31, half: 22 });
+      if (a.id === 'frostspire') Z.push({ a, along: 'u', s0: FS_STRIP.u0, s1: FS_STRIP.u1, wc: () => FS_STRIP.vc, W: 27, half: FS_STRIP.plate - 6 });
     }
     return (this._rwZ = Z);
   },

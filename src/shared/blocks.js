@@ -198,6 +198,7 @@ defBlock('steel_mat', 'Pierced Steel Planking', { ...era, tex: ['steel_mat', 'st
 defBlock('red_granite', 'Rose Granite', { ...nat, tex: 'red_granite', hardness: 2.8, tier: 1 });
 defBlock('scorched', 'Scorched Earth', { ...nat, tex: 'scorched', hardness: 0.8, tool: 'shovel', sound: 'gravel', drop: 'dirt' });
 plantDef('papyrus', 'Papyrus', 'papyrus');
+logDef('bamboo', 'Bamboo Cane', 'cactus_side', 'cactus_top'); // BX: Atoll groves (drawn as thin limb tubes)
 defBlock('verdigris', 'Weathered Copper', { ...era, tex: 'verdigris', hardness: 2.6, tier: 1, sound: 'metal' });
 
 const BLOCK_COUNT = BLOCKS.length;

@@ -12,6 +12,11 @@
     Areas.gravity              1 on Earth, AREA.moon.gravity on the Moon (player, drops and falling blocks use it)
     Areas.isMoon               true while the Moon world is loaded
     Areas.onEnter(fn)          fn(id, prevId) whenever the camera enters a new area
+    Areas.fleetAnchors(id)     anchor points kept clear for drivable ships: [{ kind, x, z, y, yaw, dir, depth }]
+                               (kind 'battleship', 'carrier', 'destroyer', 'transport', 'landingcraft', 'boat')
+    Areas.seaLane(id)          four world corners [x, z] of the deep water lane kept clear for ships, or null
+    Areas.battleAt(k, match)   go to battle site k of the current area, wait for it to stream in, start a battle there
+                               (also the cheat: battlefield [number] [conquest|tdm])
   Game.session = { area, match, world }  match: 'sandbox' | 'conquest' | 'tdm' | 'buildbattle'; world: 'earth' | 'moon'
   Each area applies its weather default, fog density and colour grade smoothly as you cross its border.
 */
@@ -19,9 +24,9 @@ const AREA_BLURBS = {
   heartlands: { era: 'Frontier', blurb: 'Forests, meadows, rivers and caves. Your homestead and the road to everywhere else.' },
   harbor: { era: 'Modern', blurb: 'A towering island city: avenues of setback skyscrapers, a great park, suspension bridges, a copper colossus in the bay.' },
   ironcoast: { era: '1944', blurb: 'The bombed city of Kaltmark: castle hill, cathedral, river bridges, a flak tower, and the landing beach at its edge.' },
-  atoll: { era: '1943', blurb: 'Lagoons and reefs, palm motus, a jungle ridge and a fortified island airstrip.' },
-  dynasty: { era: 'Ancient', blurb: 'A great river in the desert: a pyramid rising on its ramps, painted temples, a granite quarry.' },
-  frostspire: { era: 'Cold War', blurb: 'A snowbound pass, a great concrete dam, a cable car and a fortress on the peak.' },
+  atoll: { era: '1943', blurb: 'A jungle island with a volcano and a waterfall, landing beaches, a fortified airfield and harbor, a lagoon village, and warships off shore.' },
+  dynasty: { era: 'Ancient', blurb: 'A walled city on a great river: palace, market and docks, an avenue of lions to the rising pyramid, temples, oases and a granite quarry.' },
+  frostspire: { era: 'Cold War', blurb: 'A snowbound pass and its village, a great dam, an upland airstrip, a ski run, a frozen lake, a radar summit and a castle on the peak.' },
   moon: { era: 'Future', blurb: 'Selene Base under a black sky: domes, landing pads, a helium mine, and the Earth overhead.' },
 };
 
@@ -52,6 +57,7 @@ const Areas = {
     if (typeof VEH !== 'undefined') VEH.onReachOrbit = () => { this.travel(this.isMoon ? 'heartlands' : 'moon'); };
     this._buildBanner();
     this._titleView();
+    this._battleCheat();
   },
   // the live title view looks across the great river at the pyramid in the evening light
   _titleView() {
@@ -79,6 +85,29 @@ const Areas = {
   list() { const g = Game.world && Game.world.gen; return g && g.areaDefs ? g.areaDefs() : []; },
   def(id) { return this.list().find((a) => a.id === id) || null; },
   blurb(id) { return AREA_BLURBS[id] || { era: '', blurb: '' }; },
+  fleetAnchors(id = 'atoll') { const g = Game.world && Game.world.gen; return g && g.areaFleetAnchors && !this.isMoon ? g.areaFleetAnchors(id) : []; },
+  seaLane(id = 'atoll') { const g = Game.world && Game.world.gen; return g && g.areaSeaLane && !this.isMoon ? g.areaSeaLane(id) : null; },
+  async battleAt(k = 0, match = 'conquest') {
+    const s = this.battleSites(this.current())[k], p = Game.player, w = Game.world;
+    if (!s || !p || !w) return false;
+    const all = [s.c, ...s.bases.map((b) => [b[0], b[2]]), ...s.pts.map((q) => [q.x, q.z])];
+    p.pos.copy(Game.safeStand(Math.floor(s.c[0]), Math.floor(s.c[1]))); p.vel.set(0, 0, 0);
+    for (let i = 0; i < 400 && !all.every((q) => w.isLoaded(Math.floor(q[0]), Math.floor(q[1]))); i++) await new Promise((r) => setTimeout(r, 100));
+    p.pos.copy(Game.safeStand(Math.floor(s.c[0]), Math.floor(s.c[1])));
+    if (Battle.active) Battle.stop(true);
+    return Battle.start(match);
+  },
+  _battleCheat() {
+    if (typeof CheatRegistry === 'undefined' || !CheatRegistry.add) return;
+    const self = this;
+    CheatRegistry.add('battlefield', 'Fight on a battle site of this area: battlefield [number] [conquest|tdm]', (args) => {
+      const list = self.battleSites(self.current());
+      if (!list.length) return 'No battle sites here';
+      const k = Math.max(0, Math.min(list.length - 1, (parseInt(args[0], 10) || 1) - 1));
+      self.battleAt(k, args[1] === 'tdm' ? 'tdm' : 'conquest');
+      return 'Heading to ' + list[k].name + ' (' + list.map((q, i) => (i + 1) + ' ' + q.name).join(', ') + ')';
+    });
+  },
   spawnFor(gen, id) {
     // battles in the big cities start at one of their authored battle sites
     const m = Game.session && Game.session.match;
