@@ -1056,6 +1056,7 @@ const VEH = {
     // past the far LOD distance (75 m) only the hull casts a shadow; turrets and other moving parts do not
     if (v.partShadows && v._partShWas !== v.lodFar) { v._partShWas = v.lodFar; for (const m of v.partShadows) m.visible = !v.lodFar; }
     if (v.lodFar !== v._lodWas) { for (const m of v.meshes) m.geometry = v.lodFar ? m.userData.lod : m.userData.full; v._lodWas = v.lodFar; }
+    if (v.def.naval) vNavalLod(v, d2);   // small guns on big ships vanish far away (59f)
     if (v.phys.visual) v.phys.visual(v, dt, world);
     if (v.def.anim) v.def.anim(v, dt);
     v.syncVisual(dt);

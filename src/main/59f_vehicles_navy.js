@@ -173,6 +173,15 @@ function vFindDeepWater(world, p, hw, hl, depth, maxR = 200, yaw = 0) {
   return null;
 }
 
+// far away, a big ship's secondaries and AA mounts are a few pixels: hide them (their draw calls with them)
+function vNavalLod(v, d2) {
+  const far = d2 > 220 * 220;
+  if (v._navFar === far) return;
+  v._navFar = far;
+  if (!v.def._smallParts) v.def._smallParts = Object.keys(v.nodes).filter((k) => /^(A|AG|S|SG)\d+$/.test(k));
+  for (const k of v.def._smallParts) { const n = v.nodes[k]; if (n && n.g) n.g.visible = !far; if (n && n.s) n.s.visible = !far; }
+}
+
 // ---------------------------------------------------------------- warship kit
 const NAVY_GREY = [[0.47, 0.5, 0.53], [0.41, 0.44, 0.47], [0.36, 0.38, 0.41]];
 const NAVY_DARK = [[0.36, 0.38, 0.41], [0.31, 0.33, 0.36], [0.27, 0.29, 0.31]];
@@ -212,7 +221,7 @@ function vShipHull(vb, L, B, D, o = {}) {
   // wooden or steel deck planking over the main deck, sheer included
   for (let i = 0; i < n; i++) {
     const a = st[i], b = st[i + 1], e = a.length - 1;
-    vb._wrap((mb) => mb.quad([[a[0][0] * 0.99, a[0][1] + 0.02, a[0][2]], [a[e][0] * 0.99, a[e][1] + 0.02, a[e][2]], [b[e][0] * 0.99, b[e][1] + 0.02, b[e][2]], [b[0][0] * 0.99, b[0][1] + 0.02, b[0][2]]], [[0, 0], [1, 0], [1, 1], [0, 1]], { color: o.deckColor || [0.62, 0.55, 0.44] }, [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]), { kind: VK.deck });
+    vb._wrap((mb) => mb.quad([[a[0][0] * 0.99, a[0][1] + 0.02, a[0][2]], [b[0][0] * 0.99, b[0][1] + 0.02, b[0][2]], [b[e][0] * 0.99, b[e][1] + 0.02, b[e][2]], [a[e][0] * 0.99, a[e][1] + 0.02, a[e][2]]], [[0, 0], [0, 1], [1, 1], [1, 0]], { color: o.deckColor || [0.62, 0.55, 0.44] }, [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]), { kind: VK.deck });
   }
   // guard rails and stanchions along the deck edge
   for (const s of [-1, 1]) {
@@ -269,7 +278,7 @@ function vShipMast(vb, x, y, z, h) {
 function vWarship(o) {
   const vb = new VB(), P = { kind: VK.paint, py: 1.6 };
   const { L, B, D } = o;
-  vShipHull(vb, L, B, D, { sheer: o.sheer });
+  vShipHull(vb, L, B, D, { sheer: o.sheer, wl: o.draft + 0.15 });
   // the citadel: a long armoured deckhouse amidships, then the tower bridge, the funnels and the after control
   const c0 = o.citadel[0], c1 = o.citadel[1], cw = B * 0.62, ch = o.houseH || 2.4;
   vb.bbox([0, D + ch / 2, (c0 + c1) / 2], [cw, ch / 2, (c1 - c0) / 2], 0.2, P);
@@ -325,19 +334,23 @@ function vWarship(o) {
   decks.push({ x0: -cw * 0.78, x1: cw * 0.78, z0: tz - 3.2, z1: tz + 3.2, y: D + ch + th, wall: true });
   return { vb, hull: { len: L, beam: B * 2, draft: o.draft, deckY: D }, parts, decks };
 }
-VModels.battleship = () => vWarship({
-  L: 84, B: 6.0, D: 4.4, draft: 2.6, sheer: 2.0, citadel: [-10, 14], houseH: 2.6, towerZ: -6.5, towerH: 9, mastH: 9,
+const BS_P = {
+  L: 84, B: 6.0, D: 6.2, draft: 2.8, sheer: 2.4, citadel: [-10, 14], houseH: 2.6, towerZ: -6.5, towerH: 9, mastH: 9,
   funnels: [3.5, 8.5], funnelH: 6, hullNo: 61,
-  turrets: [{ z: -27 }, { z: -18.5, superfire: true }, { z: 25 }], tW: 3.0, tD: 4.2, tH: 2.0, tR: 3.2, guns: 3, gunLen: 9.5, gunR: 0.22, gunGap: 1.1,
+  turrets: [{ z: -28 }, { z: -19, superfire: true }, { z: 26 }], tW: 3.6, tD: 5.0, tH: 2.4, tR: 3.8, guns: 3, gunLen: 11, gunR: 0.3, gunGap: 1.25,
   secondaries: [[-4.4, -4], [4.4, -4], [-4.4, 6], [4.4, 6]],
-  aa: [[-3.2, 11.5, 7.3], [3.2, 11.5, 7.3], [-2.6, -12, 7.3], [2.6, -12, 7.3]],
-});
-VModels.cruiser = () => vWarship({
-  L: 58, B: 4.0, D: 3.4, draft: 1.8, sheer: 1.5, citadel: [-6, 9], houseH: 2.0, towerZ: -3.8, towerH: 6.5, mastH: 7,
+  aa: [[-3.2, 11.5, 9.1], [3.2, 11.5, 9.1], [-2.6, -12, 9.1], [2.6, -12, 9.1]],
+};
+const CR_P = {
+  L: 58, B: 4.0, D: 4.6, draft: 1.9, sheer: 1.8, citadel: [-6, 9], houseH: 2.0, towerZ: -3.8, towerH: 6.5, mastH: 7,
   funnels: [2.5, 6.0], funnelH: 4.5, hullNo: 38,
-  turrets: [{ z: -18 }, { z: -12.5, superfire: true }, { z: 17 }], tW: 1.9, tD: 2.8, tH: 1.4, tR: 2.1, guns: 2, gunLen: 6, gunR: 0.14, gunGap: 0.75,
-  aa: [[-2.2, 7.5, 5.5], [2.2, 7.5, 5.5]],
-});
+  turrets: [{ z: -18 }, { z: -12.5, superfire: true }, { z: 17 }], tW: 2.1, tD: 3.0, tH: 1.5, tR: 2.3, guns: 2, gunLen: 6.5, gunR: 0.17, gunGap: 0.8,
+  aa: [[-2.2, 7.5, 6.7], [2.2, 7.5, 6.7]],
+};
+// the captain's eye stands just forward of the tower top, over the bow and the forward turrets
+const WARSHIP_EYE = (o) => [0, o.D + o.houseH + o.towerH + 3.0, o.towerZ - 3.1];
+VModels.battleship = () => vWarship(BS_P);
+VModels.cruiser = () => vWarship(CR_P);
 
 // ---------------------------------------------------------------- aircraft carrier
 // the flight deck runs bow to stern on a hangar over the hull, the island sits to starboard; an elevator sinks to
@@ -346,7 +359,7 @@ const CARRIER_FD = 11.2;   // flight deck top, in the ship's frame
 VModels.carrier = () => {
   const vb = new VB(), P = { kind: VK.paint, py: 1.6 };
   const L = 104, B = 7.2, D = 5.0, FD = CARRIER_FD;
-  vShipHull(vb, L, B, D, { sheer: 1.6 });
+  vShipHull(vb, L, B, D, { sheer: 1.6, wl: 2.95 });
   // the hangar: an enclosed box over the hull, open roller doors at the sides
   vb.bbox([0, D + (FD - D) / 2 - 0.2, 4], [B * 0.95, (FD - D) / 2 - 0.2, 44], 0.2, P);
   for (const s of [-1, 1]) for (let z = -34; z <= 38; z += 12) vb.box([s * B * 0.952, D + 2.6, z], [0.03, 1.9, 4.4], { color: [0.18, 0.19, 0.2], rough: 0.7 });
@@ -368,14 +381,20 @@ VModels.carrier = () => {
   vb.box([-3.5, FD + 0.01, fz0 + 22], [0.12, 0.01, 18], { kind: VK.steel, color: [0.18, 0.18, 0.18], detail: true });
   // the island: a tall narrow block to starboard with an enclosed bridge, a big funnel and a lattice mast
   const ix = 8.6, iz0 = -8, iz1 = 12;
-  vb.bbox([ix, FD + 3.0, (iz0 + iz1) / 2], [1.6, 3.0, (iz1 - iz0) / 2], 0.15, P);
-  vb.bbox([ix, FD + 7.0, iz0 + 6], [1.9, 1.0, 5.5], 0.12, P);
-  for (let k = -6; k <= 6; k++) vb.box([ix - 1.91, FD + 7.15, iz0 + 6 + k * 0.8], [0.02, 0.35, 0.32], { kind: VK.darkglass, detail: true });
-  for (let k = -2; k <= 2; k++) vb.box([ix + k * 0.68, FD + 7.15, iz0 + 0.49], [0.3, 0.35, 0.02], { kind: VK.darkglass, detail: true });
-  vb.bbox([ix, FD + 8.4, iz0 + 6.5], [1.4, 0.4, 3.8], 0.1, P);
-  vb.lathe([[1.6, 0], [1.7, 3.4], [1.5, 6.2]], 16, { kind: VK.paint, py: -1 }, [ix + 0.2, FD + 6.0, iz1 - 3.5], [-Math.PI / 2 + 0.12, 0, 0], [1, 1.5, 1]);
-  vb.lathe([[1.5, 6.2], [1.1, 6.4]], 16, { color: [0.06, 0.06, 0.06] }, [ix + 0.2, FD + 6.0, iz1 - 3.5], [-Math.PI / 2 + 0.12, 0, 0], [1, 1.5, 1]);
-  vShipMast(vb, ix, FD + 8.8, iz0 + 7, 9);
+  vb.bbox([ix, FD + 3.6, (iz0 + iz1) / 2], [1.6, 3.6, (iz1 - iz0) / 2], 0.15, P);
+  for (const sx of [-1, 1]) for (let lv = 0; lv < 3; lv++) for (let k = 0; k < 6; k++) vb.box([ix + sx * 1.61, FD + 1.6 + lv * 2.1, iz0 + 2 + k * 3], [0.02, 0.28, 0.45], { kind: VK.darkglass, detail: true });
+  // the navigating bridge: a wider block with windows all round, a bridge wing each side
+  vb.bbox([ix, FD + 8.2, iz0 + 6], [2.0, 1.0, 5.5], 0.12, P);
+  for (const sx of [-1, 1]) for (let k = -6; k <= 6; k++) vb.box([ix + sx * 2.01, FD + 8.35, iz0 + 6 + k * 0.8], [0.02, 0.35, 0.32], { kind: VK.darkglass, detail: true });
+  for (let k = -2; k <= 2; k++) vb.box([ix + k * 0.7, FD + 8.35, iz0 + 0.49], [0.3, 0.35, 0.02], { kind: VK.darkglass, detail: true });
+  vb.box([ix - 2.6, FD + 7.3, iz0 + 1.2], [0.7, 0.06, 0.9], P);
+  vb.bbox([ix, FD + 9.6, iz0 + 6.5], [1.5, 0.4, 3.8], 0.1, P);
+  vb.box([ix, FD + 10.1, iz0 + 5], [1.7, 0.06, 2.2], P);                                                        // flag deck
+  vb.lathe([[1.7, 0], [1.8, 3.6], [1.6, 6.6]], 16, { kind: VK.paint, py: -1 }, [ix + 0.2, FD + 7.2, iz1 - 3.5], [-Math.PI / 2 + 0.12, 0, 0]);
+  vb.lathe([[1.6, 6.6], [1.2, 6.8]], 16, { color: [0.06, 0.06, 0.06] }, [ix + 0.2, FD + 7.2, iz1 - 3.5], [-Math.PI / 2 + 0.12, 0, 0]);
+  vShipMast(vb, ix, FD + 10.0, iz0 + 7, 10);
+  vb.box([ix, FD + 17.5, iz0 + 7.3], [1.8, 0.9, 0.06], { kind: VK.steel, color: [0.24, 0.24, 0.24], detail: true });   // search radar screen
+  vb.box([ix, FD + 13.6, iz0 + 7.2], [1.0, 0.06, 1.0], P);                                                       // mast platform
   vb.decal([ix - 1.62, FD + 4.4, (iz0 + iz1) / 2], [-1, 0, 0], [0, 1, 0], [3.4, 2.4], 100 + 9);
   vb.decal([0, D * 0.75, L / 2 * 0.985], [0, 0, 1], [0, 1, 0], [2.2, 2.2], 1);
   for (const s of [-1, 1]) vb.decal([s * B * 1.03, D * 0.8 + 0.6, -L * 0.42], [s, 0, 0], [0, 1, 0], [3.6, 2.4], 100 + 9);
@@ -397,7 +416,7 @@ VModels.carrier = () => {
     { x0: fx0, x1: fx1, z0: fz0, z1: ez0, y: FD }, { x0: fx0, x1: fx1, z0: ez1, z1: fz1, y: FD },
     { x0: fx0, x1: ex0, z0: ez0, z1: ez1, y: FD }, { x0: ex1, x1: fx1, z0: ez0, z1: ez1, y: FD },
     { x0: ex0, x1: ex1, z0: ez0, z1: ez1, y: FD, yFn: (s) => -(s.state.elevT || 0) * (FD - D - 1.0) },
-    { x0: ix - 1.6, x1: ix + 1.6, z0: iz0, z1: iz1, y: FD + 6.0, wall: true, yb: FD - 0.5 },
+    { x0: ix - 1.6, x1: ix + 1.6, z0: iz0, z1: iz1, y: FD + 7.2, wall: true, yb: FD - 0.5 },
     { x0: -B * 0.9, x1: B * 0.9, z0: ez0, z1: ez1, y: D + 1.0 + 0.02 },
   ];
   return { vb, hull: { len: L, beam: B * 2, draft: 2.8, deckY: D }, parts, decks };
@@ -467,23 +486,23 @@ function vMainBattery(nT, nG, gap, len, opt) {
   return { name: 'main', label: opt.label, kind: 'shell', salvo: true, rate: opt.rate, speed: opt.speed, dmg: opt.dmg, power: opt.power, spread: 0.006, muzzles, recoil: opt.recoil || 0, caliber: 5 };
 }
 const TURRET_LINKS = (n, from, aftFrom) => Array.from({ length: n - 1 }, (_, k) => { const i = k + 1; return { yaw: 'T' + i, pitch: 'G' + i, yawOffset: i >= aftFrom ? Math.PI : 0, yawLimit: 2.5 }; });
-VEH.define('battleship', { name: 'Ironhold battleship', blurb: 'nine big guns, secondaries, AA', cat: 'sea', model: VModels.battleship, phys: 'boat', mass: 1.8e6, health: 26000, armor: 0.3, power: 6.5e6, vmax: 9.5, turn: 0.07, bank: 0.02, keel: 2.8, hullDrag: 0.08, sound: 'boat', idleHz: 9, topHz: 26, loud: 2.6, hearDist: 1100, engine: [0, 6, 6], lampPos: [0, 18, -9], paint: NAVY_GREY, wear: 0.35, dirt: 0.15, ram: 5, ramSpeed: 1.5, com: [0, 2.6, 0], closed: true, wreckPower: 9, probeCount: 90, naval: true,
+VEH.define('battleship', { name: 'Ironhold battleship', blurb: 'nine big guns, secondaries, AA', cat: 'sea', model: VModels.battleship, phys: 'boat', mass: 1.8e6, health: 26000, armor: 0.3, power: 6.5e6, vmax: 9.5, turn: 0.07, bank: 0.02, keel: 2.8, hullDrag: 0.08, sound: 'boat', idleHz: 9, topHz: 26, loud: 2.6, hearDist: 1100, engine: [0, 6, 6], lampPos: [0, 18, -9], paint: NAVY_GREY, wear: 0.35, dirt: 0.15, ram: 5, ramSpeed: 1.5, com: [0, 3.2, 0], closed: true, wreckPower: 9, probeCount: 90, naval: true,
   seats: [
-    { role: 'captain and main battery', eye: [0, 19.2, -9.6], camDist: 95, aimCam: true, turret: { yaw: 'T0', pitch: 'G0', rate: 0.35, minPitch: -0.05, maxPitch: 0.75, yawLimit: 2.5, links: TURRET_LINKS(3, 0, 2) },
-      weapons: [vMainBattery(3, 3, 1.1, 9.5, { label: '9 heavy guns, salvo', rate: 0.14, speed: 300, dmg: 900, power: 4.5, recoil: 4000 })] },
-    { role: 'secondary battery', eye: [0, 10.4, -4], camDist: 60, aimCam: true, turret: { yaw: 'S0', pitch: 'SG0', rate: 0.8, minPitch: -0.08, maxPitch: 0.7, links: [{ yaw: 'S1', pitch: 'SG1' }, { yaw: 'S2', pitch: 'SG2' }, { yaw: 'S3', pitch: 'SG3' }] },
+    { role: 'captain and main battery', eye: WARSHIP_EYE(BS_P), camDist: 95, aimCam: true, turret: { yaw: 'T0', pitch: 'G0', rate: 0.35, minPitch: -0.05, maxPitch: 0.75, yawLimit: 2.5, links: TURRET_LINKS(3, 0, 2) },
+      weapons: [vMainBattery(3, 3, BS_P.gunGap, BS_P.gunLen, { label: '9 heavy guns, salvo', rate: 0.14, speed: 300, dmg: 900, power: 4.5, recoil: 4000 })] },
+    { role: 'secondary battery', eye: [0, 12.2, -4], camDist: 60, aimCam: true, turret: { yaw: 'S0', pitch: 'SG0', rate: 0.8, minPitch: -0.08, maxPitch: 0.7, links: [{ yaw: 'S1', pitch: 'SG1' }, { yaw: 'S2', pitch: 'SG2' }, { yaw: 'S3', pitch: 'SG3' }] },
       weapons: [{ name: 'sec', label: 'twin 130 mm', kind: 'shell', rate: 1.2, speed: 520, dmg: 260, power: 2.2, muzzles: [[-0.21, 0, -3.8, 'SG0'], [0.21, 0, -3.8, 'SG1'], [-0.21, 0, -3.8, 'SG2'], [0.21, 0, -3.8, 'SG3']], caliber: 3 }] },
-    { role: 'AA gunner fore', eye: [0, 9.4, -12], camDist: 40, aimCam: true, turret: { yaw: 'A2', pitch: 'AG2', rate: 2.6, minPitch: -0.1, maxPitch: 1.45, links: [{ yaw: 'A3', pitch: 'AG3' }] },
+    { role: 'AA gunner fore', eye: [0, 11.2, -12], camDist: 40, aimCam: true, turret: { yaw: 'A2', pitch: 'AG2', rate: 2.6, minPitch: -0.1, maxPitch: 1.45, links: [{ yaw: 'A3', pitch: 'AG3' }] },
       weapons: [{ name: 'aa', label: 'quad 40 mm', kind: 'shell', rate: 6, speed: 820, dmg: 40, power: 0.5, spread: 0.01, muzzles: [[-0.33, 0, -2.4, 'AG2'], [0.33, 0, -2.4, 'AG3'], [-0.11, 0, -2.4, 'AG2'], [0.11, 0, -2.4, 'AG3']], caliber: 1.5 }] },
-    { role: 'AA gunner aft', eye: [0, 9.4, 11.5], camDist: 40, aimCam: true, turret: { yaw: 'A0', pitch: 'AG0', rate: 2.6, minPitch: -0.1, maxPitch: 1.45, links: [{ yaw: 'A1', pitch: 'AG1' }] },
+    { role: 'AA gunner aft', eye: [0, 11.2, 11.5], camDist: 40, aimCam: true, turret: { yaw: 'A0', pitch: 'AG0', rate: 2.6, minPitch: -0.1, maxPitch: 1.45, links: [{ yaw: 'A1', pitch: 'AG1' }] },
       weapons: [{ name: 'aa', label: 'quad 40 mm', kind: 'shell', rate: 6, speed: 820, dmg: 40, power: 0.5, spread: 0.01, muzzles: [[-0.33, 0, -2.4, 'AG0'], [0.33, 0, -2.4, 'AG1'], [-0.11, 0, -2.4, 'AG0'], [0.11, 0, -2.4, 'AG1']], caliber: 1.5 }] },
   ],
   cam: { dist: 95, height: 22 } });
 VEH.define('cruiser', { name: 'Corsair light cruiser', blurb: 'six guns, fast, AA', cat: 'sea', model: VModels.cruiser, phys: 'boat', mass: 6.5e5, health: 12000, armor: 0.42, power: 3.2e6, vmax: 12, turn: 0.09, bank: 0.03, keel: 2.7, hullDrag: 0.09, sound: 'boat', idleHz: 10, topHz: 30, loud: 2.2, hearDist: 900, engine: [0, 5, 4], lampPos: [0, 14, -5.6], paint: NAVY_DARK, wear: 0.35, dirt: 0.15, ram: 4, ramSpeed: 1.8, com: [0, 2.0, 0], closed: true, wreckPower: 7, probeCount: 80, naval: true,
   seats: [
-    { role: 'captain and main battery', eye: [0, 14.2, -6.4], camDist: 70, aimCam: true, turret: { yaw: 'T0', pitch: 'G0', rate: 0.5, minPitch: -0.06, maxPitch: 0.7, yawLimit: 2.5, links: TURRET_LINKS(3, 0, 2) },
-      weapons: [vMainBattery(3, 2, 0.75, 6, { label: '6 guns, salvo', rate: 0.25, speed: 340, dmg: 480, power: 3.2, recoil: 1800 })] },
-    { role: 'AA gunner', eye: [0, 8.0, 8], camDist: 35, aimCam: true, turret: { yaw: 'A0', pitch: 'AG0', rate: 2.6, minPitch: -0.1, maxPitch: 1.45, links: [{ yaw: 'A1', pitch: 'AG1' }] },
+    { role: 'captain and main battery', eye: WARSHIP_EYE(CR_P), camDist: 70, aimCam: true, turret: { yaw: 'T0', pitch: 'G0', rate: 0.5, minPitch: -0.06, maxPitch: 0.7, yawLimit: 2.5, links: TURRET_LINKS(3, 0, 2) },
+      weapons: [vMainBattery(3, 2, CR_P.gunGap, CR_P.gunLen, { label: '6 guns, salvo', rate: 0.25, speed: 340, dmg: 480, power: 3.2, recoil: 1800 })] },
+    { role: 'AA gunner', eye: [0, 9.2, 8], camDist: 35, aimCam: true, turret: { yaw: 'A0', pitch: 'AG0', rate: 2.6, minPitch: -0.1, maxPitch: 1.45, links: [{ yaw: 'A1', pitch: 'AG1' }] },
       weapons: [{ name: 'aa', label: 'quad 40 mm', kind: 'shell', rate: 6, speed: 820, dmg: 40, power: 0.5, spread: 0.01, muzzles: [[-0.33, 0, -2.4, 'AG0'], [0.33, 0, -2.4, 'AG1']], caliber: 1.5 }] },
   ],
   cam: { dist: 70, height: 16 } });
@@ -491,7 +510,7 @@ const AA_SEAT = (role, a, b, eye) => ({ role, eye, camDist: 45, aimCam: true, tu
   weapons: [{ name: 'aa', label: 'quad 40 mm', kind: 'shell', rate: 6, speed: 820, dmg: 40, power: 0.5, spread: 0.01, muzzles: [[-0.33, 0, -2.4, 'AG' + a], [0.33, 0, -2.4, 'AG' + b], [-0.11, 0, -2.4, 'AG' + a], [0.11, 0, -2.4, 'AG' + b]], caliber: 1.5 }] });
 VEH.define('carrier', { name: 'Albatross aircraft carrier', blurb: 'a flight deck: planes take off and land', cat: 'sea', model: VModels.carrier, phys: 'boat', mass: 2.2e6, health: 24000, armor: 0.4, power: 7e6, vmax: 10, turn: 0.06, bank: 0.015, keel: 2.8, hullDrag: 0.08, sound: 'boat', idleHz: 9, topHz: 26, loud: 2.5, hearDist: 1100, engine: [0, 6, 8], lampPos: [8.6, 20, -2], paint: NAVY_GREY, wear: 0.3, dirt: 0.15, ram: 5, ramSpeed: 1.5, com: [0, 3.4, 0], closed: true, wreckPower: 9, probeCount: 100, naval: true, carrier: true,
   seats: [
-    { role: 'captain', eye: [6.8, CARRIER_FD + 7.4, -2.8], camDist: 120, aimCam: true },
+    { role: 'captain', eye: [7.6, CARRIER_FD + 8.9, -8.8], camDist: 120, aimCam: true },
     AA_SEAT('AA gunner port', 0, 1, [-11.5, CARRIER_FD + 1.2, -27]),
     AA_SEAT('AA gunner starboard', 3, 4, [10.5, CARRIER_FD + 1.2, -4]),
   ],
@@ -506,7 +525,7 @@ VEH.define('ptboat', { name: 'Vesper torpedo boat', blurb: 'very fast, four torp
   cam: { dist: 22, height: 6 } });
 VEH.define('tanklander', { name: 'Breaker tank landing craft', blurb: 'R lowers the ramp: drive a tank on and off', cat: 'sea', model: VModels.tanklander, phys: 'boat', mass: 1.3e5, health: 3200, armor: 0.7, power: 6.5e5, vmax: 7, turn: 0.22, keel: 2.4, hullDrag: 0.2, sound: 'boat', idleHz: 14, topHz: 40, loud: 1.6, engine: [0, 3, 10], exhaust: [1.6, 6, 12], lampPos: [1.6, 6.5, 9.4], paint: [[0.42, 0.45, 0.4], [0.38, 0.41, 0.36], [0.33, 0.36, 0.32]], wear: 0.45, dirt: 0.25, ram: 2, ramSpeed: 2.5, com: [0, 0.9, 1], closed: true, wreckPower: 4, naval: true, beachable: true,
   seats: [
-    { role: 'coxswain', eye: [1.6, 6.9, 10.2], camDist: 30 },
+    { role: 'coxswain', eye: [1.6, 7.6, 10.4], camDist: 30 },
     { role: 'stern gunner', eye: [-1.6, 6.4, 10.0], camDist: 22, turret: { yaw: 'sternGun', pitch: 'sternGun', rate: 3, minPitch: -0.3, maxPitch: 0.9 }, weapons: [MG('sternGun', [0, 0.03, -1.6], { label: 'heavy MG', rate: 9, speed: 880, dmg: 14 })] },
   ].concat([0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ role: 'infantry', eye: [(i % 2 ? 1.6 : -1.6), 2.4, -9 + Math.floor(i / 2) * 2.2], figure: [(i % 2 ? 1.6 : -1.6), 0.45, -9 + Math.floor(i / 2) * 2.2], camDist: 30 }))),
   cam: { dist: 30, height: 9 } });
@@ -667,22 +686,27 @@ const Navy = {
     const area = VEH.currentArea(), fleet = NAVY_FLEETS[area];
     this.battleKey = Battle.time + ':' + Battle.match;
     if (!fleet) return;
-    const used = [], lowQ = typeof Q !== 'undefined' && Q.name === 'low';
-    for (const team of [1, 2]) {
-      const base = Battle.bases[team];
-      const kinds = fleet[team].slice(0, lowQ ? 2 : 3);
-      for (const k of kinds) {
-        const v = this.place(k, base, team, used, Math.atan2(base.x - Battle.bases[3 - team].x, base.z - Battle.bases[3 - team].z));
-        if (!v) continue;
-        this.crew(v, team);
-        v.nav = { team, anchor: v.pos.clone(), mode: k === 'tanklander' || k === 'landingcraft' ? 'load' : 'station', t: 0, aimT: 0, err: 1, kind: k, battle: true };
-        this.ships.push(v);
-        if (v.def.carrier) { VEH.carrierPlane(v, 'fighter', -4, 32, team); VEH.carrierPlane(v, 'divebomber', 4.5, 44, team); }
-      }
-    }
+    const lowQ = typeof Q !== 'undefined' && Q.name === 'low';
+    this.used = []; this.pending = [];
+    for (const team of [1, 2]) for (const k of fleet[team].slice(0, lowQ ? 2 : 3)) this.pending.push({ team, k });
+    this._placePending();
     if (this.ships.length) BX.hud.message('Fleets at anchor: ships fire on the shore, carriers launch sorties' + (this.ships.some((s) => s.nav.mode === 'load') ? ', landing craft carry troops to the beach' : ''), { color: '#cfe0f0', time: 5 });
   },
+  // ships that found no water yet are tried again every few seconds (more of the sea loads as the fight moves)
+  _placePending() {
+    for (let i = this.pending.length - 1; i >= 0; i--) {
+      const { team, k } = this.pending[i], base = Battle.bases[team], foe = Battle.bases[3 - team];
+      const v = this.place(k, base, team, this.used, Math.atan2(base.x - foe.x, base.z - foe.z));
+      if (!v) continue;
+      this.pending.splice(i, 1);
+      this.crew(v, team);
+      v.nav = { team, anchor: v.pos.clone(), mode: k === 'tanklander' || k === 'landingcraft' ? 'load' : 'station', t: 0, aimT: 0, err: 1, kind: k, battle: true };
+      this.ships.push(v);
+      if (v.def.carrier) { VEH.carrierPlane(v, 'fighter', -4, 32, team); VEH.carrierPlane(v, 'divebomber', 4.5, 44, team); }
+    }
+  },
   stopBattle() {
+    this.pending = [];
     for (const v of this.ships.concat(this.planes)) if (VEH.list.includes(v) && !(VEH.seated && VEH.seated.v === v)) { this._unloadAll(v, true); VEH.remove(v); }
     for (const v of [...VEH.list]) if (v._deck && this.ships.includes(v._deck) && !(VEH.seated && VEH.seated.v === v)) VEH.remove(v);
     this.ships.length = 0; this.planes.length = 0; this.battleKey = null;
@@ -705,7 +729,10 @@ const Navy = {
     if (!window.VEH || !Game.world || !Game.player) return;
     const B_ = window.Battle;
     // battles: fleets come with the battle and go with it
-    if (B_ && B_.active && B_.state !== 'ended') { if (!this.battleKey && B_.time > 0.5) this.startBattle(); }
+    if (B_ && B_.active && B_.state !== 'ended') {
+      if (!this.battleKey && B_.time > 0.5) this.startBattle();
+      else if (this.pending && this.pending.length && (this._pendT = (this._pendT || 0) - dt) <= 0) { this._pendT = 5; this._placePending(); }
+    }
     else if (this.battleKey) this.stopBattle();
     // the sandbox: moor ships once per area per session, when the player is there and the water is loaded
     this._t -= dt;

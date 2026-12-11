@@ -8,7 +8,7 @@ export default async ({ page, url, ready, run, logs }) => {
   // go to open ocean: search the world generator outward for deep water, then wait for those chunks
   const sea = await run(`const g = G.world.gen, P = G.player; let best = null;
     for (let r = 0; r < 1600 && !best; r += 24) for (let i = 0; i < Math.max(8, r / 6); i++) { const a = i / Math.max(8, r / 6) * 6.283, x = P.pos.x + Math.sin(a) * r, z = P.pos.z + Math.cos(a) * r; let ok = true; for (const [dx, dz] of [[0, 0], [70, 0], [-70, 0], [0, 70], [0, -70], [50, 50], [-50, -50]]) if (g.column(x + dx, z + dz, {}).h > SEA - 7) { ok = false; break; } if (ok) { best = [x, z]; break; } }
-    if (!best) return null; P.flying = true; P.pos.set(best[0], SEA + 14, best[1]); P.vel.set(0, 0, 0); return best;`.replace('SEA - 7', '72 - 7').replace('SEA + 14', '72 + 14'));
+    if (!best) return null; window.__sea = best; P.flying = true; P.pos.set(best[0], SEA + 14, best[1]); P.vel.set(0, 0, 0); return best;`.replace('SEA - 7', '72 - 7').replace('SEA + 14', '72 + 14'));
   console.log('ocean', JSON.stringify(sea));
   await page.waitForFunction(() => { const G = window.__ashlar.Game, p = G.player; return G.world.isLoaded(Math.floor(p.pos.x) + 60, Math.floor(p.pos.z)) && G.world.isLoaded(Math.floor(p.pos.x) - 60, Math.floor(p.pos.z)) && G.world.missing < 6; }, null, { timeout: 240000 }).catch(() => console.log('ocean chunks slow'));
   await run(`G.__render = G.render; G.render = () => {}; if (A.Creatures) A.Creatures.enabled = false; window.__st = (n, f) => { for (let i = 0; i < n; i++) { G.player.update(1 / 30, G); BX.simulate(1 / 30); if (f) f(i); } }; return 1`);
@@ -28,13 +28,13 @@ export default async ({ page, url, ready, run, logs }) => {
   // the player on the deck while the ship steams and turns
   const deck = await run(`
     const v = VEH.list.find((o) => o.def.key === 'battleship'); v.ai = { throttle: 0.8, steer: 0.6 };
-    const P = G.player; P.flying = false; P.pos.copy(v.toWorld(new A.THREE.Vector3(1.5, 4.4 + 0.6, 4.0))); P.vel.set(0, 0, 0); P._deck = null;
+    const P = G.player; P.flying = false; P.pos.copy(v.toWorld(new A.THREE.Vector3(1.5, 6.2 + 0.6, -12.0))); P.vel.set(0, 0, 0); P._deck = null;
     __st(20); const q = v.quat.clone().invert(); const l0 = P.pos.clone().sub(v.pos).applyQuaternion(q);
     let minRel = 9, maxRel = -9; __st(240, () => { const l = P.pos.clone().sub(v.pos).applyQuaternion(v.quat.clone().invert()); minRel = Math.min(minRel, l.y); maxRel = Math.max(maxRel, l.y); });
     const l1 = P.pos.clone().sub(v.pos).applyQuaternion(v.quat.clone().invert());
     return { drift: +l0.distanceTo(l1).toFixed(2), ly: [+minRel.toFixed(2), +maxRel.toFixed(2)], onGround: P.onGround, kmh: +(v.speed * 3.6).toFixed(1) };`);
   console.log('deck', JSON.stringify(deck));
-  ok('player stays put on a moving, turning deck', deck.drift < 1.0 && deck.ly[0] > 4.2 && deck.ly[1] < 5.2, JSON.stringify(deck));
+  ok('player stays put on a moving, turning deck', deck.drift < 1.0 && deck.ly[0] > 6.0 && deck.ly[1] < 7.0, JSON.stringify(deck));
   const cv = await run(`${rep}
     for (const o of [...VEH.list]) VEH.remove(o); G.player.pos.y += 0;
     const msg = VEH.cheatSpawn('carrier'); const c = VEH.list.find((o) => o.def.key === 'carrier'); if (!c) return { msg };
