@@ -17281,7 +17281,7 @@ VModels.bomber = () => {
   vb.glassRings(nose, [0.85, 0.9, 0.92], 0.18, [true, false], false);
   for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.4; vb.tube([[Math.cos(a) * 0.2, cy + Math.sin(a) * 0.2, -11.55], [Math.cos(a) * 0.68, cy + Math.sin(a) * 0.68, -10.4]], 0.015, 4, P); }
   vb.tube([[0, cy + 0.4, -10.4], [0.08, cy + 0.4, -11.9]], 0.025, 5, { kind: VK.steel, color: [0.15, 0.15, 0.15] });
-  const deck = []; for (let i = 0; i <= 3; i++) { const z = lerp(-8.4, -6.6, i / 3); const ring = []; for (let k = 0; k <= 8; k++) { const a = 0.35 + (k / 8) * (Math.PI - 0.7); ring.push([Math.cos(a) * 1.15, cy + 0.6 + Math.sin(a) * (0.75 - Math.abs(i - 1.5) * 0.08), z]); } deck.push(ring); }
+  const deck = []; for (let i = 0; i <= 3; i++) { const z = lerp(-8.4, -6.6, i / 3); const ring = []; for (let k = 0; k <= 8; k++) { const a = 0.35 + (k / 8) * (Math.PI - 0.7); ring.push([Math.cos(a) * 1.15, cy + 1.0 + Math.sin(a) * (0.75 - Math.abs(i - 1.5) * 0.08), z]); } deck.push(ring); } // a raised flight deck greenhouse the pilot sits up into
   vb.glassRings(deck, [0.8, 0.88, 0.9], 0.2, [false, false], true);
   for (const z of [-8.4, -7.8, -7.2, -6.6]) vb.tube(deck[0].map((p) => [p[0], p[1], z]), 0.025, 4, P);
   for (const s of [-1, 1]) { for (let i = 0; i < 5; i++) vb.box([s * 1.32, cy + 0.35, -5 + i * 1.1], [0.02, 0.12, 0.3], { kind: VK.darkglass, detail: true }); vb.decal([s * 1.36, cy - 0.2, 3.0], [s, 0, 0], [0, 1, 0], [1.4, 1.4], 1); vb.decal([s * 1.37, cy + 0.1, -2.5], [s, 0, 0], [0, 1, 0], [1.2, 0.85], 100 + 72); }
@@ -17545,7 +17545,7 @@ VEH.define('fighter', { name: 'Kite fighter', cockpitLift: -0.07, model: VModels
   cam: { dist: 13, height: 3.2, pivotY: 1.6 } });
 VEH.define('bomber', { name: 'Atlas heavy bomber', model: VModels.bomber, phys: 'plane', mass: 18000, health: 2400, armor: 0.7, com: [0, 2.5, -1.8], inertia: [4.8e5, 6.2e5, 5.5e5], wingArea: 150, span: 31.6, cl0: 0.4, cla: 5.2, stall: 0.25, cd0: 0.026, k: 0.045, thrust: 100000, vmax: 130, rates: [1.1, 0.45, 1.3], stab: [5, 2.5], side: 0.5, sound: 'bomber', idleHz: 16, topHz: 52, hearDist: 700, loud: 1.8, engine: [4.4, 2.3, -4.5], paint: [[0.62, 0.63, 0.6], [0.55, 0.56, 0.54], [0.5, 0.5, 0.48]], wear: 0.35, dirt: 0.25, crashDamage: 6, wreckPower: 4, counterProps: false, closed: true, bellyFriction: 0.4, gearSusp: 0.45,
   seats: [
-    { role: 'pilot', eye: [-0.5, 3.45, -7.45], figure: [-0.5, 2.82, -7.4], camDist: 34, weapons: [{ name: 'bombs', label: 'Bombs', kind: 'bomb', button: 2, rate: 3, speed: 0, dmg: 400, power: 3.5, ammo: 16, dropDir: true, muzzles: [[-0.3, 1.2, -2.2], [0.3, 1.2, -1.2], [-0.3, 1.2, -0.2], [0.3, 1.2, 0.6]] }] },
+    { role: 'pilot', eye: [-0.5, 3.85, -7.45], figure: [-0.5, 2.82, -7.4], camDist: 34, weapons: [{ name: 'bombs', label: 'Bombs', kind: 'bomb', button: 2, rate: 3, speed: 0, dmg: 400, power: 3.5, ammo: 16, dropDir: true, muzzles: [[-0.3, 1.2, -2.2], [0.3, 1.2, -1.2], [-0.3, 1.2, -0.2], [0.3, 1.2, 0.6]] }] },
     { role: 'top gunner', eye: [0, 4.75, -5.6], camDist: 30, turret: { yaw: 'topTurret', pitch: 'topGuns', rate: 2.2, minPitch: -0.1, maxPitch: 1.3 }, weapons: [MG('topGuns', [0.16, 0, -1.4], { label: 'twin MG', rate: 14, muzzles: [[-0.16, 0, -1.4], [0.16, 0, -1.4]] })] },
     { role: 'tail gunner', eye: [0, 3.5, 10.6], camDist: 30, turret: { yaw: 'tailTurret', pitch: 'tailGuns', rate: 2.2, minPitch: -0.6, maxPitch: 0.6, yawLimit: 1.0, yawOffset: Math.PI }, weapons: [MG('tailGuns', [0, 0, 1.25], { label: 'twin MG', rate: 14, muzzles: [[-0.14, 0, -1.25], [0.14, 0, -1.25]] })] },
   ],
@@ -25784,7 +25784,8 @@ const UI = {
     if (!p) return;
     // BX: seated in a vehicle the vehicle HUD takes the bottom of the screen: no hotbar, item name or hearts under it
     const seated = !!(window.VEH && VEH.seated);
-    this._sty(this.hotbar, 'opacity', seated ? '0' : '1'); // opacity: the slot icons set their own visibility this._sty(this.nameTag, 'visibility', seated ? 'hidden' : 'visible');
+    this._sty(this.hotbar, 'opacity', seated ? '0' : '1'); // opacity: the slot icons set their own visibility
+    this._sty(this.nameTag, 'visibility', seated ? 'hidden' : 'visible');
     for (let i = 0; i < 9; i++) { this._paint(this.hotSlots[i], p.inventory.slots[i]); this.hotSlots[i].classList.toggle('sel', i === p.selected); }
     const heldKey = p.held ? p.held.k : '';
     if (p.selected !== this.lastSel || heldKey !== this.lastHeld) { this.lastSel = p.selected; this.lastHeld = heldKey; this.nameTag.textContent = heldKey ? ITEMS[heldKey].name : ''; this.nameT = 2.2; }
