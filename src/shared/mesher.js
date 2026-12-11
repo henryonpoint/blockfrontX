@@ -169,8 +169,9 @@ function meshChunk(gen, cx, cz, nb, opts) {
   };
 
   // generic oriented box for modelled blocks
-  const box = (vb, o, ax, ay, az, hx, hy, hz, layer, flags, li, ao, uvScale = 1, layerTop = -1, tint = null) => {
+  const box = (vb, o, ax, ay, az, hx, hy, hz, layer, flags, li, ao, uvScale = 1, layerTop = -1, tint = null, skip = 0) => {
     for (let f = 0; f < 6; f++) {
+      if (skip & (1 << f)) continue;
       const F = FACES[f];
       const nx = ax[0] * F.n[0] + ay[0] * F.n[1] + az[0] * F.n[2];
       const ny = ax[1] * F.n[0] + ay[1] * F.n[1] + az[1] * F.n[2];
@@ -275,12 +276,15 @@ function meshChunk(gen, cx, cz, nb, opts) {
     }
   };
 
+  const mergeQ = [], mergeKeys = new Map(), mergeInfo = [];
+  const keepRanges = []; let openKeep = -1; // opaque vertex ranges that stay surface geometry (models seen through water)
   const grassDensity = opts.grass !== undefined ? opts.grass : 1;
   const leafCards = opts.leafCards || 6;
   const isOpq = (x, y, z) => T_OPAQUE[get(x, y, z)] === 1;
   const aoVal = (x, y, z) => { const id = get(x, y, z); return T_OPAQUE[id] ? 1 : T_KIND[id] === 2 ? 0.45 : 0; };
 
   for (let y = 0; y < H - 1; y++) for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) {
+    if (openKeep >= 0) { keepRanges.push(openKeep, opaque.n); openKeep = -1; }
     const raw = center[bidx(x, y, z)];
     const id = raw & 255;
     if (id === 0) continue;
@@ -349,6 +353,24 @@ function meshChunk(gen, cx, cz, nb, opts) {
           if (slab && f === 2) { const l = cellLight(x, y + 1, z); r = l[0]; g = l[1]; b = l[2]; s = l[3]; cnt = 1; }
           cnt = cnt || 1;
           ls.push([(r / cnt) * 17, (g / cnt) * 17, (b / cnt) * 17, (s / cnt) * 17]);
+        }
+        // BX perf: a face with identical light, AO and tint at all four corners is queued for greedy merging
+        if (vb === opaque && !slab && !(flags & FLAG.ROT)) {
+          const q = (v) => (v < 0 ? 0 : v > 255 ? 255 : v | 0);
+          let flat = true, t0 = null;
+          const a0 = q(aos[0] * 255), l0 = ls[0];
+          for (let k = 1; k < 4 && flat; k++) { const l = ls[k]; if (q(aos[k] * 255) !== a0 || q(l[0]) !== q(l0[0]) || q(l[1]) !== q(l0[1]) || q(l[2]) !== q(l0[2]) || q(l[3]) !== q(l0[3])) flat = false; }
+          if (flat && def.tint === 1 && f !== 3) {
+            for (let k = 0; k < 4 && flat; k++) { const c = F.c[k], t = tintAt(x + c[0], z + c[2], 0); if (!t0) t0 = [q(t[0]), q(t[1]), q(t[2])]; else if (q(t[0]) !== t0[0] || q(t[1]) !== t0[1] || q(t[2]) !== t0[2]) flat = false; }
+          }
+          if (flat) {
+            if (!t0) t0 = [q(tr), q(tg), q(tb)];
+            const key = layer + ',' + flags + ',' + edge + ',' + q(l0[0]) + ',' + q(l0[1]) + ',' + q(l0[2]) + ',' + q(l0[3]) + ',' + a0 + ',' + t0[0] + ',' + t0[1] + ',' + t0[2];
+            let kid = mergeKeys.get(key);
+            if (kid === undefined) { kid = mergeInfo.length; mergeKeys.set(key, kid); mergeInfo.push([layer, flags, edge, q(l0[0]), q(l0[1]), q(l0[2]), q(l0[3]), a0, t0[0], t0[1], t0[2]]); }
+            mergeQ.push(f, x, y, z, kid);
+            continue;
+          }
         }
         const lum = (k) => aos[k] * 600 + ls[k][3] + ls[k][0] + ls[k][1];
         const start = lum(0) + lum(2) < lum(1) + lum(3) ? 1 : 0;
@@ -498,6 +520,7 @@ function meshChunk(gen, cx, cz, nb, opts) {
 
     // ---- everything below is modelled geometry
     const li = maxLight(x, y, z);
+    if (li[3] === 0) { for (let f = 0; f < 6; f++) { const n = FACES[f].n; if (get(x + n[0], y + n[1], z + n[2]) === B.water) { openKeep = opaque.n; break; } } }
     const rng = mulberry32(ihash(wx, y, wz, 77));
     const submerged = id === B.seagrass || id === B.kelp ? FLAG.SUBMERGED : 0;
     if (kind === 3) {
@@ -633,8 +656,11 @@ function meshChunk(gen, cx, cz, nb, opts) {
       const d = [[0, -1], [-1, 0], [0, 1], [1, 0]][meta & 3];
       const ax = [-d[1], 0, d[0]], az = [d[0], 0, d[1]];
       const c = [x + 0.5 + d[0] * 0.43, y + 0.5, z + 0.5 + d[1] * 0.43];
-      for (const s of [-0.34, 0.34]) box(opaque, [c[0] + ax[0] * s, c[1], c[2] + ax[2] * s], ax, [0, 1, 0], az, 0.045, 0.5, 0.045, LAYER.oak_planks, 0, li, 240);
-      for (let k = 0; k < 4; k++) box(opaque, [c[0], y + 0.125 + k * 0.25, c[2]], ax, [0, 1, 0], az, 0.34, 0.03, 0.03, LAYER.pine_planks, 0, li, 230);
+      // BX perf: faces that can never be seen are left out: the backs against the wall, rung ends inside the rails,
+      // rail tops and bottoms where the ladder continues
+      const railSkip = 16 | (T_KIND[get(x, y + 1, z)] === KIND.ladder ? 4 : 0) | (T_KIND[get(x, y - 1, z)] === KIND.ladder ? 8 : 0);
+      for (const s of [-0.34, 0.34]) box(opaque, [c[0] + ax[0] * s, c[1], c[2] + ax[2] * s], ax, [0, 1, 0], az, 0.045, 0.5, 0.045, LAYER.oak_planks, 0, li, 240, 1, -1, null, railSkip);
+      for (let k = 0; k < 4; k++) box(opaque, [c[0], y + 0.125 + k * 0.25, c[2]], ax, [0, 1, 0], az, 0.34, 0.03, 0.03, LAYER.pine_planks, 0, li, 230, 1, -1, null, 1 | 2 | 16);
       continue;
     }
 
@@ -680,6 +706,72 @@ function meshChunk(gen, cx, cz, nb, opts) {
     }
   }
 
+  if (openKeep >= 0) { keepRanges.push(openKeep, opaque.n); openKeep = -1; }
+  // BX perf: greedy merge of the queued flat faces, per face direction and plane. Every merged block keeps the
+  // exact light, AO, tint, edge mask and texture phase it had as a single quad, so the picture does not change.
+  if (mergeQ.length) {
+    const groups = new Map();
+    for (let i = 0; i < mergeQ.length; i += 5) {
+      const f = mergeQ[i], ni = f < 2 ? 0 : f < 4 ? 1 : 2, p = mergeQ[i + 1 + ni];
+      const gk = f * 1024 + p;
+      let g = groups.get(gk); if (!g) groups.set(gk, g = []);
+      g.push(i);
+    }
+    const dims = [16, H, 16];
+    const grid = new Int32Array(16 * Math.max(16, H)).fill(-1);
+    for (const [gk, list] of groups) {
+      const f = (gk / 1024) | 0, F = FACES[f], p = gk - f * 1024;
+      const ni = f < 2 ? 0 : f < 4 ? 1 : 2;
+      const ui = F.u[0] ? 0 : F.u[1] ? 1 : 2, vi = F.v[0] ? 0 : F.v[1] ? 1 : 2;
+      const su = F.u[ui], sv = F.v[vi], dU = dims[ui], dV = dims[vi];
+      let mnU = 1e9, mxU = -1, mnV = 1e9, mxV = -1;
+      for (const i of list) {
+        const pos = [mergeQ[i + 1], mergeQ[i + 2], mergeQ[i + 3]];
+        const iu = su > 0 ? pos[ui] : dU - 1 - pos[ui], iv = sv > 0 ? pos[vi] : dV - 1 - pos[vi];
+        grid[iv * dU + iu] = mergeQ[i + 4];
+        if (iu < mnU) mnU = iu; if (iu > mxU) mxU = iu; if (iv < mnV) mnV = iv; if (iv > mxV) mxV = iv;
+      }
+      for (let iv = mnV; iv <= mxV; iv++) for (let iu = mnU; iu <= mxU; iu++) {
+        const k = grid[iv * dU + iu];
+        if (k < 0) continue;
+        let w = 1; while (iu + w <= mxU && grid[iv * dU + iu + w] === k) w++;
+        let h = 1;
+        grow: while (iv + h <= mxV) { for (let j = 0; j < w; j++) if (grid[(iv + h) * dU + iu + j] !== k) break grow; h++; }
+        for (let jv = 0; jv < h; jv++) grid.fill(-1, (iv + jv) * dU + iu, (iv + jv) * dU + iu + w);
+        const o = [0, 0, 0]; o[ni] = p; o[ui] = su > 0 ? iu : dU - 1 - iu; o[vi] = sv > 0 ? iv : dV - 1 - iv;
+        const m = mergeInfo[k];
+        for (let q = 0; q < 4; q++) {
+          const c = F.c[q], eu = UVQ[q][0] * (w - 1), ev = UVQ[q][1] * (h - 1);
+          opaque.v(o[0] + c[0] + F.u[0] * eu + F.v[0] * ev, o[1] + c[1] + F.u[1] * eu + F.v[1] * ev, o[2] + c[2] + F.u[2] * eu + F.v[2] * ev,
+            F.n[0], F.n[1], F.n[2], 0, f, m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[8], m[9], m[10], m[7], UVQ[q][0] * w, UVQ[q][1] * h);
+        }
+      }
+    }
+  }
+  // BX perf: faces that no sky light reaches (cave interiors) go to their own mesh. It casts no sun shadow and is
+  // drawn only when the camera is near or underground. Underwater faces stay surface geometry.
+  let deepOut = null;
+  if (opaque.n) {
+    const nQ = opaque.n / 4, keep = new Uint8Array(nQ);
+    for (let i = 0; i < keepRanges.length; i += 2) for (let v = keepRanges[i]; v < keepRanges[i + 1]; v += 4) keep[v >> 2] = 1;
+    let nDeep = 0;
+    for (let qd = 0; qd < nQ; qd++) {
+      const b4 = qd * 16;
+      if (keep[qd] || (opaque.info[b4 + 2] & FLAG.SUBMERGED) || opaque.light[b4 + 3] || opaque.light[b4 + 7] || opaque.light[b4 + 11] || opaque.light[b4 + 15]) keep[qd] = 1;
+      else nDeep++;
+    }
+    if (nDeep > 0) {
+      const surf = new VB(Math.max(4, (nQ - nDeep) * 4)), deep = new VB(nDeep * 4);
+      for (let qd = 0; qd < nQ; qd++) {
+        const t = keep[qd] ? surf : deep, d = t.n, sv = qd * 4;
+        t.pos.set(opaque.pos.subarray(sv * 3, sv * 3 + 12), d * 3); t.uv.set(opaque.uv.subarray(sv * 2, sv * 2 + 8), d * 2);
+        t.nrm.set(opaque.nrm.subarray(sv * 4, sv * 4 + 16), d * 4); t.info.set(opaque.info.subarray(sv * 4, sv * 4 + 16), d * 4);
+        t.light.set(opaque.light.subarray(sv * 4, sv * 4 + 16), d * 4); t.tint.set(opaque.tint.subarray(sv * 4, sv * 4 + 16), d * 4);
+        t.n += 4;
+      }
+      deepOut = deep.out(); opaque.pos = surf.pos; opaque.nrm = surf.nrm; opaque.info = surf.info; opaque.light = surf.light; opaque.tint = surf.tint; opaque.uv = surf.uv; opaque.n = surf.n; opaque.cap = surf.cap;
+    }
+  }
   // turf blades on exposed grass blocks, plus the rain-occlusion heightmap
   const GD = [0, 0, 0.3, 3.6, 1.7, 2.9, 0, 0, 0.35, 2.2, 1.8];
   for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) {
@@ -747,8 +839,8 @@ function meshChunk(gen, cx, cz, nb, opts) {
     for (let i = 1; i < vb.pos.length; i += 3) { const v = vb.pos[i]; if (v < mn) mn = v; if (v > mx) mx = v; }
     vb.minY = mn; vb.maxY = mx;
   };
-  const out = { opaque: opaque.out(), cutout: cutout.out(), water: water.out(), glass: glass.out(), grass: grassOut, lights: lightList, entities, heightmap, lightVol, lightH: H };
-  bounds(out.opaque); bounds(out.cutout); bounds(out.water); bounds(out.glass);
+  const out = { opaque: opaque.out(), deep: deepOut, cutout: cutout.out(), water: water.out(), glass: glass.out(), grass: grassOut, lights: lightList, entities, heightmap, lightVol, lightH: H };
+  bounds(out.opaque); bounds(out.deep); bounds(out.cutout); bounds(out.water); bounds(out.glass);
   return out;
 }
 

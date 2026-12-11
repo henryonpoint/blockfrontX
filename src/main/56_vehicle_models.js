@@ -17,8 +17,15 @@ out vec3 vWorld; out vec3 vNormal; out vec2 vUv; out vec4 vMat; out vec4 vTint; 
 uniform vec3 uPartOff;
 void main(){
   vMat = aMat; vTint = aTint; vUv = uv; vPaint = aPaint; vLocal = position + uPartOff;
+#ifdef USE_INSTANCING
+  // BX perf: wheels and road wheels of a vehicle draw as one instanced mesh; the instance origin is the part offset
+  vLocal = position + instanceMatrix[3].xyz;
+  vec4 wp = modelMatrix * (instanceMatrix * vec4(position, 1.0));
+  vWorld = wp.xyz; vNormal = mat3(modelMatrix) * (mat3(instanceMatrix) * normal);
+#else
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vWorld = wp.xyz; vNormal = mat3(modelMatrix) * normal;
+#endif
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
 
@@ -322,6 +329,7 @@ const VMat = {
     const fu = Pipeline._forwardUniforms();
     fu.uScene = Pipeline.waterMat.uniforms.uScene; fu.uOpaqueDepth = Pipeline.waterMat.uniforms.uOpaqueDepth;
     this.glassMat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: G_VGLASS_VERT, fragmentShader: G_VGLASS_FRAG, side: THREE.DoubleSide, uniforms: Object.assign(fu, { uLight: { value: V4(0, 0, 0, 1) }, uDamage: { value: 0 } }) });
+    this.mat.name = 'veh'; this.shadowMat.name = 'vehShadow'; this.glassMat.name = 'vehGlass'; // BX perf: names for the draw call probes
   },
   // per-mesh uniforms come from the owning vehicle's look block
   bindMesh(mesh, look, partOff) {

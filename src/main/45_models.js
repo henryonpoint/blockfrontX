@@ -138,6 +138,17 @@ uniform mat4 uBones[24];
 uniform float uShellLen;
 out float vShell; out float vFur; out vec3 vRest;
 #endif
+#ifdef INST_SKIN
+// BX perf: instanced skinning. Each instance reads its world space bone matrices (3 rows each), light and hit/wet
+// from one row of a float texture, so a whole squad draws in one call.
+in float iRow;
+uniform sampler2D uBoneTex;
+out vec4 vSkLight; out vec4 vSkFx;
+mat4 boneM(int b, int row) {
+  vec4 r0 = texelFetch(uBoneTex, ivec2(b * 3, row), 0), r1 = texelFetch(uBoneTex, ivec2(b * 3 + 1, row), 0), r2 = texelFetch(uBoneTex, ivec2(b * 3 + 2, row), 0);
+  return mat4(vec4(r0.x, r1.x, r2.x, 0.0), vec4(r0.y, r1.y, r2.y, 0.0), vec4(r0.z, r1.z, r2.z, 0.0), vec4(r0.w, r1.w, r2.w, 1.0));
+}
+#endif
 #ifdef USE_INSTANCING
 in vec4 iData; in vec4 iLight;
 out vec4 vInstLight;
@@ -150,7 +161,13 @@ void main(){
 #ifdef SKINNED
   vRest = position;
   float w = aBone.z;
+#ifdef INST_SKIN
+  int row = int(iRow + 0.5);
+  mat4 m = boneM(int(aBone.x + 0.5), row) * (1.0 - w) + boneM(int(aBone.y + 0.5), row) * w;
+  vSkLight = texelFetch(uBoneTex, ivec2(36, row), 0); vSkFx = texelFetch(uBoneTex, ivec2(37, row), 0);
+#else
   mat4 m = uBones[int(aBone.x + 0.5)] * (1.0 - w) + uBones[int(aBone.y + 0.5)] * w;
+#endif
   vShell = iShell; vFur = aBone.w;
   p += normalize(normal) * aBone.w * iShell * uShellLen;
   p.y -= aBone.w * iShell * iShell * uShellLen * 0.55;
@@ -186,9 +203,17 @@ in float vShell; in float vFur; in vec3 vRest;
 #ifdef USE_INSTANCING
 in vec4 vInstLight;
 #endif
+#ifdef INST_SKIN
+in vec4 vSkLight; in vec4 vSkFx;
+#endif
 ${G_COMMON}
 ${G_GBUF}
 void main(){
+#ifdef INST_SKIN
+  float hitV = vSkFx.x, wetV = vSkFx.y;
+#else
+  float hitV = uHit, wetV = uWetness;
+#endif
   vec3 N = normalize(vNormal);
   if (!gl_FrontFacing) N = -N;
   vec3 dpx = dFdx(vWorld), dpy = dFdy(vWorld);
@@ -242,10 +267,12 @@ void main(){
   }
   emis *= uEmisBoost;
 #endif
-  if (uWetness > 0.0) { albedo *= 1.0 - 0.35 * uWetness; rough = mix(rough, 0.28, uWetness); }
-  if (uHit > 0.0) { albedo = mix(albedo, vec3(0.5, 0.05, 0.03), uHit * 0.5); emis = max(emis, uHit * 0.4); }
+  if (wetV > 0.0) { albedo *= 1.0 - 0.35 * wetV; rough = mix(rough, 0.28, wetV); }
+  if (hitV > 0.0) { albedo = mix(albedo, vec3(0.5, 0.05, 0.03), hitV * 0.5); emis = max(emis, hitV * 0.4); }
 #ifdef USE_INSTANCING
   vec4 light = vInstLight;
+#elif defined(INST_SKIN)
+  vec4 light = vSkLight;
 #else
   vec4 light = uLight;
 #endif
@@ -302,6 +329,7 @@ function modelUniforms(extra = {}) {
 function makeModelMaterial(opts = {}) {
   const defines = {};
   if (opts.skinned) defines.SKINNED = 1;
+  if (opts.instSkin) defines.INST_SKIN = 1; // BX perf: instanced skinning (needs uBoneTex)
   if (opts.viewmodel) defines.VIEWMODEL = 1;
   const u = modelUniforms(opts.skinned ? { uBones: { value: Array.from({ length: 24 }, () => new THREE.Matrix4()) }, uShellLen: { value: 0 } } : {});
   if (opts.viewmodel) u.uObjFlags.value = 3;
@@ -311,5 +339,6 @@ function makeModelMaterial(opts = {}) {
 function makeModelShadowMaterial(opts = {}, shared) {
   const defines = {};
   if (opts.skinned) defines.SKINNED = 1;
-  return new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: G_MODEL_VERT, fragmentShader: G_MODEL_SHADOW_FRAG, defines, side: THREE.DoubleSide, colorWrite: false, uniforms: Object.assign(uni('uAlbedoArr', 'uExtraArr', 'uTime'), opts.skinned ? { uBones: shared.uBones, uShellLen: shared.uShellLen } : {}) });
+  if (opts.instSkin) defines.INST_SKIN = 1;
+  return new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: G_MODEL_VERT, fragmentShader: G_MODEL_SHADOW_FRAG, defines, side: THREE.DoubleSide, colorWrite: false, uniforms: Object.assign(uni('uAlbedoArr', 'uExtraArr', 'uTime'), opts.skinned ? { uBones: shared.uBones, uShellLen: shared.uShellLen } : {}, opts.instSkin ? { uBoneTex: shared.uBoneTex } : {}) });
 }

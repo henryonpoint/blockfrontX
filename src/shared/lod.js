@@ -132,6 +132,8 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
   const sm = new Uint8Array(P * P);
   for (let k = P; k < P * P - P; k++) if (surf[k] && !stL[k] && hs[k] > SEA + 2 && surf[k].slope > 1.1 && !(colsL[k].urban > 0.3)) sm[k] = 1;
   const ch = (i, j) => { const b = j * P + i; return (Math.max(hs[b], SEA) + Math.max(hs[b - 1], SEA) + Math.max(hs[b - P], SEA) + Math.max(hs[b - P - 1], SEA)) * 0.25; };
+  const lodGrid = new Int32Array(N * N).fill(-1), lodKeys = new Map(), lodKeyInfo = [], skirtQ = [];
+  const qc = (v) => (v < 0 ? 0 : v > 255 ? 255 : v | 0), qn = (v) => (v * 127) | 0;
   for (let j = M; j < N + M; j++) for (let i = M; i < N + M; i++) {
     const idx = j * P + i, c = colsL[idx];
     const x = (i - M) * cell, z = (j - M) * cell;
@@ -167,7 +169,14 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
     }
     const s = surf[idx];
     const a = corner(i, j + 1), b = corner(i + 1, j + 1), d = corner(i + 1, j), e = corner(i, j);
-    quadL([[x, top, z + cell], [x + cell, top, z + cell], [x + cell, top, z], [x, top, z]], [a.n, b.n, d.n, e.n], [a.c, b.c, d.c, e.c], 0, s.layer);
+    // BX perf: a flat cell whose four corners carry the same colour and normal is queued for greedy merging
+    const ck = (o) => qc(o.c[0]) + ',' + qc(o.c[1]) + ',' + qc(o.c[2]) + ',' + qn(o.n[0]) + ',' + qn(o.n[1]) + ',' + qn(o.n[2]);
+    const ka = ck(a);
+    if (ka === ck(b) && ka === ck(d) && ka === ck(e)) {
+      const key = top + '|' + s.layer + '|' + ka;
+      let kid = lodKeys.get(key); if (kid === undefined) { kid = lodKeyInfo.length; lodKeys.set(key, kid); lodKeyInfo.push([top, s.layer, a]); }
+      lodGrid[(j - M) * N + (i - M)] = kid;
+    } else quadL([[x, top, z + cell], [x + cell, top, z + cell], [x + cell, top, z], [x, top, z]], [a.n, b.n, d.n, e.n], [a.c, b.c, d.c, e.c], 0, s.layer);
     // skirts toward lower neighbours, banded with strata colours
     const nbs = [[idx + 1, [1, 0, 0]], [idx - 1, [-1, 0, 0]], [idx + P, [0, 0, 1]], [idx - P, [0, 0, -1]]];
     const sn = [snorm[idx * 3], snorm[idx * 3 + 1], snorm[idx * 3 + 2]];
@@ -203,9 +212,35 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
         const bl = [lerp(n[0], sn[0], k), lerp(n[1], sn[1], k), lerp(n[2], sn[2], k)];
         const il = 1 / (Math.hypot(bl[0], bl[1], bl[2]) || 1);
         const nn = [bl[0] * il, bl[1] * il, bl[2] * il];
-        quadL([[p0[0], yb, p0[2]], [p1[0], yb, p1[2]], [p1[0], yt, p1[2]], [p0[0], yt, p0[2]]], [nn], [color], 0, layer);
+        // BX perf: skirts are queued and merged along straight walls (same band, colour and normal)
+        const dir = n[0] === 1 ? 0 : n[0] === -1 ? 1 : n[2] === 1 ? 2 : 3, line = dir === 0 ? x + cell : dir === 1 ? x : dir === 2 ? z + cell : z, along = dir < 2 ? z : x;
+        skirtQ.push([dir + '|' + line + '|' + yb + '|' + yt + '|' + layer + '|' + qc(color[0]) + ',' + qc(color[1]) + ',' + qc(color[2]) + '|' + qn(nn[0]) + ',' + qn(nn[1]) + ',' + qn(nn[2]), along, dir, line, yb, yt, nn, color, layer]);
         yt = yb;
       }
+    }
+  }
+  // BX perf: emit the merged flat tops (same corner order as a single cell: +z edge first, then toward -z)
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const k = lodGrid[j * N + i];
+    if (k < 0) continue;
+    let w = 1; while (i + w < N && lodGrid[j * N + i + w] === k) w++;
+    let h = 1;
+    grow: while (j + h < N) { for (let q = 0; q < w; q++) if (lodGrid[(j + h) * N + i + q] !== k) break grow; h++; }
+    for (let jj = 0; jj < h; jj++) lodGrid.fill(-1, (j + jj) * N + i, (j + jj) * N + i + w);
+    const [top, layer, cr] = lodKeyInfo[k], x = i * cell, z = j * cell, xe = (i + w) * cell, ze = (j + h) * cell;
+    quadL([[x, top, ze], [xe, top, ze], [xe, top, z], [x, top, z]], [cr.n], [cr.c], 0, layer);
+  }
+  if (skirtQ.length) {
+    skirtQ.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] - b[1]));
+    for (let q = 0; q < skirtQ.length;) {
+      const f = skirtQ[q];
+      let r = q + 1, end = f[1] + cell;
+      while (r < skirtQ.length && skirtQ[r][0] === f[0] && Math.abs(skirtQ[r][1] - end) < 1e-6) { end += cell; r++; }
+      const [, a0, dir, line, yb, yt, nn, color, layer] = f;
+      const P0 = dir === 0 ? [line, end] : dir === 1 ? [line, a0] : dir === 2 ? [a0, line] : [end, line];
+      const P1 = dir === 0 ? [line, a0] : dir === 1 ? [line, end] : dir === 2 ? [end, line] : [a0, line];
+      quadL([[P0[0], yb, P0[1]], [P1[0], yb, P1[1]], [P1[0], yt, P1[1]], [P0[0], yt, P0[1]]], [nn], [color], 0, layer);
+      q = r;
     }
   }
   // forests: alpha-tested foliage cards standing exactly where the voxel trees grow

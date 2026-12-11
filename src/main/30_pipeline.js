@@ -49,6 +49,7 @@ const Pipeline = {
     this.copyPass = new FSPass(G_COPY_FRAG, { uSrc: t() });
     this.waterMat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: G_WATER_VERT, fragmentShader: G_WATER_FRAG, side: THREE.DoubleSide, uniforms: this._forwardUniforms() });
     this.glassMat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: G_VOXEL_VERT, fragmentShader: G_GLASS_FRAG, side: THREE.DoubleSide, uniforms: Object.assign(this._forwardUniforms(), uni('uAlbedoArr', 'uNormalArr', 'uExtraArr', 'uWind')) });
+    this.waterMat.name = 'water'; this.glassMat.name = 'glass'; // BX perf: names for the draw call probes
     this.forwardTex = { uScene: this.waterMat.uniforms.uScene, uOpaqueDepth: this.waterMat.uniforms.uOpaqueDepth };
     this.glassMat.uniforms.uScene = this.waterMat.uniforms.uScene; this.glassMat.uniforms.uOpaqueDepth = this.waterMat.uniforms.uOpaqueDepth;
   },

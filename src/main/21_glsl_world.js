@@ -672,6 +672,7 @@ const WorldMats = {
     this.shadowOpaque = mk(G_VOXEL_VERT, G_SHADOW_FRAG, uni('uTime', 'uWind'), shadowOpts);
     this.shadowCutout = mk(G_VOXEL_VERT, G_SHADOW_CUTOUT_FRAG, uni('uTime', 'uWind', 'uExtraArr', 'uTexSize'), shadowOpts);
     this.shadowGrass = mk(G_GRASS_VERT, G_SHADOW_GRASS_FRAG, uni('uTime', 'uWind', 'uCamPos', 'uPlayerPos', 'uGrassDist'), shadowOpts);
+    for (const k of Object.keys(this)) if (this[k] && this[k].isMaterial) this[k].name = k; // BX perf: names for the draw call probes
   },
 };
 

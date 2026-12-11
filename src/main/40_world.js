@@ -62,20 +62,24 @@ class World {
     this.farTex.magFilter = this.farTex.minFilter = renderer.extensions.has('OES_texture_float_linear') ? THREE.LinearFilter : THREE.NearestFilter; this.farTex.needsUpdate = true;
     this.farOrigin = null; this.farPending = false;
     U.uFarHeight.value = this.farTex; U.uFarInfo.value.set(0, 0, 1, 0);
-    this.lodMats = [WorldMats.lod.clone(), WorldMats.lod.clone()];
+    this.lodMats = [WorldMats.lod.clone(), WorldMats.lod.clone()]; this.lodMats[0].name = 'lod0'; this.lodMats[1].name = 'lod1';
     for (const [i, m] of this.lodMats.entries()) {
       m.uniforms = surfUniforms({ uLoadedMask: { value: this.maskTex }, uMaskInfo: { value: V4(0, 0, 64, i === 0 ? 1 : 1) }, uHole: { value: V4() }, uFarShift: { value: i === 0 ? -0.06 : -1.6 } });
     }
     this.lodWaterMats = this.lodMats.map((m, i) => {
       const w = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, defines: { LOD_WATER: 1 }, vertexShader: G_WATER_VERT, fragmentShader: G_WATER_FRAG, side: THREE.DoubleSide, uniforms: Object.assign({}, Pipeline.waterMat.uniforms, { uLoadedMask: m.uniforms.uLoadedMask, uMaskInfo: m.uniforms.uMaskInfo, uHole: m.uniforms.uHole }) });
       if (i === 1) { w.polygonOffset = true; w.polygonOffsetFactor = 2; w.polygonOffsetUnits = 2; }
+      w.name = 'lodWater' + i;
       return w;
     });
+    this.sreg = new Map(); // BX perf: render regions (see _buildRegion)
     this.clump = grassClumpGeometry(Q.name === 'ultra' ? 12 : Q.name === 'high' ? 10 : Q.name === 'medium' ? 8 : 6);
   }
   dispose() {
     this.disposed = true;
     for (const c of this.chunks.values()) this._freeMeshes(c);
+    for (const reg of this.sreg.values()) this._clearRegion(reg);
+    this.sreg.clear();
     for (const m of this.lod) { for (const t of m.values()) this._freeLod(t); m.clear(); }
     this.chunks.clear(); this.maskTex.dispose(); this.rainTex.dispose();
   }
@@ -116,6 +120,7 @@ class World {
       e.set(i, value);
     }
     this._markDirty(cx, cz, true);
+    c.editT = performance.now(); // BX perf: recently edited chunks keep their own meshes (see _buildRegion)
     const lx = x & 15, lz = z & 15, a = old & 255, b = value & 255;
     const lightChange = T_OPAQUE[a] !== T_OPAQUE[b] || T_EMIT_ANY(a) || T_EMIT_ANY(b) || T_LIGHT[a] !== T_LIGHT[b];
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
@@ -297,7 +302,8 @@ class World {
   }
   _freeMeshes(c) {
     for (const m of c.meshes) { m.parent && m.parent.remove(m); if (m.geometry && !m.userData.shared) { m.geometry.index = null; m.geometry.dispose(); } }
-    c.meshes = []; c.grass = null;
+    if (c.region) this._leaveRegion(c);
+    c.meshes = []; c.grass = null; c.deep = null; c.parts = null;
     if (this.onEntities) this.onEntities(c, []);
   }
   _applyMesh(c, r) {
@@ -314,10 +320,13 @@ class World {
       geo.boundingBox = new THREE.Box3(V3(-pad, minY - pad, -pad), V3(16 + pad, maxY + pad, 16 + pad));
       geo.boundingSphere = new THREE.Sphere(); geo.boundingBox.getBoundingSphere(geo.boundingSphere);
     };
-    if (r.opaque) { const g = voxelGeometry(r.opaque); setBounds(g, r.opaque.minY, r.opaque.maxY); add(g, WorldMats.terrain, S.gbuf).renderOrder = 1; add(g, WorldMats.shadowOpaque, S.shadow, true); }
-    if (r.cutout) { const g = voxelGeometry(r.cutout); setBounds(g, r.cutout.minY, r.cutout.maxY); add(g, WorldMats.cutout, S.gbuf).renderOrder = 2; add(g, WorldMats.shadowCutout, S.shadow, true); }
-    if (r.water) { const g = voxelGeometry(r.water); setBounds(g, r.water.minY, r.water.maxY); add(g, Pipeline.waterMat, S.water); }
-    if (r.glass) { const g = voxelGeometry(r.glass); setBounds(g, r.glass.minY, r.glass.maxY); add(g, Pipeline.glassMat, S.glass); }
+    const P = c.parts = {};
+    if (r.opaque) { const g = voxelGeometry(r.opaque); setBounds(g, r.opaque.minY, r.opaque.maxY); const m = add(g, WorldMats.terrain, S.gbuf); m.renderOrder = 1; P.opaque = { g, meshes: [m, add(g, WorldMats.shadowOpaque, S.shadow, true)] }; }
+    // BX perf: cave interiors no sky light reaches: no sun shadow, drawn only when the camera can see them (updateGrass)
+    if (r.deep) { const g = voxelGeometry(r.deep); setBounds(g, r.deep.minY, r.deep.maxY); const m = add(g, WorldMats.terrain, S.gbuf); m.renderOrder = 1; m.visible = false; c.deep = { mesh: m, maxY: r.deep.maxY }; }
+    if (r.cutout) { const g = voxelGeometry(r.cutout); setBounds(g, r.cutout.minY, r.cutout.maxY); const m = add(g, WorldMats.cutout, S.gbuf); m.renderOrder = 2; P.cutout = { g, meshes: [m, add(g, WorldMats.shadowCutout, S.shadow, true)] }; }
+    if (r.water) { const g = voxelGeometry(r.water); setBounds(g, r.water.minY, r.water.maxY); P.water = { g, meshes: [add(g, Pipeline.waterMat, S.water)] }; }
+    if (r.glass) { const g = voxelGeometry(r.glass); setBounds(g, r.glass.minY, r.glass.maxY); P.glass = { g, meshes: [add(g, Pipeline.glassMat, S.glass)] }; }
     if (r.grass) {
       const g = new THREE.InstancedBufferGeometry();
       const k = this.clump;
@@ -333,6 +342,7 @@ class World {
     }
     c.lights = r.lights; c.entities = r.entities; c.heightmap = r.heightmap; c.lightVol = r.lightVol; c.lightH = r.lightH;
     c.meshed = true; c.version++;
+    this._regionTouch(c);
     this.maskDirty = true; this.rainDirty = true;
     if (this.onEntities) this.onEntities(c, r.entities);
   }
@@ -351,6 +361,139 @@ class World {
       c.grass.mesh.visible = vis; c.grass.shadow.visible = d < 20;
       if (vis) c.grass.geo.instanceCount = Math.ceil(c.grass.n * clamp(1.25 - d / D, 0.18, 1));
     }
+    this.updateDeep(camPos);
+    this.updateRegions();
+  }
+  // ---------------------------------------------------------------- BX perf: render regions
+  // Every chunk would cost a draw call per pass (opaque, leaves, water, glass, and each shadow cascade). Settled chunks
+  // are merged, 4 by 4, into one mesh per region and kind, so a 64 m square costs one call where it cost up to 16.
+  // A merged chunk frees its own GPU buffers. When a member changes (an edit, a remesh, leaving the view radius) its
+  // range is cut out of the region at once (draw groups, no copying) and it draws on its own until the region is
+  // rebuilt; chunks edited in the last 15 s stay on their own, so fights do not keep rebuilding regions.
+  _regionTouch(c) {
+    if (DEMO) return;
+    const k = (c.cx >> 2) + ',' + (c.cz >> 2);
+    let reg = this.sreg.get(k);
+    if (!reg) this.sreg.set(k, reg = { k, rx: c.cx >> 2, rz: c.cz >> 2, kinds: {}, members: [], dirtyT: 0 });
+    reg.dirtyT = reg.dirtyT || performance.now();
+  }
+  updateRegions() {
+    if (DEMO || !this.sreg.size) return;
+    const now = performance.now();
+    let pick = null, pickAge = 1100;
+    for (const reg of this.sreg.values()) if (reg.dirtyT && now - reg.dirtyT > pickAge) { pickAge = now - reg.dirtyT; pick = reg; }
+    if (pick) this._buildRegion(pick, now);
+  }
+  _regionOk(c, now) { return c.meshed && c.parts && !c.dirty && !c.pending && this._inView(c) && !(c.editT && now - c.editT < 15000); }
+  _leaveRegion(c) {
+    const reg = c.region; c.region = null;
+    if (!reg) return;
+    for (const K of Object.values(reg.kinds)) {
+      const e = K.members.get(c);
+      if (e && !e.hidden) { e.hidden = true; this._regionGroups(K); }
+    }
+    reg.dirtyT = reg.dirtyT || performance.now();
+  }
+  _regionGroups(K) {
+    const g = K.geo; g.clearGroups();
+    let run = -1, end = 0, any = false;
+    for (const e of K.order) {
+      if (e.hidden) { if (run >= 0) { g.addGroup(run, end - run, 0); run = -1; } continue; }
+      if (run < 0) run = e.start; end = e.start + e.count; any = true;
+    }
+    if (run >= 0) g.addGroup(run, end - run, 0);
+    for (const m of K.meshes) m.visible = any;
+  }
+  _clearRegion(reg) {
+    for (const K of Object.values(reg.kinds)) { for (const m of K.meshes) m.parent && m.parent.remove(m); K.geo.index = null; K.geo.dispose(); }
+    reg.kinds = {};
+    for (const c of reg.members) if (c.region === reg) { c.region = null; this._soloShow(c); }
+    reg.members = [];
+  }
+  _soloShow(c) {
+    if (!c.parts) return;
+    const vis = this._inView(c);
+    for (const P of Object.values(c.parts)) for (const m of P.meshes) m.visible = vis;
+  }
+  _buildRegion(reg, now) {
+    reg.dirtyT = 0;
+    const list = [];
+    for (let dz = 0; dz < 4; dz++) for (let dx = 0; dx < 4; dx++) { const c = this.chunk(reg.rx * 4 + dx, reg.rz * 4 + dz); if (c && this._regionOk(c, now)) list.push(c); }
+    this._clearRegion(reg);
+    if (list.length < 2) { if (!this._regionHasChunks(reg)) this.sreg.delete(reg.k); return; }
+    if (!World.regionMat) World.regionMat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: G_SHADOW_FRAG, side: THREE.DoubleSide, colorWrite: false, name: 'shadowRegion' });
+    const S = Pipeline.scenes;
+    const KINDS = {
+      opaque: [[WorldMats.terrain, S.gbuf, 1], [World.regionMat, S.shadow, 0]],
+      cutout: [[WorldMats.cutout, S.gbuf, 2], [WorldMats.shadowCutout, S.shadow, 0]],
+      water: [[Pipeline.waterMat, S.water, 0]],
+      glass: [[Pipeline.glassMat, S.glass, 0]],
+    };
+    const ATTR = [['position', Float32Array, 3], ['aNrm', Int8Array, 4], ['aInfo', Uint8Array, 4], ['aLight', Uint8Array, 4], ['aTint', Uint8Array, 4], ['aUv', Float32Array, 2]];
+    for (const [kind, passes] of Object.entries(KINDS)) {
+      let verts = 0, minY = 1e9, maxY = -1e9;
+      const mem = [];
+      for (const c of list) { const P = c.parts[kind]; if (!P) continue; mem.push(c); verts += P.g.attributes.position.count; minY = Math.min(minY, P.g.boundingBox.min.y); maxY = Math.max(maxY, P.g.boundingBox.max.y); }
+      if (!mem.length) continue;
+      const g = new THREE.BufferGeometry();
+      const arrs = ATTR.map(([name, T, n]) => new T(verts * n));
+      const K = { geo: g, meshes: [], members: new Map(), order: [] };
+      let v0 = 0;
+      for (const c of mem) {
+        const src = c.parts[kind].g, n = src.attributes.position.count, ox = (c.cx - reg.rx * 4) * 16, oz = (c.cz - reg.rz * 4) * 16;
+        for (let a = 0; a < ATTR.length; a++) {
+          const [name, , w] = ATTR[a], sa = src.attributes[name].array, da = arrs[a];
+          if (a === 0) { for (let i = 0, o = v0 * 3; i < n * 3; i += 3, o += 3) { da[o] = sa[i] + ox; da[o + 1] = sa[i + 1]; da[o + 2] = sa[i + 2] + oz; } }
+          else da.set(sa.subarray(0, n * w), v0 * w);
+        }
+        const e = { c, start: v0 / 4 * 6, count: n / 4 * 6, hidden: false };
+        K.members.set(c, e); K.order.push(e);
+        v0 += n;
+      }
+      ATTR.forEach(([name, T, n], a) => g.setAttribute(name, new THREE.BufferAttribute(arrs[a], n, name === 'aNrm' || name === 'aLight' || name === 'aTint')));
+      g.setIndex(quadIndex(verts / 4)); g.setDrawRange(0, verts / 4 * 6);
+      g.boundingBox = new THREE.Box3(V3(-1.2, minY, -1.2), V3(65.2, maxY, 65.2)); g.boundingSphere = new THREE.Sphere(); g.boundingBox.getBoundingSphere(g.boundingSphere);
+      for (const [mat, scene, order] of passes) {
+        const m = new THREE.Mesh(g, [mat]);
+        m.position.set(reg.rx * 64, 0, reg.rz * 64); m.matrixAutoUpdate = false; m.updateMatrix(); m.matrixWorld.copy(m.matrix); m.matrixWorldAutoUpdate = false; m.renderOrder = order;
+        scene.add(m); K.meshes.push(m);
+      }
+      this._regionGroups(K);
+      reg.kinds[kind] = K;
+      // the members' own meshes hide and give back their GPU buffers (the arrays stay for a later solo draw)
+      for (const c of mem) { const P = c.parts[kind]; for (const m of P.meshes) m.visible = false; const idx = P.g.index; P.g.index = null; P.g.dispose(); P.g.index = idx; }
+    }
+    for (const c of list) {
+      // a chunk is a member when every one of its kinds went into the region; otherwise it stays solo
+      const all = Object.keys(c.parts).every((k) => reg.kinds[k] && reg.kinds[k].members.has(c));
+      if (all) { c.region = reg; reg.members.push(c); }
+      else { for (const K of Object.values(reg.kinds)) { const e = K.members.get(c); if (e) { e.hidden = true; this._regionGroups(K); } } this._soloShow(c); }
+    }
+  }
+  _regionHasChunks(reg) {
+    for (let dz = 0; dz < 4; dz++) for (let dx = 0; dx < 4; dx++) if (this.chunk(reg.rx * 4 + dx, reg.rz * 4 + dz)) return true;
+    return false;
+  }
+  // BX perf: cave interior meshes show when the camera is underground or in a dark interior, when it is within 44 m
+  // of the chunk, or when it is not well above the deepest-reaching faces. Seen from the street or the sky they are
+  // hidden behind the ground anyway, so the GPU skips them.
+  updateDeep(camPos) {
+    const L = this.getLight(Math.floor(camPos.x), camPos.y, Math.floor(camPos.z), this._dl || (this._dl = [0, 0, 0, 1]));
+    const under = DEMO || L[3] < 0.86 || camPos.y < this.roofAt(camPos.x, camPos.z) - 1.5;
+    const R2 = (this.viewDist + 0.5) ** 2;
+    let shown = 0;
+    for (const c of this.chunks.values()) {
+      if (!c.deep) continue;
+      const dx = c.cx - this.centerX, dz = c.cz - this.centerZ;
+      let vis = dx * dx + dz * dz <= R2;
+      if (vis) {
+        const ex = Math.max(c.cx * 16 - camPos.x, 0, camPos.x - c.cx * 16 - 16), ez = Math.max(c.cz * 16 - camPos.z, 0, camPos.z - c.cz * 16 - 16), e2 = ex * ex + ez * ez;
+        // underground or indoors the view is closed in: 96 m of caves around the camera is plenty
+        vis = under && !DEMO ? e2 < 96 * 96 : under || e2 < 44 * 44 || camPos.y < c.deep.maxY + 6;
+      }
+      c.deep.mesh.visible = vis; if (vis) shown++;
+    }
+    this.deepShown = shown;
   }
   _unload() {
     const R = (this.viewDist || 8) + 3.5;
@@ -372,11 +515,39 @@ class World {
     for (const c of this.chunks.values()) {
       if (!c.meshed) continue;
       const dx = c.cx - this.centerX, dz = c.cz - this.centerZ, vis = dx * dx + dz * dz <= R2;
-      for (const m of c.meshes) if (!c.grass || (m !== c.grass.mesh && m !== c.grass.shadow)) m.visible = vis;
+      for (const m of c.meshes) if ((!c.grass || (m !== c.grass.mesh && m !== c.grass.shadow)) && !(c.deep && m === c.deep.mesh)) m.visible = vis;
+      if (c.region) { if (vis) { for (const P of Object.values(c.parts)) for (const m of P.meshes) m.visible = false; } else this._leaveRegion(c); }
+      else if (c.parts && vis && !c.dirty && !c.pending && (!c.editT || performance.now() - c.editT > 15000)) this._regionTouch(c);
       if (c.grass && !vis) { c.grass.mesh.visible = false; c.grass.shadow.visible = false; }
     }
     this.maskTex.needsUpdate = true;
     for (const m of this.lodMats) m.uniforms.uMaskInfo.value.set(ox, oz, 64, 1);
+    this._lodCull();
+  }
+  // BX perf: a distant terrain tile whose every fragment the shader would discard (all of it lies over loaded voxel
+  // chunks, or inside the finer ring) is not drawn at all. One cell of margin covers the shader's normal offset.
+  _lodCull() {
+    if (!this.lod) return;
+    const ox = this.centerX - 32, oz = this.centerZ - 32, M = this.maskData;
+    const hole = this.lodMats[1].uniforms.uHole.value;
+    const sizes = [128, 512];
+    for (let li = 0; li < 2; li++) {
+      const size = sizes[li];
+      for (const [key, t] of this.lod[li]) {
+        if (!t.mesh && !t.water) continue;
+        const [ax, az] = key.split(',').map(Number);
+        const x0 = ax * size - 1, z0 = az * size - 1, x1 = (ax + 1) * size + 1, z1 = (az + 1) * size + 1;
+        let covered = li === 1 && hole.z > hole.x && x0 > hole.x && z0 > hole.y && x1 < hole.z && z1 < hole.w;
+        if (!covered && size <= 256) {
+          covered = true;
+          const c0x = Math.floor(x0 / 16) - ox, c1x = Math.floor(x1 / 16) - ox, c0z = Math.floor(z0 / 16) - oz, c1z = Math.floor(z1 / 16) - oz;
+          if (c0x < 0 || c0z < 0 || c1x > 63 || c1z > 63) covered = false;
+          for (let j = c0z; j <= c1z && covered; j++) for (let i = c0x; i <= c1x; i++) if (!M[j * 64 + i]) { covered = false; break; }
+        }
+        if (t.mesh) t.mesh.visible = !covered;
+        if (t.water) t.water.visible = !covered;
+      }
+    }
   }
   _updateRain() {
     this.rainDirty = false;
@@ -484,7 +655,9 @@ class World {
       if (li === 0) rectA = complete ? [(tx - L.k) * L.size, (tz - L.k) * L.size, (tx + L.k + 1) * L.size, (tz + L.k + 1) * L.size] : null;
     }
     const hole = this.lodMats[1].uniforms.uHole.value;
+    const hk = rectA ? rectA.join(',') : '';
     if (rectA) hole.set(rectA[0] + 2, rectA[1] + 2, rectA[2] - 2, rectA[3] - 2); else hole.set(0, 0, 0, 0);
+    if (hk !== this._holeKey || this._lodCount !== this.lod[0].size + this.lod[1].size * 1000 + this.lodInflight) { this._holeKey = hk; this._lodCount = this.lod[0].size + this.lod[1].size * 1000 + this.lodInflight; this._lodCull(); }
     this.lodPending = pending;
   }
   _freeLod(t) {
