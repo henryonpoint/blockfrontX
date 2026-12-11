@@ -316,7 +316,7 @@ const LAYER_DEFS = [
   ['packed_snow', 3, 2, 0.03, 0.3, 2, 0.2], ['rubble', 2, 2, 0.1, 0.25, 0, 0.5], ['container_red', 1, 3, 0.03, 0.35, 0, 0.0],
   ['container_blue', 1, 3, 0.03, 0.35, 0, 0.0], ['container_green', 1, 3, 0.03, 0.35, 0, 0.0], ['roof_tile', 1, 3, 0.05, 0.45, 0, 0.6],
   ['palm_bark', 1, 3, 0.06, 0.7, 0, 0.6],
-  ['steel_mat', 2, 3, 0.05, 0.25, 0, 0.1], ['red_granite', 3, 2, 0.05, 0.55, 0, 0.2], ['scorched', 2, 2, 0.04, 0.2, 0, 0.8], // BX: areas
+  ['steel_mat', 2, 3, 0.05, 0.25, 0, 0.1], ['red_granite', 3, 2, 0.05, 0.55, 0, 0.2], ['scorched', 2, 2, 0.04, 0.2, 0, 0.8], ['verdigris', 2, 3, 0.03, 0.4, 0, 0.1], // BX: areas
   ['leaf_oak', 1, 3, 0, 0, 1, 0.2], ['leaf_birch', 1, 3, 0, 0, 1, 0.2], ['leaf_pine', 1, 3, 0, 0, 1, 0.2],
   ['leaf_blossom', 1, 3, 0, 0, 1, 0.2], ['leaf_willow', 1, 3, 0, 0, 1, 0.2],
   ['plant_grass', 1, 3, 0, 0, 1, 0.2], ['plant_fern', 1, 3, 0, 0, 1, 0.2], ['flower_red', 1, 3, 0, 0, 1, 0.2],
@@ -453,7 +453,7 @@ defBlock('lane_x', 'Lane Paint (across)', { ...era, tex: ['lane_x', 'concrete', 
 defBlock('paint', 'Road Marking', { ...era, tex: ['paint', 'concrete', 'concrete'], hardness: 1.8, tier: 1, drop: 'asphalt' });
 defBlock('steel_beam', 'Steel Girder', { ...era, tex: 'steel_beam', hardness: 4.5, tier: 2, sound: 'metal' });
 defBlock('glass_curtain', 'Curtain Glass', { ...era, tex: 'glass_curtain', hardness: 0.6, tool: null, sound: 'glass', pane: true });
-defBlock('lit_window', 'Office Window', { ...era, tex: ['concrete', 'concrete', 'lit_window'], hardness: 0.6, tool: null, sound: 'glass', pane: true, emit: [5, 4, 2] });
+defBlock('lit_window', 'Office Window', { ...era, tex: ['concrete', 'concrete', 'lit_window'], hardness: 0.6, tool: null, sound: 'glass', pane: true }); // BX perf: the glow is in the texture; no block light, so facades mesh into large quads
 defBlock('sandbags', 'Sandbags', { ...era, tex: 'sandbags', hardness: 1.6, tool: 'shovel', sound: 'sand' });
 defBlock('corrugated', 'Corrugated Iron', { ...era, tex: 'corrugated', hardness: 1.3, sound: 'metal' });
 defBlock('barbed_wire', 'Barbed Wire', { ...era, kind: 'cross', solid: false, tex: 'barbed_wire', hardness: 0.3, tool: null, sound: 'metal', hazard: 1 });
@@ -479,6 +479,7 @@ defBlock('steel_mat', 'Pierced Steel Planking', { ...era, tex: ['steel_mat', 'st
 defBlock('red_granite', 'Rose Granite', { ...nat, tex: 'red_granite', hardness: 2.8, tier: 1 });
 defBlock('scorched', 'Scorched Earth', { ...nat, tex: 'scorched', hardness: 0.8, tool: 'shovel', sound: 'gravel', drop: 'dirt' });
 plantDef('papyrus', 'Papyrus', 'papyrus');
+defBlock('verdigris', 'Weathered Copper', { ...era, tex: 'verdigris', hardness: 2.6, tier: 1, sound: 'metal' });
 
 const BLOCK_COUNT = BLOCKS.length;
 // fast lookup tables
@@ -513,9 +514,9 @@ const BIOME_NAMES = ['Open Ocean', 'Coral Shallows', 'Shoreline', 'Meadow', 'Bro
 const AREA_DEFS = [
   { id: 'heartlands', name: 'The Heartlands', era: 'Frontier', radius: 700, trans: 0, angle: 0, dist: 0,
     weather: 'clear', fog: { density: 1, color: [0.7, 0.8, 0.95] }, grade: { tint: [1, 1, 1], sat: 1, contrast: 1 }, mood: 'calm' },
-  { id: 'harbor', name: 'Harbor City', era: 'Modern', radius: 470, trans: 260, angle: 0.15, dist: 1650,
+  { id: 'harbor', name: 'Harbor City', era: 'Modern', radius: 740, trans: 280, angle: 0.15, dist: 2050,
     weather: 'cloudy', fog: { density: 1.25, color: [0.66, 0.72, 0.8] }, grade: { tint: [0.98, 1.0, 1.04], sat: 0.94, contrast: 1.03 }, mood: 'urban' },
-  { id: 'ironcoast', name: 'Iron Coast, 1944', era: '1944', radius: 470, trans: 260, angle: 1.45, dist: 1700,
+  { id: 'ironcoast', name: 'Iron Coast, 1944', era: '1944', radius: 740, trans: 280, angle: 1.45, dist: 2100,
     weather: 'cloudy', fog: { density: 1.6, color: [0.68, 0.7, 0.72] }, grade: { tint: [1.02, 1.0, 0.95], sat: 0.8, contrast: 1.06 }, mood: 'war' },
   { id: 'atoll', name: 'The Atoll', era: '1943', radius: 520, trans: 300, angle: 2.55, dist: 2150,
     weather: 'clear', fog: { density: 0.8, color: [0.62, 0.78, 0.92] }, grade: { tint: [1.0, 1.01, 0.99], sat: 1.08, contrast: 1.02 }, mood: 'tropic' },
@@ -592,7 +593,30 @@ function areaSpawn(id, seed) {
 // spawn spots in area-local (u, v) coordinates, chosen beside each area's landmarks
 const AREA_SPAWN = { harbor: [-150, -20], ironcoast: [-60, 40], atoll: [-120, 60], dynasty: [-30, 10], frostspire: [-330, 4], moon: [0, -30] };
 // where a new arrival looks first (area-local u, v): the beach, the city core, the runway, the pyramid, the dam
-const AREA_LOOK = { harbor: [-100, -40], ironcoast: [230, 0], atoll: [-284, 40], dynasty: [-170, -65], frostspire: [-256, 0] };
+// battle sites for Conquest and Team Deathmatch in the big cities (area-local u, v; y is a height above the
+// city's street level when a point stands on a deck, a courtyard or a roof, otherwise the ground is searched).
+// Each site is compact (bases within about 72 m of its centre) so it streams in around a player who starts at
+// the centre, even on the Low preset.
+// pts: [name, u, v, dy]; bases: [[u, v, dy], [u, v, dy]]
+const AREA_BATTLE = {
+  harbor: [
+    { name: 'Central Park', c: [-410, 56], bases: [[-365, 0], [-440, 120]], pts: [['A', -418, 10], ['B', -410, 56], ['C', -440, 100]] },
+    { name: 'Meridian Plaza', c: [-198, -212], bases: [[-140, -224], [-256, -224]], pts: [['A', -160, -224], ['B', -198, -214], ['C', -236, -224]] },
+    { name: 'Ferry Terminal', c: [190, 8], bases: [[180, -66], [180, 78]], pts: [['A', 200, -36], ['B', 236, 4, 0], ['C', 200, 48]] },
+    { name: 'Stadium', c: [-250, 575], bases: [[-322, 560], [-178, 560]], pts: [['A', -282, 575], ['B', -250, 575], ['C', -218, 575]] },
+    { name: 'South Bridge', c: [96, -420], bases: [[96, -350], [96, -490]], pts: [['A', 96, -380, 9], ['B', 96, -420, 9], ['C', 96, -460, 9]] },
+  ],
+  ironcoast: [
+    { name: 'Market Square', c: [-130, 64], bases: [[-64, 64], [-198, 64]], pts: [['A', -96, 32], ['B', -130, 65], ['C', -160, 96]] },
+    { name: 'Cathedral', c: [-288, -40], bases: [[-286, -108], [-286, 28]], pts: [['A', -286, -84], ['B', -288, -40], ['C', -286, 4]] },
+    { name: 'Castle Hill', c: [-560, 400], bases: [[-600, 388, 31], [-490, 412]], pts: [['A', -585, 400, 31], ['B', -566, 412, 31], ['C', -525, 412]] },
+    { name: 'Station', c: [-120, -430], bases: [[-120, -370], [-120, -498]], pts: [['A', -120, -395], ['B', -105, -440], ['C', -150, -486]] },
+    { name: 'Flak Tower', c: [-540, -360], bases: [[-470, -360], [-610, -360]], pts: [['A', -505, -330], ['B', -540, -420, 40], ['C', -575, -330]] },
+    { name: 'Beachhead', c: [130, 30], bases: [[198, 30], [60, 30]], pts: [['A', 182, 10], ['B', 160, 30], ['C', 100, 40]] },
+  ],
+};
+const AREA_STREET_Y = { harbor: SEA + 5, ironcoast: SEA + 22 };
+const AREA_LOOK = { harbor: [-198, -280], ironcoast: [-262, -26], atoll: [-284, 40], dynasty: [-170, -65], frostspire: [-256, 0] };
 
 // ---------------------------------------------------------------- world generation (pure & deterministic)
 const CSPLINE = [[-1, -38], [-0.42, -22], [-0.22, -9], [-0.11, -3], [-0.055, 1.4], [0.05, 4.5], [0.2, 9], [0.45, 17], [1, 28]];
@@ -1742,7 +1766,7 @@ Object.assign(WorldGen.prototype, {
     const toward = (cur, tgt, k) => lerp(cur, tgt, k);
     switch (best.id) {
       case 'harbor': {
-        const coast = 175 + this.sD.n2(v / 160, 4.2) * 40 * sstep(380, 520, Math.abs(v));
+        const coast = HC.COAST + this.sD.n2(v / 160, 4.2) * 40 * sstep(HC.V1 - 40, HC.V1 + 80, Math.abs(v));
         const land = sstep(coast + 70, coast - 30, u) * 0.16 + sstep(coast - 30, coast + 70, u) * -0.4;
         P.cont = toward(P.cont, land, w); P.temp = toward(P.temp, 0.02, w); P.hum = toward(P.hum, 0.08, w);
         break;
@@ -1777,26 +1801,26 @@ Object.assign(WorldGen.prototype, {
     o.urban = 0;
     switch (a.id) {
       case 'harbor': {
-        const H = SEA + 4;
-        // the city plate with a straight quay facing the bay
-        const plate = sstep(60, 0, rectDist(u, v, -440, 180, -440, 440)) * w;
-        const sea = sstep(178, 186, u) * sstep(470, 420, Math.abs(v));
+        const H = HC.H;
+        // the city plate on its island grid, a straight quay facing the bay, two rivers cut across it
+        const plate = sstep(70, 0, rectDist(u, v, HC.U0, HC.COAST, -HC.V1, HC.V1)) * w;
+        const sea = sstep(HC.COAST - 2, HC.COAST + 6, u) * sstep(HC.V1 + 60, HC.V1, Math.abs(v));
         h = lerp(h, H + this.sD.n2(x / 90, z / 90) * 0.4 * (1 - plate), plate);
-        if (sea > 0) h = lerp(h, Math.min(h, SEA - 7 - sstep(186, 260, u) * 6), sea * w);
-        // a canal river crossing the city to the bay
-        const rv = Math.abs(v - 150 - Math.sin(u / 160) * 18);
-        if (u > -520 && u < 186) {
-          const ch = sstep(16, 13, rv) * w * sstep(-520, -440, u);
-          if (ch > 0) { h = lerp(h, SEA - 4.5, ch); o.river = Math.max(o.river, ch); }
-        }
+        if (sea > 0) h = lerp(h, Math.min(h, SEA - 8 - sstep(HC.COAST + 6, HC.COAST + 120, u) * 7), sea * w);
+        const riv = Math.abs(Math.abs(v) - HC.RIV);
+        const ch = sstep(HC.RW + 4, HC.RW - 2, riv) * w * sstep(HC.U0 - 260, HC.U0 - 40, u) * sstep(HC.COAST + 12, HC.COAST, u);
+        if (ch > 0) { h = lerp(h, SEA - 7, ch); o.river = Math.max(o.river, ch); }
+        // the colossus' island in the bay
+        const sd = Math.hypot(u - HC_STATUE[0], v - HC_STATUE[1]);
+        if (sd < 56) h = lerp(h, SEA + 5.6, sstep(56, 44, sd) * w);
         o.urban = plate * (1 - sea);
         o.village = Math.max(o.village, plate > 0.3 ? 1 : plate * 2);
-        o.lake = 0; if (plate > 0.4 && rv > 16) o.river = 0;
+        o.lake = 0; if (plate > 0.4 && riv > HC.RW + 4) o.river = 0;
         o.swamp *= 1 - plate;
         break;
       }
       case 'ironcoast': {
-        const vw = sstep(470, 400, Math.abs(v));
+        const vw = sstep(720, 650, Math.abs(v));
         const draw = Math.max(0, 1 - Math.abs(v - 60) / 22, 1 - Math.abs(v + 210) / 18);
         const bluffU = 150 + this.sD.n2(v / 70, 9.1) * 8;
         const top = SEA + 21 + this.sD.fbm2(x / 160, z / 160, 3) * 4 - draw * 9 * sstep(bluffU - 90, bluffU, u);
@@ -1806,15 +1830,30 @@ Object.assign(WorldGen.prototype, {
         else if (u < 270) prof = SEA + 2.2 - (u - bluffU - 22) / (270 - bluffU - 22) * 4.2 + this.sD.n2(x / 23, z / 23) * 0.25;
         else prof = Math.max(SEA - 15, SEA - 2 - (u - 270) * 0.09);
         const k = w * vw;
-        h = lerp(h, prof, k * sstep(-480, -300, u));
+        h = lerp(h, prof, k * sstep(-820, -700, u));
         if (u > bluffU) { o.river *= 1 - k; o.lake *= 1 - k; }
         o.beach = u > bluffU + 12 ? k : 0;
         o.cliffK = u > bluffU - 2 && u < bluffU + 22 ? k * (1 - draw) : 0;
-        // town and airstrip are levelled plates; the fields carry no wild trees
-        const town = sstep(40, 0, Math.hypot(u + 170, v - 140) - 90) * k;
-        const strip = sstep(30, 0, rectDist(u, v, -290, -230, -420, -40)) * k;
-        if (town > 0) h = lerp(h, SEA + 20, town);
+        // the city of Kaltmark and the airstrip are levelled plates; the fields carry no wild trees
+        const town = sstep(40, 0, rectDist(u, v, IC_CITY.u0, IC_CITY.u1, IC_CITY.v0, IC_CITY.v1)) * k;
+        const S_ = IC_STRIP, strip = sstep(30, 0, rectDist(u, v, S_.u0 - 2, S_.u1 + 2, S_.v0, S_.v1)) * k;
+        if (town > 0) h = lerp(h, IC_H, town);
         if (strip > 0) h = lerp(h, SEA + 19, strip);
+        if (town > 0.2) {
+          // the river through the city, held between stone quays (raised water like the reservoir)
+          const ru = icRiverU(v), dr = Math.abs(u - ru);
+          if (dr < 30) { const ch = sstep(30, 25, dr) * town; h = lerp(h, IC_WL - 5 + this.sD.n2(x / 13, z / 13) * 0.6, ch); if (dr < 25 && ch > 0.5) o.wl = IC_WL; }
+          // the castle hill and the road that climbs it
+          const hd = Math.hypot(u - IC_CASTLE.u, v - IC_CASTLE.v);
+          if (hd < 120) {
+            const cone = IC_CASTLE.top - Math.max(0, hd - 46) * 0.55 + this.sD.fbm2(x / 19, z / 19, 3) * 3 * sstep(48, 70, hd);
+            let hh = Math.max(h, lerp(h, cone, sstep(120, 100, hd)));
+            if (hd < 48) hh = IC_CASTLE.top;
+            const rd = Math.abs(v - IC_CASTLE.v - 12), ramp = u > IC_CASTLE.u + 40 && u < IC_CASTLE.u + 130 && rd < 7;
+            if (ramp) hh = lerp(IC_CASTLE.top, IC_H, clamp((u - IC_CASTLE.u - 44) / 84, 0, 1));
+            h = hh;
+          }
+        }
         o.village = Math.max(o.village, Math.max(town, strip) > 0.3 ? 1 : u < bluffU - 8 ? 0.4 * k : 0);
         o.urban = Math.max(town, strip);
         // sandbars off the beach, half drowned at this tide
@@ -1824,7 +1863,7 @@ Object.assign(WorldGen.prototype, {
         }
         // shell craters over the beach, the bluffs and the fields
         o.crater = 0;
-        if (u > -330 && town < 0.5) {
+        if (u > IC_CITY.u1 + 4 && town < 0.2) {
           const gu = Math.floor(u / 23), gv = Math.floor(v / 23);
           for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
             const cu = gu + i, cv = gv + j, rr = rand01(cu, cv, 811, this.seed);
@@ -1938,6 +1977,17 @@ Object.assign(WorldGen.prototype, {
 // ---------------------------------------------------------------- BX: area queries usable from the main thread through Game.world.gen
 Object.assign(WorldGen.prototype, {
   areaDefs() { return AREAS; },
+  // battle sites in world coordinates: [{ name, c: [x, z], bases: [[x, y|null, z]...], pts: [{ name, x, y|null, z }] }]
+  areaBattleSites(id) {
+    const a = AREA[id], L = AREA_BATTLE[id];
+    if (!a || !L || a.world) return [];
+    buildAreas(this.seed);
+    const Y = AREA_STREET_Y[id] || null;
+    const w = (u, v) => areaToWorld(a, u, v);
+    return L.map((s) => ({ name: s.name, c: w(s.c[0], s.c[1]),
+      bases: s.bases.map((b) => { const p = w(b[0], b[1]); return [p[0], b[2] !== undefined ? Y + b[2] : null, p[1]]; }),
+      pts: s.pts.map((q) => { const p = w(q[1], q[2]); return { name: q[0], x: p[0], y: q[3] !== undefined ? Y + q[3] : null, z: p[1] }; }) }));
+  },
   // the world point a new arrival in an area should face, or null
   areaLookPoint(id) { const a = AREA[id], l = AREA_LOOK[id]; if (!a || !l || a.world) return null; buildAreas(this.seed); return areaToWorld(a, l[0], l[1]); },
   // which area a point belongs to: { id, name, era, w (0..1 strength), def }
@@ -1987,7 +2037,7 @@ Object.assign(WorldGen.prototype, {
         if (y < SEA - 1) return n1 > 0.4 ? [B.gravel, B.sand, 2] : [B.sand, B.sand, 4];
         if (slope >= 1.6 && y > SEA + 2) return n2 > 0.25 ? [B.stone, 0, 0] : [B.limestone, 0, 0];
         if (c.crater > 0.15) return c.crater > 0.5 || n2 > 0.2 ? [B.scorched, B.dirt, 2] : [B.dirt, B.dirt, 3];
-        if (c.urban > 0.5 && Math.hypot(c.au - IC_TOWN[0], c.av - IC_TOWN[1]) < IC_TOWN_R) return [B.cobble, B.dirt, 2];
+        if (c.urban > 0.5 && c.au < IC_CITY.u1 + 10) return [B.cobble, B.dirt, 2];
         if (y > SEA + 2) return n1 < -0.6 ? [B.moss_block, B.dirt, 3] : [B.grass, B.dirt, 3];
         return null;
       }
@@ -2107,11 +2157,15 @@ Object.assign(WorldGen.prototype, {
 // through set(y, id). Because nothing depends on chunk boundaries, every chunk agrees with its neighbours.
 // structTop(x, z) reports the tallest structure in a column so the distant rings can draw skylines.
 
-const CITY_H = SEA + 4;
-const CITY_CORE = [-100, -40];
-// street grid: lines every 64 m; v = 0 is a boulevard
-const cityHalf = (k, alongU) => (alongU && k === 0 ? 10 : 7);
-function cityCanalV(u) { return 150 + Math.sin(u / 160) * 18; }
+// Harbor City plan (area-local metres): avenues along v at u = A0 - k * AP, streets along u at v = j * SP
+const HC = { H: SEA + 4, U0: -650, A0: 180, AP: 84, AH: 10, SP: 56, SH: 7, COAST: 222, V1: 680, RIV: 420, RW: 55 };
+const CITY_H = HC.H;
+const HC_PARK = { u0: -481, u1: -335, v0: -160, v1: 272 };
+const HC_GIANT = { u0: -230, u1: -166, v0: -329, v1: -231 };
+const HC_STATUE = [470, -60];
+const HC_STADIUM = { u: -250, v: 575, ru: 62, rv: 46 };
+const HC_EL = { k: 3, station: 168 };
+const HC_BRIDGES = [96, -408];
 function ladderMeta(dx, dz) { return dx < 0 ? 1 : dx > 0 ? 3 : dz < 0 ? 0 : 2; }
 
 Object.assign(WorldGen.prototype, {
@@ -2154,120 +2208,116 @@ Object.assign(WorldGen.prototype, {
     this.growTree(blocks, x0, z0, { x, y, z, kind, seed, c: this.col(x, z) });
   },
 
-  // ------------------------------------------------------------ Harbor City: lots and buildings
+  // ------------------------------------------------------------ Harbor City: a Manhattan of avenues, towers, a great park
+  // Local frame: u runs from the inland edge (u ~ -650) to the bay (coast at u = 222); v runs along the island.
+  // Avenues run along v every 84 m (20 m wide), streets along u every 56 m (14 m wide): blocks of 62 by 40 m.
+  // Two rivers cross the city along u at v = -420 and +420 under suspension bridges; the boroughs beyond them are
+  // low brick, a stadium and the container port. Every building is solid behind its facades except lobbies and a
+  // few open floors joined by a ladder shaft to the roof, so the mesher sees only outside faces.
+  hcAve(u) { const k = Math.round((HC.A0 - u) / HC.AP); return { k, d: u - (HC.A0 - k * HC.AP) }; },
+  hcStr(v) { const j = Math.round(v / HC.SP); return { j, d: v - j * HC.SP }; },
+  hcRiver(v) { const r = Math.abs(Math.abs(v) - HC.RIV); return r; },
+  // density of tall buildings: Midtown around the giant, Downtown by the ferry piers, a lower ridge between
+  hcCore(u, v) {
+    const mid = sstep(300, 40, Math.hypot((u + 200) * 1.1, (v + 250) * 0.8)), down = sstep(250, 30, Math.hypot(u - 120, (v - 60) * 0.85));
+    const upt = sstep(220, 60, Math.hypot(u + 520, v - 150)) * 0.45;
+    return Math.max(mid, down, upt, 0.12);
+  },
   cityLot(a, i, j) {
-    const key = 'c' + i + ',' + j;
+    const key = 'h' + i + ',' + j;
     let L = this.structCache.get(key);
     if (L) return L;
     const r = mulberry32(ihash(i, j, 0x51, this.seed));
-    const u0 = i * 64 + cityHalf(i, false) + 1, u1 = (i + 1) * 64 - cityHalf(i + 1, false) - 1;
-    const v0 = j * 64 + cityHalf(j, true) + 1, v1 = (j + 1) * 64 - cityHalf(j + 1, true) - 1;
+    // lot i sits between avenues i (east) and i + 1 (west); lot j between streets j and j + 1
+    const u1 = HC.A0 - i * HC.AP - HC.AH - 1, u0 = HC.A0 - (i + 1) * HC.AP + HC.AH + 1;
+    const v0 = j * HC.SP + HC.SH + 1, v1 = (j + 1) * HC.SP - HC.SH - 1;
     L = { i, j, u0, u1, v0, v1, b: [], trees: [], kind: 'lot' };
     const uc = (u0 + u1) / 2, vc = (v0 + v1) / 2;
-    const inCity = u0 >= -436 && u1 <= 66 && v0 >= -436 && v1 <= 436;
-    const park = uc > -320 && uc < -192 && vc > -128 && vc < 0;
-    if (u1 < -440 || u0 > 66 || v1 < -440 || v0 > 440) L.kind = 'none';
-    else if (!inCity) L.kind = 'yard';
-    else if (park) L.kind = 'park';
-    if (L.kind !== 'lot') {
-      if (L.kind === 'yard') for (let k = 0; k < 7; k++) L.trees.push([u0 + 3 + Math.floor(r() * (u1 - u0 - 6)), v0 + 3 + Math.floor(r() * (v1 - v0 - 6)), r() < 0.5 ? 'oak' : 'birch']);
-      this.structCache.set(key, L); return L;
-    }
-    // the canal takes a band out of the lot: build only on the dry side
-    let bu0 = u0, bu1 = u1, bv0 = v0, bv1 = v1;
-    const cv = cityCanalV(uc);
-    if (cv + 24 > v0 && cv - 24 < v1) {
-      if (cv - 24 - v0 > v1 - cv - 24) bv1 = Math.floor(cv - 24); else bv0 = Math.ceil(cv + 24);
-      L.cut = [bv0, bv1];
-      if (bv1 - bv0 < 14) { L.kind = 'promenade'; this.structCache.set(key, L); return L; }
-    }
-    const rr = Math.hypot(uc - CITY_CORE[0], vc - CITY_CORE[1]);
-    const core = sstep(330, 90, rr);
-    const W = bu1 - bu0, D = bv1 - bv0;
-    const mk = (bu0, bu1, bv0, bv1, floors, style) => {
+    const P = HC_PARK, G = HC_GIANT, S = HC_STADIUM;
+    if (u1 < HC.U0 || u0 > HC.A0 || Math.abs(vc) > HC.V1) L.kind = 'none';
+    else if (this.hcRiver(v0) < HC.RW + 2 || this.hcRiver(v1) < HC.RW + 2 || (Math.abs(vc) > HC.RIV - HC.RW && Math.abs(vc) < HC.RIV + HC.RW)) L.kind = 'river';
+    else if (uc > P.u0 && uc < P.u1 && vc > P.v0 && vc < P.v1) L.kind = 'park';
+    else if (uc > G.u0 - 2 && uc < G.u1 + 2 && vc > G.v0 - 2 && vc < G.v1 + 2) L.kind = 'giant';
+    else if (Math.abs(uc - S.u) < S.ru + 30 && Math.abs(vc - S.v) < S.rv + 26) L.kind = 'stadium';
+    else if (vc < -HC.RIV - HC.RW && uc > 30) L.kind = 'port';
+    if (L.kind !== 'lot') { this.structCache.set(key, L); return L; }
+    const borough = Math.abs(vc) > HC.RIV;
+    const core = borough ? 0.05 : this.hcCore(uc, vc);
+    const W = u1 - u0, D = v1 - v0;
+    const mk = (bu0, bu1, bv0, bv1, floors, style, opts = {}) => {
       if (bu1 - bu0 < 6 || bv1 - bv0 < 6) return null;
-      const b = { u0: bu0, u1: bu1, v0: bv0, v1: bv1, floors, style, tiers: [], lobby: r() < 0.55, hollow: new Set(), roof: [] };
-      const top = CITY_H + floors * 4;
-      const minSide = Math.min(bu1 - bu0, bv1 - bv0);
-      if (floors > 14 && r() < 0.7 && minSide > 22) {
-        const f1 = Math.round(floors * (0.45 + r() * 0.2));
-        b.tiers.push({ k: 0, top: CITY_H + f1 * 4 });
-        if (floors > 26 && minSide > 30 && r() < 0.7) {
-          const f2 = Math.round(f1 + (floors - f1) * (0.5 + r() * 0.2));
-          b.tiers.push({ k: 3, top: CITY_H + f2 * 4 }, { k: 7, top });
-        } else b.tiers.push({ k: 4, top });
+      floors = Math.min(floors, Math.floor((WORLD_H - 34 - HC.H) / 4));
+      const b = { u0: bu0, u1: bu1, v0: bv0, v1: bv1, floors, style, tiers: [], lobby: r() < 0.6, hollow: new Set(), roof: [] };
+      const top = HC.H + floors * 4, minSide = Math.min(bu1 - bu0, bv1 - bv0);
+      // setbacks: the taller and wider the tower, the more tiers it steps back through
+      if (floors > 12 && minSide > 18 && r() < 0.85) {
+        const nt = floors > 30 && minSide > 30 ? 3 : floors > 20 && minSide > 24 ? 2 : 1;
+        const step = Math.max(3, Math.floor(minSide / (2 * nt + 3)));
+        let f = 0;
+        for (let k = 0; k <= nt; k++) {
+          const fk = k === nt ? floors : Math.round(floors * (0.28 + 0.62 * (k + 1) / (nt + 1) * (0.85 + r() * 0.2)));
+          if (fk <= f) continue;
+          f = fk;
+          b.tiers.push({ k: k * step, top: HC.H + fk * 4 });
+        }
       } else b.tiers.push({ k: 0, top });
-      const nh = 1 + Math.floor(r() * (floors > 10 ? 3 : 1.6));
-      for (let k = 0; k < nh; k++) b.hollow.add(1 + Math.floor(r() * Math.max(1, floors - 2)));
+      if (floors > 3 && r() < 0.7) b.hollow.add(1 + Math.floor(r() * Math.max(1, Math.min(floors - 2, 8))));
       const lt = b.tiers[b.tiers.length - 1], kk = lt.k;
-      const tu0 = bu0 + kk, tu1 = bu1 - kk, tv0 = bv0 + kk, tv1 = bv1 - kk;
-      const tw = tu1 - tu0, td = tv1 - tv0;
-      if (floors >= 24 && tw >= 18 && td >= 18 && r() < 0.6) b.roof.push({ t: 'heli', u: Math.floor((tu0 + tu1) / 2), v: Math.floor((tv0 + tv1) / 2) });
-      else if ((style === 'brick' || style === 'grid') && tw >= 10 && td >= 10 && r() < 0.75) b.roof.push({ t: 'tank', u: tu0 + 5, v: tv0 + 5, wood: r() < 0.5 });
-      if (tw >= 14 && td >= 12 && r() < 0.7 && !b.roof.some((p) => p.t === 'heli')) b.roof.push({ t: 'box', u0: tu1 - 9, u1: tu1 - 3, v0: tv1 - 8, v1: tv1 - 3, h: 3 + Math.floor(r() * 2) });
-      if (floors > 34 && r() < 0.7) b.roof.push({ t: 'spire', u: Math.floor((tu0 + tu1) / 2), v: Math.floor((tv0 + tv1) / 2), h: 10 + Math.floor(r() * 16) });
-      b.top = lt.top;
+      const tu0 = bu0 + kk, tu1 = bu1 - kk, tv0 = bv0 + kk, tv1 = bv1 - kk, tw = tu1 - tu0, td = tv1 - tv0;
+      const cu = Math.floor((tu0 + tu1) / 2), cv = Math.floor((tv0 + tv1) / 2);
+      // crowns
+      const crown = opts.crown || (style === 'deco' ? (r() < 0.6 ? 'stepped' : 'spire') : style === 'glass' ? (r() < 0.3 ? 'slant' : r() < 0.55 ? 'heli' : r() < 0.75 ? 'mast' : 'flat') : style === 'brick' ? 'tank' : r() < 0.4 ? 'tank' : 'flat');
+      if (crown === 'stepped' && tw >= 10 && td >= 10) b.roof.push({ t: 'stepped', u: cu, v: cv, hw: Math.floor(Math.min(tw, td) / 2) - 1, gold: r() < 0.35 });
+      if ((crown === 'spire' || (crown === 'stepped' && floors > 30)) && floors > 18) b.roof.push({ t: 'spire', u: cu, v: cv, h: 12 + Math.floor(r() * 18) });
+      if (crown === 'slant' && tw >= 12) b.roof.push({ t: 'slant', u0: tu0, u1: tu1, v0: tv0, v1: tv1, alongU: r() < 0.5 });
+      if (crown === 'heli' && tw >= 18 && td >= 18) b.roof.push({ t: 'heli', u: cu, v: cv });
+      if (crown === 'mast') b.roof.push({ t: 'spire', u: cu, v: cv, h: 8 + Math.floor(r() * 10) });
+      if ((crown === 'tank' || crown === 'flat') && tw >= 10 && td >= 10 && r() < (crown === 'tank' ? 0.4 : 0.15)) b.roof.push({ t: 'tank', u: tu0 + 4, v: tv0 + 4, wood: r() < 0.6 });
+      if (crown !== 'slant' && crown !== 'stepped' && tw >= 14 && td >= 12 && r() < 0.6 && !b.roof.some((p) => p.t === 'heli')) b.roof.push({ t: 'box', u0: tu1 - 8, u1: tu1 - 3, v0: tv1 - 7, v1: tv1 - 3, h: 3 + Math.floor(r() * 2) });
+      b.top = lt.top + (b.roof.some((p) => p.t === 'stepped') ? Math.min(12, Math.floor(Math.min(tw, td) / 2)) : 0);
       [b.sx, b.sz] = areaToWorld(a, Math.floor((bu0 + bu1) / 2), Math.floor((bv0 + bv1) / 2));
       L.b.push(b);
       return b;
     };
-    const fl = (lo, hi) => Math.max(2, Math.round(lerp(lo, hi, Math.pow(r(), 1.3))));
-    const styleFor = (floors) => floors > 22 ? (r() < 0.7 ? 'glass' : 'band') : floors > 9 ? (r() < 0.45 ? 'grid' : r() < 0.6 ? 'band' : 'glass') : (r() < 0.65 ? 'brick' : 'grid');
+    const fl = (lo, hi) => Math.max(2, Math.round(lerp(lo, hi, Math.pow(r(), 1.2))));
+    const styleFor = (floors) => floors > 24 ? (r() < 0.45 ? 'glass' : r() < 0.7 ? 'deco' : 'band') : floors > 10 ? (r() < 0.35 ? 'grid' : r() < 0.6 ? 'deco' : r() < 0.8 ? 'band' : 'glass') : (r() < 0.7 ? 'brick' : 'grid');
     const roll = r();
-    const hiF = lerp(7, 34, core), loF = lerp(2, 14, core);
-    if (core > 0.6 && roll < 0.7) {
-      // a tower on a plaza
-      const s = Math.min(W, D) - 4 - Math.floor(r() * 10), su = s - Math.floor(r() * 8);
-      const ou = bu0 + Math.floor((W - su) / 2 + (r() - 0.5) * 4), ov = bv0 + Math.floor((D - s) / 2 + (r() - 0.5) * 4);
-      const f = fl(lerp(14, 26, core), lerp(28, 41, core));
+    const hiF = lerp(8, 42, core), loF = lerp(3, 16, core);
+    if (borough) {
+      // boroughs: rows of brick walk-ups and a few warehouses around small yards
+      if (roll < 0.2) { L.kind = 'pocket'; for (let k = 0; k < 8; k++) L.trees.push([u0 + 4 + Math.floor(r() * (W - 8)), v0 + 4 + Math.floor(r() * (D - 8)), r() < 0.5 ? 'oak' : 'birch']); }
+      else if (roll < 0.35) mk(u0 + 2, u1 - 2, v0 + 2, v1 - 2, 3 + Math.floor(r() * 2), 'warehouse');
+      else {
+        const n = 4 + Math.floor(r() * 3); let at = u0 + 1;
+        for (let k = 0; k < n && at < u1 - 6; k++) { const w = k === n - 1 ? u1 - 1 - at : Math.max(7, Math.floor((u1 - at) / (n - k))); mk(at, at + w - 1, v0 + 1, v0 + 14, fl(3, 7), 'brick', { crown: 'tank' }); mk(at, at + w - 1, v1 - 14, v1 - 1, fl(3, 7), 'brick', { crown: 'tank' }); at += w; }
+      }
+    } else if (core > 0.55 && roll < 0.72) {
+      // a tower on a plaza, sometimes with a low annex
+      const s = Math.min(W, D) - 2 - Math.floor(r() * 8), su = Math.min(W - 4, s + Math.floor(r() * 16));
+      const ou = u0 + Math.floor((W - su) / 2 + (r() - 0.5) * 6), ov = v0 + Math.floor((D - s) / 2);
+      const f = fl(lerp(18, 28, core), lerp(28, 44, core));
       mk(ou, ou + su, ov, ov + s, f, styleFor(f));
-      if (r() < 0.45 && su < W - 18) { const f2 = fl(3, 8); mk(ou + su + 5, bu1 - 1, bv0 + 2, bv0 + Math.floor(D * 0.45), f2, 'grid'); }
-    } else {
-      const pick = r();
-      if (pick < 0.22) {
-        // perimeter block around a courtyard (four wings that meet at the corners)
-        const f = fl(loF, Math.min(hiF, 12)), st = styleFor(f), wd = 9 + Math.floor(r() * 4);
-        mk(bu0 + 1, bu1 - 1, bv0 + 1, bv0 + wd, f, st); mk(bu0 + 1, bu1 - 1, bv1 - wd, bv1 - 1, f, st);
-        mk(bu0 + 1, bu0 + wd, bv0 + wd + 1, bv1 - wd - 1, f, st); mk(bu1 - wd, bu1 - 1, bv0 + wd + 1, bv1 - wd - 1, f, st);
-        L.trees.push([Math.floor((bu0 + bu1) / 2), Math.floor((bv0 + bv1) / 2), 'oak']);
-      } else if (pick < 0.44) {
-        // a row of narrow buildings of different heights along one street
-        const alongU = r() < 0.5, n = 3 + Math.floor(r() * 3), dep = 12 + Math.floor(r() * 10);
-        let at = alongU ? bu0 + 1 : bv0 + 1; const end = alongU ? bu1 - 1 : bv1 - 1;
-        for (let k = 0; k < n && at < end - 5; k++) {
-          const wdt = k === n - 1 ? end - at : Math.max(6, Math.floor((end - at) / (n - k) + (r() - 0.5) * 6));
-          const f = fl(loF, hiF * 0.8);
-          if (alongU) mk(at, at + wdt - 1, bv0 + 1, bv0 + dep, f, styleFor(f)); else mk(bu0 + 1, bu0 + dep, at, at + wdt - 1, f, styleFor(f));
-          at += wdt + (r() < 0.3 ? 2 : 0);
-        }
-        for (let k = 0; k < 4; k++) L.trees.push([bu0 + 6 + Math.floor(r() * (W - 12)), bv1 - 4 - Math.floor(r() * 6), 'birch']);
-      } else if (pick < 0.56 && core < 0.5) {
-        // parking with a corner shop
-        L.parking = true;
-        const f = fl(2, 4); mk(bu0 + 1, bu0 + 14, bv0 + 1, bv0 + 16, f, 'brick');
-      } else if (pick < 0.64 && core < 0.7) {
-        // a pocket park
-        L.kind = 'pocket';
-        for (let k = 0; k < 9; k++) L.trees.push([bu0 + 4 + Math.floor(r() * (W - 8)), bv0 + 4 + Math.floor(r() * (D - 8)), r() < 0.3 ? 'bigoak' : r() < 0.6 ? 'oak' : 'birch']);
-      } else if (pick < 0.82) {
-        // two slabs
-        const alongU = r() < 0.5, gap = 4 + Math.floor(r() * 4);
-        if (alongU) { const m = bu0 + Math.floor(W / 2 + (r() - 0.5) * 10); let f = fl(loF, hiF); mk(bu0 + 1, m - gap / 2, bv0 + 2, bv1 - 2 - Math.floor(r() * 10), f, styleFor(f)); f = fl(loF, hiF); mk(m + gap / 2, bu1 - 1, bv0 + 3 + Math.floor(r() * 8), bv1 - 3, f, styleFor(f)); }
-        else { const m = bv0 + Math.floor(D / 2 + (r() - 0.5) * 10); let f = fl(loF, hiF); mk(bu0 + 2, bu1 - 2 - Math.floor(r() * 10), bv0 + 1, m - gap / 2, f, styleFor(f)); f = fl(loF, hiF); mk(bu0 + 3 + Math.floor(r() * 8), bu1 - 3, m + gap / 2, bv1 - 1, f, styleFor(f)); }
-      } else {
-        // four smaller buildings, one of them sometimes replaced by a garden
-        const mu = bu0 + Math.floor(W / 2 + (r() - 0.5) * 8), mv = bv0 + Math.floor(D / 2 + (r() - 0.5) * 8);
-        for (const [a0, a1, b0, b1] of [[bu0, mu - 2, bv0, mv - 2], [mu + 2, bu1, bv0, mv - 2], [bu0, mu - 2, mv + 2, bv1], [mu + 2, bu1, mv + 2, bv1]]) {
-          if (r() < 0.15) { L.trees.push([Math.floor((a0 + a1) / 2), Math.floor((b0 + b1) / 2), r() < 0.5 ? 'oak' : 'birch']); continue; }
-          const f = fl(2, lerp(5, 14, core));
-          mk(a0 + Math.floor(r() * 3), a1 - Math.floor(r() * 3), b0 + Math.floor(r() * 3), b1 - Math.floor(r() * 3), f, styleFor(f));
+      L.plaza = true;
+      if (r() < 0.45 && su < W - 16) { const f2 = fl(4, 9); mk(ou + su + 4, u1 - 1, v0 + 1, v1 - 1, f2, 'grid'); }
+    } else if (roll < 0.86 || core > 0.45) {
+      // the classic block: a wall of buildings of different heights along both streets
+      for (const side of [0, 1]) {
+        const n = 3 + Math.floor(r() * 3), dep = Math.min(Math.floor(D / 2) - 1, 14 + Math.floor(r() * 6));
+        let at = u0 + 1;
+        for (let k = 0; k < n && at < u1 - 6; k++) {
+          const w = k === n - 1 ? u1 - 1 - at : Math.max(8, Math.floor((u1 - at) / (n - k) + (r() - 0.5) * 8));
+          const f = fl(loF, hiF * (r() < 0.25 ? 1 : 0.7));
+          if (side) mk(at, at + w - 1, v1 - dep, v1 - 1, f, styleFor(f)); else mk(at, at + w - 1, v0 + 1, v0 + dep, f, styleFor(f));
+          at += w + (r() < 0.2 ? 2 : 0);
         }
       }
-    }
-    // plaza trees in the leftover ground
-    for (let k = 0; k < 6; k++) {
-      const tu = bu0 + 2 + Math.floor(r() * (W - 4)), tv = bv0 + 2 + Math.floor(r() * (D - 4));
-      if (!L.b.some((b) => tu > b.u0 - 4 && tu < b.u1 + 4 && tv > b.v0 - 4 && tv < b.v1 + 4)) L.trees.push([tu, tv, r() < 0.6 ? 'birch' : 'oak']);
+    } else if (roll < 0.94) {
+      // a plaza with a fountain and trees
+      L.kind = 'plaza';
+      for (let k = 0; k < 8; k++) L.trees.push([u0 + 4 + Math.floor(r() * (W - 8)), r() < 0.5 ? v0 + 3 : v1 - 3, r() < 0.6 ? 'birch' : 'oak']);
+    } else {
+      L.kind = 'pocket';
+      for (let k = 0; k < 10; k++) L.trees.push([u0 + 4 + Math.floor(r() * (W - 8)), v0 + 4 + Math.floor(r() * (D - 8)), r() < 0.3 ? 'bigoak' : r() < 0.6 ? 'oak' : 'birch']);
     }
     this.structCache.set(key, L);
     return L;
@@ -2283,12 +2333,13 @@ Object.assign(WorldGen.prototype, {
   cityBuildingColumn(b, u, v, x, z, set) {
     const d = Math.min(u - b.u0, b.u1 - u, v - b.v0, b.v1 - v);
     if (d < 0) return false;
+    const H = HC.H;
     const onU = Math.min(u - b.u0, b.u1 - u), onV = Math.min(v - b.v0, b.v1 - v);
-    set(CITY_H, B.concrete);
-    let yStart = CITY_H + 1, lastTop = CITY_H, lastK = 0, lastTier = null;
-    // the service core in world space: a ladder shaft hugging its west wall, with a door to the east
+    set(H, B.concrete);
+    let yStart = H + 1, lastTop = H, lastK = 0, lastTier = null;
     const dx = x - b.sx, dz = z - b.sz, ring = Math.max(Math.abs(dx), Math.abs(dz));
     const LADDER = B.ladder | (ladderMeta(-1, 0) << 8);
+    const tall = b.floors > 6;
     for (const t of b.tiers) {
       if (d < t.k) break;
       const edge = d === t.k;
@@ -2296,39 +2347,41 @@ Object.assign(WorldGen.prototype, {
       const p = onU === t.k ? v : u;
       const pm9 = ((p % 9) + 9) % 9;
       for (let y = yStart; y <= t.top; y++) {
-        const yy = y - CITY_H - 1, f = Math.floor(yy / 4), w = yy % 4;
+        const yy = y - H - 1, f = Math.floor(yy / 4), w = yy % 4;
         const lobby = f === 0 && b.lobby, hollow = b.hollow.has(f) && t.k === 0;
         let id;
         if (edge) {
-          if (f === 0) {
+          if (f === 0 && b.style !== 'warehouse') {
             const door = lobby && pm9 >= 3 && pm9 <= 4 && w >= 1 && w <= 2;
-            id = w === 0 ? B.concrete : door ? 0 : corner || pm9 === 0 ? B.concrete : lobby ? B.glass : B.glass_curtain;
-            if (w === 3) id = b.style === 'brick' ? B.brick : B.concrete;
-          } else id = this.cityFacade(b.style, p, w, corner, hollow);
-        } else if (ring === 0) id = LADDER;
-        else if (ring === 1) id = (lobby || hollow) && dx === 1 && dz === 0 && w >= 1 && w <= 2 ? 0 : B.concrete;
-        else if (lobby || hollow) {
-          // open floors: a slab underfoot, columns on a grid, lamps let into the ceiling slab
-          const cu = ((u - b.u0) % 8 + 8) % 8, cv = ((v - b.v0) % 8 + 8) % 8;
-          if (w === 0) id = f > 0 && ((u - b.u0) % 6 + 6) % 6 === 3 && ((v - b.v0) % 6 + 6) % 6 === 3 ? B.lamp : B.concrete;
+            id = w === 0 ? B.concrete : door ? 0 : corner || pm9 === 0 ? (b.style === 'deco' ? B.stone_bricks : B.concrete) : lobby ? B.glass : B.glass_curtain;
+            if (w === 3) id = b.style === 'brick' ? B.brick : b.style === 'deco' ? B.stone_bricks : B.concrete;
+          } else id = this.cityFacade(b.style, p, w, corner, hollow, y === t.top);
+        } else if (tall && ring === 0) id = LADDER;
+        else if (tall && ring === 1) id = (lobby || hollow) && dx === 1 && dz === 0 && w >= 1 && w <= 2 ? 0 : B.concrete;
+        else if (lobby || hollow || b.style === 'warehouse') {
+          const cu = ((u - b.u0) % 12 + 12) % 12, cv = ((v - b.v0) % 12 + 12) % 12;
+          if (w === 0) id = f > 0 && ((u - b.u0) % 8 + 8) % 8 === 4 && ((v - b.v0) % 8 + 8) % 8 === 4 ? B.lamp : B.concrete;
           else id = cu === 0 && cv === 0 ? B.concrete : 0;
+          if (b.style === 'warehouse' && y === t.top) id = B.corrugated;
         } else id = B.concrete;
         set(y, id);
       }
       lastTop = t.top; lastK = t.k; lastTier = t; yStart = t.top + 1;
     }
-    // roof: parapet on the rim of whatever tier this column ends on; kit on the top tier
-    if (d === lastK) set(lastTop + 1, b.style === 'brick' ? B.stone_slab : B.concrete);
-    if (ring === 0) { set(lastTop, LADDER); set(lastTop + 1, 0); }
+    if (d === lastK) set(lastTop + 1, b.style === 'brick' ? B.stone_slab : b.style === 'deco' ? B.stone_bricks : B.concrete);
+    if (tall && ring === 0) { set(lastTop, LADDER); set(lastTop + 1, 0); }
     if (lastTier === b.tiers[b.tiers.length - 1] && d > lastK && ring > 1) this.cityRoofColumn(b, u, v, lastTop, set);
     return true;
   },
-  cityFacade(style, p, w, corner, hollow) {
-    const pm = ((p % 3) + 3) % 3;
+  cityFacade(style, p, w, corner, hollow, top) {
+    const pm = ((p % 4) + 4) % 4;
     switch (style) {
-      case 'glass': return corner ? B.concrete : hollow ? B.glass : B.glass_curtain;
+      case 'glass': return corner ? B.steel_beam : hollow ? B.glass : B.glass_curtain;
       case 'band': return w === 0 || corner ? B.concrete : hollow ? B.glass : B.glass_curtain;
       case 'grid': return w === 0 || pm === 0 || corner ? B.concrete : hollow ? B.glass : B.lit_window;
+      // art deco: unbroken limestone piers between tall ribbons of windows (vertical runs also mesh into few quads)
+      case 'deco': return pm === 0 || corner || top ? B.plaster : hollow ? B.glass : B.lit_window;
+      case 'warehouse': return w === 3 ? B.brick : pm === 0 || corner ? B.brick : w === 2 ? B.glass : B.brick;
       default: return w === 0 || w === 3 || pm === 0 || corner ? B.brick : hollow ? B.glass : B.lit_window;
     }
   },
@@ -2339,8 +2392,8 @@ Object.assign(WorldGen.prototype, {
         if (Math.abs(du) <= 8 && Math.abs(dv) <= 8) {
           set(top + 1, B.concrete);
           const ring = dd > 6.2 && dd < 7.4;
-          const H = (Math.abs(du) <= 3 && (Math.abs(dv) === 2 || Math.abs(dv) === 3)) || (Math.abs(du) === 0 && Math.abs(dv) <= 2);
-          if (ring || H) set(top + 1, B.paint);
+          const Hm = (Math.abs(du) <= 3 && (Math.abs(dv) === 2 || Math.abs(dv) === 3)) || (Math.abs(du) === 0 && Math.abs(dv) <= 2);
+          if (ring || Hm) set(top + 1, B.paint);
           if ((Math.abs(du) === 8 || Math.abs(dv) === 8) && (du + dv) % 4 === 0) set(top + 2, B.lamp);
         }
       } else if (p.t === 'tank') {
@@ -2348,8 +2401,8 @@ Object.assign(WorldGen.prototype, {
         if ((du === -2 || du === 1) && (dv === -2 || dv === 1)) for (let y = top + 1; y <= top + 4; y++) set(y, B.steel_beam);
         if (dd < 3.2) {
           const wall = dd > 2.2;
-          for (let y = top + 5; y <= top + 9; y++) set(y, wall ? (p.wood ? B.pine_planks : B.iron_block) : (y === top + 5 ? (p.wood ? B.pine_planks : B.iron_block) : B.water));
-          if (dd < 3.2) set(top + 10, p.wood ? B.wood_slab : B.iron_block);
+          for (let y = top + 5; y <= top + 9; y++) set(y, wall || y === top + 5 ? (p.wood ? B.pine_planks : B.iron_block) : B.concrete);
+          set(top + 10, p.wood ? B.wood_slab : B.iron_block);
           if (dd < 1.8) set(top + 11, p.wood ? B.wood_slab : B.iron_block);
           if (dd < 0.8) set(top + 12, B.steel_beam);
         }
@@ -2357,160 +2410,348 @@ Object.assign(WorldGen.prototype, {
         if (u >= p.u0 && u <= p.u1 && v >= p.v0 && v <= p.v1) { for (let y = top + 1; y < top + p.h; y++) set(y, B.concrete); set(top + p.h, B.corrugated); }
       } else if (p.t === 'spire') {
         const du = Math.abs(u - p.u), dv = Math.abs(v - p.v);
-        if (du <= 1 && dv <= 1) for (let y = top + 1; y <= top + 3; y++) set(y, B.concrete);
-        if (du === 0 && dv === 0) { for (let y = top + 4; y <= Math.min(WORLD_H - 3, top + p.h); y++) set(y, B.steel_beam); set(Math.min(WORLD_H - 2, top + p.h + 1), B.lamp); }
+        const base = b.roof.some((q) => q.t === 'stepped') ? b.top : top;
+        if (du <= 1 && dv <= 1) for (let y = top + 1; y <= base + 3; y++) set(y, B.steel_beam);
+        if (du === 0 && dv === 0) { for (let y = base + 4; y <= Math.min(WORLD_H - 3, base + p.h); y++) set(y, B.steel_beam); set(Math.min(WORLD_H - 2, base + p.h + 1), B.lamp); }
+      } else if (p.t === 'stepped') {
+        // an art deco crown: stacked, shrinking stages, the uppermost faced in gold on some towers
+        const dd = Math.max(Math.abs(u - p.u), Math.abs(v - p.v));
+        for (let s = 0; s * 2 <= p.hw; s++) {
+          if (dd > p.hw - s * 2) break;
+          const edge = dd === p.hw - s * 2 || dd === p.hw - s * 2 - 1;
+          for (let y = top + 1 + s * 3; y <= top + 3 + s * 3; y++) set(y, edge ? (p.gold && s * 2 >= p.hw - 3 ? B.gold_leaf : (y - top) % 3 === 2 ? B.lit_window : B.plaster) : B.concrete);
+        }
+      } else if (p.t === 'slant') {
+        // a sloping glass crown that rises toward one face
+        if (u >= p.u0 && u <= p.u1 && v >= p.v0 && v <= p.v1) {
+          const t = p.alongU ? (u - p.u0) / Math.max(1, p.u1 - p.u0) : (v - p.v0) / Math.max(1, p.v1 - p.v0);
+          const hh = Math.round(t * Math.min(16, (p.alongU ? p.u1 - p.u0 : p.v1 - p.v0) * 0.6));
+          for (let y = top + 1; y <= top + hh; y++) set(y, y === top + hh ? B.glass_curtain : B.concrete);
+        }
       }
     }
   },
-  // streets, lots, park, canal, port and quay
-  harborColumn(a, u, v, x, z, set, get, c) {
-    if (Math.abs(v) > 470 || u < -470 || u > 215) return;
-    const H = CITY_H;
-    // sea, quay wall and the crane booms that reach over the water
-    if (u >= 176) {
-      if (Math.abs(v) > 436) return;
-      if (u <= 179) { for (let y = SEA - 9; y <= H; y++) set(y, B.concrete); if (u === 177 && ((v % 12) + 12) % 12 === 0) set(H + 1, B.iron_block); }
-      else { for (let y = SEA - 8; y <= SEA; y++) if (get(y) === 0 || T_SOLID[get(y) & 255]) set(y, B.water); for (let y = SEA + 1; y < H + 4; y++) set(y, 0); }
-      this.harborCrane(u, v, set);
-      return;
-    }
-    if (c.urban < 0.5 && !(u > -440 && u < 176 && Math.abs(v) < 440)) return;
-    const ki = Math.round(u / 64), du = u - ki * 64, kj = Math.round(v / 64), dv = v - kj * 64;
-    const hu = cityHalf(ki, false), hv = cityHalf(kj, true);
-    const onSV = Math.abs(du) <= hu && u < 70, onSU = Math.abs(dv) <= hv && u < 70;
-    const canalD = v - cityCanalV(u);
-    // the canal and its embankments, with bridges where streets cross
-    if (Math.abs(canalD) < 18 && u > -440) {
-      const bridge = onSV && Math.abs(canalD) < 18;
-      if (Math.abs(canalD) < 14) {
-        for (let y = SEA - 4; y <= SEA; y++) set(y, B.water);
-        set(SEA - 5, B.gravel);
-        for (let y = SEA + 1; y < H + 1; y++) set(y, 0);
-      } else for (let y = SEA - 5; y <= H; y++) set(y, B.concrete);
-      if (bridge) {
-        set(H, Math.abs(du) >= hu - 1 ? B.concrete : this.streetTop(du, hu, true, a) ); set(H - 1, B.steel_beam);
-        if (Math.abs(du) === hu) { set(H + 1, B.steel_beam); if (((canalD % 4) + 4) % 4 === 0) set(H + 2, B.steel_beam); }
-      } else if (Math.abs(canalD) >= 14 && Math.abs(canalD) < 15) set(H + 1, B.steel_beam);
-      if (u < 176) this.harborHighway(u, v, set);
-      return;
-    }
-    // elevated highway above the street at v = -192
-    this.harborHighway(u, v, set);
-    if (u >= 70) { this.harborPort(u, v, x, z, set); return; }
-    if (onSV || onSU) {
-      // street surface: asphalt with lane paint, concrete sidewalks with lamp posts
-      set(H, this.streetTop(onSV ? du : dv, onSV ? hu : hv, onSV, a, onSV && onSU, onSV ? dv : du));
-      for (let y = H + 1; y < H + 8; y++) if (get(y) && !(onSU && kj === -3 && Math.abs(dv) <= 1)) set(y, 0);
-      const side = onSV ? du : dv, along = onSV ? v : u, hw = onSV ? hu : hv;
-      if (Math.abs(side) === hw && !(onSV && onSU) && ((along % 24) + 24) % 24 === 12 && !(onSU && kj === -3)) {
-        for (let y = H + 1; y <= H + 5; y++) set(y, B.steel_beam);
-        set(H + 6, B.lamp);
+  // the giant: an original art deco skyscraper in five setbacks, a lantern crown and a mooring mast
+  hcGiantColumn(u, v, x, z, set) {
+    const G = HC_GIANT, H = HC.H;
+    if (u < G.u0 || u > G.u1 || v < G.v0 || v > G.v1) return false;
+    const cu = (G.u0 + G.u1) / 2, cv = (G.v0 + G.v1) / 2;
+    const du = Math.abs(u - cu), dv = Math.abs(v - cv);
+    // tiers as half sizes around the centre: [halfU, halfV, top]
+    const T = [[32, 49, H + 22], [26, 36, H + 64], [20, 24, H + 112], [15, 15, H + 150], [11, 11, H + 158], [7, 7, H + 164]];
+    set(H, B.stone_bricks);
+    let y0 = H + 1, lastTop = H;
+    for (let k = 0; k < T.length; k++) {
+      const [hu, hv, top] = T[k];
+      if (du > hu || dv > hv) break;
+      const eu = du === hu || du === hu - 0, ev = dv === hv;
+      const edge = du === hu || dv === hv;
+      const p = du === hu ? v : u, pm = ((p % 3) + 3) % 3;
+      for (let y = y0; y <= top; y++) {
+        const yy = y - H - 1, f = Math.floor(yy / 4), w = yy % 4;
+        let id = B.concrete;
+        if (edge) {
+          if (k === 0 && f === 0) id = w === 0 ? B.stone_bricks : (pm !== 0 && w <= 2 && Math.abs(v - cv) < 6 && du === hu) ? 0 : pm === 0 ? B.stone_bricks : B.glass;
+          else if (k >= 4) id = (y - H) % 3 === 0 ? B.plaster : B.lit_window;
+          else id = pm === 0 || (eu && ev) ? B.plaster : w === 0 ? B.stone_bricks : B.lit_window;
+          if (y === top) id = B.plaster;
+        } else if (k === 0 && f === 0) id = ((u - G.u0) % 7 === 0 && (v - G.v0) % 7 === 0) ? B.stone_bricks : (w === 3 ? B.stone_bricks : 0);
+        else if (du <= 1 && dv <= 1) id = du === 0 && dv === 0 ? B.ladder | (ladderMeta(-1, 0) << 8) : (k === 0 && f === 0 && w >= 1 && w <= 2 && du === 1 && dv === 0 ? 0 : B.concrete);
+        set(y, id);
       }
+      // parapet with lamps at each setback
+      if (edge && k < T.length - 1) { set(top + 1, B.plaster); if ((Math.abs(p) & 7) === 0) set(top + 2, B.lamp); }
+      y0 = top + 1; lastTop = top;
+    }
+    if (du === 0 && dv === 0) for (let y = H + 1; y <= lastTop; y++) set(y, B.ladder | (ladderMeta(-1, 0) << 8));
+    // the mast: a lit, tapering steel needle
+    if (du <= 2 && dv <= 2 && du + dv <= 3) {
+      const top = du === 0 && dv === 0 ? WORLD_H - 3 : du + dv <= 1 ? H + 176 : H + 168;
+      for (let y = H + 165; y <= top; y++) set(y, (y & 7) === 0 && du + dv > 0 ? B.lamp : B.steel_beam);
+      if (du === 0 && dv === 0) set(WORLD_H - 2, B.lamp);
+    }
+    return true;
+  },
+  // streets: asphalt with lane paint, sidewalks with lamps; the avenue median on el rail avenues
+  streetTop(side, hw, alongV, a, junction, along) {
+    if (Math.abs(side) >= hw - 1) return B.concrete;
+    if (junction) return B.asphalt;
+    const vIsZ = a.dirX !== 0;
+    const laneAlong = alongV ? (vIsZ ? B.lane_z : B.lane_x) : (vIsZ ? B.lane_x : B.lane_z);
+    const across = alongV ? (vIsZ ? B.lane_x : B.lane_z) : (vIsZ ? B.lane_z : B.lane_x);
+    const P = alongV ? HC.SP : HC.AP, k = ((along % P) + P) % P, fromJ = Math.min(k, P - k);
+    const jw = alongV ? HC.SH : HC.AH;
+    if (fromJ >= jw + 1 && fromJ <= jw + 3 && Math.abs(side) < hw - 1 && (side & 1) === 0) return B.paint;
+    if (fromJ === jw + 4) return across;
+    if (side === 0 || side === -1) return laneAlong;
+    if ((side === -4 || side === 3) && ((along >> 1) & 1) === 0 && fromJ > jw + 4) return laneAlong;
+    return B.asphalt;
+  },
+  harborColumn(a, u, v, x, z, set, get, c) {
+    if (Math.abs(v) > HC.V1 + 20 || u < HC.U0 - 20 || u > 560) return;
+    const H = HC.H;
+    // the statue's island and the bay
+    const sd = Math.hypot(u - HC_STATUE[0], v - HC_STATUE[1]);
+    if (sd < 52) { this.hcStatueColumn(u, v, x, z, set, sd); return; }
+    if (u > HC.COAST) { this.hcBayColumn(a, u, v, x, z, set, get); return; }
+    if (c.urban < 0.4 && u < HC.U0 + 4) return;
+    const riv = this.hcRiver(v);
+    // suspension bridges and the el rail viaduct cross the rivers
+    if (riv < HC.RW + 46 && this.hcBridgeColumn(u, v, x, z, set, riv)) return;
+    if (riv < HC.RW + 2) { this.hcRiverColumn(u, v, x, z, set, riv); return; }
+    if (this.hcGiantColumn(u, v, x, z, set)) return;
+    const av = this.hcAve(u), st = this.hcStr(v);
+    const onA = Math.abs(av.d) <= HC.AH && av.k >= 0 && av.k <= 10, onS = Math.abs(st.d) <= HC.SH;
+    const P = HC_PARK;
+    if (u >= P.u0 && u <= P.u1 && v >= P.v0 && v <= P.v1) { this.hcParkColumn(a, u, v, x, z, set); return; }
+    if (this.hcStadiumColumn(u, v, set)) return;
+    if (onA || onS) {
+      // waterfront drive along the coast, a riverside drive by the rivers
+      set(H, this.streetTop(onA ? av.d : st.d, onA ? HC.AH : HC.SH, onA, a, onA && onS, onA ? v : u));
+      for (let y = H + 1; y < H + 9; y++) if (get(y)) set(y, 0);
+      const side = onA ? av.d : st.d, along = onA ? v : u, hw = onA ? HC.AH : HC.SH;
+      if (Math.abs(side) === hw && !(onA && onS) && ((along % 24) + 24) % 24 === 12) { for (let y = H + 1; y <= H + 5; y++) set(y, B.steel_beam); set(H + 6, B.lamp); }
+      if (onA && av.k === HC_EL.k) this.hcElColumn(u, v, set, av.d, onS);
+      if (onA && onS && Math.abs(av.d) === HC.AH - 2 && Math.abs(st.d) === HC.SH + 0 && ((av.k + st.j) % 3 === 0)) this.hcSubwayKiosk(set);
       return;
     }
-    const L = this.cityLot(a, Math.floor(u / 64), Math.floor(v / 64));
-    if (L.kind === 'none') { if (c.urban > 0.5) set(H, B.grass); return; }
-    if (L.kind === 'park') { this.harborPark(u, v, set); return; }
-    if (L.kind === 'promenade' || (L.cut && (v < L.cut[0] || v > L.cut[1]))) { set(H, ((u + v) & 7) === 0 ? B.stone_bricks : B.concrete); if (((u % 12) + 12) % 12 === 6 && Math.abs(v - cityCanalV(u)) < 20 && Math.abs(v - cityCanalV(u)) > 17) { set(H + 1, B.steel_beam); set(H + 2, B.steel_beam); set(H + 3, B.lamp); } return; }
-    if (L.kind === 'yard' || L.kind === 'pocket') { set(H, B.grass); if (rand01(u, 7, v, this.seed) < 0.05) set(H + 1, B.tall_grass); return; }
+    const L = this.cityLot(a, Math.floor((HC.A0 - u) / HC.AP), Math.floor(v / HC.SP));
+    if (L.kind === 'none' || L.kind === 'river') { set(H, B.concrete); return; }
+    if (L.kind === 'giant') { set(H, ((u + v) & 7) === 0 ? B.stone_bricks : B.concrete); return; }
+    if (L.kind === 'port') { this.hcPortColumn(u, v, x, z, set); return; }
+    if (L.kind === 'pocket') { set(H, B.grass); if (rand01(u, 7, v, this.seed) < 0.06) set(H + 1, B.tall_grass); return; }
+    if (L.kind === 'plaza') {
+      const pu = u - (L.u0 + L.u1) / 2, pv = v - (L.v0 + L.v1) / 2, fd = Math.hypot(pu, pv);
+      set(H, ((Math.floor(u / 3) + Math.floor(v / 3)) & 1) ? B.stone_bricks : B.concrete);
+      if (fd < 6) { set(H, fd > 5 ? B.stone_bricks : B.water); if (fd > 5) set(H + 1, B.stone_slab); if (fd < 1) { set(H + 1, B.stone_bricks); set(H + 2, B.water); } }
+      for (const t of L.trees) if (Math.abs(u - t[0]) <= 1 && Math.abs(v - t[1]) <= 1) set(H, B.grass);
+      return;
+    }
     let built = false;
     for (const b of L.b) if (this.cityBuildingColumn(b, u, v, x, z, set)) { built = true; break; }
     if (!built) {
       const nearB = L.b.some((b) => u >= b.u0 - 2 && u <= b.u1 + 2 && v >= b.v0 - 2 && v <= b.v1 + 2);
-      if (L.parking && !nearB) { const pu = ((u - L.u0) % 6 + 6) % 6; set(H, pu === 0 && ((v - L.v0) % 14 + 14) % 14 > 3 ? B.paint : B.asphalt); }
-      else set(H, nearB ? B.concrete : ((Math.floor(u / 3) + Math.floor(v / 3)) & 1 ? B.concrete : B.stone_bricks));
+      set(H, nearB ? B.concrete : ((Math.floor(u / 3) + Math.floor(v / 3)) & 1 ? B.concrete : B.stone_bricks));
       for (const t of L.trees) if (Math.abs(u - t[0]) <= 1 && Math.abs(v - t[1]) <= 1) set(H, B.grass);
     }
   },
-  streetTop(side, hw, alongV, a, junction, along) {
-    if (Math.abs(side) >= hw - 1) return B.concrete;
-    if (junction) return B.asphalt;
-    // lane block orientation in world space: along v means along world z when the frame points along x
-    const vIsZ = a.dirX !== 0;
-    const laneAlong = alongV ? (vIsZ ? B.lane_z : B.lane_x) : (vIsZ ? B.lane_x : B.lane_z);
-    const across = alongV ? (vIsZ ? B.lane_x : B.lane_z) : (vIsZ ? B.lane_z : B.lane_x);
-    const k = ((along % 64) + 64) % 64, fromJ = Math.min(k, 64 - k);
-    if (fromJ >= 11 && fromJ <= 13 && Math.abs(side) < hw - 1 && (side & 1) === 0) return B.paint;
-    if (fromJ === 14) return across;
-    if (side === 0 || side === -1) return laneAlong;
-    if ((side === -4 || side === 3) && ((along >> 1) & 1) === 0 && fromJ > 14) return laneAlong;
-    return B.asphalt;
+  hcSubwayKiosk(set) {
+    const H = HC.H;
+    set(H + 1, B.steel_beam); set(H + 2, B.steel_beam); set(H + 3, B.lamp);
   },
-  harborHighway(u, v, set) {
-    const dv = v + 192;
-    if (dv < -6 || dv > 5 || u < -430 || u > 132) return;
-    const H = CITY_H;
-    const top = u < -370 ? H + Math.round((u + 430) / 60 * 10) : u > 72 ? H + Math.round(10 - (u - 72) / 60 * 10) : H + 10;
-    if (top <= H) return;
-    set(top, dv === -6 || dv === 5 ? B.concrete : dv === -1 || dv === 0 ? B.paint : (dv === -3 || dv === 2) && ((u >> 1) & 1) ? B.paint : B.asphalt);
-    if (top > H + 1) set(top - 1, B.concrete);
-    if (dv === -6 || dv === 5) set(top + 1, B.concrete);
-    if ((dv === -1 || dv === 0) && ((u % 24) + 24) % 24 < 2) for (let y = H + 1; y < top - 1; y++) set(y, B.concrete);
-    if ((dv === -6 || dv === 5) && ((u % 32) + 32) % 32 === 0) { set(top + 2, B.steel_beam); set(top + 3, B.steel_beam); set(top + 4, B.lamp); }
-  },
-  harborPark(u, v, set) {
-    const H = CITY_H;
-    const pu = u + 256, pv = v + 64;
-    const pond = Math.hypot((pu + 18) / 1.4, pv - 16) < 13 + Math.sin(Math.atan2(pv - 16, pu + 18) * 3) * 2;
-    const path = Math.abs(pu) <= 1 || Math.abs(pv) <= 1 || Math.abs(Math.hypot(pu, pv) - 34) < 1.3;
-    if (pond) { set(H - 2, B.clay); set(H - 1, B.water); set(H, B.water); return; }
-    set(H, path ? B.gravel : B.grass);
-    if (!path && rand01(u, 5, v, this.seed) < 0.06) set(H + 1, rand01(u, 6, v, this.seed) < 0.3 ? B.flower_yellow : B.tall_grass);
-    if (path && (pu === 0 || pv === 0) && ((pu + pv) % 16 + 16) % 16 === 8) { set(H + 1, B.steel_beam); set(H + 2, B.steel_beam); set(H + 3, B.lamp); }
-  },
-  harborParkTrees(a, blocks, x0, z0) {
-    for (let k = 0; k < 46; k++) {
-      const pu = -60 + Math.floor(rand01(k, 1, 3, this.seed) * 120), pv = -60 + Math.floor(rand01(k, 2, 3, this.seed) * 120);
-      if (Math.abs(pu) <= 3 || Math.abs(pv) <= 3 || Math.abs(Math.hypot(pu, pv) - 34) < 3.5 || Math.hypot((pu + 18) / 1.4, pv - 16) < 17) continue;
-      const [x, z] = areaToWorld(a, pu - 256, pv - 64);
-      this._growAt(blocks, x0, z0, x, CITY_H, z, rand01(k, 3, 3, this.seed) < 0.15 ? 'bigoak' : rand01(k, 4, 3, this.seed) < 0.5 ? 'oak' : 'birch', ihash(k, 9, 3, this.seed));
+  // the el: a steel viaduct over the avenue median, gravel and rails on top, stations with ladders to the street
+  hcElColumn(u, v, set, d, onS) {
+    const H = HC.H, Y = H + 10;
+    if (Math.abs(d) > 6) return;
+    const st = ((v % HC_EL.station) + HC_EL.station) % HC_EL.station;
+    const station = st > HC_EL.station - 30;
+    if (Math.abs(d) <= 3) {
+      set(Y - 1, B.steel_beam);
+      set(Y, Math.abs(d) === 2 ? B.iron_block : B.gravel);
+      if (Math.abs(d) === 3 && !station) set(Y + 1, B.steel_beam);
+      if (Math.abs(d) === 3 && ((v % 16) + 16) % 16 === 0 && !onS) for (let y = H + 1; y < Y - 1; y++) set(y, B.steel_beam);
+    } else if (station) {
+      set(Y, B.concrete); set(Y - 1, B.steel_beam);
+      if (Math.abs(d) === 6) { set(Y + 1, B.steel_beam); if ((v & 3) === 0) { set(Y + 2, B.steel_beam); set(Y + 3, B.steel_beam); } }
+      if (Math.abs(d) === 5) set(Y + 4, B.corrugated);
+      if (Math.abs(d) === 5 && st === HC_EL.station - 2) for (let y = H + 1; y < Y; y++) set(y, B.ladder | ((d > 0 ? 3 : 1) << 8));
+      if (Math.abs(d) === 4 && st === HC_EL.station - 15) set(Y + 3, B.lamp);
     }
   },
-  harborCrane(u, v, set) {
-    if (v > -50 || v < -430) return;
-    const H = CITY_H;
-    for (const vc of [-400, -330, -260, -190, -110]) {
-      const dv = v - vc;
-      if (Math.abs(dv) > 7) continue;
-      const leg = (u === 160 || u === 161 || u === 172 || u === 173) && (Math.abs(dv) === 6 || Math.abs(dv) === 5);
-      if (leg) for (let y = H + 1; y <= H + 30; y++) set(y, B.steel_beam);
-      if ((u >= 160 && u <= 173) && Math.abs(dv) >= 5 && (u === 160 || u === 173 || u === 166 || u === 167)) { set(H + 14, B.steel_beam); }
-      if ((u === 160 || u === 173) && Math.abs(dv) <= 6) set(H + 15, B.steel_beam);
-      if (u >= 146 && u <= 212 && Math.abs(dv) <= 2) { set(H + 31, B.steel_beam); if (Math.abs(dv) === 2) set(H + 32, ((u & 3) === 0) ? B.steel_beam : 0); }
-      if (u >= 146 && u <= 156 && Math.abs(dv) <= 4) for (let y = H + 32; y <= H + 35; y++) set(y, Math.abs(dv) === 4 || u === 146 || u === 156 || y === H + 35 ? B.container_red : B.container_red);
-      if (u >= 150 && u <= 154 && Math.abs(dv) <= 3) for (let y = H + 25; y <= H + 30; y++) set(y, y === H + 30 ? B.steel_beam : 0);
-      if (u === 196 && Math.abs(dv) <= 1) { for (let y = H + 22; y <= H + 30; y++) if (dv === 0) set(y, B.iron_block); set(H + 21, B.steel_beam); }
-    }
+  hcRiverColumn(u, v, x, z, set, riv) {
+    const H = HC.H;
+    if (riv > HC.RW - 1) { for (let y = SEA - 8; y <= H; y++) set(y, B.concrete); if (riv < HC.RW) set(H + 1, B.steel_beam); return; }
+    for (let y = SEA - 7; y <= SEA; y++) set(y, B.water);
+    for (let y = SEA + 1; y <= H + 6; y++) set(y, 0);
+    set(SEA - 8, B.gravel);
   },
-  harborPort(u, v, x, z, set) {
-    const H = CITY_H;
-    set(H, ((Math.floor(u / 4) + Math.floor(v / 4)) & 1) ? B.concrete : B.asphalt);
-    if (v >= -40) {
-      // waterfront promenade
-      set(H, ((u + v) & 7) === 0 ? B.stone_bricks : B.concrete);
-      if (u === 170 && ((v % 16) + 16) % 16 === 0) { for (let y = H + 1; y <= H + 4; y++) set(y, B.steel_beam); set(H + 5, B.lamp); }
-      if (u === 174) set(H + 1, B.steel_beam);
-      return;
+  // suspension bridges: stone towers on piers, two main cables, suspenders, a deck with ramps into the avenues
+  hcBridgeColumn(u, v, x, z, set, riv) {
+    const H = HC.H;
+    const sv = Math.sign(v) || 1, dvr = Math.abs(v) - HC.RIV; // across the river from its centre line
+    // el rail girder bridge
+    if (Math.abs(u - (HC.A0 - HC_EL.k * HC.AP)) <= 3) {
+      if (riv >= HC.RW + 2) return false;
+      const Y = H + 10, d = u - (HC.A0 - HC_EL.k * HC.AP);
+      this.hcRiverColumn(u, v, x, z, set, riv);
+      set(Y - 1, B.steel_beam); set(Y, Math.abs(d) === 2 ? B.iron_block : B.gravel);
+      if (Math.abs(d) === 3) { set(Y + 1, B.steel_beam); if (((v % 6) + 6) % 6 === 0) { set(Y + 2, B.steel_beam); set(Y + 3, B.steel_beam); } set(Y + 4, B.steel_beam); }
+      if (Math.abs(d) === 3 && ((v % 30) + 30) % 30 === 0) for (let y = SEA - 7; y < Y - 1; y++) set(y, B.concrete);
+      return true;
     }
-    // yellow-lined yard lanes
-    if (((u - 82) % 11 + 11) % 11 === 10) set(H, B.paint);
-    // warehouses near the highway ramp
-    if (v > -186 && v < -60) {
-      const w0 = v < -124 ? -180 : -118, w1 = v < -124 ? -130 : -66;
-      if (u >= 84 && u <= 152 && v >= w0 && v <= w1) {
-        const edge = u === 84 || u === 152 || v === w0 || v === w1;
-        const door = edge && (v === w0 || v === w1) && (((u - 84) % 17) + 17) % 17 >= 6 && (((u - 84) % 17) + 17) % 17 <= 10;
-        for (let y = H + 1; y <= H + 8; y++) set(y, edge ? (door && y <= H + 5 ? 0 : B.corrugated) : 0);
-        set(H + 9, B.corrugated);
-        if (!edge && ((u - 84) % 8 === 0) && ((v - w0) % 10 === 0)) set(H + 8, B.lamp);
-        set(H, B.concrete);
+    for (const ub of HC_BRIDGES) {
+      const du = u - ub;
+      if (Math.abs(du) > 13) continue;
+      const span = HC.RW + 46;
+      if (Math.abs(dvr) > span) return false;
+      const deckY = Math.abs(dvr) < HC.RW + 4 ? H + 9 : Math.round(H + 9 - (Math.abs(dvr) - HC.RW - 4) * 9 / 42);
+      if (riv < HC.RW + 2) this.hcRiverColumn(u, v, x, z, set, riv);
+      const T = HC.RW - 12, topY = H + 62;
+      // towers: two legs each side, cross beams
+      if (Math.abs(Math.abs(dvr) - T) <= 2 && Math.abs(du) >= 10 && Math.abs(du) <= 13) {
+        for (let y = SEA - 8; y <= topY; y++) set(y, B.stone_bricks);
+        set(topY + 1, B.stone_slab);
+        return true;
       }
+      if (Math.abs(Math.abs(dvr) - T) <= 1 && Math.abs(du) < 10) { for (const yb of [deckY - 1, H + 32, topY - 2, topY - 1, topY]) set(yb, B.stone_bricks); if (Math.abs(du) <= 5) { set(H + 33, B.stone_bricks); } }
+      if (Math.abs(du) <= 9) {
+        // deck
+        if (deckY > H) {
+          set(deckY, Math.abs(du) >= 8 ? B.concrete : Math.abs(du) < 1 ? B.paint : B.asphalt);
+          set(deckY - 1, B.steel_beam);
+          if (Math.abs(du) === 9) { set(deckY + 1, B.steel_beam); if (((v % 12) + 12) % 12 === 0) { set(deckY + 2, B.steel_beam); set(deckY + 3, B.lamp); } }
+          if (riv >= HC.RW + 2) for (let y = H + 1; y < deckY - 1; y++) set(y, B.concrete);
+          for (let y = deckY + 1; y <= deckY + 5; y++) if (Math.abs(du) < 9) set(y, 0);
+        }
+      }
+      // main cables at the deck edges and the suspenders below them
+      if (Math.abs(du) === 10) {
+        const t = Math.abs(dvr);
+        let cy;
+        if (t <= T) cy = Math.round(topY - (topY - (H + 13)) * (1 - (t / T) * (t / T)));
+        else cy = Math.round(topY - (t - T) / (span - T) * (topY - (deckY + 1)));
+        set(cy, B.iron_block);
+        if (t < T && ((Math.round(t) % 4) === 0)) for (let y = deckY + 1; y < cy; y++) set(y, B.iron_block);
+      }
+      return Math.abs(du) <= 10 && (deckY > H || riv < HC.RW + 2);
+    }
+    return false;
+  },
+  // Central Park: a reservoir in a stone rim, a lake with an arched bridge, a great lawn, winding paths, rock
+  // outcrops, low stone walls with gates and thick groves (trees grown in stamp_harbor)
+  hcParkColumn(a, u, v, x, z, set) {
+    const H = HC.H, P = HC_PARK;
+    const edge = u <= P.u0 || u >= P.u1 || v <= P.v0 || v >= P.v1;
+    if (edge) { set(H, B.stone_bricks); const gate = (Math.abs(this.hcStr(v).d) <= 3) || Math.abs(this.hcAve(u).d) <= 3; if (!gate) set(H + 1, B.stone_slab); return; }
+    const pf = this.hcParkFeature(u, v);
+    if (pf.water) { set(H - 3, B.clay); for (let y = H - 2; y <= H; y++) set(y, B.water); if (pf.rim) { set(H, B.stone_bricks); set(H + 1, B.stone_slab); } return; }
+    if (pf.bridge) {
+      set(H, B.water); set(H - 1, B.water);
+      set(H + 1, B.stone_bricks); set(H + 2, B.stone_bricks);
+      if (pf.bridgeSide) set(H + 3, B.stone_slab);
       return;
     }
-    // container stacks: 9 m boxes in rows, one to four high
-    const su = Math.floor((u - 82) / 11), fu = u - 82 - su * 11;
-    const sv = Math.floor((v + 436) / 4), fv = v + 436 - sv * 4;
-    if (su < 0 || su > 5 || fu > 8 || fv > 2 || sv % 9 === 8 || v > -200) return;
+    if (pf.path) { set(H, pf.path === 2 ? B.stone_bricks : B.gravel); if (pf.lamp) { set(H + 1, B.steel_beam); set(H + 2, B.steel_beam); set(H + 3, B.lamp); } return; }
+    set(H, B.grass);
+    const rock = this.sD.n2(x / 17, z / 17) + this.sD.n2(x / 5, z / 5) * 0.25;
+    if (!pf.lawn && rock > 0.62) { const hh = Math.floor((rock - 0.62) * 9); for (let y = H; y <= H + hh; y++) set(y, B.stone); if (hh === 0) set(H, B.moss_block); return; }
+    const r = rand01(u, 8, v, this.seed);
+    if (r < (pf.lawn ? 0.05 : 0.14)) set(H + 1, r < 0.012 ? B.flower_yellow : r < 0.02 ? B.flower_white : B.tall_grass);
+  },
+  hcParkFeature(u, v) {
+    const P = HC_PARK, out = { water: false, rim: false, bridge: false, bridgeSide: false, path: 0, lawn: false, lamp: false };
+    // the reservoir (oval, stone rim) and the lake (lobed) with a stone bridge over its neck
+    const rd = Math.hypot((u + 428) / 40, (v + 70) / 56);
+    if (rd < 1) { out.water = true; out.rim = rd > 0.965; return out; }
+    const la = Math.atan2(v - 170, u + 380), ld = Math.hypot((u + 380) / 34, (v - 170) / 60) - (Math.sin(la * 3) * 0.12 + Math.sin(la * 5 + 1) * 0.06);
+    const neck = Math.abs(v - 170) < 4 && Math.abs(u + 380) < 30;
+    if (ld < 1) { if (neck && Math.abs(u + 380) < 26) { out.bridge = true; out.bridgeSide = Math.abs(v - 170) === 3 || Math.abs(v - 170) === 4; return out; } out.water = true; return out; }
+    // the great lawn
+    if (Math.hypot((u + 410) / 40, (v - 50) / 38) < 1) out.lawn = true;
+    // paths: a loop drive, cross paths, a promenade along the lawn
+    const loop = Math.abs(Math.hypot((u + 408) / 62, (v - 56) / 205) - 1) * 62;
+    const w1 = Math.abs(u + 408 + Math.sin(v / 37) * 20 + Math.sin(v / 13) * 3);
+    const c1 = Math.abs(v - 240 + Math.sin(u / 25) * 6), c2 = Math.abs(v + 130 + Math.sin(u / 21) * 5), c3 = Math.abs(v - 50 - Math.sin(u / 19) * 8);
+    if (loop < 3.2) { out.path = 2; out.lamp = ((Math.round(v) % 18) + 18) % 18 === 0 && loop > 2.4; }
+    else if (w1 < 1.6 && !out.lawn) out.path = 1;
+    else if ((c1 < 1.4 || c2 < 1.4 || (c3 < 1.4 && !out.lawn))) out.path = 1;
+    return out;
+  },
+  hcParkTrees(a, blocks, x0, z0) {
+    const P = HC_PARK, L = { u: 0, v: 0 };
+    areaLocal(a, x0 + 8, z0 + 8, L);
+    if (L.u < P.u0 - 20 || L.u > P.u1 + 20 || L.v < P.v0 - 20 || L.v > P.v1 + 20) return;
+    for (let gu = Math.floor((L.u - 24) / 7); gu <= Math.floor((L.u + 24) / 7); gu++) for (let gv = Math.floor((L.v - 24) / 7); gv <= Math.floor((L.v + 24) / 7); gv++) {
+      const pu = gu * 7 + Math.floor(rand01(gu, gv, 81, this.seed) * 5), pv = gv * 7 + Math.floor(rand01(gu, gv, 82, this.seed) * 5);
+      if (pu < P.u0 + 4 || pu > P.u1 - 4 || pv < P.v0 + 4 || pv > P.v1 - 4) continue;
+      const grove = this.sD.n2(pu / 40 + 3, pv / 40) > -0.15;
+      if (rand01(gu, gv, 83, this.seed) > (grove ? 0.7 : 0.12)) continue;
+      const f = this.hcParkFeature(pu, pv);
+      if (f.water || f.bridge || f.path || f.lawn) continue;
+      let clear = true;
+      for (const [du, dv] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) { const g = this.hcParkFeature(pu + du, pv + dv); if (g.water || g.path || g.bridge) clear = false; }
+      if (!clear) continue;
+      const [x, z] = areaToWorld(a, pu, pv), k = rand01(gu, gv, 84, this.seed);
+      this._growAt(blocks, x0, z0, x, HC.H, z, k < 0.18 ? 'bigoak' : k < 0.62 ? 'oak' : k < 0.85 ? 'birch' : 'blossom', ihash(gu, gv, 85, this.seed));
+    }
+  },
+  // the stadium: an oval bowl of raked concrete tiers around a grass pitch, light towers at the corners
+  hcStadiumColumn(u, v, set) {
+    const S = HC_STADIUM, H = HC.H;
+    const e = Math.hypot((u - S.u) / S.ru, (v - S.v) / S.rv);
+    if (e > 1.18) return false;
+    if (e < 0.62) {
+      const pu = u - S.u, pv = v - S.v;
+      set(H, (Math.floor(pu / 6) & 1) ? B.grass : B.moss_block);
+      if (Math.abs(pu) < 0.6 || Math.abs(Math.hypot(pu, pv) - 9) < 0.6 || Math.abs(Math.abs(pu) - 36) < 0.6 && Math.abs(pv) < 22) set(H, B.paint);
+      return true;
+    }
+    if (e < 1.12) {
+      const tier = Math.floor((e - 0.62) / 0.5 * 14);
+      for (let y = H; y <= H + 1 + tier; y++) set(y, B.concrete);
+      if (tier % 2 === 0) set(H + 1 + tier, B.stone_slab);
+      if (e > 1.06) for (let y = H + 2 + tier; y <= H + 17; y++) set(y, y >= H + 15 ? B.concrete : (Math.round(Math.atan2(v - S.v, u - S.u) * 20) & 1) ? B.concrete : 0);
+      return true;
+    }
+    set(H, B.concrete);
+    const ang = Math.atan2((v - S.v) / S.rv, (u - S.u) / S.ru);
+    if (Math.abs(Math.abs(ang) - 0.78) < 0.04 || Math.abs(Math.abs(ang) - 2.36) < 0.04) { if (e > 1.14) { for (let y = H + 1; y <= H + 34; y++) set(y, B.steel_beam); for (let y = H + 35; y <= H + 37; y++) set(y, B.lamp); } }
+    return true;
+  },
+  // waterfront: finger piers with sheds, the ferry terminal and its ferries, the bay floor
+  hcBayColumn(a, u, v, x, z, set, get) {
+    const H = HC.H;
+    const water = () => { for (let y = SEA - 12; y <= SEA; y++) if (get(y) === 0 || T_SOLID[get(y) & 255]) set(y, B.water); for (let y = SEA + 1; y < H + 4; y++) set(y, 0); };
+    if (u <= HC.COAST + 3) { for (let y = SEA - 12; y <= H; y++) set(y, B.concrete); if (u === HC.COAST + 2 && ((v % 10) + 10) % 10 === 0) set(H + 1, B.iron_block); return; }
+    if (Math.abs(v) > HC.V1 || u > HC.COAST + 300) return;
+    // ferry terminal on a wide pier at v = 0
+    if (Math.abs(v) <= 18 && u < HC.COAST + 70) {
+      for (let y = SEA - 12; y <= H; y++) set(y, y === H ? B.concrete : (((u + v) % 6 === 0) ? B.concrete : B.water));
+      for (let y = SEA - 12; y < H; y++) if ((((u % 6) + 6) % 6 === 0 && ((v % 6) + 6) % 6 === 0)) set(y, B.concrete);
+      const e = u === HC.COAST + 66 || Math.abs(v) === 18;
+      if (u > HC.COAST + 10 && u < HC.COAST + 67) for (let y = H + 1; y <= H + 10; y++) set(y, e ? (y <= H + 3 && Math.abs(v) <= 3 ? 0 : y > H + 7 ? B.steel_beam : B.glass_curtain) : (y === H + 10 ? B.glass : 0));
+      if (u > HC.COAST + 10 && u < HC.COAST + 67) set(H + 11, (u & 3) === 0 ? B.steel_beam : B.glass);
+      return;
+    }
+    // ferries moored on both sides of the terminal
+    for (const fv of [-27, 27]) {
+      const fu = HC.COAST + 40, du = u - fu, dv = v - fv;
+      const prof = 6 * Math.sqrt(Math.max(0, 1 - (du / 26) ** 2));
+      if (Math.abs(du) <= 26 && Math.abs(dv) <= prof + 0.4) {
+        water();
+        const rim = Math.abs(dv) > prof - 1.2 || Math.abs(du) >= 25;
+        set(SEA - 1, B.hull_panel); set(SEA, rim ? B.plaster : B.hull_panel); set(SEA + 1, rim ? B.plaster : B.hull_panel);
+        if (Math.abs(du) < 18 && Math.abs(dv) < prof - 1) { for (let y = SEA + 2; y <= SEA + 4; y++) set(y, Math.abs(dv) > prof - 2.2 || Math.abs(du) === 17 ? (y === SEA + 3 ? B.glass : B.plaster) : 0); set(SEA + 5, B.plaster); }
+        if (Math.abs(du) < 8 && Math.abs(dv) < 3) { for (let y = SEA + 6; y <= SEA + 7; y++) set(y, Math.abs(dv) === 2 || Math.abs(du) === 7 ? B.glass : 0); set(SEA + 8, B.plaster); }
+        if (du === 4 && dv === 0) for (let y = SEA + 9; y <= SEA + 11; y++) set(y, B.steel_beam);
+        return;
+      }
+    }
+    // finger piers with long sheds, every other one
+    const downtown = Math.abs(v) < HC.RIV - HC.RW - 8;
+    const pj = Math.round(v / 44), pd = v - pj * 44;
+    if (downtown && Math.abs(pd) <= 7 && u < HC.COAST + 90 && Math.abs(v) > 36) {
+      for (let y = SEA - 12; y < H; y++) if ((((u % 8) + 8) % 8 === 0) && Math.abs(pd) % 7 === 0) set(y, B.concrete); else set(y, B.water);
+      set(H, B.concrete);
+      if ((pj & 1) && u > HC.COAST + 8 && u < HC.COAST + 84 && Math.abs(pd) <= 5) {
+        const e = Math.abs(pd) === 5 || u === HC.COAST + 9 || u === HC.COAST + 83;
+        for (let y = H + 1; y <= H + 7; y++) set(y, e ? (y <= H + 4 && u === HC.COAST + 9 && Math.abs(pd) <= 2 ? 0 : B.corrugated) : 0);
+        const rr = 5 - Math.abs(pd);
+        set(H + 8, B.corrugated); if (rr >= 2) set(H + 9, B.corrugated);
+      } else if (Math.abs(pd) === 7 && ((u % 8) + 8) % 8 === 0) set(H + 1, B.iron_block);
+      return;
+    }
+    water();
+  },
+  // the port in the south borough: container stacks, gantry cranes at the quay
+  hcPortColumn(u, v, x, z, set) {
+    const H = HC.H;
+    set(H, ((Math.floor(u / 4) + Math.floor(v / 4)) & 1) ? B.concrete : B.asphalt);
+    if (((u - 30) % 11 + 11) % 11 === 10) set(H, B.paint);
+    if (u > HC.COAST - 50) this.hcCrane(u, v, set);
+    const su = Math.floor((u - 36) / 11), fu = u - 36 - su * 11;
+    const sv = Math.floor((v + 700) / 4), fv = v + 700 - sv * 4;
+    if (su < 0 || u > HC.COAST - 52 || fu > 8 || fv > 2 || sv % 9 === 8) return;
     const hgt = Math.floor(rand01(su, sv, 31, this.seed) * 5.2) - 1;
     for (let t = 0; t < hgt; t++) {
       const k = rand01(su, sv * 7 + t, 32, this.seed);
@@ -2518,29 +2759,88 @@ Object.assign(WorldGen.prototype, {
       for (let y = H + 1 + t * 3; y <= H + 3 + t * 3; y++) set(y, id);
     }
   },
+  hcCrane(u, v, set) {
+    const H = HC.H, c0 = HC.COAST - 30;
+    for (const vc of [-640, -590, -540, -490]) {
+      const dv = v - vc;
+      if (Math.abs(dv) > 7) continue;
+      const lu = u - c0;
+      const leg = (lu === 0 || lu === 1 || lu === 12 || lu === 13) && (Math.abs(dv) === 6 || Math.abs(dv) === 5);
+      if (leg) for (let y = H + 1; y <= H + 30; y++) set(y, B.steel_beam);
+      if ((lu === 0 || lu === 13) && Math.abs(dv) <= 6) set(H + 15, B.steel_beam);
+      if (lu >= -14 && lu <= 70 && Math.abs(dv) <= 2) { set(H + 31, B.steel_beam); if (Math.abs(dv) === 2) set(H + 32, ((lu & 3) === 0) ? B.steel_beam : 0); }
+      if (lu >= -14 && lu <= -4 && Math.abs(dv) <= 4) for (let y = H + 32; y <= H + 35; y++) set(y, B.container_red);
+      if (lu === 50 && Math.abs(dv) <= 1) for (let y = H + 22; y <= H + 30; y++) if (dv === 0) set(y, B.iron_block);
+    }
+  },
+  // the colossus: an original robed figure in weathered copper raising a torch, on a pedestal in a star fort
+  hcStatueColumn(u, v, x, z, set, sd) {
+    const G = SEA + 6, du = u - HC_STATUE[0], dv = v - HC_STATUE[1];
+    if (sd > 46) { for (let y = SEA - 3; y <= SEA + 2; y++) set(y, y <= SEA - 1 ? B.stone : B.sand); return; }
+    set(G, B.grass);
+    // star fort: eleven points
+    const ang = Math.atan2(dv, du), star = 22 + 7 * Math.abs(Math.cos(ang * 5.5));
+    if (Math.abs(sd - star) < 1.5) { for (let y = G; y <= G + 7; y++) set(y, B.stone_bricks); set(G + 8, B.stone_slab); return; }
+    if (sd < star - 1.5) set(G, B.stone_bricks);
+    // pedestal: a stepped granite base and a tall square shaft with a balcony
+    const m = Math.max(Math.abs(du), Math.abs(dv));
+    const PT = G + 34;
+    if (m <= 13) {
+      const top = m <= 8 ? PT : m <= 10 ? G + 12 : m <= 12 ? G + 7 : G + 3;
+      for (let y = G + 1; y <= top; y++) set(y, m === 8 && (y - G) % 8 > 4 && (Math.abs(du) === 0 || Math.abs(dv) === 0) ? 0 : y > G + 12 ? B.plaster : B.stone_bricks);
+      if (m === 8 || m === 9) set(PT + 1, B.stone_slab);
+    }
+    // the figure (body faces the open sea, +u)
+    const S = PT + 1;
+    for (let h = 0; h <= 54; h++) {
+      const y = S + h;
+      let on = false, mat = B.verdigris;
+      if (h <= 32) {
+        // robe: an ellipse tapering to the shoulders, with folds
+        const ru = 4.2 - h * 0.035, rv = 5.6 - h * 0.05;
+        const fold = 1 + 0.08 * Math.sin(Math.atan2(dv, du) * 9 + h * 0.3);
+        if (Math.hypot(du / ru, dv / rv) < fold) on = true;
+      } else if (h <= 35) on = Math.hypot(du / 2.4, dv / 3.4) < 1;
+      // head and crown rays
+      if (h >= 35 && h <= 40) { const r = Math.hypot(du, dv, (h - 37.5) * 1.1); if (r < 2.6) on = true; }
+      if (h === 40 || h === 41) { const a2 = Math.atan2(dv, du), ray = Math.abs(((a2 / (Math.PI * 2 / 7)) % 1 + 1) % 1 - 0.5) < 0.12; const r = Math.hypot(du, dv); if (r < 2.2 || (ray && r < 5 && h === 41 - (r > 3.5 ? 0 : 1))) on = true; }
+      // raised right arm (+v side) to the torch
+      if (h >= 28 && h <= 48) { const t = (h - 28) / 20, au = 0.5 - t * 0.5, av = 3.8 + t * 1.6; if (Math.hypot(du - au, dv - av) < 1.5) on = true; }
+      if (h >= 48 && h <= 50 && Math.hypot(du, dv - 5.4) < 2.1) { on = true; mat = B.verdigris; }
+      if (h >= 51 && h <= 53 && Math.hypot(du, dv - 5.4) < 1.6 - (h - 51) * 0.45) { on = true; mat = B.gold_leaf; }
+      if (h === 54 && du === 0 && Math.round(dv) === 5) { on = true; mat = B.lamp; }
+      // the tablet held at the left side
+      if (h >= 16 && h <= 26 && du >= 1 && du <= 3 && dv <= -4 && dv >= -6.5) on = true;
+      if (on) set(y, mat);
+    }
+  },
   stamp_harbor(a, blocks, x0, z0, cols) {
     this._stampColumns(a, blocks, x0, z0, cols, (u, v, x, z, set, get, c) => this.harborColumn(a, u, v, x, z, set, get, c));
-    // trees in plazas and the park
     const L = { u: 0, v: 0 };
     areaLocal(a, x0 + 8, z0 + 8, L);
-    if (Math.abs(L.v) > 480 || L.u < -480 || L.u > 120) return;
+    if (Math.abs(L.v) > HC.V1 + 40 || L.u < HC.U0 - 40 || L.u > HC.A0 + 20) return;
     for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
-      const Lt = this.cityLot(a, Math.floor(L.u / 64) + di, Math.floor(L.v / 64) + dj);
-      if (Lt.kind !== 'lot' && Lt.kind !== 'yard' && Lt.kind !== 'pocket') continue;
-      for (const t of Lt.trees) { const [x, z] = areaToWorld(a, t[0], t[1]); this._growAt(blocks, x0, z0, x, CITY_H, z, t[2], ihash(t[0], t[1], 11, this.seed)); }
+      const Lt = this.cityLot(a, Math.floor((HC.A0 - L.u) / HC.AP) + di, Math.floor(L.v / HC.SP) + dj);
+      if (Lt.kind !== 'lot' && Lt.kind !== 'plaza' && Lt.kind !== 'pocket') continue;
+      for (const t of Lt.trees) { const [x, z] = areaToWorld(a, t[0], t[1]); this._growAt(blocks, x0, z0, x, HC.H, z, t[2], ihash(t[0], t[1], 11, this.seed)); }
     }
-    if (L.u > -340 && L.u < -170 && L.v > -150 && L.v < 30) this.harborParkTrees(a, blocks, x0, z0);
+    this.hcParkTrees(a, blocks, x0, z0);
   },
   top_harbor(a, u, v) {
-    if (u >= 70 || u < -440 || Math.abs(v) > 440) {
-      if (u >= 82 && u < 150 && v < -200 && v > -436) return { h: CITY_H + 6, layer: LAYER.container_red };
-      return null;
+    const G = HC_GIANT;
+    if (u >= G.u0 && u <= G.u1 && v >= G.v0 && v <= G.v1) {
+      const du = Math.abs(u - (G.u0 + G.u1) / 2), dv = Math.abs(v - (G.v0 + G.v1) / 2);
+      const T = [[7, 7, 164], [11, 11, 158], [15, 15, 150], [20, 24, 112], [26, 36, 64], [32, 49, 22]];
+      for (const [hu, hv, t] of T) if (du <= hu && dv <= hv) return { h: HC.H + t + 1 + (du <= 2 && dv <= 2 ? 12 : 0), layer: LAYER.plaster, facade: 1 };
     }
-    const L = this.cityLot(a, Math.floor(u / 64), Math.floor(v / 64));
+    if (Math.hypot(u - HC_STATUE[0], v - HC_STATUE[1]) < 6) return { h: SEA + 6 + 35 + 40, layer: LAYER.verdigris };
+    if (u >= HC.A0 || u < HC.U0 || Math.abs(v) > HC.V1) return null;
+    const L = this.cityLot(a, Math.floor((HC.A0 - u) / HC.AP), Math.floor(v / HC.SP));
+    if (L.kind === 'port') return u < HC.COAST - 52 ? { h: HC.H + 6, layer: LAYER.container_red } : null;
     if (L.kind !== 'lot') return null;
     for (const b of L.b) {
       const t = this.cityBuildingTop(b, u, v);
-      if (t) return { h: t + 1, layer: b.style === 'brick' ? LAYER.brick : b.style === 'grid' ? LAYER.concrete : LAYER.glass_curtain, facade: 1 };
+      if (t) return { h: t + 1, layer: b.style === 'brick' || b.style === 'warehouse' ? LAYER.brick : b.style === 'deco' ? LAYER.plaster : b.style === 'grid' ? LAYER.concrete : LAYER.glass_curtain, facade: 1 };
     }
     return null;
   },
@@ -2551,8 +2851,20 @@ Object.assign(WorldGen.prototype, {
 // The landing beach carries rows of steel hedgehogs and timber stakes; concrete bunkers and a zigzag trench hold
 // the bluff top; hedgerow fields fill the plateau; a ruined old town with a church tower sits inland beside a
 // field airstrip of pierced steel planking. All voxels: everything can be mined and blown apart.
-const IC_TOWN = [-170, 140], IC_TOWN_R = 92;
-const IC_STRIP = { u0: -273, u1: -248, v0: -410, v1: -52 };
+const IC_H = SEA + 21, IC_WL = SEA + 15;
+const IC_CITY = { u0: -700, u1: -18, v0: -660, v1: 660 };
+const IC_STRIP = { u0: 30, u1: 55, v0: -600, v1: -250 };
+function icRiverU(v) { return -360 + Math.sin(v / 170) * 30 + Math.sin(v / 61) * 6; }
+const IC_OT = { u: -220, v: -10, r: 150 };
+const IC_CATH = { u0: -268, v: -40 };
+const IC_MARKET = { u0: -150, u1: -110, v0: 40, v1: 90 };
+const IC_PALACE = { u0: -500, u1: -470, v0: 70, v1: 230 };
+const IC_CASTLE = { u: -610, v: 400, top: SEA + 52 };
+const IC_STATION = { u0: -150, u1: -90, v0: -480, v1: -400 };
+const IC_YARD = { u0: -200, u1: -40, v0: -660, v1: -484 };
+const IC_PARK = { u0: -640, u1: -440, v0: -540, v1: -300 };
+const IC_FLAK = { u: -540, v: -420, half: 20, top: IC_H + 40 };
+const IC_BRIDGES_V = [-448, -320, -40, 128, 256, 512];
 function icBluffU(gen, v) { return 150 + gen.sD.n2(v / 70, 9.1) * 8; }
 function icTrenchU(gen, v) { const z = ((v % 28) + 28) % 28; return icBluffU(gen, v) - 27 + (z < 14 ? z - 7 : 21 - z) * 0.6; }
 
@@ -2563,39 +2875,13 @@ Object.assign(WorldGen.prototype, {
     const r = mulberry32(ihash(7, 1944, 3, this.seed));
     // bunkers on the bluff top: casemates flank both draws, pillboxes in between
     const bunkers = [];
-    for (const [v, kind] of [[-392, 'box'], [-318, 'box'], [-246, 'case'], [-176, 'case'], [-104, 'box'], [-30, 'box'], [28, 'case'], [94, 'case'], [168, 'box'], [244, 'box'], [318, 'case'], [394, 'box']]) {
+    for (const [v, kind] of [[-630, 'box'], [-560, 'case'], [-480, 'box'], [-392, 'box'], [-318, 'box'], [-246, 'case'], [-176, 'case'], [-104, 'box'], [-30, 'box'], [28, 'case'], [94, 'case'], [168, 'box'], [244, 'box'], [318, 'case'], [394, 'box'], [470, 'box'], [550, 'case'], [626, 'box']]) {
       const vv = v + Math.round((r() - 0.5) * 10), bu = Math.round(icBluffU(this, vv)) - (kind === 'case' ? 11 : 8);
       const half = kind === 'case' ? 6 : 4, depth = kind === 'case' ? 9 : 7;
       const gy = Math.floor(this.col(...areaToWorld(a, bu, vv)).h);
       bunkers.push({ v: vv, u0: bu - depth, u1: bu, v0: vv - half, v1: vv + half, kind, gy });
     }
-    // the town: blocks of narrow houses on a street grid around a square with the church
-    const houses = [];
-    const [tu, tv] = IC_TOWN;
-    for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) {
-      const cu = tu + i * 26, cv = tv + j * 26;
-      if (Math.hypot(cu - tu, cv - tv) > IC_TOWN_R - 10) continue;
-      if (Math.abs(i) <= 1 && Math.abs(j) <= 0) continue; // the square and the church
-      if (i === 0 && j === 1) continue;
-      // a block 18 x 18 inside 4 m streets, cut into 2 to 4 houses along its long side
-      const u0 = cu - 9, v0 = cv - 9, n = 2 + Math.floor(r() * 3), alongU = r() < 0.5;
-      let at = alongU ? u0 : v0;
-      for (let k = 0; k < n; k++) {
-        const w = k === n - 1 ? (alongU ? u0 : v0) + 18 - at : Math.max(5, Math.floor(18 / n + (r() - 0.5) * 3));
-        const deep = 7 + Math.floor(r() * 3);
-        for (const side of [0, 1]) {
-          const h = alongU
-            ? { u0: at, u1: at + w - 1, v0: side ? v0 + 18 - deep : v0, v1: side ? v0 + 17 : v0 + deep - 1 }
-            : { u0: side ? u0 + 18 - deep : u0, u1: side ? u0 + 17 : u0 + deep - 1, v0: at, v1: at + w - 1 };
-          h.floors = 2 + (r() < 0.45 ? 1 : 0); h.mat = r() < 0.45 ? B.plaster : r() < 0.7 ? B.stone_bricks : B.brick;
-          h.ridgeU = alongU ? false : true; h.dmg = r(); h.seed = (r() * 1e9) | 0; h.alongU = alongU;
-          houses.push(h);
-        }
-        at += w;
-      }
-    }
-    const church = { u0: tu - 16, u1: tu + 14, v0: tv + 16, v1: tv + 29, tower: { u0: tu - 23, u1: tu - 16, v0: tv + 19, v1: tv + 26 } };
-    P = { bunkers, houses, church, H: SEA + 20 };
+    P = { bunkers, H: IC_H };
     this.structCache.set('icplan', P);
     return P;
   },
@@ -2605,91 +2891,14 @@ Object.assign(WorldGen.prototype, {
     const n = this.sK.n3(x / 6.5, y / 4.5, z / 6.5) * 0.7 + this.sK2.n3(x / 2.7, y / 2.4, z / 2.7) * 0.3;
     return n + (y - base) * 0.035 > 1.05 - amount;
   },
-  icHouseColumn(h, u, v, x, z, set, H) {
-    if (u < h.u0 || u > h.u1 || v < h.v0 || v > h.v1) return false;
-    const eu = u === h.u0 || u === h.u1, ev = v === h.v0 || v === h.v1, edge = eu || ev;
-    const wallTop = H + h.floors * 4;
-    // gable roof along the long axis
-    const across = h.ridgeU ? [h.v0, h.v1, v] : [h.u0, h.u1, u];
-    const half = (across[1] - across[0]) / 2, dc = Math.abs(across[2] - (across[0] + across[1]) / 2);
-    const roofY = wallTop + Math.floor(half - dc + 0.5);
-    const dmg = h.dmg < 0.18 ? 0 : h.dmg < 0.5 ? 0.35 : h.dmg < 0.8 ? 0.6 : 0.85;
-    const p = eu ? v : u, pm = ((p - (eu ? h.v0 : h.u0)) % 3 + 3) % 3;
-    set(H, B.oak_planks);
-    for (let y = H + 1; y <= roofY + 1; y++) {
-      let id = 0;
-      const f = Math.floor((y - H - 1) / 4), w = (y - H - 1) % 4;
-      if (y <= wallTop) {
-        if (edge) {
-          const corner = eu && ev;
-          const win = !corner && pm === 1 && (w === 1 || w === 2);
-          const door = !corner && f === 0 && pm === 1 && w <= 2 && ((h.alongU && ev) || (!h.alongU && eu)) && ((p >> 1) & 1);
-          id = door ? 0 : win ? (h.dmg < 0.3 && f > 0 ? B.glass : 0) : h.mat;
-          if (corner && h.mat === B.plaster) id = B.stone_bricks;
-        } else if (w === 0 && f > 0) id = B.oak_planks;
-      } else {
-        // gable ends in masonry, the rest is tiled roof with a ridge
-        const gable = h.ridgeU ? eu : ev;
-        if (y === roofY + 1) id = 0;
-        else if (y === roofY) id = B.roof_tile;
-        else if (gable) id = h.mat;
-      }
-      if (id && this.icRuined(x, y, z, H + 3, dmg)) id = 0;
-      if (id || y > H) set(y, id);
-    }
-    if (h.seed % 5 === 0 && u === h.u0 + 1 && v === h.v0 + 1) for (let y = wallTop; y <= roofY + 2; y++) if (!this.icRuined(x, y, z, H + 3, dmg)) set(y, B.brick);
-    return true;
-  },
-  icChurchColumn(C, u, v, x, z, set, H) {
-    const T = C.tower;
-    if (u >= T.u0 && u <= T.u1 && v >= T.v0 && v <= T.v1) {
-      const e = u === T.u0 || u === T.u1 || v === T.v0 || v === T.v1;
-      const top = H + 27, du = Math.min(u - T.u0, T.u1 - u), dv = Math.min(v - T.v0, T.v1 - v);
-      set(H, B.stone_bricks);
-      for (let y = H + 1; y <= top; y++) {
-        let id = e ? B.stone_bricks : (y - H) % 9 === 0 ? B.oak_planks : 0;
-        // belfry openings and a ladder up the inside
-        if (e && y > top - 5 && y < top - 1 && (du === 3 || dv === 3)) id = 0;
-        if (e && y >= H + 1 && y <= H + 3 && u === T.u0 && dv === 3) id = 0;
-        if (!e && u === T.u0 + 1 && v === T.v0 + 1) id = B.ladder | (3 << 8);
-        if (y === top) id = B.stone_slab;
-        // a shell hole torn through the seaward face
-        if (e && u === T.u1 && Math.hypot(v - (T.v0 + 4), y - (H + 15)) < 2.2) id = 0;
-        set(y, id);
-      }
-      // the spire: a stepped slate pyramid
-      const d = Math.max(Math.abs(u - (T.u0 + T.u1) / 2), Math.abs(v - (T.v0 + T.v1) / 2));
-      for (let k = 0; k < 14; k++) { const rr = 4 - k * 0.28; if (d <= rr) set(top + 1 + k, B.slate); }
-      if (d < 0.6) { set(top + 15, B.iron_block); set(top + 16, B.iron_block); }
-      return true;
-    }
-    if (u < C.u0 || u > C.u1 || v < C.v0 || v > C.v1) return false;
-    const eu = u === C.u0 || u === C.u1, ev = v === C.v0 || v === C.v1, wallTop = H + 11;
-    const half = (C.v1 - C.v0) / 2, dc = Math.abs(v - (C.v0 + C.v1) / 2), roofY = wallTop + Math.floor(half - dc + 0.5);
-    set(H, ((u + v) & 1) ? B.stone_bricks : B.cobble);
-    for (let y = H + 1; y <= roofY; y++) {
-      let id = 0;
-      if (y <= wallTop) {
-        if (eu || ev) {
-          id = B.stone_bricks;
-          const bay = ((u - C.u0) % 5 + 5) % 5;
-          if (ev && bay === 2 && y > H + 3 && y < H + 9) id = B.glass;
-          if (eu && u === C.u1 && Math.abs(v - (C.v0 + C.v1) / 2) <= 1 && y <= H + 4) id = 0;
-        } else if ((u - C.u0) % 5 === 0 && (v === C.v0 + 3 || v === C.v1 - 3) && y < wallTop) id = B.stone_bricks;
-      } else id = y === roofY ? B.slate : (eu ? B.stone_bricks : 0);
-      // the nave roof has fallen in at its seaward end
-      if (id && y > wallTop - 2 && this.icRuined(x, y, z, wallTop - 6, (u - C.u0) / (C.u1 - C.u0) * 0.9)) id = 0;
-      set(y, id);
-    }
-    return true;
-  },
   icColumn(a, u, v, x, z, set, get, c) {
-    if (Math.abs(v) > 460 || u < -470 || u > 360) return;
+    if (Math.abs(v) > 700 || u < -720 || u > 360) return;
+    if (u <= IC_CITY.u1 && u >= IC_CITY.u0 && v >= IC_CITY.v0 && v <= IC_CITY.v1) { this.icCityColumn(a, u, v, x, z, set, get, c); return; }
     const P = this.icPlan(a);
     const bu = icBluffU(this, v);
     const gy = Math.floor(c.h);
     // landing craft stranded at the waterline, ramps down on the sand
-    for (const lv of [-128, 34, 196]) {
+    for (const lv of [-512, -340, -128, 34, 196, 388, 560]) {
       const du = u - 268, dv = v - lv;
       if (du >= -8 && du <= 9 && Math.abs(dv) <= 3) {
         const rim = Math.abs(dv) === 3 || du === 9;
@@ -2774,27 +2983,6 @@ Object.assign(WorldGen.prototype, {
       if (trench === 2) { set(gy - 1, B.oak_planks); set(gy, B.oak_planks); if (d === 2 || d === 3) { set(gy + 1, B.sandbags); if (rand01(u, v, 48, this.seed) < 0.4) set(gy + 2, B.sandbags); } return; }
       if (d === 3 && rand01(u, v, 49, this.seed) < 0.75) { set(gy + 1, B.sandbags); return; }
     }
-    // the town
-    const [tu0, tv0] = IC_TOWN;
-    const td = Math.hypot(u - tu0, v - tv0);
-    if (td < IC_TOWN_R + 6) {
-      const H = P.H;
-      if (this.icChurchColumn(P.church, u, v, x, z, set, H)) return;
-      for (const h of P.houses) if (this.icHouseColumn(h, u, v, x, z, set, H)) return;
-      if (td > IC_TOWN_R) return;
-      // streets and square: cobbles, rubble heaps under the broken walls, a well on the square; gardens behind the houses
-      const sq = Math.abs(u - tu0) < 15 && Math.abs(v - tv0) < 13;
-      const su = Math.abs(((u - tu0 + 13) % 26 + 26) % 26 - 13), sv = Math.abs(((v - tv0 + 13) % 26 + 26) % 26 - 13);
-      const street = sq || su > 9 || sv > 9;
-      if (!street) { set(H, rand01(x, 57, z, this.seed) < 0.2 ? B.dirt : B.grass); if (rand01(x, 58, z, this.seed) < 0.15) set(H + 1, B.tall_grass); return; }
-      if (td > IC_TOWN_R - 4 && !sq) { set(H, B.gravel); return; }
-      set(H, sq ? (((u >> 1) + (v >> 1)) & 1 ? B.stone_bricks : B.cobble) : B.cobble);
-      const rub = this.sD.n2(x / 7, z / 7) + this.sD.n2(x / 2.3, z / 2.3) * 0.4;
-      if (rub > 0.45) { set(H + 1, B.rubble); if (rub > 0.75) set(H + 2, B.rubble); }
-      const wd = Math.hypot(u - tu0 - 4, v - tv0 + 4);
-      if (wd < 1.8) { set(H, B.water); set(H - 1, B.water); set(H + 1, wd > 0.9 ? B.cobble : 0); }
-      return;
-    }
     // the airstrip: steel planking runway, taxiway, huts, tower, revetments
     const S = IC_STRIP;
     if (u >= S.u0 - 30 && u <= S.u1 + 34 && v >= S.v0 - 12 && v <= S.v1 + 30) {
@@ -2852,7 +3040,7 @@ Object.assign(WorldGen.prototype, {
       return;
     }
     // hedgerow fields
-    if (u > -460 && u < bu - 44 && c.urban < 0.2) {
+    if (u > IC_CITY.u1 + 2 && u < bu - 44 && c.urban < 0.2) {
       const wobU = this.sD.n2(v / 37, 3.3) * 5, wobV = this.sD.n2(u / 41, 7.7) * 5;
       const fu = (u + 400 + wobU) / 54, fv = (v + 600 + wobV) / 42;
       const iu = Math.floor(fu), iv = Math.floor(fv);
@@ -2883,12 +3071,24 @@ Object.assign(WorldGen.prototype, {
     // hedgerow oaks at some field corners
     const L = { u: 0, v: 0 };
     areaLocal(a, x0 + 8, z0 + 8, L);
-    if (L.u > -460 && L.u < 110 && Math.abs(L.v) < 460) {
+    // the park's trees, many of them stripped by the fighting
+    const T = IC_PARK;
+    if (L.u > T.u0 - 20 && L.u < T.u1 + 20 && L.v > T.v0 - 20 && L.v < T.v1 + 20) {
+      for (let gu = Math.floor((L.u - 24) / 9); gu <= Math.floor((L.u + 24) / 9); gu++) for (let gv = Math.floor((L.v - 24) / 9); gv <= Math.floor((L.v + 24) / 9); gv++) {
+        const pu = gu * 9 + Math.floor(rand01(gu, gv, 86, this.seed) * 6), pv = gv * 9 + Math.floor(rand01(gu, gv, 87, this.seed) * 6);
+        if (pu < T.u0 + 3 || pu > T.u1 - 3 || pv < T.v0 + 3 || pv > T.v1 - 3 || rand01(gu, gv, 88, this.seed) > 0.55) continue;
+        if (Math.max(Math.abs(pu - IC_FLAK.u), Math.abs(pv - IC_FLAK.v)) < IC_FLAK.half + 12) continue;
+        if (Math.abs(pv - IC_FLAK.v - Math.sin(pu / 23) * 9) < 4 || Math.abs(pu - IC_FLAK.u - Math.sin(pv / 29) * 11) < 4) continue;
+        const [x, z] = areaToWorld(a, pu, pv), k = rand01(gu, gv, 89, this.seed);
+        this._growAt(blocks, x0, z0, x, IC_H, z, k < 0.3 ? 'fallen' : k < 0.75 ? 'oak' : 'birch', ihash(gu, gv, 90, this.seed));
+      }
+    }
+    if (L.u > IC_CITY.u1 - 20 && L.u < 110 && Math.abs(L.v) < 700) {
       const iu0 = Math.floor((L.u + 400 - 30) / 54), iv0 = Math.floor((L.v + 600 - 30) / 42);
       for (let iu = iu0; iu <= iu0 + 2; iu++) for (let iv = iv0; iv <= iv0 + 2; iv++) {
         if (rand01(iu, iv, 53, this.seed) > 0.45) continue;
         const u = iu * 54 - 400, v = iv * 42 - 600 + Math.floor(rand01(iu, iv, 54, this.seed) * 30);
-        if (Math.hypot(u - IC_TOWN[0], v - IC_TOWN[1]) < IC_TOWN_R + 20 || (u > IC_STRIP.u0 - 40 && u < IC_STRIP.u1 + 40 && v > IC_STRIP.v0 - 20 && v < IC_STRIP.v1 + 40)) continue;
+        if (u < IC_CITY.u1 + 8 || (u > IC_STRIP.u0 - 40 && u < IC_STRIP.u1 + 40 && v > IC_STRIP.v0 - 20 && v < IC_STRIP.v1 + 40)) continue;
         if (u > icBluffU(this, v) - 50) continue;
         const [x, z] = areaToWorld(a, u, v);
         this._growAt(blocks, x0, z0, x, Math.floor(this.col(x, z).h) + 1, z, rand01(iu, iv, 55, this.seed) < 0.3 ? 'bigoak' : 'oak', ihash(iu, iv, 56, this.seed));
@@ -2896,12 +3096,473 @@ Object.assign(WorldGen.prototype, {
     }
   },
   top_ironcoast(a, u, v) {
-    const P = this.icPlan(a), T = P.church.tower, C = P.church;
-    if (u >= T.u0 && u <= T.u1 && v >= T.v0 && v <= T.v1) return { h: P.H + 38, layer: LAYER.stone_bricks };
-    if (u >= C.u0 && u <= C.u1 && v >= C.v0 && v <= C.v1) return { h: P.H + 16, layer: LAYER.slate };
-    if (Math.hypot(u - IC_TOWN[0], v - IC_TOWN[1]) < IC_TOWN_R - 8) {
-      for (const h of P.houses) if (u >= h.u0 && u <= h.u1 && v >= h.v0 && v <= h.v1) return { h: P.H + h.floors * 4 + 3, layer: h.dmg < 0.5 ? LAYER.roof_tile : LAYER.stone_bricks };
+    if (u <= IC_CITY.u1 && u >= IC_CITY.u0 && v >= IC_CITY.v0 && v <= IC_CITY.v1) return this.top_icCity(u, v);
+    return null;
+  },
+});
+
+// ---------------------------------------------------------------- BX: Kaltmark, the bombed city behind the Iron Coast
+// An invented old European city: a river between stone quays crossed by arched bridges, a castle on a hill, a
+// cathedral and the market square in the old town, a palace with formal gardens, a railway station and yard, a flak
+// tower in a park, factories with chimneys, and blocks of tall apartment houses. About half the buildings are
+// bombed: broken walls, missing roofs, exposed floors, rubble in the streets. Every building is hollow with a floor
+// every 4 m and a ladder to its roof, so infantry can fight through it.
+Object.assign(WorldGen.prototype, {
+  // street lines: major every 64 m (12 m wide), the old town adds lanes every 32 m (8 m wide)
+  icOldTown(u, v) { return Math.hypot((u - IC_OT.u) / 1.15, v - IC_OT.v) < IC_OT.r; },
+  icLine(p, old) {
+    const M = Math.round(p / 64), dM = p - M * 64;
+    if (Math.abs(dM) <= 6) return { on: true, d: dM, h: 6 };
+    if (old) { const m = Math.round(p / 32), dm = p - m * 32; if (Math.abs(dm) <= 4) return { on: true, d: dm, h: 4 }; }
+    return { on: false, d: dM, h: 6 };
+  },
+  // the block cell containing (u, v) and its interior rectangle
+  icBlock(u, v) {
+    const old = this.icOldTown(u, v), P = old ? 32 : 64;
+    const ku = Math.floor(u / P), kv = Math.floor(v / P);
+    const half = (p) => (Math.round(p / 64) * 64 === p ? 6 : 4);
+    const u0 = ku * P + half(ku * P) + 1, u1 = (ku + 1) * P - half((ku + 1) * P) - 1;
+    const v0 = kv * P + half(kv * P) + 1, v1 = (kv + 1) * P - half((kv + 1) * P) - 1;
+    return { old, ku, kv, u0, u1, v0, v1, key: (old ? 'o' : 'b') + ku + ',' + kv };
+  },
+  // a zone that replaces the grid: castle, cathedral, palace, station, yard, park, river
+  icZone(u, v) {
+    if (Math.abs(u - icRiverU(v)) < 34) return 'river';
+    if (Math.hypot(u - IC_CASTLE.u, v - IC_CASTLE.v) < 118) return 'castle';
+    const C = IC_CATH; if (u > C.u0 - 34 && u < C.u0 + 104 && Math.abs(v - C.v) < 40) return 'cathedral';
+    const Pl = IC_PALACE; if (u > Pl.u0 - 120 && u < Pl.u1 + 50 && v > Pl.v0 - 12 && v < Pl.v1 + 12) return 'palace';
+    const S = IC_STATION; if (u > S.u0 - 10 && u < S.u1 + 10 && v > S.v0 - 4 && v < S.v1 + 36) return 'station';
+    if (u > IC_YARD.u0 && u < IC_YARD.u1 && v > IC_YARD.v0 && v < IC_YARD.v1) return 'yard';
+    const T = IC_PARK; if (u > T.u0 && u < T.u1 && v > T.v0 && v < T.v1) return 'park';
+    const M = IC_MARKET; if (u > M.u0 && u < M.u1 && v > M.v0 && v < M.v1) return 'market';
+    return null;
+  },
+  // how bombed a district is (0..1): the old town, the station and the factories took the worst of it
+  icDistrictDamage(u, v) {
+    const ot = sstep(200, 60, Math.hypot(u - IC_OT.u, v - IC_OT.v)), st = sstep(220, 60, Math.hypot(u + 120, v + 470)), fac = v > 420 ? 0.5 : 0;
+    return clamp(0.25 + ot * 0.35 + st * 0.4 + fac, 0, 0.85);
+  },
+  icBlockPlan(u, v) {
+    const k = this.icBlock(u, v);
+    let L = this.structCache.get(k.key);
+    if (L) return L;
+    const r = mulberry32(ihash(k.ku, k.kv, k.old ? 0x0c : 0xb1, this.seed));
+    L = { k, b: [], kind: 'block', trees: [] };
+    const W = k.u1 - k.u0, D = k.v1 - k.v0, dd = this.icDistrictDamage((k.u0 + k.u1) / 2, (k.v0 + k.v1) / 2);
+    const dmgOf = () => { const x = r(); return x < 0.45 - dd * 0.4 ? 0 : clamp(dd * 0.9 + (r() - 0.35) * 0.7, 0.1, 0.95); };
+    const factory = (k.v0 + k.v1) / 2 > 420 && (k.u0 + k.u1) / 2 > -330;
+    if (factory && !k.old) {
+      L.kind = 'factory';
+      L.b.push({ u0: k.u0 + 2, u1: k.u1 - 2, v0: k.v0 + 2, v1: k.v1 - 2, floors: 2, mat: B.brick, roof: 'saw', dmg: dmgOf(), seed: (r() * 1e9) | 0, chimney: r() < 0.7 ? [k.u0 + 6, k.v1 - 6] : null });
+      this.structCache.set(k.key, L); return L;
     }
+    if (W < 8 || D < 8) { L.kind = 'yard'; this.structCache.set(k.key, L); return L; }
+    if (r() < (k.old ? 0.04 : 0.08)) { L.kind = 'green'; for (let i = 0; i < 6; i++) L.trees.push([k.u0 + 3 + Math.floor(r() * (W - 6)), k.v0 + 3 + Math.floor(r() * (D - 6))]); this.structCache.set(k.key, L); return L; }
+    // perimeter blocks: rows of houses on every side of the block around a courtyard
+    const dep = k.old ? Math.min(Math.floor(Math.min(W, D) / 2), 10 + Math.floor(r() * 2)) : 11 + Math.floor(r() * 3);
+    const mats = [B.plaster, B.plaster, B.brick, B.stone_bricks, B.plaster];
+    const sides = [[0, 'v0'], [1, 'v1'], [2, 'u0'], [3, 'u1']];
+    for (const [si] of sides) {
+      const alongU = si < 2, len = alongU ? W : D;
+      const n = k.old ? 2 + Math.floor(r() * 3) : 2 + Math.floor(r() * 3);
+      let at = 0;
+      for (let q = 0; q < n && at < len - 3; q++) {
+        const w = q === n - 1 ? len - at : Math.max(6, Math.floor(len / n + (r() - 0.5) * 6));
+        let b;
+        const a0 = (alongU ? k.u0 : k.v0) + at, a1 = a0 + w - 1;
+        // side rows stop short of the corners already taken by the long rows
+        const trimA = alongU ? 0 : dep, trimB = alongU ? 0 : dep;
+        if (si === 0) b = { u0: a0, u1: a1, v0: k.v0, v1: k.v0 + dep - 1 };
+        else if (si === 1) b = { u0: a0, u1: a1, v0: k.v1 - dep + 1, v1: k.v1 };
+        else if (si === 2) b = { u0: k.u0, u1: k.u0 + dep - 1, v0: Math.max(a0, k.v0 + trimA), v1: Math.min(a1, k.v1 - trimB) };
+        else b = { u0: k.u1 - dep + 1, u1: k.u1, v0: Math.max(a0, k.v0 + trimA), v1: Math.min(a1, k.v1 - trimB) };
+        at += w;
+        if (b.u1 - b.u0 < 3 || b.v1 - b.v0 < 3) continue;
+        b.floors = k.old ? 3 + Math.floor(r() * 3) : 4 + Math.floor(r() * 3);
+        b.mat = mats[Math.floor(r() * mats.length)];
+        b.roof = k.old ? 'gable' : r() < 0.55 ? 'mansard' : 'gable';
+        b.ridgeU = k.old ? !alongU : alongU; // townhouses turn their gables to the street
+        b.dmg = dmgOf(); b.seed = (r() * 1e9) | 0;
+        L.b.push(b);
+      }
+    }
+    this.structCache.set(k.key, L);
+    return L;
+  },
+  // one column of a hollow masonry building: windowed walls, a floor every 4 m, a ladder to the roof, a pitched,
+  // mansard, sawtooth or flat roof, and bomb damage taken out of it
+  icBuildingColumn(b, u, v, x, z, set, H) {
+    if (u < b.u0 || u > b.u1 || v < b.v0 || v > b.v1) return false;
+    const eu = u === b.u0 || u === b.u1, ev = v === b.v0 || v === b.v1, edge = eu || ev, corner = eu && ev;
+    const wallTop = H + b.floors * 4;
+    const dmg = b.dmg;
+    const p = eu ? v : u, pm = ((p % 3) + 3) % 3;
+    const lad = u === b.u0 + 1 && v === b.v0 + 1;
+    let roofY = wallTop;
+    if (b.roof === 'gable') {
+      const across = b.ridgeU ? [b.v0, b.v1, v] : [b.u0, b.u1, u];
+      const half = (across[1] - across[0]) / 2, dc = Math.abs(across[2] - (across[0] + across[1]) / 2);
+      roofY = wallTop + Math.floor(Math.min(half, 9) - Math.max(0, dc - Math.max(0, half - 9)) + 0.5);
+    } else if (b.roof === 'mansard') {
+      const de = Math.min(u - b.u0, b.u1 - u, v - b.v0, b.v1 - v);
+      roofY = wallTop + Math.min(4, de * 2);
+    } else if (b.roof === 'saw') {
+      const t = ((v - b.v0) % 8 + 8) % 8;
+      roofY = wallTop + Math.floor(t / 2);
+    }
+    set(H, B.oak_planks);
+    for (let y = H + 1; y <= roofY + 1; y++) {
+      let id = 0;
+      const f = Math.floor((y - H - 1) / 4), w = (y - H - 1) % 4;
+      if (y <= wallTop) {
+        if (edge) {
+          const base = f === 0;
+          const win = !corner && pm === 1 && (w === 1 || w === 2) && b.roof !== 'saw';
+          const shop = base && !corner && pm !== 0 && w >= 1 && w <= 2 && ((b.seed >> 3) & 1);
+          const door = base && !corner && pm === 1 && w <= 2 && ((p >> 2) & 1) === 0;
+          id = door ? 0 : win || shop ? (dmg > 0.3 && rand01(x, y, z, 91) < dmg ? 0 : B.glass) : (w === 0 && f > 0 ? B.stone_bricks : base ? B.stone_bricks : b.mat);
+          if (b.roof === 'saw' && w === 2 && pm !== 0) id = B.glass;
+          if (y === wallTop) id = B.stone_bricks;
+        } else if (w === 0 && f > 0) id = b.roof === 'saw' ? 0 : B.oak_planks;
+        if (lad && !edge && y < wallTop) id = B.ladder | (2 << 8);
+      } else {
+        if (b.roof === 'gable') { const gable = b.ridgeU ? eu : ev; id = y === roofY + 1 ? 0 : y >= roofY - 1 ? B.roof_tile : gable ? b.mat : 0; }
+        else if (b.roof === 'mansard') { const de = Math.min(u - b.u0, b.u1 - u, v - b.v0, b.v1 - v); id = y === roofY + 1 ? 0 : (y === roofY || de <= 2) ? B.slate : 0; }
+        else if (b.roof === 'saw') { const t = ((v - b.v0) % 8 + 8) % 8; id = y === roofY + 1 ? 0 : y === roofY ? (t === 7 ? B.glass : B.corrugated) : t === 7 ? B.glass : 0; }
+        if (lad && y === wallTop + 1) id = 0;
+      }
+      if (id && this.icRuined(x, y, z, H + 2, dmg * (edge || y > wallTop ? 1 : 0.6))) id = 0;
+      if (id || y > H) set(y, id);
+    }
+    if (b.chimney && Math.hypot(u - b.chimney[0], v - b.chimney[1]) < 2.4) for (let y = H + 1; y <= H + 38; y++) if (!this.icRuined(x, y, z, H + 20, dmg * 0.5)) set(y, B.brick);
+    return true;
+  },
+  // streets: cobbles, sidewalks, lamps, craters and rubble where the bombs fell
+  icStreetColumn(u, v, x, z, set, side, hw, along) {
+    const H = IC_H;
+    set(H, Math.abs(side) >= hw - 1 ? B.stone_bricks : ((u + v) & 7) === 0 ? B.gravel : B.cobble);
+    for (let y = H + 1; y < H + 8; y++) set(y, 0);
+    const dd = this.icDistrictDamage(u, v);
+    const n = this.sD.n2(x / 9, z / 9) + this.sD.n2(x / 3, z / 3) * 0.35;
+    if (n > 1.05 - dd * 0.75) { set(H + 1, B.rubble); if (n > 1.3 - dd * 0.6) set(H + 2, B.rubble); }
+    // bomb craters in the roadway
+    const cu = Math.floor(u / 29), cv = Math.floor(v / 29);
+    if (rand01(cu, cv, 92, this.seed) < dd * 0.45) {
+      const pu = (cu + 0.5) * 29, pv = (cv + 0.5) * 29, d = Math.hypot(u - pu, v - pv);
+      if (d < 3.6) { set(H, d < 2.4 ? 0 : B.scorched); set(H - 1, d < 1.4 ? 0 : B.scorched); set(H - 2, B.scorched); }
+    }
+    if (Math.abs(side) === hw && ((along % 18) + 18) % 18 === 9 && dd < 0.6) { set(H + 1, B.iron_block); set(H + 2, B.iron_block); set(H + 3, B.iron_block); set(H + 4, B.lamp); }
+  },
+  icRiverColumn(u, v, x, z, set) {
+    const H = IC_H, dr = Math.abs(u - icRiverU(v));
+    // arched stone bridges where the bridge streets cross
+    const bv = IC_BRIDGES_V.find((q) => Math.abs(v - q) <= 6);
+    if (bv !== undefined && dr < 34) {
+      const dv = v - bv;
+      if (dr < 27) {
+        const s = u - icRiverU(bv) + 24, ax = ((s % 13) + 13) % 13 - 6.5;
+        const archTop = Math.abs(ax) < 5.5 ? Math.round(IC_WL + 1 + 4 * Math.sqrt(1 - (ax / 5.5) ** 2)) : IC_WL - 6;
+        for (let y = archTop; y < H; y++) set(y, B.stone_bricks);
+      }
+      set(H, Math.abs(dv) >= 5 ? B.stone_bricks : B.cobble);
+      if (Math.abs(dv) === 6) { set(H + 1, B.stone_bricks); if (((u % 9) + 9) % 9 === 0) { set(H + 2, B.stone_bricks); set(H + 3, B.lamp); } }
+      for (let y = H + (Math.abs(dv) === 6 ? 2 : 1); y < H + 6; y++) if (!(Math.abs(dv) === 6 && ((u % 9) + 9) % 9 === 0 && y <= H + 3)) set(y, 0);
+      return;
+    }
+    if (dr < 25) { for (let y = IC_WL + 1; y <= H + 6; y++) set(y, 0); return; }
+    if (dr < 27) { for (let y = IC_WL - 6; y <= H; y++) set(y, B.stone_bricks); set(H + 1, B.stone_slab); return; }
+    set(H, ((u + v) & 3) ? B.cobble : B.stone_bricks);
+    for (let y = H + 1; y < H + 6; y++) set(y, 0);
+    if (dr > 31 && ((v % 12) + 12) % 12 === 0) { set(H + 1, B.iron_block); set(H + 2, B.iron_block); set(H + 3, B.lamp); }
+  },
+  // the cathedral: a long nave with aisles, a transept, an apse and two west towers with spires (one shot away)
+  icCathedralColumn(u, v, x, z, set) {
+    const C = IC_CATH, H = IC_H, du = u - C.u0, dv = v - C.v, adv = Math.abs(dv);
+    set(H, ((u >> 1) + (v >> 1)) & 1 ? B.stone_bricks : B.cobble);
+    if (du < -2) { for (let y = H + 1; y < H + 6; y++) set(y, 0); if (Math.hypot(du + 18, dv) < 2) { set(H + 1, B.stone_bricks); set(H + 2, B.stone_bricks); set(H + 3, B.stone_bricks); } return; }
+    const dmg = 0.42;
+    // west towers
+    for (const side of [-1, 1]) {
+      const tv0 = C.v + side * 8, tv1 = C.v + side * 20;
+      const lo = Math.min(tv0, tv1), hi = Math.max(tv0, tv1);
+      if (du >= 0 && du <= 12 && v >= lo && v <= hi) {
+        const e = du === 0 || du === 12 || v === lo || v === hi, top = H + 52;
+        for (let y = H + 1; y <= top; y++) {
+          let id = e ? B.stone_bricks : (y - H) % 13 === 0 ? B.oak_planks : 0;
+          if (e && (y - H) % 13 >= 6 && (y - H) % 13 <= 10 && (Math.abs(u - C.u0 - 6) <= 1 || Math.abs(v - (lo + hi) / 2) <= 1)) id = 0;
+          if (!e && du === 1 && v === lo + 1) id = B.ladder | (2 << 8);
+          if (side > 0 && this.icRuined(x, y, z, H + 30, 0.55)) id = 0;
+          set(y, id);
+        }
+        const dm = Math.max(Math.abs(du - 6), Math.abs(v - (lo + hi) / 2));
+        const spireTop = side < 0 ? 26 : 9;
+        for (let k = 0; k < spireTop; k++) { const rr = 6 - k * 0.23; if (dm <= rr && dm >= rr - 1.2) set(top + 1 + k, B.slate); }
+        if (side < 0 && dm < 0.6) for (let y = top + 27; y <= top + 30; y++) set(y, B.iron_block);
+        return true;
+      }
+    }
+    // west front between the towers, with the rose window and portal
+    if (du >= 0 && du <= 1 && adv < 8) {
+      for (let y = H + 1; y <= H + 34; y++) set(y, (adv <= 2 && y <= H + 8 && du === 0) ? 0 : (Math.hypot(dv, y - H - 22) < 5.5 && du === 0) ? B.glass : B.stone_bricks);
+      return true;
+    }
+    // nave (walls 24, steep slate roof), aisles (walls 12), transept and apse
+    const inNave = du > 1 && du <= 70 && adv <= 9, inAisle = du > 1 && du <= 70 && adv > 9 && adv <= 16;
+    const inTrans = du >= 46 && du <= 60 && adv <= 30;
+    const apseD = Math.hypot(du - 70, dv);
+    const inApse = du > 70 && apseD <= 9;
+    if (!(inNave || inAisle || inTrans || inApse)) return false;
+    const naveTop = H + 24, aisleTop = H + 12;
+    const edgeN = (inNave && (adv === 9 || du === 2)) || (inTrans && (adv === 30 || du === 46 || du === 60) && adv > 9) || (inApse && apseD > 8);
+    const edgeA = inAisle && !inTrans && (adv === 16);
+    const wallTop = inNave || inTrans || inApse ? naveTop : aisleTop;
+    const bay = (((u - C.u0) % 6) + 6) % 6;
+    for (let y = H + 1; y <= wallTop + 12; y++) {
+      let id = 0;
+      if (y <= wallTop) {
+        if (edgeN || edgeA) id = bay === 3 && y > H + 3 && y < wallTop - 2 ? B.glass : B.stone_bricks;
+        else if (inNave && adv === 9 && y <= aisleTop) id = bay === 0 ? B.stone_bricks : 0;
+        else if (y === aisleTop && inAisle) id = 0;
+      }
+      // roofs: a steep nave and transept roof, lean-to aisles
+      const ridge = inTrans && adv > 9 ? Math.max(0, 7 - Math.abs(du - 53)) : 9 - Math.min(9, adv);
+      if (!id && (inNave || inTrans || inApse) && y > naveTop && y === naveTop + Math.round(ridge * 1.2)) id = B.slate;
+      if (!id && inAisle && !inTrans && y === aisleTop + Math.round((16 - adv) * 0.6)) id = B.slate;
+      if (id && y > H + 10 && this.icRuined(x, y, z, H + 18, dmg)) id = 0;
+      if (id) set(y, id);
+    }
+    if (inNave && adv <= 1 && du > 64 && du < 70) { set(H + 1, B.gold_leaf); set(H + 2, B.gold_leaf); }
+    if (inNave && adv === 5 && bay === 0) set(H + 1, B.lamp);
+    return true;
+  },
+  // the palace: a long baroque front with a domed centre pavilion, returning wings, a forecourt and formal gardens
+  icPalaceColumn(u, v, x, z, set) {
+    const P = IC_PALACE, H = IC_H, vc = (P.v0 + P.v1) / 2;
+    set(H, B.gravel);
+    // gardens behind (west): parterres of box hedges, gravel walks, fountains
+    if (u < P.u0) {
+      const gu = u - (P.u0 - 110), gv = v - vc;
+      if (gu < 0) return true;
+      const walk = Math.abs(gv) <= 2 || Math.abs(((gu % 30) + 30) % 30 - 15) > 13 || Math.abs(Math.abs(gv) - 40) <= 1;
+      const fd = Math.hypot(((gu % 30) + 30) % 30 - 15, gv);
+      if (fd < 5) { set(H, fd > 4 ? B.stone_bricks : B.water); if (fd > 4) set(H + 1, B.stone_slab); if (fd < 1) { set(H + 1, B.stone_bricks); set(H + 2, B.stone_bricks); set(H + 3, B.water); } return true; }
+      if (walk) { set(H, B.gravel); return true; }
+      set(H, B.grass);
+      const box = Math.abs(((gu % 6) + 6) % 6 - 3) === 3 || Math.abs(((gv % 6) + 6) % 6 - 3) === 3;
+      if (box) set(H + 1, B.bush);
+      return true;
+    }
+    // forecourt toward the river
+    if (u > P.u1 + (v < P.v0 + 22 || v > P.v1 - 22 ? 32 : 0)) {
+      set(H, ((u + v) & 1) ? B.cobble : B.stone_bricks);
+      if (u > P.u1 + 46) { if (Math.abs(v - vc) > 4) { set(H + 1, B.iron_block); set(H + 2, ((v & 3) === 0) ? B.iron_block : 0); } }
+      if (Math.hypot(u - P.u1 - 22, v - vc) < 1.5) for (let y = H + 1; y <= H + 6; y++) set(y, y === H + 6 ? B.gold_leaf : B.stone_bricks);
+      return true;
+    }
+    const wing = (v < P.v0 + 22 || v > P.v1 - 22);
+    const inMain = u <= P.u1, inWing = wing && u <= P.u1 + 32;
+    if (!inMain && !inWing) return true;
+    const b = { u0: P.u0, u1: inWing && u > P.u1 ? P.u1 + 32 : P.u1, v0: inWing && u > P.u1 ? (v < vc ? P.v0 : P.v1 - 22) : P.v0, v1: inWing && u > P.u1 ? (v < vc ? P.v0 + 22 : P.v1) : P.v1, floors: 3, mat: B.plaster, roof: 'mansard', dmg: 0.22, seed: 5 };
+    this.icBuildingColumn(b, u, v, x, z, set, H);
+    // pilasters and the domed centre pavilion
+    const pav = Math.abs(v - vc) <= 14;
+    if (pav && u >= P.u0 && u <= P.u1) {
+      const cu = (P.u0 + P.u1) / 2, dd = Math.hypot(u - cu, v - vc);
+      for (let y = H + 13; y <= H + 17; y++) if (u === P.u1 || u === P.u0 || Math.abs(v - vc) === 14) set(y, B.plaster);
+      if (dd < 12) for (let y = H + 18; y <= H + 31; y++) { const s = Math.hypot(dd, (y - H - 18) * 1.0); if (s < 12 && s > 10.8) set(y, B.verdigris); else if (s <= 10.8 && y < H + 19) set(y, B.plaster); }
+      if (dd < 2) { for (let y = H + 30; y <= H + 34; y++) set(y, B.verdigris); set(H + 35, B.gold_leaf); }
+    }
+    return true;
+  },
+  // the station: a vaulted train shed over four platforms, a stone front with a clock tower facing the plaza
+  icStationColumn(u, v, x, z, set) {
+    const S = IC_STATION, H = IC_H;
+    set(H, B.cobble);
+    if (v > S.v1) {
+      // plaza
+      set(H, ((u + v) & 1) ? B.stone_bricks : B.cobble);
+      if (Math.hypot(u - (S.u0 + S.u1) / 2, v - S.v1 - 18) < 3) { set(H + 1, B.stone_bricks); set(H + 2, B.water); }
+      return true;
+    }
+    if (u < S.u0 || u > S.u1) return true;
+    const cu = (S.u0 + S.u1) / 2, du = Math.abs(u - cu), half = (S.u1 - S.u0) / 2;
+    // front building
+    if (v >= S.v1 - 10) {
+      const e = v === S.v1 || v === S.v1 - 10 || du === half;
+      const portal = v === S.v1 && du <= 6 && ((u & 3) !== 0);
+      for (let y = H + 1; y <= H + 16; y++) set(y, e ? (portal && y <= H + 9 ? 0 : ((y - H) % 4 >= 1 && (y - H) % 4 <= 2 && (u % 3 === 0) ? B.glass : B.stone_bricks)) : ((y - H) % 8 === 0 ? B.oak_planks : 0));
+      set(H + 17, B.slate);
+      if (du <= 4 && v >= S.v1 - 5) { for (let y = H + 17; y <= H + 34; y++) set(y, du === 4 || v === S.v1 - 5 || v === S.v1 ? (Math.hypot(u - cu, y - H - 29) < 2.4 && v === S.v1 ? B.gold_leaf : B.stone_bricks) : (y === H + 34 ? B.stone_bricks : du === 0 && v === S.v1 - 2 ? B.ladder : 0)); for (let k = 0; k < 6; k++) if (du <= 4 - k * 0.7) set(H + 35 + k, B.slate); }
+      return true;
+    }
+    // the shed: platforms and tracks under an arched roof of steel ribs and glass
+    const t = ((u - S.u0) % 15 + 15) % 15;
+    if (t >= 10) set(H + 1, B.concrete); else if (t === 3 || t === 6) { set(H, B.gravel); set(H + 1, B.iron_block); } else set(H, B.gravel);
+    const arch = Math.round(H + 10 + 14 * Math.sqrt(Math.max(0, 1 - (du / (half + 1)) ** 2)));
+    const rib = ((v - S.v0) % 8 + 8) % 8 === 0;
+    set(arch, rib ? B.steel_beam : (this.icRuined(x, arch, z, H + 4, 0.5) ? 0 : B.glass));
+    if (du >= half - 1) for (let y = H + 1; y < arch; y++) set(y, rib ? B.steel_beam : y < H + 6 ? B.brick : 0);
+    for (let y = H + 2; y < arch; y++) if (du < half - 1) set(y, 0);
+    if (t === 12 && rib) for (let y = H + 2; y <= H + 6; y++) set(y, B.steel_beam);
+    return true;
+  },
+  // the rail yard: parallel tracks, freight wagons, a signal gantry and a water tower
+  icYardColumn(u, v, x, z, set) {
+    const Y = IC_YARD, H = IC_H;
+    set(H, B.gravel);
+    for (let y = H + 1; y < H + 6; y++) set(y, 0);
+    const t = ((u - Y.u0) % 6 + 6) % 6, track = Math.floor((u - Y.u0) / 6);
+    if (t === 2 || t === 4) set(H + 1, B.iron_block);
+    if (((v % 3) + 3) % 3 === 0 && t >= 1 && t <= 5) set(H, B.oak_planks);
+    const wagon = Math.floor((v - Y.v0) / 13), wv = ((v - Y.v0) % 13 + 13) % 13;
+    if (t >= 1 && t <= 5 && wv < 11 && rand01(track, wagon, 93, this.seed) < 0.45) {
+      const k = rand01(track, wagon, 94, this.seed), id = k < 0.4 ? B.container_red : k < 0.7 ? B.oak_planks : B.container_green;
+      const burnt = rand01(track, wagon, 95, this.seed) < 0.3;
+      for (let y = H + 2; y <= H + 4; y++) set(y, burnt && y === H + 4 ? 0 : id);
+    }
+    if (((v - Y.v0) % 90 + 90) % 90 === 45 && (t === 0)) for (let y = H + 1; y <= H + 9; y++) set(y, B.steel_beam);
+    if (((v - Y.v0) % 90 + 90) % 90 === 45) set(H + 9, B.steel_beam);
+    const wt = Math.hypot(u - Y.u1 + 8, v - Y.v0 - 30);
+    if (wt < 4) { for (let y = H + 1; y <= H + 8; y++) if (wt > 3 && ((Math.round(u + v)) & 1)) set(y, B.steel_beam); for (let y = H + 9; y <= H + 14; y++) set(y, wt > 3 || y === H + 9 ? B.pine_planks : B.water); set(H + 15, B.wood_slab); }
+    return true;
+  },
+  // the flak tower in the park: a sheer concrete keep with four gun platforms; a ladder climbs to the roof
+  icFlakColumn(u, v, x, z, set) {
+    const F = IC_FLAK, H = IC_H, du = u - F.u, dv = v - F.v;
+    const m = Math.max(Math.abs(du), Math.abs(dv));
+    for (const [cu, cv] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const d = Math.hypot(du - cu * F.half, dv - cv * F.half);
+      if (d < 7) {
+        for (let y = H + 1; y <= F.top - 2; y++) set(y, B.concrete);
+        for (let y = F.top - 1; y <= F.top + 2; y++) set(y, d > 6 ? B.concrete : 0);
+        if (d < 1.5) { set(F.top - 1, B.iron_block); set(F.top, B.iron_block); }
+        if (d < 5 && Math.abs((du - cu * F.half) - (dv - cv * F.half) * 0) < 0.6 && (dv - cv * F.half) * cv > 0) set(F.top + 1, B.steel_beam);
+        return true;
+      }
+    }
+    if (m > F.half) return false;
+    const e = m === F.half;
+    for (let y = H + 1; y <= F.top; y++) {
+      let id = B.concrete;
+      if (!e && m < F.half - 2 && ((y - H) % 8 !== 0)) id = 0;
+      if (e && (y - H) % 8 === 4 && (((du + dv) % 5) + 5) % 5 === 0) id = 0;
+      if (e && y <= H + 3 && du === 0 && dv === F.half) id = 0;
+      if (!e && du === 0 && dv === F.half - 3) id = B.ladder | (0 << 8);
+      if ((y - H) % 8 === 0 && du === 0 && dv === F.half - 3) id = B.ladder | (0 << 8);
+      if (m === F.half - 1 || m === F.half - 2) id = (y <= H + 3 && du === 0 && dv > 0) ? 0 : B.concrete;
+      set(y, id);
+    }
+    set(F.top + 1, e ? B.concrete : 0);
+    if (du === 0 && dv === F.half - 3) set(F.top, 0);
+    return true;
+  },
+  // the castle: curtain walls with round towers around the hilltop, a keep and a gatehouse over the ramp road
+  icCastleColumn(u, v, x, z, set, c) {
+    const K = IC_CASTLE, du = u - K.u, dv = v - K.v, r = Math.hypot(du, dv), T = K.top;
+    const g = Math.floor(c.h);
+    const ramp = u > K.u + 40 && u < K.u + 130 && Math.abs(v - K.v - 12) < 7;
+    if (ramp) { set(g, Math.abs(v - K.v - 12) >= 6 ? B.stone_bricks : B.cobble); if (Math.abs(v - K.v - 12) === 6) set(g + 1, B.stone_slab); return true; }
+    if (r > 46) return false;
+    set(T, r < 38 ? (((u >> 1) + (v >> 1)) & 1 ? B.cobble : B.stone_bricks) : B.grass);
+    const ang = Math.atan2(dv, du);
+    for (let k = 0; k < 6; k++) {
+      const ta = k * 1.047 + 0.3, tu = Math.cos(ta) * 40, tv = Math.sin(ta) * 40, td = Math.hypot(du - tu, dv - tv);
+      if (td < 5) {
+        for (let y = T + 1; y <= T + 18; y++) set(y, td > 4 ? ((y - T) % 6 === 3 && ((Math.round(td * 7 + y) & 3) === 0) ? 0 : B.stone_bricks) : (y - T) % 6 === 0 ? B.oak_planks : 0);
+        if (Math.round(du - tu) === 0 && Math.round(dv - tv) === 2) for (let y = T + 1; y <= T + 18; y++) set(y, B.ladder);
+        for (let kk = 0; kk < 6; kk++) if (td < 5.2 - kk * 0.85) set(T + 19 + kk, B.slate);
+        return true;
+      }
+    }
+    const gate = Math.abs(dv - 12) <= 3 && du > 0;
+    if (r >= 38 && r <= 41) {
+      for (let y = T + 1; y <= T + 11; y++) set(y, gate && y <= T + 7 ? 0 : B.stone_bricks);
+      if (r > 40 && ((Math.round(ang * 40) & 1) === 0)) set(T + 12, B.stone_bricks);
+      return true;
+    }
+    // the keep: a tall square tower with floors, windows and a ladder to its battlements
+    if (Math.abs(du + 6) <= 9 && Math.abs(dv + 4) <= 9) {
+      const e = Math.abs(du + 6) === 9 || Math.abs(dv + 4) === 9, top = T + 30;
+      for (let y = T + 1; y <= top; y++) {
+        let id = e ? B.stone_bricks : (y - T) % 6 === 0 ? B.oak_planks : 0;
+        if (e && (y - T) % 6 === 3 && (Math.abs(du + 6) <= 1 || Math.abs(dv + 4) <= 1)) id = B.glass;
+        if (e && y <= T + 3 && du + 6 === 9 && Math.abs(dv + 4) <= 1) id = 0;
+        if (!e && du + 6 === -7 && dv + 4 === -7) id = B.ladder | (1 << 8);
+        set(y, id);
+      }
+      set(top + 1, e && ((u + v) & 1) ? B.stone_bricks : 0);
+      return true;
+    }
+    // a hall along the north wall
+    if (dv > 18 && dv < 32 && Math.abs(du) < 22 && r < 37) {
+      const e = dv === 19 || dv === 31 || Math.abs(du) === 21;
+      for (let y = T + 1; y <= T + 7; y++) set(y, e ? (y === T + 4 && (u & 3) === 0 ? B.glass : y <= T + 2 && dv === 19 && Math.abs(du) <= 1 ? 0 : B.stone_bricks) : 0);
+      const rr = 6 - Math.abs(dv - 25);
+      set(T + 8 + Math.max(0, rr), B.slate);
+      return true;
+    }
+    return true;
+  },
+  icParkColumn(u, v, x, z, set) {
+    const H = IC_H;
+    if (this.icFlakColumn(u, v, x, z, set)) return;
+    set(H, B.grass);
+    const path = Math.abs(v - IC_FLAK.v - Math.sin(u / 23) * 9) < 2 || Math.abs(u - IC_FLAK.u - Math.sin(v / 29) * 11) < 2;
+    if (path) { set(H, B.gravel); return; }
+    const cr = this.sD.n2(x / 8, z / 8);
+    if (cr > 0.55) { set(H, B.scorched); if (cr > 0.7) set(H, 0); }
+    else if (rand01(u, v, 96, this.seed) < 0.08) set(H + 1, B.tall_grass);
+  },
+  icMarketColumn(u, v, x, z, set) {
+    const M = IC_MARKET, H = IC_H;
+    set(H, (((u >> 1) + (v >> 1)) & 1) ? B.stone_bricks : B.cobble);
+    for (let y = H + 1; y < H + 6; y++) set(y, 0);
+    const cu = (M.u0 + M.u1) / 2, cv = (M.v0 + M.v1) / 2, d = Math.hypot(u - cu, v - cv);
+    if (d < 4.5) { set(H + 1, d > 3.5 ? B.stone_bricks : B.water); if (d < 1.2) for (let y = H + 1; y <= H + 7; y++) set(y, y === H + 7 ? B.gold_leaf : B.stone_bricks); }
+    const n = this.sD.n2(x / 6, z / 6);
+    if (n > 0.6 && d > 6) set(H + 1, B.rubble);
+  },
+  icCityColumn(a, u, v, x, z, set, get, c) {
+    const H = IC_H;
+    const zone = this.icZone(u, v);
+    if (zone === 'river') { this.icRiverColumn(u, v, x, z, set); return; }
+    if (zone === 'castle') { if (!this.icCastleColumn(u, v, x, z, set, c)) { const g = Math.floor(c.h); if (rand01(u, v, 97, this.seed) < 0.1) set(g + 1, B.tall_grass); } return; }
+    if (zone === 'cathedral' && this.icCathedralColumn(u, v, x, z, set)) return;
+    if (zone === 'palace') { this.icPalaceColumn(u, v, x, z, set); return; }
+    if (zone === 'station') { this.icStationColumn(u, v, x, z, set); return; }
+    if (zone === 'yard') { this.icYardColumn(u, v, x, z, set); return; }
+    if (zone === 'park') { this.icParkColumn(u, v, x, z, set); return; }
+    if (zone === 'market') { this.icMarketColumn(u, v, x, z, set); return; }
+    const old = this.icOldTown(u, v);
+    const lu = this.icLine(u, old), lv = this.icLine(v, old);
+    if (lu.on || lv.on || zone === 'cathedral') {
+      if (lu.on) this.icStreetColumn(u, v, x, z, set, lu.d, lu.h, v); else this.icStreetColumn(u, v, x, z, set, lv.d, lv.h, u);
+      return;
+    }
+    const L = this.icBlockPlan(u, v);
+    for (const b of L.b) if (this.icBuildingColumn(b, u, v, x, z, set, H)) return;
+    // courtyards: packed earth, rubble, a few trees
+    set(H, L.kind === 'green' ? B.grass : rand01(x, 98, z, this.seed) < 0.3 ? B.dirt : B.gravel);
+    for (let y = H + 1; y < H + 6; y++) set(y, 0);
+    if (L.kind !== 'green' && this.sD.n2(x / 5, z / 5) > 0.55) set(H + 1, B.rubble);
+  },
+  top_icCity(u, v) {
+    const zone = this.icZone(u, v), H = IC_H;
+    if (zone === 'cathedral') {
+      const C = IC_CATH, du = u - C.u0, adv = Math.abs(v - C.v);
+      if (du >= 0 && du <= 12 && adv >= 8 && adv <= 20) return { h: H + (v < C.v ? 76 : 60), layer: LAYER.stone_bricks };
+      if (du > 0 && du < 80 && adv <= 16) return { h: H + 30, layer: LAYER.slate };
+      return null;
+    }
+    if (zone === 'castle') { const r = Math.hypot(u - IC_CASTLE.u, v - IC_CASTLE.v); if (r < 41) return { h: IC_CASTLE.top + (r < 14 ? 31 : 12), layer: LAYER.stone_bricks }; return null; }
+    if (zone === 'park') { const F = IC_FLAK; if (Math.max(Math.abs(u - F.u), Math.abs(v - F.v)) <= F.half + 4) return { h: F.top + 2, layer: LAYER.concrete }; return null; }
+    if (zone === 'station') { const S = IC_STATION; if (u >= S.u0 && u <= S.u1 && v >= S.v0 && v <= S.v1) return { h: H + 24, layer: LAYER.glass }; return null; }
+    if (zone === 'palace') { const P = IC_PALACE; if (u >= P.u0 && u <= P.u1 && v >= P.v0 && v <= P.v1) return { h: H + 17, layer: LAYER.slate }; return null; }
+    if (zone) return null;
+    const old = this.icOldTown(u, v);
+    if (this.icLine(u, old).on || this.icLine(v, old).on) return null;
+    const L = this.icBlockPlan(u, v);
+    for (const b of L.b) if (u >= b.u0 && u <= b.u1 && v >= b.v0 && v <= b.v1) return { h: H + b.floors * 4 + (b.dmg > 0.6 ? 0 : 4), layer: b.dmg > 0.6 ? LAYER.stone_bricks : b.roof === 'gable' ? LAYER.roof_tile : LAYER.slate, facade: 1 };
     return null;
   },
 });
@@ -7170,6 +7831,24 @@ function paintLayerBX(name, m, s) {
       });
       txCracks(m, s + 11, 3, 0.012, 0.12, 0.3, 0.2);
       return [2.8, 1.5];
+    }
+    case 'verdigris': {
+      // copper skin weathered to a pale blue green: riveted sheets, streaks where the rain runs, darker crevices
+      m.each((u, v, i) => {
+        const big = pfbm(u, v, 3, 3, 5, s), fine = pnoise(u * 160, v * 160, 160, 160, s + 1);
+        const pu = Math.floor(u * 3), pv = Math.floor(v * 4), id = ihash(pu, pv, s);
+        const fu = u * 3 - pu, fv = v * 4 - pv, seam = sstep(0.03, 0.0, Math.min(fu, 1 - fu, fv, 1 - fv) / 3);
+        m.col(i, [96, 160, 140], 0.9 + big * 0.2 + fine * 0.05 + idr(id, 1) * 0.08);
+        const streak = sstep(0.2, 0.8, pnoise(u * 18, v * 2, 18, 2, s + 2) + pfbm(u, v, 5, 2, 3, s + 3) * 0.5);
+        m.mix(i, [60, 110, 96], streak * 0.35);
+        const bronze = sstep(0.45, 0.7, pfbm(u, v, 6, 6, 4, s + 4)) * 0.4;
+        m.mix(i, [112, 86, 56], bronze * (1 - streak * 0.5));
+        m.mix(i, [44, 70, 62], seam * 0.6);
+        m.h[i] = 0.55 + big * 0.06 + fine * 0.01 - seam * 0.12; m.me[i] = 0.25 * bronze; m.ro[i] = 0.7 - bronze * 0.25;
+      });
+      const pts = []; for (let k = 0; k < 4; k++) for (let q = 0; q < 6; q++) pts.push([(q + 0.5) / 6, k / 4 + 0.02]);
+      bxRivets(m, pts, 0.008, [80, 140, 120]);
+      return [2.4, 1.2];
     }
     case 'scorched': {
       // blast-churned soil: charred clods, grey ash, splinters of charcoal and stones thrown up from below
@@ -12288,8 +12967,8 @@ const Icons = {
 */
 const AREA_BLURBS = {
   heartlands: { era: 'Frontier', blurb: 'Forests, meadows, rivers and caves. Your homestead and the road to everywhere else.' },
-  harbor: { era: 'Modern', blurb: 'A coastal city of glass towers, an elevated highway, a canal and a container port.' },
-  ironcoast: { era: '1944', blurb: 'A long landing beach under bunkered bluffs, hedgerow farmland and a ruined old town.' },
+  harbor: { era: 'Modern', blurb: 'A towering island city: avenues of setback skyscrapers, a great park, suspension bridges, a copper colossus in the bay.' },
+  ironcoast: { era: '1944', blurb: 'The bombed city of Kaltmark: castle hill, cathedral, river bridges, a flak tower, and the landing beach at its edge.' },
   atoll: { era: '1943', blurb: 'Lagoons and reefs, palm motus, a jungle ridge and a fortified island airstrip.' },
   dynasty: { era: 'Ancient', blurb: 'A great river in the desert: a pyramid rising on its ramps, painted temples, a granite quarry.' },
   frostspire: { era: 'Cold War', blurb: 'A snowbound pass, a great concrete dam, a cable car and a fortress on the peak.' },
@@ -12350,7 +13029,33 @@ const Areas = {
   list() { const g = Game.world && Game.world.gen; return g && g.areaDefs ? g.areaDefs() : []; },
   def(id) { return this.list().find((a) => a.id === id) || null; },
   blurb(id) { return AREA_BLURBS[id] || { era: '', blurb: '' }; },
-  spawnFor(gen, id) { return gen && gen.areaSpawnSearch ? gen.areaSpawnSearch(id) : null; },
+  spawnFor(gen, id) {
+    // battles in the big cities start at one of their authored battle sites
+    const m = Game.session && Game.session.match;
+    if ((m === 'conquest' || m === 'tdm') && gen && gen.areaBattleSites) {
+      const S = gen.areaBattleSites(id);
+      if (S.length) { const k = Game.session.site !== undefined ? Game.session.site % S.length : (gen.seed >>> 3) % S.length; return [Math.round(S[k].c[0]), Math.round(S[k].c[1])]; }
+    }
+    return gen && gen.areaSpawnSearch ? gen.areaSpawnSearch(id) : null;
+  },
+  battleSites(id) { const g = Game.world && Game.world.gen; return g && g.areaBattleSites ? g.areaBattleSites(id || this._cur) : []; },
+  // the authored battle layout nearest to pos (within 90 m of a site's centre), or null for the generic one:
+  // { name, centre: V3, yaw, bases: [V3, V3] (y from the ground search unless set), points: [{ name, x, z, pos|null }] }
+  battleLayout(pos, match) {
+    const g = Game.world && Game.world.gen;
+    if (!g || !g.areaBattleSites || this.isMoon) return null;
+    const id = this.at(pos.x, pos.z).id;
+    let best = null, bd = 90;
+    for (const s of g.areaBattleSites(id)) { const d = Math.hypot(s.c[0] - pos.x, s.c[1] - pos.z); if (d < bd) { bd = d; best = s; } }
+    if (!best) return null;
+    const b1 = best.bases[0], b2 = best.bases[1];
+    const fx = b2[0] - b1[0], fz = b2[2] - b1[2];
+    return {
+      name: best.name, centre: V3(best.c[0], pos.y, best.c[1]), yaw: Math.atan2(-fx, -fz),
+      bases: [b1, b2].map((b) => ({ x: b[0] + 0.5, z: b[2] + 0.5, y: b[1] })),
+      points: best.pts.map((q) => ({ name: q.name, x: q.x + 0.5, z: q.z + 0.5, pos: q.y !== null ? V3(q.x + 0.5, q.y, q.z + 0.5) : null })),
+    };
+  },
   onEnter(fn) { this._enter.push(fn); },
 
   // ---------------------------------------------------------------- travel
@@ -24086,21 +24791,22 @@ const Battle = {
     const D = o.distance || 62;
     // lay the front along dry, walkable land: of eight headings, the one with the least water and fewest steep
     // steps between the bases (an ancient battle across the great river never met)
-    const yaw = o.yaw !== undefined ? o.yaw : this._bestAxis(p, D), fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
-    const o0 = p.pos.clone();
+    const lay = !o.noLayout && o.yaw === undefined && window.Areas && Areas.battleLayout ? Areas.battleLayout(p.pos, match) : null; // BX: authored city battle sites
+    const yaw = lay ? lay.yaw : o.yaw !== undefined ? o.yaw : this._bestAxis(p, D), fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    const o0 = lay ? lay.centre : p.pos.clone();
     this.active = true; this.match = match; this.state = 'deploy'; this.time = 0; this.era = era;
     this.cfg = { per, era, D };
     this.teams = { 1: { tickets: 0, kills: 0, deaths: 0, score: 0 }, 2: { tickets: 0, kills: 0, deaths: 0, score: 0 } };
-    this.bases = { 1: this.ground(o0.x - fx * D, o0.z - fz * D), 2: this.ground(o0.x + fx * D, o0.z + fz * D) };
+    this.bases = lay ? { 1: lay.bases[0].y !== null ? V3(lay.bases[0].x, lay.bases[0].y, lay.bases[0].z) : this.ground(lay.bases[0].x, lay.bases[0].z), 2: lay.bases[1].y !== null ? V3(lay.bases[1].x, lay.bases[1].y, lay.bases[1].z) : this.ground(lay.bases[1].x, lay.bases[1].z) } : { 1: this.ground(o0.x - fx * D, o0.z - fz * D), 2: this.ground(o0.x + fx * D, o0.z + fz * D) }; // BX
     this.baseFlags = [this._flag(this.bases[1], 1, true), this._flag(this.bases[2], 2, true)];
     this.points = [];
     if (match === 'conquest') {
-      const n = o.points || (Q.name === 'low' ? 3 : 5);
+      const n = lay ? lay.points.length : o.points || (Q.name === 'low' ? 3 : 5); // BX
       const names = ['A', 'B', 'C', 'D', 'E'];
       for (let i = 0; i < n; i++) {
         const t = n === 1 ? 0 : (i / (n - 1) - 0.5) * 1.15;
         const lat = (i % 2 ? 1 : -1) * (n > 3 ? 18 : 12) * (i === (n - 1) / 2 ? 0 : 1);
-        const pos = this.ground(o0.x + fx * D * t + rx * lat, o0.z + fz * D * t + rz * lat);
+        const lp = lay && lay.points[i], pos = lp ? (lp.pos || this.ground(lp.x, lp.z)) : this.ground(o0.x + fx * D * t + rx * lat, o0.z + fz * D * t + rz * lat); // BX
         const pt = { name: names[i], pos, owner: 0, progress: 0, radius: 7.5, n1: 0, n2: 0, contested: false };
         // the points nearest each base start owned
         if (n >= 3 && i === 0) { pt.owner = 1; pt.progress = 1; } else if (n >= 3 && i === n - 1) { pt.owner = 2; pt.progress = -1; }
