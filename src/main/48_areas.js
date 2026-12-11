@@ -151,7 +151,8 @@ const Areas = {
     } else if (night < 0.2) this._harborNight = false;
     // ASHLAR's biome titles stay quiet inside the areas, which carry their own names
     // (also near an area border, while the area banner shows, and in battles, so the two titles never overlap)
-    if ((id !== 'heartlands' || this.isMoon || info.w > 0.05 || this._bannerT > 0 || (window.Battle && Battle.active)) && window.UI) { UI.lastBiome = Game.biome; UI.biomePending = 0; if (UI.biomeT > 0 && (this.isMoon || this._bannerT > 0)) UI.biomeT = 0; }
+    // (UI is a module constant: it is never on window, so it must not be tested as window.UI)
+    if ((id !== 'heartlands' || this.isMoon || info.w > 0.05 || this._bannerT > 0 || (window.Battle && Battle.active))) { UI.lastBiome = Game.biome; UI.biomePending = 0; if (UI.biomeT > 0 && (this.isMoon || this._bannerT > 0)) UI.biomeT = 0; }
     this._banner(dt);
   },
   _entered(id, info) {
@@ -240,7 +241,7 @@ const Areas = {
     const t = this._bannerT, a = t <= 0 ? 0 : Math.min(1, (5.2 - t) / 0.9, t / 1.4);
     const hide = Game.state !== 'playing' && Game.state !== 'screen';
     // in a battle the score and build panels own the top of the screen: the banner sits lower
-    const top = window.Battle && Battle.active ? '30%' : '12%';
+    const top = window.Battle && Battle.active ? 'max(30%, 215px)' : '12%';
     if (top !== this._bannerTop) { this._bannerTop = top; this.bannerEl.style.top = top; }
     const op = hide ? '0' : a.toFixed(3);
     if (op === this._bannerOp) return; // nothing to restyle while the banner is hidden or still

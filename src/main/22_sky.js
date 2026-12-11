@@ -430,7 +430,10 @@ const Sky = {
         // sunlit regolith all around bounces light in low from the horizon: shadows stay dark but readable
         // (even at a low sun the sunward faces of the dust and rocks glow, so the bounce never falls below a floor)
         const hb = y > 0 ? Math.pow(1 - y, 2.5) * 1.6 * Math.max(up, 0.45) / Math.max(up, 1e-3) : 0;
-        const L = y > 0 ? [0.0004 + earthC[0] * eL + ground[0] * hb, 0.0005 + earthC[1] * eL + ground[1] * hb, 0.0008 + earthC[2] * eL + ground[2] * hb] : ground;
+        // plus a faint even fill while the sun is up (light thrown back by every sunlit slope and rock around), so a
+        // shadow on the ground is dark but never a hole: about a quarter of a low sun's brightness, a tenth at noon
+        const fill = 0.02 * E * sunFade;
+        const L = y > 0 ? [0.0004 + fill + earthC[0] * eL + ground[0] * hb, 0.0005 + fill + earthC[1] * eL + ground[1] * hb, 0.0008 + fill * 1.02 + earthC[2] * eL + ground[2] * hb] : ground;
         const Y = [0.282095, 0.488603 * d[1], 0.488603 * d[2], 0.488603 * d[0], 1.092548 * d[0] * d[1], 1.092548 * d[1] * d[2], 0.315392 * (3 * d[2] * d[2] - 1), 1.092548 * d[0] * d[2], 0.546274 * (d[0] * d[0] - d[1] * d[1])];
         for (let k = 0; k < 9; k++) for (let c = 0; c < 3; c++) coef[k][c] += L[c] * Y[k] * dW;
       }

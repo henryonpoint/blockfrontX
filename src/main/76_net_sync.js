@@ -666,14 +666,14 @@ const NetSync = {
     const d = ev.dir.clone().normalize();
     Effects.parts.push({ type: 1, p: ev.origin.clone().addScaledVector(d, 0.8), v: d.clone().multiplyScalar(220), s: 0.05, grow: 0, c: [60, 48, 20], a: 1, life: 0.3, age: 0, rot: 0, g: 0 });
     for (let i = 0; i < 3; i++) Effects.parts.push({ type: 1, p: ev.origin.clone().addScaledVector(d, 0.7), v: d.clone().multiplyScalar(2 + Math.random() * 3).add(V3((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2)), s: 0.1, grow: 0.5, c: [40, 26, 8], a: 1, life: 0.06, age: 0, rot: 0, g: 0 });
-    if (window.VAudio) VAudio.gun(ev.origin, 'bullet', 0.7);
+    if (typeof VAudio !== 'undefined') VAudio.gun(ev.origin, 'bullet', 0.7);
   },
   fxExplodeLocal(pos, power, nid) {
     const ev = { pos, power, nid };
     BX.emit('netexplode', ev);
     if (typeof BX.netExplode === 'function') { BX.netExplode(ev); return; }
     for (let i = 0; i < 14 + power * 5; i++) { const d = V3(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5).normalize(); Effects.parts.push({ type: 1, p: pos.clone().addScaledVector(d, Math.random() * power * 0.4), v: d.multiplyScalar(3 + Math.random() * 6 * Math.sqrt(power)), s: 0.5 + Math.random() * power * 0.4, grow: 1.2, c: [40, 16, 4], a: 1, life: 0.25 + Math.random() * 0.35, age: 0, rot: 0, g: -2 }); }
-    if (window.VAudio) VAudio.boom(pos, power);
+    if (typeof VAudio !== 'undefined') VAudio.boom(pos, power);
   },
   // ---------------------------------------------------------------- soldiers and the battle (host runs them, clients mirror)
   sendSoldiers() {

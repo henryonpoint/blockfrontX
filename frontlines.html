@@ -8542,7 +8542,10 @@ const Sky = {
         // sunlit regolith all around bounces light in low from the horizon: shadows stay dark but readable
         // (even at a low sun the sunward faces of the dust and rocks glow, so the bounce never falls below a floor)
         const hb = y > 0 ? Math.pow(1 - y, 2.5) * 1.6 * Math.max(up, 0.45) / Math.max(up, 1e-3) : 0;
-        const L = y > 0 ? [0.0004 + earthC[0] * eL + ground[0] * hb, 0.0005 + earthC[1] * eL + ground[1] * hb, 0.0008 + earthC[2] * eL + ground[2] * hb] : ground;
+        // plus a faint even fill while the sun is up (light thrown back by every sunlit slope and rock around), so a
+        // shadow on the ground is dark but never a hole: about a quarter of a low sun's brightness, a tenth at noon
+        const fill = 0.02 * E * sunFade;
+        const L = y > 0 ? [0.0004 + fill + earthC[0] * eL + ground[0] * hb, 0.0005 + fill + earthC[1] * eL + ground[1] * hb, 0.0008 + fill * 1.02 + earthC[2] * eL + ground[2] * hb] : ground;
         const Y = [0.282095, 0.488603 * d[1], 0.488603 * d[2], 0.488603 * d[0], 1.092548 * d[0] * d[1], 1.092548 * d[1] * d[2], 0.315392 * (3 * d[2] * d[2] - 1), 1.092548 * d[0] * d[2], 0.546274 * (d[0] * d[0] - d[1] * d[1])];
         for (let k = 0; k < 9; k++) for (let c = 0; c < 3; c++) coef[k][c] += L[c] * Y[k] * dW;
       }
@@ -12241,7 +12244,8 @@ const Areas = {
     } else if (night < 0.2) this._harborNight = false;
     // ASHLAR's biome titles stay quiet inside the areas, which carry their own names
     // (also near an area border, while the area banner shows, and in battles, so the two titles never overlap)
-    if ((id !== 'heartlands' || this.isMoon || info.w > 0.05 || this._bannerT > 0 || (window.Battle && Battle.active)) && window.UI) { UI.lastBiome = Game.biome; UI.biomePending = 0; if (UI.biomeT > 0 && (this.isMoon || this._bannerT > 0)) UI.biomeT = 0; }
+    // (UI is a module constant: it is never on window, so it must not be tested as window.UI)
+    if ((id !== 'heartlands' || this.isMoon || info.w > 0.05 || this._bannerT > 0 || (window.Battle && Battle.active))) { UI.lastBiome = Game.biome; UI.biomePending = 0; if (UI.biomeT > 0 && (this.isMoon || this._bannerT > 0)) UI.biomeT = 0; }
     this._banner(dt);
   },
   _entered(id, info) {
@@ -12330,7 +12334,7 @@ const Areas = {
     const t = this._bannerT, a = t <= 0 ? 0 : Math.min(1, (5.2 - t) / 0.9, t / 1.4);
     const hide = Game.state !== 'playing' && Game.state !== 'screen';
     // in a battle the score and build panels own the top of the screen: the banner sits lower
-    const top = window.Battle && Battle.active ? '30%' : '12%';
+    const top = window.Battle && Battle.active ? 'max(30%, 215px)' : '12%';
     if (top !== this._bannerTop) { this._bannerTop = top; this.bannerEl.style.top = top; }
     const op = hide ? '0' : a.toFixed(3);
     if (op === this._bannerOp) return; // nothing to restyle while the banner is hidden or still
@@ -17780,7 +17784,7 @@ Object.assign(VEH, {
       lv: [r2(v.vel.x), r2(v.vel.y), r2(v.vel.z)], av: [r2(v.angVel.x), r2(v.angVel.y), r2(v.angVel.z)],
       h: Math.round(v.health), d: v.dead ? 1 : 0,
       c: [r2(c.throttle || c.fw || 0), r2(c.steer || c.st || 0), r2(c.pitch || 0), r2(c.roll || 0), r2(c.yaw || 0), c.up ? 1 : 0, c.down ? 1 : 0, c.boost ? 1 : 0, r2(v.throttleState), r2(v.rpm)],
-      s: v.seats.map((s) => (s.occupant ? (s.occupant === 'player' ? (window.NET && NET.myId) || 'p' : typeof s.occupant === 'object' ? s.occupant.netId || s.occupant.id || 'ai' : s.occupant) : 0)),
+      s: v.seats.map((s) => (s.occupant ? (s.occupant === 'player' ? (typeof NET !== 'undefined' && NET.myId) || 'p' : typeof s.occupant === 'object' ? s.occupant.netId || s.occupant.id || 'ai' : s.occupant) : 0)),
       a: v.seats.map((s) => (s.turret ? [r3(s.aimYaw), r3(s.aimPitch)] : 0)),
       x: {},
     };
@@ -17886,7 +17890,7 @@ BX.register({
     if (this._depotDone) return;
     this._depotT += BX.STEP;
     const p = g.player;
-    if (!this._fresh || (window.NET && NET.active && !NET.isHost) || (g.session && g.session.noDepot) || VEH.noDepot) { this._depotDone = true; return; }
+    if (!this._fresh || (typeof NET !== 'undefined' && NET.active && !NET.isHost) || (g.session && g.session.noDepot) || VEH.noDepot) { this._depotDone = true; return; }
     // wait for the ground around the spawn to stream in
     const r = 40; let ok = true;
     for (const [dx, dz] of [[r, 0], [-r, 0], [0, r], [0, -r], [0, 0]]) if (!g.world.isLoaded(Math.floor(p.pos.x + dx), Math.floor(p.pos.z + dz))) ok = false;
@@ -23351,7 +23355,8 @@ const Battle = {
     if (m === 'conquest' || m === 'tdm') this.start(m);
   },
   // the nearest open standing spot: sky above and room around it, so nobody spawns inside a building or against a wall
-  ground(x, z) {
+  // room: how far around must be clear (2 for a soldier, 4 or more for a vehicle, which also wants level ground)
+  ground(x, z, room = 2) {
     const w = Game.world, bx = Math.floor(x), bz = Math.floor(z);
     const solid = (X, Y, Z) => { const id = w.getId(X, Y, Z); return T_SOLID[id] || id === B.water; };
     const open = (s) => {
@@ -23359,10 +23364,16 @@ const Battle = {
       if (!w.isLoaded(X, Z)) return false;
       for (let k = 2; k < 18; k++) if (solid(X, Y + k, Z)) return false;
       let free = 0;
-      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if ((dx || dz) && !solid(X + dx * 2, Y, Z + dz * 2) && !solid(X + dx * 2, Y + 1, Z + dz * 2)) free++;
-      return free >= 7;
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dz) continue;
+        const ax = X + dx * room, az = Z + dz * room;
+        if (solid(ax, Y, az) || solid(ax, Y + 1, az)) continue;
+        if (room > 2 && (!solid(ax, Y - 1, az) || solid(ax, Y + 2, az))) continue; // vehicles: level ground, headroom
+        free++;
+      }
+      return free >= (room > 2 ? 8 : 7);
     };
-    for (let r = 0; r <= 18; r += 2) for (let dx = -r; dx <= r; dx += 2) for (let dz = -r; dz <= r; dz += 2) {
+    for (let r = 0, rmax = room > 2 ? 26 : 18; r <= rmax; r += 2) for (let dx = -r; dx <= r; dx += 2) for (let dz = -r; dz <= r; dz += 2) {
       if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
       if (!w.isLoaded(bx + dx, bz + dz)) continue;
       const X = bx + dx, Z = bz + dz;
@@ -23423,7 +23434,7 @@ const Battle = {
     // vehicles parked at each base
     if (window.VEH && !o.noVehicles) {
       const kinds = VEH.eraVehicles ? VEH.eraVehicles(VEH.currentArea(), { battle: true }) : ({ ww2: ['jeep', 'tank'], modern: ['jeep', 'tank', 'attackheli'], moon: ['rover'], ancient: [] }[era] || []); // BX: the area's own vehicles
-      for (const team of [1, 2]) kinds.forEach((k, i) => { if (VEH.types[k]) { const b = this.bases[team]; const side = (i - (kinds.length - 1) / 2) * 7; const pos = this.ground(b.x + rx * side + (team === 1 ? -fx : fx) * 8, b.z + rz * side + (team === 1 ? -fz : fz) * 8); this.vehicles.push({ type: k, pos, yaw: team === 1 ? yaw : yaw + Math.PI, team, v: null, deadT: 0 }); } });
+      for (const team of [1, 2]) kinds.forEach((k, i) => { if (VEH.types[k]) { const b = this.bases[team]; const side = (i - (kinds.length - 1) / 2) * 7; const pos = this.ground(b.x + rx * side + (team === 1 ? -fx : fx) * 8, b.z + rz * side + (team === 1 ? -fz : fz) * 8, 4); this.vehicles.push({ type: k, pos, yaw: team === 1 ? yaw : yaw + Math.PI, team, v: null, deadT: 0 }); } });
       for (const vs of this.vehicles) this._spawnVehicle(vs);
     }
     // the player joins the Larkspur Accord
@@ -24134,7 +24145,7 @@ const Cheats = {
   net() { return !!(window.NetSync && NetSync.active); },
   allowed() { return !this.net() || !!NetSync.cheatsAllowed; },
   need() { if (this.allowed()) return true; this.say('Cheats are off in this online game. The host can turn them on.', true); return false; },
-  say(t, bad) { if (this.els.out) { this.els.out.textContent = t; this.els.out.style.color = bad ? '#ffb4a8' : '#9fe0b0'; } if (!this.opened && window.UI && UI.toast) UI.toast(t); },
+  say(t, bad) { if (this.els.out) { this.els.out.textContent = t; this.els.out.style.color = bad ? '#ffb4a8' : '#9fe0b0'; } if (!this.opened && typeof UI !== 'undefined' && UI.toast) UI.toast(t); },
   emit(name, arg) { BX.emit('cheat', name, arg); },
 
   // ---------------------------------------------------------------- toggles
@@ -25003,6 +25014,7 @@ const BuildBattle = {
   skip() { if (this.phase === 'build') this.timeLeft = 0; },
   _battle() {
     this.phase = 'battle';
+    UI.hint.textContent = 'Battle: take and hold the flags\nMouse: fire and aim · R reload · 1 to 9 weapons\nTab scores · B quartermaster · E vehicles'; UI.hint.style.opacity = 1; Game.hintT = 14;
     const p = Game.player;
     if (p) { p.mode = 'survival'; Game.mode = 'survival'; p.flying = false; for (let i = 0; i < 9; i++) p.inventory.slots[i] = null; p.inventory.version++; }
     // the frozen capture state is final; the fight starts now
@@ -27804,14 +27816,14 @@ const NetSync = {
     const d = ev.dir.clone().normalize();
     Effects.parts.push({ type: 1, p: ev.origin.clone().addScaledVector(d, 0.8), v: d.clone().multiplyScalar(220), s: 0.05, grow: 0, c: [60, 48, 20], a: 1, life: 0.3, age: 0, rot: 0, g: 0 });
     for (let i = 0; i < 3; i++) Effects.parts.push({ type: 1, p: ev.origin.clone().addScaledVector(d, 0.7), v: d.clone().multiplyScalar(2 + Math.random() * 3).add(V3((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2)), s: 0.1, grow: 0.5, c: [40, 26, 8], a: 1, life: 0.06, age: 0, rot: 0, g: 0 });
-    if (window.VAudio) VAudio.gun(ev.origin, 'bullet', 0.7);
+    if (typeof VAudio !== 'undefined') VAudio.gun(ev.origin, 'bullet', 0.7);
   },
   fxExplodeLocal(pos, power, nid) {
     const ev = { pos, power, nid };
     BX.emit('netexplode', ev);
     if (typeof BX.netExplode === 'function') { BX.netExplode(ev); return; }
     for (let i = 0; i < 14 + power * 5; i++) { const d = V3(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5).normalize(); Effects.parts.push({ type: 1, p: pos.clone().addScaledVector(d, Math.random() * power * 0.4), v: d.multiplyScalar(3 + Math.random() * 6 * Math.sqrt(power)), s: 0.5 + Math.random() * power * 0.4, grow: 1.2, c: [40, 16, 4], a: 1, life: 0.25 + Math.random() * 0.35, age: 0, rot: 0, g: -2 }); }
-    if (window.VAudio) VAudio.boom(pos, power);
+    if (typeof VAudio !== 'undefined') VAudio.boom(pos, power);
   },
   // ---------------------------------------------------------------- soldiers and the battle (host runs them, clients mirror)
   sendSoldiers() {

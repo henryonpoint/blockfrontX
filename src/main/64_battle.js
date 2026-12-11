@@ -48,7 +48,8 @@ const Battle = {
     if (m === 'conquest' || m === 'tdm') this.start(m);
   },
   // the nearest open standing spot: sky above and room around it, so nobody spawns inside a building or against a wall
-  ground(x, z) {
+  // room: how far around must be clear (2 for a soldier, 4 or more for a vehicle, which also wants level ground)
+  ground(x, z, room = 2) {
     const w = Game.world, bx = Math.floor(x), bz = Math.floor(z);
     const solid = (X, Y, Z) => { const id = w.getId(X, Y, Z); return T_SOLID[id] || id === B.water; };
     const open = (s) => {
@@ -56,10 +57,16 @@ const Battle = {
       if (!w.isLoaded(X, Z)) return false;
       for (let k = 2; k < 18; k++) if (solid(X, Y + k, Z)) return false;
       let free = 0;
-      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if ((dx || dz) && !solid(X + dx * 2, Y, Z + dz * 2) && !solid(X + dx * 2, Y + 1, Z + dz * 2)) free++;
-      return free >= 7;
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dz) continue;
+        const ax = X + dx * room, az = Z + dz * room;
+        if (solid(ax, Y, az) || solid(ax, Y + 1, az)) continue;
+        if (room > 2 && (!solid(ax, Y - 1, az) || solid(ax, Y + 2, az))) continue; // vehicles: level ground, headroom
+        free++;
+      }
+      return free >= (room > 2 ? 8 : 7);
     };
-    for (let r = 0; r <= 18; r += 2) for (let dx = -r; dx <= r; dx += 2) for (let dz = -r; dz <= r; dz += 2) {
+    for (let r = 0, rmax = room > 2 ? 26 : 18; r <= rmax; r += 2) for (let dx = -r; dx <= r; dx += 2) for (let dz = -r; dz <= r; dz += 2) {
       if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
       if (!w.isLoaded(bx + dx, bz + dz)) continue;
       const X = bx + dx, Z = bz + dz;
@@ -120,7 +127,7 @@ const Battle = {
     // vehicles parked at each base
     if (window.VEH && !o.noVehicles) {
       const kinds = VEH.eraVehicles ? VEH.eraVehicles(VEH.currentArea(), { battle: true }) : ({ ww2: ['jeep', 'tank'], modern: ['jeep', 'tank', 'attackheli'], moon: ['rover'], ancient: [] }[era] || []); // BX: the area's own vehicles
-      for (const team of [1, 2]) kinds.forEach((k, i) => { if (VEH.types[k]) { const b = this.bases[team]; const side = (i - (kinds.length - 1) / 2) * 7; const pos = this.ground(b.x + rx * side + (team === 1 ? -fx : fx) * 8, b.z + rz * side + (team === 1 ? -fz : fz) * 8); this.vehicles.push({ type: k, pos, yaw: team === 1 ? yaw : yaw + Math.PI, team, v: null, deadT: 0 }); } });
+      for (const team of [1, 2]) kinds.forEach((k, i) => { if (VEH.types[k]) { const b = this.bases[team]; const side = (i - (kinds.length - 1) / 2) * 7; const pos = this.ground(b.x + rx * side + (team === 1 ? -fx : fx) * 8, b.z + rz * side + (team === 1 ? -fz : fz) * 8, 4); this.vehicles.push({ type: k, pos, yaw: team === 1 ? yaw : yaw + Math.PI, team, v: null, deadT: 0 }); } });
       for (const vs of this.vehicles) this._spawnVehicle(vs);
     }
     // the player joins the Larkspur Accord
