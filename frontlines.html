@@ -23022,6 +23022,8 @@ const Weapons = {
     return inv.add(key, 1) === 0;
   },
   refill(key) { const d = key ? WEAPONS[key] : this.held(); if (!d) return; const a = this.ammoOf(d.key); a.reserve = d.reserve; if (d.kind === 'throw' || d.kind === 'c4') a.mag = 1; },
+  // player versus player in online creative: off only if the room says so (NET.room.pvp === false) or the pvp cheat turned it off
+  pvpCreative() { const r = window.NET && NET.room; if (r && r.pvp === false) return false; return !(BX.cheats && BX.cheats.flags && BX.cheats.flags.nopvp); },
   shake(a) { this.shakeAmt = Math.min(1.6, Math.max(this.shakeAmt, a)); },
 
   init() {
@@ -23043,6 +23045,13 @@ const Weapons = {
       const W = Weapons;
       if (W.blocking && source && source.pos && Game.player) { const p = Game.player, dx = source.pos.x - p.pos.x, dz = source.pos.z - p.pos.z, l = Math.hypot(dx, dz) || 1; const f = (-Math.sin(p.yaw) * dx - Math.cos(p.yaw) * dz) / l; if (f > 0.3 && kind !== 'blast') { n *= 0.15; Audio.ready && Audio.material('wood', 0.9); } }
       if (window.Shop && Shop.armor > 0 && kind !== 'fall') n *= 0.75;
+      // creative online: other players' shots count when the host allows player versus player (on by default);
+      // creative alone stays safe, including from your own grenades
+      const P = Game.player;
+      if (P && P.mode === 'creative' && source && source.remote && Weapons.pvpCreative()) {
+        P.mode = 'survival';
+        try { return base.call(this, n, source, kind, info); } finally { P.mode = 'creative'; }
+      }
       return base.call(this, n, source, kind, info);
     };
     addEventListener('keydown', (e) => { if (e.code === 'KeyR' && Game.state === 'playing' && !BX.input.claimed) this.reloadLatch = true; });
@@ -23169,6 +23178,7 @@ const Weapons = {
     this.equipT = Math.min(1, this.equipT + dt / 0.38);
     if (!d || !p || p.dead || (window.VEH && VEH.seated) || Game.state !== 'playing') { this.trigLatch = false; this.reloadLatch = false; this.rpress = false; st.draw = 0; if (st.cookT >= 0 && p && p.dead) st.cookT = -1; return; }
     const a = this.ammoOf(key), inf = BX.cheatFlag('ammo');
+    if (p.mode === 'creative' && a.reserve < d.reserve) a.reserve = d.reserve; // creative: endless reserve, magazines still empty and reload
     const trig = p.mouse.left || this.trigLatch, press = this.trigLatch || (p.mouse.left && !this.trigPrev);
     const ready = this.equipT >= 1;
     // reloading
@@ -23314,6 +23324,10 @@ const Weapons = {
     const skinny = GK.handStyle(style, 1).skin;
     const armMat = skinny ? this.skinMat : this.gunMat;
     vm = { key, d, info, group, body: mk(info.body, this.gunMat), mag: mk(info.mag, this.gunMat), bolt: mk(info.bolt, this.gunMat), extra: mk(info.extra, this.gunMat) };
+    if (d.kind === 'gun') {
+      const ads = this._adsLine(vm);
+      if (ads.post) { const pm = new ModelBuilder(), q = ads.post; pm.box([q.x, (q.y0 + q.y1) / 2, q.z], [0.0019, (q.y1 - q.y0) / 2, 0.0025], GK.M.blued); vm.post = mk(pm, this.gunMat); }
+    }
     // right hand on the grip
     const rh = info.rh, rmb = new ModelBuilder(), lmb = new ModelBuilder();
     if (info.bow) {
@@ -23337,6 +23351,34 @@ const Weapons = {
     this.root.add(group);
     this.vms.set(key, vm);
     return vm;
+  },
+  // the line of sight for a view model. Iron sights: the line runs a few millimetres over the rear sight, so the
+  // rear sight sits low in the picture and the front post rises to the screen centre (a post is added where the
+  // model's own front sight is too low). Apertures and reflex sights (parts above the line at the rear sight): the
+  // line goes through them as authored. Then it is raised over anything else that would sit in the middle of the view.
+  _adsLine(vm) {
+    if (vm.ads) return vm.ads;
+    const info = vm.info, eyeZ = info.adsDist + 0.16 + info.sightZ, sx = info.sightX || 0;
+    const parts = [info.body, info.mag, info.bolt, info.extra].filter((p) => p && p.n && p !== (info.shield ? info.extra : null));
+    const each = (f) => { for (const part of parts) { const P = part.pos; for (let i = 0; i < part.n; i++) f(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); } };
+    let y = info.sightY, aperture = false;
+    each((px, py, pz) => { if (Math.abs(px - sx) < 0.004 && pz < info.sightZ + 0.03 && pz > info.sightZ - 0.07 && py > info.sightY + 0.003 && py < info.sightY + 0.06) aperture = true; });
+    const iron = !aperture && !info.scope && !info.bow;
+    if (iron) y += 0.004;
+    const line0 = y;
+    each((px, py, pz) => {
+      if (pz > info.sightZ - 0.02) return;
+      const d = eyeZ - pz;
+      if (d < 0.1 || Math.abs(px - sx) / d > 0.02) return;
+      if (py > y - 0.0015) y = py + 0.0015;
+    });
+    // the front sight: the highest point on the sight line in the front third of the gun
+    let fy = -1, fz = 0; const front = info.muzzle[2] * 0.62;
+    each((px, py, pz) => { if (pz < front && Math.abs(px - sx) < 0.006 && py > fy) { fy = py; fz = pz; } });
+    let post = null;
+    if (iron && fy > y - 0.07 && fy < y - 0.001) post = { x: sx, z: fz, y0: fy - 0.004, y1: y - 0.0005 };
+    vm.ads = { y, z: eyeZ, raised: +(y - line0).toFixed(4), iron, post };
+    return vm.ads;
   },
   // BX hook: called by ASHLAR's Viewmodel.update every frame; true hides ASHLAR's own hand
   viewmodel(player, dt) {
@@ -23362,9 +23404,15 @@ const Weapons = {
     if (melee) { hx = 0.2; hy = -0.24; hz = -0.4; rx = info.rh.axisZ ? 0.05 : 0.55; ry = info.rh.axisZ ? 0.12 : -0.15; rz = info.rh.axisZ ? 0 : -0.25; }
     if (thrown) { hx = 0.16; hy = -0.17; hz = -0.32; rx = 0.2; }
     if (info.bow) { hx = -0.07; hy = -0.06; hz = -0.62; rz = 0.3; ry = 0.1; }
-    const ax = 0, ay = -info.sightY, az = -info.adsDist - 0.16 - info.sightZ;
+    // aim down sights: the sight line goes through the screen centre and the pose has no tilt, so the sights sit
+    // exactly where the shot goes; nothing of the model may rise above that line in front of the rear sight
+    rx *= 1 - ae; ry *= 1 - ae; rz *= info.bow ? 1 - ae * 0.6 : 1 - ae;
+    const ads = this._adsLine(vm);
+    let ax = -(info.sightX || 0), ay = -ads.y, az = -ads.z;
+    // weapons fired from the hip even when aiming (rotary gun, mortar): pull in a little and zoom, never cover the centre
+    if (d.mortar || d.model === 'minigun') { ax = hx * 0.8; ay = hy - 0.03; az = hz + 0.02; }
     let x = lerp(hx, ax, ae), y = lerp(hy, ay, ae), z = lerp(hz, az, ae);
-    if (info.bow) { x = lerp(hx, -0.05, ae); y = lerp(hy, -0.03, ae); z = lerp(hz, -0.58, ae); }
+    if (info.bow) { x = lerp(hx, -0.085, ae); y = lerp(hy, -0.03, ae); z = lerp(hz, -0.58, ae); }
     x += this._sx * (1 - ae * 0.7) + Math.cos(ph) * 0.012 * bob + Math.sin(t * 1.1) * 0.002 * (1 - ae);
     y += this._sy * (1 - ae * 0.7) - Math.abs(Math.sin(ph)) * 0.012 * bob + Math.sin(t * 1.7) * 0.003 * (1 - ae) - player.landOff * -0.08;
     // sprint carry
@@ -24502,26 +24550,34 @@ const GK = {
       this.box(P.bolt, 0.022, 0.05, -0.02, 0.005, 0.006, 0.012, M.steel);
       return { muzzle: [0, 0.045, -0.48], sightY: 0.085, sightZ: 0.12, eject: [0.025, 0.06, -0.05], rh: { p: [0, -0.03, 0.04], tilt: 0.45 }, lh: { p: [0, -0.07, -0.135], under: true }, len: 0.9, adsDist: 0.2 };
     },
-    // WW2 light machine gun: heavy barrel with a carry handle, bipod and a top mounted pan magazine
+    // WW2 light machine gun: finned heavy barrel with a carry handle, bipod, curved top box magazine; the sights sit
+    // on the left of the magazine (drum rear sight on the receiver, blade on a bracket off the barrel)
     lmg(P, M) {
       const b = P.body;
-      this.rbox(b, -0.2, 0.12, 0.01, 0.078, 0.046, M.olivePaint);
+      this.rbox(b, -0.2, 0.12, 0.01, 0.074, 0.046, M.olivePaint);
+      this.rbox(b, -0.19, -0.05, 0.068, 0.08, 0.04, M.blued, 0, 0.004);
       this.bar(b, -0.2, -0.78, 0.05, 0.016, 0.013, M.blued, 16);
-      for (let i = 0; i < 9; i++) this.ring(b, -0.24 - i * 0.036, 0.05, 0.0185, 0.006, M.dark);
+      for (let i = 0; i < 9; i++) this.ring(b, -0.24 - i * 0.036, 0.05, 0.0185, 0.004, M.dark);
+      this.bar(b, -0.73, -0.8, 0.05, 0.02, 0.017, M.dark, 14);
       this.bar(b, -0.2, -0.5, 0.025, 0.011, 0.011, M.dark, 10);
       this.prof(b, [[0.48, -0.1], [0.48, 0.03], [0.2, 0.06], [0.12, 0.05], [0.12, 0.0], [0.36, -0.03]], 0.04, M.walnut, 0, 0.006);
+      this.box(b, 0, -0.035, 0.472, 0.021, 0.066, 0.006, M.worn);
       this.grip(b, M.walnut, 0.032);
       this.trigger(b, -0.02);
-      b.tube([[0.0, 0.08, -0.12], [0, 0.11, -0.2], [0, 0.11, -0.32], [0, 0.08, -0.38]], 0.008, 8, M.blued);
+      b.tube([[0.026, 0.07, -0.26], [0.03, 0.115, -0.3], [0.03, 0.115, -0.4], [0.026, 0.07, -0.44]], 0.007, 8, M.blued);
       for (const s of [-1, 1]) b.tube([[0, 0.04, -0.66], [s * 0.06, -0.12, -0.7], [s * 0.07, -0.2, -0.72]], [0.006, 0.005, 0.005], 6, M.blued);
-      this.prof(b, [[-0.773, 0.062], [-0.753, 0.062], [-0.758, 0.092], [-0.766, 0.092]], 0.005, M.blued, 0, 0.001);
-      this.box(b, 0, 0.09, 0.08, 0.012, 0.014, 0.01, M.blued);
+      // left side sights: drum rear sight and a blade on a bracket, both on the line x = -0.04
+      b.tube([[-0.04, 0.084, 0.07], [-0.04, 0.084, 0.04]], [0.011, 0.011], 12, M.blued);
+      this.box(b, -0.022, 0.08, 0.055, 0.018, 0.005, 0.012, M.blued);
+      this.box(b, -0.04, 0.1, 0.055, 0.0045, 0.012, 0.004, M.blued);
+      this.box(b, -0.028, 0.062, -0.7, 0.014, 0.004, 0.008, M.blued);
+      this.prof(b, [[-0.712, 0.062], [-0.692, 0.062], [-0.697, 0.1], [-0.705, 0.1]], 0.004, M.blued, -0.04, 0.001);
       P.mag = new ModelBuilder();
-      P.mag.tube([[0, 0.085, -0.06], [0, 0.11, -0.06]], [0.11, 0.11], 26, M.olivePaint);
-      P.mag.tube([[0, 0.11, -0.06], [0, 0.12, -0.06]], [0.11, 0.02], 26, M.dark);
+      this.prof(P.mag, [[-0.02, 0.07], [-0.11, 0.07], [-0.15, 0.13], [-0.175, 0.2], [-0.12, 0.208], [-0.1, 0.15], [-0.045, 0.1]], 0.016, M.olivePaint, 0, 0.004);
+      this.box(P.mag, 0, 0.206, -0.147, 0.017, 0.006, 0.028, M.dark);
       P.bolt = new ModelBuilder();
       this.box(P.bolt, 0.032, 0.04, -0.06, 0.012, 0.006, 0.006, M.steel);
-      return { muzzle: [0, 0.05, -0.79], sightY: 0.1, sightZ: 0.08, eject: [0.0, -0.01, -0.04], rh: { p: [0, -0.035, 0.025], tilt: 0.3 }, lh: { p: [0, -0.01, -0.3] }, len: 1.3, adsDist: 0.22 };
+      return { muzzle: [0, 0.05, -0.81], sightX: -0.04, sightY: 0.1, sightZ: 0.07, eject: [0.0, -0.01, -0.04], rh: { p: [0, -0.035, 0.025], tilt: 0.3 }, lh: { p: [0, -0.01, -0.3] }, len: 1.3, adsDist: 0.22 };
     },
     // WW2 pistol: slide over a frame, wooden grip panels
     pistol(P, M) {
@@ -24966,17 +25022,25 @@ const PeopleModels = {
     L.blob(mb, [0, 1.612, 0.028], [jawW, 0.058, 0.08], skin(I.head), 2.4, su, sv);
     // ears
     for (const s of [1, -1]) L.blob(mb, [s * 0.098, 1.665, -0.005], [0.012, 0.026, 0.02], skin(I.head), 2.2, 8, 6);
-    // eyes, brows, nose, mouth: simple shapes, readable at a distance, kept small so they never stare
-    const eyeY = 1.682, eyeZ = 0.1;
-    if (C.lod) { for (const s of [1, -1]) mb.ellipsoid([s * 0.037, eyeY, eyeZ + 0.002], [0.014, 0.009, 0.005], 6, 4, { color: [0.15, 0.12, 0.1], rough: 0.3, metal: 0, bone: I.head }); }
+    // eyes, brows, nose, mouth: the eyes sit deep under a brow ridge with lids over them, so they read as a face at a
+    // distance and never stare like a doll's; the whites are toned down to the grey of a shaded eye
+    const eyeY = 1.682, eyeZ = 0.097, shade = (k) => Object.assign(skin(I.head), { color: C.skinC.map((v, i) => v * k * (i === 0 ? 1.02 : 1)) });
+    L.blob(mb, [0, eyeY + 0.017, 0.088], [0.078, 0.014, 0.02], skin(I.head), 2.2, 12, 6);
+    if (C.lod) { for (const s of [1, -1]) mb.ellipsoid([s * 0.036, eyeY, eyeZ + 0.002], [0.013, 0.007, 0.005], 6, 4, { color: [0.16, 0.12, 0.1], rough: 0.4, metal: 0, bone: I.head }); }
     else for (const s of [1, -1]) {
-      mb.ellipsoid([s * 0.037, eyeY, eyeZ], [0.016, 0.01, 0.006], 10, 6, { color: [0.86, 0.84, 0.8], rough: 0.3, metal: 0, bone: I.head });
-      mb.ellipsoid([s * 0.035, eyeY - 0.001, eyeZ + 0.004], [0.0075, 0.0085, 0.004], 8, 6, { color: [0.12 + r() * 0.15, 0.09 + r() * 0.1, 0.06], rough: 0.15, metal: 0, bone: I.head });
-      mb.box([s * 0.038, eyeY + 0.021, eyeZ + 0.004], [0.021, 0.0045, 0.006], hair(I.head), [[1, 0, 0], [0, Math.cos(s * 0.15), Math.sin(s * 0.15)], [0, -Math.sin(s * 0.15), Math.cos(s * 0.15)]]);
-      L.blob(mb, [s * 0.05, 1.645, 0.09], [0.022, 0.016, 0.012], Object.assign(skin(I.head), { color: C.skinC.map((v, i) => v * (i === 0 ? 1.0 : 0.94)) }), 2, 8, 6);
+      mb.ellipsoid([s * 0.036, eyeY + 0.001, eyeZ - 0.003], [0.019, 0.012, 0.007], 10, 6, shade(0.72));
+      mb.ellipsoid([s * 0.036, eyeY, eyeZ], [0.0135, 0.0072, 0.005], 10, 6, { color: [0.64, 0.6, 0.55], rough: 0.25, metal: 0, bone: I.head });
+      mb.ellipsoid([s * 0.035, eyeY - 0.0005, eyeZ + 0.0032], [0.006, 0.0065, 0.003], 8, 6, { color: [0.09 + r() * 0.12, 0.07 + r() * 0.08, 0.05], rough: 0.12, metal: 0, bone: I.head });
+      mb.ellipsoid([s * 0.036, eyeY + 0.005, eyeZ + 0.002], [0.0155, 0.0045, 0.0065], 10, 6, shade(0.9));
+      mb.ellipsoid([s * 0.036, eyeY - 0.0075, eyeZ + 0.0005], [0.014, 0.0028, 0.0055], 8, 4, shade(0.86));
+      mb.box([s * 0.037, eyeY + 0.0195, eyeZ + 0.007], [0.019, 0.0034, 0.005], hair(I.head), [[1, 0, 0], [0, Math.cos(s * 0.12), Math.sin(s * 0.12)], [0, -Math.sin(s * 0.12), Math.cos(s * 0.12)]]);
+      L.blob(mb, [s * 0.052, 1.652, 0.083], [0.024, 0.014, 0.014], shade(0.98), 2, 8, 6);
     }
-    mb.tube([[0, 1.687, 0.103], [0, 1.657, 0.116 * nose], [0, 1.647, 0.112 * nose]], [0.008, 0.012, 0.011], C.lod ? 5 : 8, skin(I.head));
-    mb.box([0, 1.613, 0.104], [0.021, 0.0035, 0.004], { color: C.skinC.map((v) => v * 0.62), rough: 0.6, metal: 0, bone: I.head });
+    mb.tube([[0, 1.69, 0.1], [0, 1.658, 0.115 * nose], [0, 1.646, 0.111 * nose]], [0.007, 0.011, 0.0105], C.lod ? 5 : 8, skin(I.head));
+    L.blob(mb, [0, 1.648, 0.104 * nose], [0.017, 0.0085, 0.01], skin(I.head), 2, 8, 4);
+    mb.box([0, 1.6155, 0.102], [0.019, 0.0028, 0.004], { color: C.skinC.map((v) => v * 0.55), rough: 0.6, metal: 0, bone: I.head });
+    L.blob(mb, [0, 1.609, 0.099], [0.017, 0.0045, 0.006], shade(0.84), 2, 8, 4);
+    L.blob(mb, [0, 1.588, 0.088], [0.026, 0.017, 0.016], skin(I.head), 2.2, 8, 6);
     const fh = (variant + team) % 4;
     if (fh === 1) mb.box([0, 1.627, 0.106], [0.026, 0.006, 0.006], hair(I.head));
     if (fh === 2) L.blob(mb, [0, 1.585, 0.06], [0.07, 0.035, 0.05], hair(I.head), 2.2, 10, 6);
@@ -25504,10 +25568,11 @@ Object.assign(GK.models, {
     this.trigger(b, -0.03);
     for (const s of [-1, 1]) b.tube([[0, 0.02, -0.58], [s * 0.07, -0.16, -0.6]], [0.008, 0.006], 6, M.dark);
     this.box(b, 0, 0.1, -0.05, 0.01, 0.016, 0.03, M.dark); this.box(b, 0, 0.115, -0.05, 0.004, 0.006, 0.003, M.dark);
+    this.box(b, 0, 0.08, -0.6, 0.008, 0.006, 0.01, M.dark); this.prof(b, [[-0.608, 0.084], [-0.592, 0.084], [-0.596, 0.118], [-0.604, 0.118]], 0.004, M.dark, 0, 0.001); // BX: front post for the sight line
     P.mag = new ModelBuilder();
     this.rbox(P.mag, -0.12, -0.0, -0.15, -0.0, 0.06, M.olivePaint, -0.07, 0.006);
     for (let i = 0; i < 6; i++) P.mag.tube([[-0.04, -0.01 + i * 0.012, -0.06], [-0.016, 0.02 + i * 0.01, -0.06]], 0.006, 6, M.brass);
-    return { muzzle: [0, 0.045, -0.8], sightY: 0.12, sightZ: 0.0, eject: [0.03, 0.04, -0.04], rh: { p: [0, -0.035, 0.03], tilt: 0.32 }, lh: { p: [-0.0, 0.11, -0.02], top: true }, len: 1.3, adsDist: 0.26 };
+    return { muzzle: [0, 0.045, -0.8], sightY: 0.12, sightZ: 0.0, eject: [0.03, 0.04, -0.04], rh: { p: [0, -0.035, 0.03], tilt: 0.32 }, lh: { p: [0, -0.005, -0.3] }, len: 1.3, adsDist: 0.26 };
   },
   // WW2 side by side shotgun: two barrels, rib, walnut stock
   dbarrel(P, M) {
@@ -27891,8 +27956,42 @@ const CheatRegistry = (() => {
   CheatRegistry.add('bots', 'Spawn AI soldiers: bots <n> [team 1|2]', (args) => { const n = clamp(parseInt(args[0], 10) || 4, 1, 32), team = args[1] === '1' ? 1 : 2; Battle.addBots(n, team); return 'Spawned ' + n + ' soldiers for ' + BX.teams[team].name; });
   CheatRegistry.add('battle', 'Start a battle here: battle [conquest|tdm] [per side]', (args) => { const m = args[0] === 'tdm' ? 'tdm' : 'conquest'; const per = parseInt(args[1], 10) || undefined; return Battle.start(m, { perTeam: per }) ? 'Battle started: ' + m : 'Could not start a battle'; });
   CheatRegistry.add('endbattle', 'Leave the current battle', () => { Battle.stop(); return 'Battle ended'; });
+  CheatRegistry.add('pvp', 'Player versus player in online creative: pvp on | off', (args) => { const f = BX.cheats.flags; f.nopvp = args[0] === 'off' ? true : args[0] === 'on' ? false : !f.nopvp; return 'Creative player versus player ' + (f.nopvp ? 'off' : 'on'); });
   CheatRegistry.add('difficulty', 'AI difficulty: easy, normal, hard, veteran', (args) => { if (AI_DIFF[args[0]]) Soldiers.difficulty = args[0]; return 'AI difficulty ' + Soldiers.difficulty; });
 }
+
+// ─── 65b_moonsafe.js ───
+// ================================================================ the Moon has no dangerous creatures
+/*
+  Nothing hostile lives on the Moon. ASHLAR's night spawner is already off there (48_areas.js); this module covers
+  the rest without touching their files: Horde waves on the Moon send enemy soldiers in place of creatures, and
+  any hostile creature that turns up on the Moon without a typed cheat (rift, creature) is removed at once. The
+  typed cheats still work on the Moon because the player asked for them: they mark their creatures as wanted.
+*/
+const MoonSafe = {
+  name: 'moonsafe', order: 63,
+  init() {
+    window.MoonSafe = this;
+    const isMoon = () => typeof Areas !== 'undefined' && !!Areas.isMoon;
+    this.isMoon = isMoon;
+    if (typeof HordeMode !== 'undefined' && HordeMode._spawnOne) {
+      const one = HordeMode._spawnOne;
+      HordeMode._spawnOne = function (q) { if (q && q.kind === 'creature' && isMoon()) q = Object.assign({}, q, { kind: 'soldier' }); return one.call(this, q); };
+    }
+    // creatures made while a cheat command runs count as asked for
+    if (typeof Cheats !== 'undefined' && Cheats.run) { const run = Cheats.run; Cheats.run = function (...a) { MoonSafe.typed = true; try { return run.apply(this, a); } finally { MoonSafe.typed = false; } }; }
+    const sp = Creatures.spawn;
+    Creatures.spawn = function (...a) { const c = sp.apply(this, a); if (MoonSafe.typed && c) c.wanted = true; return c; };
+  },
+  fixed() {
+    if (!this.isMoon || !this.isMoon() || !Creatures.list.length) return;
+    for (let i = Creatures.list.length - 1; i >= 0; i--) {
+      const c = Creatures.list[i];
+      if (c.spec.hostile && !c.wanted && !c.rift) { c.dispose(); Creatures.list.splice(i, 1); }
+    }
+  },
+};
+BX.register(MoonSafe);
 
 // ─── 66_cheats.js ───
 // ================================================================ cheat console: god mode, vehicles, weapons, teleport, time, a command line

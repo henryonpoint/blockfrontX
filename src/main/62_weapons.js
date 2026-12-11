@@ -150,6 +150,8 @@ const Weapons = {
     return inv.add(key, 1) === 0;
   },
   refill(key) { const d = key ? WEAPONS[key] : this.held(); if (!d) return; const a = this.ammoOf(d.key); a.reserve = d.reserve; if (d.kind === 'throw' || d.kind === 'c4') a.mag = 1; },
+  // player versus player in online creative: off only if the room says so (NET.room.pvp === false) or the pvp cheat turned it off
+  pvpCreative() { const r = window.NET && NET.room; if (r && r.pvp === false) return false; return !(BX.cheats && BX.cheats.flags && BX.cheats.flags.nopvp); },
   shake(a) { this.shakeAmt = Math.min(1.6, Math.max(this.shakeAmt, a)); },
 
   init() {
@@ -171,6 +173,13 @@ const Weapons = {
       const W = Weapons;
       if (W.blocking && source && source.pos && Game.player) { const p = Game.player, dx = source.pos.x - p.pos.x, dz = source.pos.z - p.pos.z, l = Math.hypot(dx, dz) || 1; const f = (-Math.sin(p.yaw) * dx - Math.cos(p.yaw) * dz) / l; if (f > 0.3 && kind !== 'blast') { n *= 0.15; Audio.ready && Audio.material('wood', 0.9); } }
       if (window.Shop && Shop.armor > 0 && kind !== 'fall') n *= 0.75;
+      // creative online: other players' shots count when the host allows player versus player (on by default);
+      // creative alone stays safe, including from your own grenades
+      const P = Game.player;
+      if (P && P.mode === 'creative' && source && source.remote && Weapons.pvpCreative()) {
+        P.mode = 'survival';
+        try { return base.call(this, n, source, kind, info); } finally { P.mode = 'creative'; }
+      }
       return base.call(this, n, source, kind, info);
     };
     addEventListener('keydown', (e) => { if (e.code === 'KeyR' && Game.state === 'playing' && !BX.input.claimed) this.reloadLatch = true; });
@@ -297,6 +306,7 @@ const Weapons = {
     this.equipT = Math.min(1, this.equipT + dt / 0.38);
     if (!d || !p || p.dead || (window.VEH && VEH.seated) || Game.state !== 'playing') { this.trigLatch = false; this.reloadLatch = false; this.rpress = false; st.draw = 0; if (st.cookT >= 0 && p && p.dead) st.cookT = -1; return; }
     const a = this.ammoOf(key), inf = BX.cheatFlag('ammo');
+    if (p.mode === 'creative' && a.reserve < d.reserve) a.reserve = d.reserve; // creative: endless reserve, magazines still empty and reload
     const trig = p.mouse.left || this.trigLatch, press = this.trigLatch || (p.mouse.left && !this.trigPrev);
     const ready = this.equipT >= 1;
     // reloading
@@ -442,6 +452,10 @@ const Weapons = {
     const skinny = GK.handStyle(style, 1).skin;
     const armMat = skinny ? this.skinMat : this.gunMat;
     vm = { key, d, info, group, body: mk(info.body, this.gunMat), mag: mk(info.mag, this.gunMat), bolt: mk(info.bolt, this.gunMat), extra: mk(info.extra, this.gunMat) };
+    if (d.kind === 'gun') {
+      const ads = this._adsLine(vm);
+      if (ads.post) { const pm = new ModelBuilder(), q = ads.post; pm.box([q.x, (q.y0 + q.y1) / 2, q.z], [0.0019, (q.y1 - q.y0) / 2, 0.0025], GK.M.blued); vm.post = mk(pm, this.gunMat); }
+    }
     // right hand on the grip
     const rh = info.rh, rmb = new ModelBuilder(), lmb = new ModelBuilder();
     if (info.bow) {
@@ -465,6 +479,34 @@ const Weapons = {
     this.root.add(group);
     this.vms.set(key, vm);
     return vm;
+  },
+  // the line of sight for a view model. Iron sights: the line runs a few millimetres over the rear sight, so the
+  // rear sight sits low in the picture and the front post rises to the screen centre (a post is added where the
+  // model's own front sight is too low). Apertures and reflex sights (parts above the line at the rear sight): the
+  // line goes through them as authored. Then it is raised over anything else that would sit in the middle of the view.
+  _adsLine(vm) {
+    if (vm.ads) return vm.ads;
+    const info = vm.info, eyeZ = info.adsDist + 0.16 + info.sightZ, sx = info.sightX || 0;
+    const parts = [info.body, info.mag, info.bolt, info.extra].filter((p) => p && p.n && p !== (info.shield ? info.extra : null));
+    const each = (f) => { for (const part of parts) { const P = part.pos; for (let i = 0; i < part.n; i++) f(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); } };
+    let y = info.sightY, aperture = false;
+    each((px, py, pz) => { if (Math.abs(px - sx) < 0.004 && pz < info.sightZ + 0.03 && pz > info.sightZ - 0.07 && py > info.sightY + 0.003 && py < info.sightY + 0.06) aperture = true; });
+    const iron = !aperture && !info.scope && !info.bow;
+    if (iron) y += 0.004;
+    const line0 = y;
+    each((px, py, pz) => {
+      if (pz > info.sightZ - 0.02) return;
+      const d = eyeZ - pz;
+      if (d < 0.1 || Math.abs(px - sx) / d > 0.02) return;
+      if (py > y - 0.0015) y = py + 0.0015;
+    });
+    // the front sight: the highest point on the sight line in the front third of the gun
+    let fy = -1, fz = 0; const front = info.muzzle[2] * 0.62;
+    each((px, py, pz) => { if (pz < front && Math.abs(px - sx) < 0.006 && py > fy) { fy = py; fz = pz; } });
+    let post = null;
+    if (iron && fy > y - 0.07 && fy < y - 0.001) post = { x: sx, z: fz, y0: fy - 0.004, y1: y - 0.0005 };
+    vm.ads = { y, z: eyeZ, raised: +(y - line0).toFixed(4), iron, post };
+    return vm.ads;
   },
   // BX hook: called by ASHLAR's Viewmodel.update every frame; true hides ASHLAR's own hand
   viewmodel(player, dt) {
@@ -490,9 +532,15 @@ const Weapons = {
     if (melee) { hx = 0.2; hy = -0.24; hz = -0.4; rx = info.rh.axisZ ? 0.05 : 0.55; ry = info.rh.axisZ ? 0.12 : -0.15; rz = info.rh.axisZ ? 0 : -0.25; }
     if (thrown) { hx = 0.16; hy = -0.17; hz = -0.32; rx = 0.2; }
     if (info.bow) { hx = -0.07; hy = -0.06; hz = -0.62; rz = 0.3; ry = 0.1; }
-    const ax = 0, ay = -info.sightY, az = -info.adsDist - 0.16 - info.sightZ;
+    // aim down sights: the sight line goes through the screen centre and the pose has no tilt, so the sights sit
+    // exactly where the shot goes; nothing of the model may rise above that line in front of the rear sight
+    rx *= 1 - ae; ry *= 1 - ae; rz *= info.bow ? 1 - ae * 0.6 : 1 - ae;
+    const ads = this._adsLine(vm);
+    let ax = -(info.sightX || 0), ay = -ads.y, az = -ads.z;
+    // weapons fired from the hip even when aiming (rotary gun, mortar): pull in a little and zoom, never cover the centre
+    if (d.mortar || d.model === 'minigun') { ax = hx * 0.8; ay = hy - 0.03; az = hz + 0.02; }
     let x = lerp(hx, ax, ae), y = lerp(hy, ay, ae), z = lerp(hz, az, ae);
-    if (info.bow) { x = lerp(hx, -0.05, ae); y = lerp(hy, -0.03, ae); z = lerp(hz, -0.58, ae); }
+    if (info.bow) { x = lerp(hx, -0.085, ae); y = lerp(hy, -0.03, ae); z = lerp(hz, -0.58, ae); }
     x += this._sx * (1 - ae * 0.7) + Math.cos(ph) * 0.012 * bob + Math.sin(t * 1.1) * 0.002 * (1 - ae);
     y += this._sy * (1 - ae * 0.7) - Math.abs(Math.sin(ph)) * 0.012 * bob + Math.sin(t * 1.7) * 0.003 * (1 - ae) - player.landOff * -0.08;
     // sprint carry

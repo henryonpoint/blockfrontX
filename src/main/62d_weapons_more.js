@@ -131,10 +131,11 @@ Object.assign(GK.models, {
     this.trigger(b, -0.03);
     for (const s of [-1, 1]) b.tube([[0, 0.02, -0.58], [s * 0.07, -0.16, -0.6]], [0.008, 0.006], 6, M.dark);
     this.box(b, 0, 0.1, -0.05, 0.01, 0.016, 0.03, M.dark); this.box(b, 0, 0.115, -0.05, 0.004, 0.006, 0.003, M.dark);
+    this.box(b, 0, 0.08, -0.6, 0.008, 0.006, 0.01, M.dark); this.prof(b, [[-0.608, 0.084], [-0.592, 0.084], [-0.596, 0.118], [-0.604, 0.118]], 0.004, M.dark, 0, 0.001); // BX: front post for the sight line
     P.mag = new ModelBuilder();
     this.rbox(P.mag, -0.12, -0.0, -0.15, -0.0, 0.06, M.olivePaint, -0.07, 0.006);
     for (let i = 0; i < 6; i++) P.mag.tube([[-0.04, -0.01 + i * 0.012, -0.06], [-0.016, 0.02 + i * 0.01, -0.06]], 0.006, 6, M.brass);
-    return { muzzle: [0, 0.045, -0.8], sightY: 0.12, sightZ: 0.0, eject: [0.03, 0.04, -0.04], rh: { p: [0, -0.035, 0.03], tilt: 0.32 }, lh: { p: [-0.0, 0.11, -0.02], top: true }, len: 1.3, adsDist: 0.26 };
+    return { muzzle: [0, 0.045, -0.8], sightY: 0.12, sightZ: 0.0, eject: [0.03, 0.04, -0.04], rh: { p: [0, -0.035, 0.03], tilt: 0.32 }, lh: { p: [0, -0.005, -0.3] }, len: 1.3, adsDist: 0.26 };
   },
   // WW2 side by side shotgun: two barrels, rib, walnut stock
   dbarrel(P, M) {
