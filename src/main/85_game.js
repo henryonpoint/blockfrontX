@@ -99,6 +99,7 @@ const Game = {
     this.mode = mode;
     const p = this.player = new Player();
     p.mode = mode; p.pos.copy(this.safeStand(sx, sz)); p.spawn.copy(p.pos);
+    try { if (window.Battle && Battle.ground) { const o = Battle.ground(sx, sz); if (o && Math.hypot(o.x - sx, o.z - sz) < 40) { p.pos.copy(o); p.spawn.copy(o); } } } catch (e) { /* keep the plain spot */ } // BX: start on open, level ground with sky above
     // look toward the highest ground on the horizon
     let best = 0, bh = -1e9;
     for (let i = 0; i < 24; i++) { const a = (i / 24) * 6.283; const h = this.world.gen.column(p.pos.x - Math.sin(a) * 180, p.pos.z - Math.cos(a) * 180, {}).h; if (h > bh) { bh = h; best = a; } }
