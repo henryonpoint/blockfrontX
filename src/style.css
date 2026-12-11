@@ -53,7 +53,7 @@ h3 { font-weight: 400; font-size: 12px; letter-spacing: .22em; text-transform: u
 .toast.show { opacity: 1; transform: translateX(-50%); }
 .biome-title { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); font-weight: 300; font-size: 25px; letter-spacing: .36em; text-transform: uppercase; text-shadow: 0 2px 14px #000a; opacity: 0; white-space: nowrap; }
 .mode-tag { position: absolute; right: 14px; top: 12px; font-size: 11.5px; letter-spacing: .1em; color: #ffffffb0; text-shadow: 0 1px 4px #000; }
-.hint { position: absolute; left: 14px; top: 12px; font-size: 12px; color: #ffffffc0; text-shadow: 0 1px 4px #000; line-height: 1.65; white-space: pre-line; transition: opacity 1s; }
+.hint { position: absolute; left: 14px; top: 12px; font-size: 12px; color: #ffffffc0; text-shadow: 0 1px 4px #000; line-height: 1.65; white-space: pre-line; max-width: max(230px, calc(50vw - 250px)); transition: opacity 1s; }
 .debug { position: fixed; left: 10px; top: 10px; z-index: 30; padding: 10px 12px; background: rgba(6, 8, 10, .72); border: 1px solid var(--line); border-radius: 8px; font: 11.5px/1.6 Consolas, ui-monospace, monospace; color: #dce5e8; pointer-events: none; }
 
 /* ---------------- layers and menus */
