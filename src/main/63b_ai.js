@@ -183,7 +183,8 @@ class Brain {
     else if (s.weaponKey !== s.primary && s.reloadT < 0) s.setWeapon(s.primary);
     if (mode === 'fight') {
       const d = t.pos.distanceTo(s.pos);
-      const want = melee ? 1.4 : clamp((s.weapon.range || 50) * 0.55, 8, 70);
+      // close to a fighting distance where shots land (they used to trade misses at 60 to 70 m all round); scoped rifles hang back
+      const want = melee ? 1.4 : s.weapon.scope ? clamp((s.weapon.range || 50) * 0.5, 20, 55) : clamp((s.weapon.range || 50) * 0.3, 8, 30);
       this.trackT += dt;
       this._face(t.pos, t.height * 0.72, dt, D.turn);
       if (melee) {
