@@ -13,7 +13,7 @@ const VK = { plain: 0, paint: 1, tyre: 2, trackL: 3, trackR: 4, canvas: 5, darkg
 const G_VEH_VERT = /* glsl */`
 precision highp float;
 in vec4 aMat; in vec4 aTint; in vec4 aPaint;
-out vec3 vWorld; out vec3 vNormal; out vec2 vUv; out vec4 vMat; out vec4 vTint; out vec4 vPaint; out vec3 vLocal;
+out vec3 vWorld; out vec3 vNormal; out vec2 vUv; out vec4 vMat; out vec4 vTint; out vec4 vPaint; out vec3 vLocal; out vec4 vClipPos;
 uniform vec3 uPartOff;
 void main(){
   vMat = aMat; vTint = aTint; vUv = uv; vPaint = aPaint; vLocal = position + uPartOff;
@@ -26,7 +26,7 @@ void main(){
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vWorld = wp.xyz; vNormal = mat3(modelMatrix) * normal;
 #endif
-  gl_Position = projectionMatrix * viewMatrix * wp;
+  gl_Position = projectionMatrix * viewMatrix * wp; vClipPos = gl_Position;
 }`;
 
 const G_VEH_FRAG = /* glsl */`
@@ -38,7 +38,8 @@ uniform vec3 uPaintA, uPaintB, uPaintC;
 uniform vec4 uWear;     // x wear, y dirt, z damage (scorch), w camo amount
 uniform vec4 uTrack;    // x left scroll, y right scroll, z seed, w lamps on
 uniform float uHit, uTime, uFrame, uWetness, uSnow;
-in vec3 vWorld; in vec3 vNormal; in vec2 vUv; in vec4 vMat; in vec4 vTint; in vec4 vPaint; in vec3 vLocal;
+uniform vec4 uCockClip; // seated view window: x reach (m, 0 off), y z half size on screen, w centre height
+in vec3 vWorld; in vec3 vNormal; in vec2 vUv; in vec4 vMat; in vec4 vTint; in vec4 vPaint; in vec3 vLocal; in vec4 vClipPos;
 ${G_COMMON}
 ${G_GBUF}
 float nz(vec2 p){ return texture(uNoiseTex, p).a; }
@@ -61,6 +62,15 @@ float seg7(vec2 p, int d){
   return c;
 }
 void main(){
+  // cockpit window: the vehicle's own parts close to the eye fade out of the middle of the view (dithered), so
+  // frames, sights and dashboards only stay at the edges and the way ahead is clear
+  if (uCockClip.x > 0.0) {
+    vec2 ndc = vClipPos.xy / vClipPos.w;
+    float e = length((ndc - vec2(0.0, uCockClip.w)) / uCockClip.yz);
+    float near = 1.0 - smoothstep(uCockClip.x * 0.75, uCockClip.x, distance(vWorld, cameraPosition));
+    float cut = (1.0 - smoothstep(0.8, 1.0, e)) * near;
+    if (cut > 0.0 && cut >= hash12(gl_FragCoord.xy + fract(uFrame * 0.6180339) * 113.0) * 0.999) discard;
+  }
   vec3 N = normalize(vNormal);
   if (!gl_FrontFacing) N = -N;
   int kind = int(vPaint.x + 0.5);
@@ -150,7 +160,8 @@ void main(){
       ao *= 1.0 - groove * 0.55; albedo *= 1.0 - groove * 0.35;
       bump += vec2(dFdx(lug), dFdy(lug)) * 0.0;
     } else albedo *= 0.9 + fine * 0.2;
-    grime = 1.6;
+    // rubber stays dark: dust only on the lower part and the tread, not a coat of mud over the whole tyre
+    grime = 0.75;
   } else if (kind == 3 || kind == 4) {
     // ---- track: cast links with grousers, rolling with the vehicle
     float s = vUv.x + (kind == 3 ? uTrack.x : uTrack.y);
@@ -322,7 +333,7 @@ const VMat = {
     this.ready = true;
     const u = Object.assign(uni('uAlbedoArr', 'uNormalArr', 'uExtraArr', 'uNoiseTex', 'uTime', 'uFrame'), {
       uLight: { value: V4(0, 0, 0, 1) }, uPaintA: { value: V3(0.3, 0.32, 0.2) }, uPaintB: { value: V3(0.2, 0.18, 0.12) }, uPaintC: { value: V3(0.1, 0.1, 0.08) },
-      uWear: { value: V4(0.5, 0.5, 0, 0) }, uTrack: { value: V4(0, 0, 0, 0) }, uHit: { value: 0 }, uWetness: { value: 0 }, uSnow: { value: 0 }, uPartOff: { value: V3() },
+      uWear: { value: V4(0.5, 0.5, 0, 0) }, uTrack: { value: V4(0, 0, 0, 0) }, uHit: { value: 0 }, uWetness: { value: 0 }, uSnow: { value: 0 }, uPartOff: { value: V3() }, uCockClip: { value: V4(0, 0, 0, 0) },
     });
     this.mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: G_VEH_VERT, fragmentShader: G_VEH_FRAG, uniforms: u, side: THREE.DoubleSide });
     this.shadowMat = makeModelShadowMaterial();
@@ -341,7 +352,7 @@ const VMat = {
       if (U2.uPaintA) {
         U2.uPaintA.value.copy(L.paintA); U2.uPaintB.value.copy(L.paintB); U2.uPaintC.value.copy(L.paintC);
         U2.uWear.value.set(L.wear, L.dirt, L.damage, L.camo); U2.uTrack.value.set(L.trackL, L.trackR, L.seed, L.lamps);
-        U2.uHit.value = L.hit; U2.uWetness.value = U.uWetness.value * L.exposed; U2.uSnow.value = L.snow; U2.uPartOff.value.copy(mesh.userData.partOff);
+        U2.uHit.value = L.hit; U2.uWetness.value = U.uWetness.value * L.exposed; U2.uSnow.value = L.snow; U2.uPartOff.value.copy(mesh.userData.partOff); if (L.clip) U2.uCockClip.value.copy(L.clip); else U2.uCockClip.value.set(0, 0, 0, 0);
       } else if (U2.uDamage) U2.uDamage.value = L.damage;
       material.uniformsNeedUpdate = true;
     };

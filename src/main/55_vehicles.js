@@ -95,6 +95,8 @@ function vSwell(x, z, t, amp) {
   return h - 0.02;
 }
 
+// the default cockpit window (see _camera): reach 2.6 m, an ellipse 0.5 by 0.42 of the screen a little above centre
+const V_CLIP = [2.6, 0.5, 0.42, 0.1];
 const V_PASS_KEYS = new Set(['Backquote', 'Tab', 'KeyK', 'Comma', 'KeyB', 'KeyN', 'Enter', 'Slash', 'Escape']);
 // vehicles whose Shift and C mean up and down
 function vClimbs(def) { const p = def.phys; return p === 'heli' || p === 'jetpack' || p === 'airship' || p === 'lander' || p === 'rocket' || (p === 'boat' && def.hull && def.hull.sub); }
@@ -446,7 +448,7 @@ const VEH = {
     Audio.init();
     return true;
   },
-  _leaveSeat() { if (!this.seated) return; this.seated.seat.occupant = null; this.seated = null; },
+  _leaveSeat() { if (!this.seated) return; if (this.seated.v.look.clip) this.seated.v.look.clip.x = 0; this.seated.seat.occupant = null; this.seated = null; },
   exit(force) {
     if (!this.seated) return false;
     const { v, seat } = this.seated, g = window.__ashlar.Game, p = g.player;
@@ -467,7 +469,7 @@ const VEH = {
     p.pos.copy(spot); p.vel.copy(v.vel).multiplyScalar(0.6); p.onGround = false; p.peakY = p.pos.y;
     _e.setFromQuaternion(cam.quaternion, 'YXZ');
     p.yaw = p.camYaw = _e.y; p.pitch = p.camPitch = clamp(_e.x, -1.4, 1.4);
-    seat.occupant = null; this.seated = null;
+    seat.occupant = null; this.seated = null; if (v.look.clip) v.look.clip.x = 0;
     if (v.phys.onExit) v.phys.onExit(v);
     if (this.onExit) this.onExit(v);
     if (this.hudEl) this.hudEl.style.display = 'none';
@@ -1131,6 +1133,7 @@ const VEH = {
     const { v, seat } = this.seated;
     const def = v.def;
     const camDef = def.cam || {};
+    if (v.look.clip) v.look.clip.x = 0;
     const chase = this.camMode === 'chase' || !seat.eye;
     const tPos = V3(), tQuat = new THREE.Quaternion();
     let fov = camDef.fov || Settings.fov;
@@ -1188,6 +1191,10 @@ const VEH = {
       }
       // a wide view out: cockpits use at least 85 degrees
       fov = camDef.cockpitFov || Math.max(fov, 85);
+      // a clear window: the vehicle's own frames, sights and dash near the eye fade out of the middle of the view
+      // (seat.clip or def.cam.clip = [reach m, half width, half height, centre height] on screen; 0 turns it off)
+      const cl = seat.clip !== undefined ? seat.clip : camDef.clip !== undefined ? camDef.clip : V_CLIP;
+      if (cl) (v.look.clip || (v.look.clip = V4())).fromArray(cl); else if (v.look.clip) v.look.clip.set(0, 0, 0, 0);
       this._camPos = null;
     }
     // shake from guns, crashes, rough ground and the engine
@@ -1269,6 +1276,8 @@ const VEH = {
         if (node) { node.g.updateMatrixWorld(true); mp.applyMatrix4(node.g.matrixWorld); dir.transformDirection(node.g.matrixWorld); } else { v.toWorld(mp, mp); v.dirWorld(dir, dir); }
         pipAt = proj(mp.addScaledVector(dir, w.kind === 'shell' ? 300 : 250));
       }
+      // in the cockpit there is always a marker: a small dot where the view points when nothing else shows
+      if (!aimAt && !pipAt && this.camMode === 'cockpit') pipAt = [Math.round(innerWidth / 2), Math.round(innerHeight / 2)];
     }
     S(this.aimEl, 'display', aimAt ? '' : 'none'); if (aimAt) { S(this.aimEl, 'left', aimAt[0] + 'px'); S(this.aimEl, 'top', aimAt[1] + 'px'); }
     S(this.pipEl, 'display', pipAt ? '' : 'none'); if (pipAt) { S(this.pipEl, 'left', pipAt[0] + 'px'); S(this.pipEl, 'top', pipAt[1] + 'px'); }

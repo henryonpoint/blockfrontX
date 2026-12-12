@@ -28,6 +28,8 @@ function surf(vb, o, P) {
   return rings;
 }
 const fus = (vb, st, P, seg = 16) => vb.rings(st.map((s) => sect(s[0], s[1], s[2], s[3], s[4], seg, s[5] || 2.2)), P);
+// a fuselage cut flat at the canopy sill: the open top is a deck the glazing sits on, so the crew inside look out
+const fusSill = (vb, st, P, seg, sill) => vb.rings(st.map((s) => sect(s[0], s[1], s[2], s[3], s[4], seg, s[5] || 2.2).map(([x, y, z]) => [x, Math.min(y, sill), z])), P);
 function propModel(vb, blades, r, chord, opts = {}) {
   const P = { kind: VK.paint, py: -1, color: opts.color || [0.12, 0.12, 0.11] };
   for (let i = 0; i < blades; i++) {
@@ -253,14 +255,20 @@ VModels.jet = () => {
 VModels.heli = () => {
   const vb = new VB(), P = { kind: VK.paint, py: 0.9 };
   const cy = 1.55;
-  fus(vb, [[-3.4, 0.25, 0.3, 0.3, cy - 0.1], [-3.0, 0.8, 0.7, 0.6, cy], [-1.8, 1.08, 0.95, 0.75, cy + 0.1, 3], [1.5, 1.1, 1.0, 0.75, cy + 0.1, 3.2], [2.6, 0.9, 0.85, 0.6, cy + 0.15, 3], [3.4, 0.35, 0.35, 0.3, cy + 0.45], [8.0, 0.18, 0.22, 0.2, cy + 0.65], [8.6, 0.12, 0.18, 0.15, cy + 0.7]], P, 18);
+  // the nose is a low tub up to the canopy sill (the crew see out through the glazing above it); the cabin and
+  // tail boom start at the bulkhead behind the seats
+  fusSill(vb, [[-3.45, 0.25, 0.3, 0.3, cy - 0.1], [-3.0, 0.8, 0.7, 0.6, cy], [-2.4, 0.98, 0.85, 0.7, cy + 0.05, 2.8], [-1.75, 1.08, 0.95, 0.75, cy + 0.1, 3]], P, 18, cy + 0.05);
+  fus(vb, [[-1.8, 1.08, 0.95, 0.75, cy + 0.1, 3], [1.5, 1.1, 1.0, 0.75, cy + 0.1, 3.2], [2.6, 0.9, 0.85, 0.6, cy + 0.15, 3], [3.4, 0.35, 0.35, 0.3, cy + 0.45], [8.0, 0.18, 0.22, 0.2, cy + 0.65], [8.6, 0.12, 0.18, 0.15, cy + 0.7]], P, 18);
+  // canopy frame: a sill rail and thin bows at the edges of the glazing
+  for (const s of [-1, 1]) vb.tube([[s * 0.62, cy + 0.05, -3.25], [s * 0.86, cy + 0.07, -2.6], [s * 1.02, cy + 0.07, -1.9]], 0.03, 6, { kind: VK.paint, py: -1, color: [0.12, 0.13, 0.11] });
+  for (const z of [-2.6]) { const k = Math.sqrt((z + 3.25) / 1.35), ring = []; for (let s2 = 0; s2 <= 10; s2++) { const a2 = -0.3 + (s2 / 10) * (Math.PI + 0.6); ring.push([Math.cos(a2) * lerp(0.62, 1.04, k) * 1.01, cy + 0.05 + Math.sin(a2) * lerp(0.62, 1.12, k) * 1.01, z]); } vb.tube(ring, 0.025, 6, { kind: VK.paint, py: -1, color: [0.12, 0.13, 0.11] }); }
   vb.bbox([0, cy + 1.25, 0.2], [0.75, 0.35, 1.6], 0.15, P);                       // engine housing
   for (const s of [-1, 1]) { vb.box([s * 0.76, cy + 1.25, -0.3], [0.02, 0.18, 0.4], { color: [0.04, 0.04, 0.04], detail: true }); vb.tube([[s * 0.5, cy + 1.3, 1.7], [s * 0.6, cy + 1.25, 2.3]], 0.12, 8, { kind: VK.exhaust }); }
   vb.cyl([0, cy + 1.75, -0.1], 0.18, 0.3, 10, { kind: VK.steel, color: [0.3, 0.3, 0.28] }, [Math.PI / 2, 0, 0]);
   surf(vb, { root: [0, cy + 0.6, 7.6], dir: [0, 1, 0], span: 1.6, rc: 1.2, tc: 0.7, sweep: 0.5, t: 0.12, th: [1, 0, 0], n: 3 }, P);
   for (const s of [-1, 1]) surf(vb, { root: [s * 0.1, cy + 0.5, 7.0], dir: [s, 0, 0], span: 1.5, rc: 0.8, tc: 0.5, t: 0.1, n: 2 }, P);
   // cockpit glazing, cabin windows, open doors
-  const wind = []; for (let i = 0; i <= 3; i++) { const z = lerp(-3.25, -1.9, i / 3); const k = i / 3; const ring = []; for (let s2 = 0; s2 <= 10; s2++) { const a = -0.3 + (s2 / 10) * (Math.PI + 0.6); ring.push([Math.cos(a) * lerp(0.62, 1.04, Math.sqrt(k)), cy + 0.05 + Math.sin(a) * lerp(0.55, 0.92, Math.sqrt(k)), z]); } wind.push(ring); }
+  const wind = []; for (let i = 0; i <= 3; i++) { const z = lerp(-3.25, -1.9, i / 3); const k = i / 3; const ring = []; for (let s2 = 0; s2 <= 10; s2++) { const a = -0.3 + (s2 / 10) * (Math.PI + 0.6); ring.push([Math.cos(a) * lerp(0.62, 1.04, Math.sqrt(k)), cy + 0.05 + Math.sin(a) * lerp(0.62, 1.12, Math.sqrt(k)), z]); } wind.push(ring); }
   vb.glassRings(wind, [0.8, 0.88, 0.9], 0.18, [false, false], true);
   for (const s of [-1, 1]) { vb.box([s * 1.1, cy + 0.15, 0.0], [0.02, 0.55, 0.85], { color: [0.04, 0.04, 0.04], rough: 0.9 }); vb.glassQuad([[s * 1.12, cy + 0.4, 1.3], [s * 1.12, cy + 0.4, 2.0], [s * 1.12, cy + 0.8, 2.0], [s * 1.12, cy + 0.8, 1.3]].map((p) => p), [0.8, 0.88, 0.9], 0.2); vb.decal([s * 0.38, cy + 0.68, 5.0], [s, 0, 0], [0, 1, 0], [0.55, 0.55], 1); vb.decal([s * 1.11, cy + 0.2, 1.65], [s, 0, 0], [0, 1, 0], [0.6, 0.42], 100 + 26); }
   vb.box([0, cy - 0.68, 0], [1.0, 0.05, 1.9], { kind: VK.interior });
