@@ -14301,6 +14301,7 @@ class World {
     this.sreg.clear();
     for (const m of this.lod) { for (const t of m.values()) this._freeLod(t); m.clear(); }
     this.chunks.clear(); this._cv = (this._cv || 0) + 1; this.maskTex.dispose(); this.rainTex.dispose();
+    if (this.bdMesh) { Pipeline.scenes.lod.remove(this.bdMesh); this.bdMesh.geometry.dispose(); this.bdMesh = null; }
   }
 
   chunk(cx, cz) {
@@ -14490,6 +14491,7 @@ class World {
     this._ldx = dirx; this._ldz = dirz; // BX: far rings ahead of the view load first
     this._updateLOD(px, pz, viewDist);
     this._updateFar(px, pz);
+    this._updateBackdrop(px, pz);
   }
   _neighbors(c) {
     const nb = [];
@@ -14847,6 +14849,65 @@ class World {
     }).catch(() => { this.farPending = false; });
   }
 
+  // ---------------------------------------------------------------- BX: backdrop
+  // A coarse coloured height field, 4 km square at 16 m, built from the world map samples. It sits a few metres
+  // below the real ground, so wherever a ring tile or chunk is not built yet (fast flight, a fresh teleport) the
+  // view shows terrain and water at the right height and colour instead of an empty void. It is cut away over
+  // loaded voxel chunks, so it never shows in caves.
+  _updateBackdrop(px, pz) {
+    if (this.bdPending || !Materials.avg.length) return;
+    const step = 16, n = 256, ext = step * n, snap = 512;
+    const cx = Math.round(px / snap) * snap, cz = Math.round(pz / snap) * snap;
+    if (this.bdCenter && Math.abs(cx - this.bdCenter[0]) <= 1024 && Math.abs(cz - this.bdCenter[1]) <= 1024) return;
+    this.bdPending = true;
+    const x0 = cx - ext / 2, z0 = cz - ext / 2, T = 64, jobs = [];
+    for (let tj = 0; tj < n / T; tj++) for (let ti = 0; ti < n / T; ti++) {
+      // nearer tiles first, ahead of the voxel chunks when flying fast
+      const d = Math.hypot((ti + 0.5) * T * step + x0 - px, (tj + 0.5) * T * step + z0 - pz);
+      jobs.push(this.pool.run({ type: 'map', x0: x0 + ti * T * step, z0: z0 + tj * T * step, step, n: T, colors: Materials.avg }, (this.fastSpeed > 35 ? 55 : 140) + d / 60).then((r) => [ti, tj, r]));
+    }
+    Promise.all(jobs).then((parts) => {
+      this.bdPending = false;
+      if (this.disposed) return;
+      const H = new Float32Array(n * n), C = new Uint8Array(n * n * 3);
+      for (const [ti, tj, r] of parts) for (let j = 0; j < T; j++) for (let i = 0; i < T; i++) {
+        const src = j * T + i, dst = (tj * T + j) * n + ti * T + i;
+        H[dst] = r.h[src]; C[dst * 3] = r.rgb[src * 3]; C[dst * 3 + 1] = r.rgb[src * 3 + 1]; C[dst * 3 + 2] = r.rgb[src * 3 + 2];
+      }
+      this._buildBackdrop(x0, z0, step, n, H, C);
+      this.bdCenter = [cx, cz];
+    }).catch(() => { this.bdPending = false; });
+  }
+  _buildBackdrop(x0, z0, step, n, H, C) {
+    const pos = new Float32Array(n * n * 3), nrm = new Float32Array(n * n * 3);
+    let minY = 1e9, maxY = -1e9;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const k = j * n + i, h = H[k];
+      pos[k * 3] = (i + 0.5) * step; pos[k * 3 + 1] = h; pos[k * 3 + 2] = (j + 0.5) * step;
+      const gx = (H[j * n + Math.min(n - 1, i + 1)] - H[j * n + Math.max(0, i - 1)]) / (2 * step), gz = (H[Math.min(n - 1, j + 1) * n + i] - H[Math.max(0, j - 1) * n + i]) / (2 * step);
+      const il = 1 / Math.hypot(gx, 1, gz); nrm[k * 3] = -gx * il; nrm[k * 3 + 1] = il; nrm[k * 3 + 2] = -gz * il;
+      if (h < minY) minY = h; if (h > maxY) maxY = h;
+    }
+    const idx = new Uint32Array((n - 1) * (n - 1) * 6);
+    let o = 0;
+    for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i, b = a + 1, c = a + n, d = c + 1; idx[o++] = a; idx[o++] = c; idx[o++] = b; idx[o++] = b; idx[o++] = c; idx[o++] = d; }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); g.setAttribute('aCol', new THREE.BufferAttribute(C, 3, true));
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.boundingBox = new THREE.Box3(V3(0, minY - 8, 0), V3(n * step, maxY + 2, n * step)); g.boundingSphere = new THREE.Sphere(); g.boundingBox.getBoundingSphere(g.boundingSphere);
+    if (!this.bdMat) {
+      this.bdMat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, name: 'backdrop', side: THREE.FrontSide,
+        uniforms: surfUniforms({ uLoadedMask: this.lodMats[0].uniforms.uLoadedMask, uMaskInfo: this.lodMats[0].uniforms.uMaskInfo }),
+        vertexShader: G_BACKDROP_VERT, fragmentShader: G_BACKDROP_FRAG });
+    }
+    if (this.bdMesh) { Pipeline.scenes.lod.remove(this.bdMesh); this.bdMesh.geometry.dispose(); }
+    const m = new THREE.Mesh(g, this.bdMat);
+    m.position.set(x0, 0, z0); m.matrixAutoUpdate = false; m.updateMatrix(); m.matrixWorld.copy(m.matrix); m.matrixWorldAutoUpdate = false;
+    m.renderOrder = 5; // after the rings, so the finer surfaces win the depth test where both exist
+    Pipeline.scenes.lod.add(m);
+    this.bdMesh = m;
+  }
+
   // ---------------------------------------------------------------- distant terrain
   _updateLOD(px, pz, viewDist) {
     if (!Materials.avg.length) return;
@@ -14968,6 +15029,30 @@ class World {
   }
 }
 const T_EMIT_ANY = (id) => !!BLOCKS[id].emit;
+// BX: the backdrop height field (see World._updateBackdrop): sunk 3 m, cut away over loaded chunks
+const G_BACKDROP_VERT = /* glsl */`
+precision highp float;
+in vec3 aCol;
+out vec3 vWorld; out vec3 vNormal; out vec3 vCol;
+void main(){
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vWorld = wp.xyz; vNormal = normal; vCol = aCol;
+  wp.y -= 3.0;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}`;
+const G_BACKDROP_FRAG = /* glsl */`
+${G_SURFACE_COMMON}
+in vec3 vWorld; in vec3 vNormal; in vec3 vCol;
+uniform sampler2D uLoadedMask;
+uniform vec4 uMaskInfo;
+void main(){
+  vec2 cc = floor(vWorld.xz / 16.0) - uMaskInfo.xy;
+  if (uMaskInfo.w > 0.5 && cc.x >= 0.0 && cc.y >= 0.0 && cc.x < uMaskInfo.z && cc.y < uMaskInfo.z && texelFetch(uLoadedMask, ivec2(cc), 0).r > 0.5) discard;
+  vec3 N = normalize(vNormal);
+  float n1 = texture(uNoiseTex, vWorld.xz / 23.0).a, n2 = texture(uNoiseTex, vWorld.xz / 97.0).b;
+  vec3 albedo = srgbToLin(vCol) * (0.8 + n1 * 0.24 + n2 * 0.2);
+  writeG(albedo, 1.0, N, 0.9, 0.0, vec4(0.0, 0.0, 0.0, 1.0), 0.0, 0.0, 6.0, 1.0, 0.0);
+}`;
 // BX perf: the voxel vertex layout merged by render regions
 const REGION_ATTR = [['position', Float32Array, 3], ['aNrm', Int8Array, 4], ['aInfo', Uint8Array, 4], ['aLight', Uint8Array, 4], ['aTint', Uint8Array, 4], ['aUv', Float32Array, 2]];
 
