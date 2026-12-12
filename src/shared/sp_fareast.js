@@ -791,6 +791,8 @@ Object.assign(WorldGen.prototype, {
       const arch = { fin: ['tower', 'tower', 'tower', 'tower', 'tower', 'plaza'], water: ['tower', 'tower', 'slab', 'plaza', 'tower'], neon: ['mid', 'mid', 'tower', 'mid'], market: ['shops', 'shops', 'shops', 'temple', 'park'], res: ['slab', 'cross', 'tower', 'slab', 'park', 'mid', 'cross'] }[dist];
       const pick = (a, b) => arch[ihash(a, b, 0xf9, this.seed) % arch.length];
       let kind = pick(i, j);
+      const ci = Math.round((FX.CROSS.u - 100) / 64), cj = Math.round(FX.CROSS.v / 64);
+      if ((i === ci || i === ci - 1) && (j === cj || j === cj - 1)) { L.kind = 'mid'; L.cross = true; this.fxFillLot(L, 'mid', 'neon', r); this.structCache.set(key, L); return L; }
       if (kind !== 'tower' && (kind === pick(i - 1, j) || kind === pick(i, j - 1))) kind = arch[(arch.indexOf(kind) + 1 + (ihash(i, j, 0xf8, this.seed) % (arch.length - 1))) % arch.length];
       L.kind = kind;
       this.fxFillLot(L, kind, dist, r);
@@ -851,7 +853,7 @@ Object.assign(WorldGen.prototype, {
       const n = 2 + Math.floor(r() * 2);
       for (let k = 0; k < n; k++) {
         const w = (L.u1 - L.u0) / n, cu = L.u0 + w * (k + 0.5);
-        const fac = pick(['led', 'panel', 'granite', 'curtain', 'resi']);
+        const fac = L.cross ? pick(['led', 'led', 'granite', 'panel']) : pick(['led', 'panel', 'granite', 'curtain', 'resi']);
         this.fxMk(L, { cu, cv: vc + (r() - 0.5) * 6, hu: Math.floor(w / 2) - 2, hv: 14 + Math.floor(r() * 7), top: H + (5 + Math.floor(r() * 12)) * 4, fac, main: fac === 'granite' ? pick([B.slate, B.brick, B.red_granite]) : fac === 'panel' || fac === 'resi' ? pick([B.plaster, B.hull_panel, B.terracotta, B.verdigris]) : pick(G), crown: pick(['flat', 'box', 'led', 'heli']) });
       }
       return;
