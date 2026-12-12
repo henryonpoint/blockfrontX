@@ -90,7 +90,9 @@ VPhys.plane = {
         // moves, is left where you put it)
         if (st.keyAimAt !== undefined && Math.abs(A.pitch - st.keyAimAt) > 1e-4) st.keyAim = false;
         if (!ground && pull) { A.pitch = clamp(A.pitch + pull * 1.4 * dt, -0.9, 0.9); st.keyAim = true; }
-        else if (!ground && st.keyAim) { A.pitch *= Math.exp(-dt * 0.9); if (Math.abs(A.pitch) < 0.01) st.keyAim = false; }
+        // BX: let go and the plane holds the attitude you set (it used to ease back to level by itself, so every tap
+        // of S or W came back down again and read as bobbing); only a nearly level aim settles to exactly level
+        else if (!ground && st.keyAim) { if (Math.abs(A.pitch) < 0.05) A.pitch *= Math.exp(-dt * 2); if (Math.abs(A.pitch) < 0.005) st.keyAim = false; }
         else if (pull > 0) A.pitch = Math.max(A.pitch, 0.25);
         st.keyAimAt = A.pitch;
         const turn = c.ad !== undefined ? clamp(c.ad + c.lr, -1, 1) : c.st;
@@ -269,7 +271,9 @@ VPhys.plane = {
       st.yawV += (wantYawV - st.yawV) * k(7);
       yaw += st.yawV * h;
       // nose toward the aim; a slow plane cannot climb steeply (no surprise stalls)
-      const maxUp = st.spd < vr * 1.05 ? 0.15 : 0.7;
+      // BX: the climb limit grows smoothly with speed (a hard step at one speed made the nose drop, the plane speed up
+      // and the nose rise again, over and over)
+      const maxUp = lerp(0.15, 0.7, sstep(vr * 0.95, vr * 1.5, st.spd));
       let wantPitch = clamp(st.aimPitch, -0.75, maxUp);
       // close to the ground the nose will not point steeply down unless you are landing, and a landing flares
       const landingNow = st.thr < 0.35 && st.spd < vr * 1.6 && st.clear !== undefined && st.clear < 35;
@@ -289,8 +293,9 @@ VPhys.plane = {
       st.pitchV += (clamp((wantPitch - pitch) * 3.4, -1.7, 1.7) * ctrl - st.pitchV) * k(st.pullUp ? 10 : 7);
       pitch += st.pitchV * h;
       // flying speed is kept up unless you are landing: at altitude the plane never sinks out of the sky
-      if (!landing && st.spd < vr * 1.15) { st.spd += (vr * 1.15 - st.spd) * Math.min(1, h * 1.5); if (st.spd < vr * 0.95) st.thr = Math.max(st.thr, 0.85); }
-      st.spd -= f.y * 10 * h;
+      // BX: the throttle is yours: the floor keeps the airspeed up without pushing the throttle back to 85 percent
+      if (!landing && st.spd < vr * 1.15) st.spd += (vr * 1.15 - st.spd) * Math.min(1, h * 1.5);
+      st.spd -= f.y * 7 * h;
       st.spd = clamp(st.spd, 0, top * 1.35);
       v.quat.setFromEuler(_e.set(pitch, yaw, roll, 'YXZ'));
       v.fwd(_v4);

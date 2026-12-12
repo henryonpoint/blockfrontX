@@ -688,7 +688,44 @@ const Collapse = {
     // falling bodies
     for (let i = this.bodies.length - 1; i >= 0; i--) { const b = this.bodies[i]; if (this._stepBody(b, dt, w)) { this._dispose(b); this.bodies.splice(i, 1); } }
   },
+  // BX: a cut tree is felled, not dropped on your head: a loose cluster made only of logs breaks into wood you can
+  // pick up (and the leaves it held rustle away), with no falling body and no damage. Buildings still collapse.
+  isLog(id) { const d = BLOCKS[id]; return !!d && (/_log/.test(d.key) || /_log$/.test(d.drop || '')); },
+  fell(cells) {
+    const w = Game.world, counts = new Map(), done = new Set();
+    let sx = 0, sy = 0, sz = 0, top = -1e9;
+    for (let i = 0; i < cells.length; i += 4) { const k = BLOCKS[cells[i + 3]].drop || BLOCKS[cells[i + 3]].key; counts.set(k, (counts.get(k) || 0) + 1); sx += cells[i]; sy += cells[i + 1]; sz += cells[i + 2]; top = Math.max(top, cells[i + 1]); }
+    const n = cells.length / 4, c = V3(sx / n + 0.5, sy / n, sz / n + 0.5);
+    const gone = new Set(); for (let i = 0; i < cells.length; i += 4) gone.add(cells[i] + ',' + cells[i + 1] + ',' + cells[i + 2]);
+    BX.edit.batch('collapse', () => {
+      for (let i = 0; i < cells.length; i += 4) {
+        BX.edit.set(cells[i], cells[i + 1], cells[i + 2], 0, 'collapse');
+        if (i % 8 === 0) Entities.burst(w, V3(cells[i] + 0.5, cells[i + 1] + 0.5, cells[i + 2] + 0.5), cells[i + 3], 3, 0.8);
+        // the crown: leaves within reach of this log and no longer near any other log go too
+        for (let dy = -1; dy <= 3; dy++) for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
+          const x = cells[i] + dx, y = cells[i + 1] + dy, z = cells[i + 2] + dz, key = x + ',' + y + ',' + z;
+          if (done.has(key)) continue; done.add(key);
+          const id = w.getId(x, y, z);
+          if (T_KIND[id] !== KIND.leaves) continue;
+          let near = false;
+          for (let qy = -2; qy <= 2 && !near; qy++) for (let qz = -2; qz <= 2 && !near; qz++) for (let qx = -2; qx <= 2 && !near; qx++) { const q = w.getId(x + qx, y + qy, z + qz); if (this.isLog(q) && !gone.has((x + qx) + ',' + (y + qy) + ',' + (z + qz))) near = true; }
+          if (near) continue;
+          BX.edit.set(x, y, z, 0, 'collapse');
+          if (Math.random() < 0.08) Entities.burst(w, V3(x + 0.5, y + 0.5, z + 0.5), id, 2, 0.6);
+          if (id === B.oak_leaves && Math.random() < 0.04) Entities.spawnDrop('apple', 1, V3(x + 0.5, y + 0.5, z + 0.5));
+          else if (Math.random() < 0.03) Entities.spawnDrop('stick', 1, V3(x + 0.5, y + 0.5, z + 0.5));
+        }
+      }
+    });
+    const at = V3(c.x, Math.max(c.y - 1, (cells[1] || c.y)) + 0.5, c.z);
+    for (const [k, m] of counts) if (ITEMS[k]) Entities.spawnDrop(k, m, at.clone().add(V3((Math.random() - 0.5) * 1.5, 0.3, (Math.random() - 0.5) * 1.5)));
+    if (Audio.ready) Audio.material('leaves', 1.2);
+    if (typeof VAudio !== 'undefined' && VAudio.thud) VAudio.thud(at, 0.5);
+    BX.emit('collapse', { pos: [at.x, at.y, at.z], blocks: n, tree: true });
+    return null;
+  },
   detach(cells) {
+    if (cells.length && cells.every((v, i) => i % 4 !== 3 || this.isLog(v))) return this.fell(cells);
     const w = Game.world, n = cells.length / 4;
     let mnx = 1e9, mny = 1e9, mnz = 1e9, mxx = -1e9, mxy = -1e9, mxz = -1e9;
     for (let i = 0; i < cells.length; i += 4) { mnx = Math.min(mnx, cells[i]); mny = Math.min(mny, cells[i + 1]); mnz = Math.min(mnz, cells[i + 2]); mxx = Math.max(mxx, cells[i]); mxy = Math.max(mxy, cells[i + 1]); mxz = Math.max(mxz, cells[i + 2]); }

@@ -14,9 +14,10 @@ const PRESETS = {
 };
 
 const Settings = {
-  preset: 'high', renderDist: 0, shadows: 'preset', dynRes: true, fov: 74, sensitivity: 1.0, volume: 0.8, dayLength: 20, bob: true, planeStick: true, // BX: planes: the down arrow pulls the nose up (a flight stick)
+  preset: 'high', renderDist: 0, shadows: 'preset', dynRes: true, fov: 74, sensitivity: 1.0, volume: 0.8, dayLength: 20, bob: true, planeStick: true, monsters: 'normal', monsterHarm: 'normal', // BX: night creatures: how many (off, few, normal, many) and how hard they hit (gentle, normal, fierce)
+  // BX: planes: the down arrow pulls the nose up (a flight stick)
   load() { try { Object.assign(this, JSON.parse(localStorage.getItem('ashlar.settings') || '{}')); } catch (e) { /* storage unavailable */ } if (QS.get('preset') && PRESETS[QS.get('preset')]) this.preset = QS.get('preset'); },
-  save() { try { localStorage.setItem('ashlar.settings', JSON.stringify({ preset: this.preset, renderDist: this.renderDist, shadows: this.shadows, dynRes: this.dynRes, fov: this.fov, sensitivity: this.sensitivity, volume: this.volume, dayLength: this.dayLength, bob: this.bob, planeStick: this.planeStick })); } catch (e) { /* ignore */ } },
+  save() { try { localStorage.setItem('ashlar.settings', JSON.stringify({ preset: this.preset, renderDist: this.renderDist, shadows: this.shadows, dynRes: this.dynRes, fov: this.fov, sensitivity: this.sensitivity, volume: this.volume, dayLength: this.dayLength, bob: this.bob, planeStick: this.planeStick, monsters: this.monsters, monsterHarm: this.monsterHarm })); } catch (e) { /* ignore */ } },
 };
 Settings.load();
 let Q = Object.assign({}, PRESETS[DEMO ? 'ultra' : Settings.preset] || PRESETS.high);

@@ -29,6 +29,9 @@ class WorldGen {
     const wx = x + this.sX.n2(x / 310, z / 310) * 46 + this.sX.n2(x / 71, z / 71) * 9;
     const wz = z + this.sX.n2(x / 310 + 37, z / 310 - 11) * 46 + this.sX.n2(x / 71 - 5, z / 71 + 23) * 9;
     let cont = this.sC.fbm2(wx / 2600, wz / 2600, 5, 0.52) * 1.55 + 0.12; // BX: larger landmasses and seas
+    // BX: one continent. Every area lies within about 4 km of the centre; beyond about 4.6 km the land gives way, along
+    // a ragged coast, to open ocean, so the world (and its map) has an edge instead of going on forever.
+    cont -= sstep(4600, 5900, Math.hypot(x, z) + this.sC.n2(x / 1100 + 17, z / 1100 - 5) * 520) * 1.8;
     cont = clamp(cont, -1, 1);
     const ero = this.sE.fbm2(wx / 760, wz / 760, 3) * 1.4;
     // BX: climate varies over about twice the distance it did, so each biome spreads over a wide region (Henry)

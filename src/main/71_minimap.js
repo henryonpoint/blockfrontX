@@ -43,7 +43,7 @@ const Minimap = {
     const wrap = this.el = BX.hud.panel('bx-minimap');
     wrap.style.cssText = `position:absolute;right:14px;top:14px;width:${this.size}px;pointer-events:none;font-family:${MAP_FONT};color:#eef0ec;`;
     const frame = this.frame = document.createElement('div');
-    frame.style.cssText = `position:relative;width:${this.size}px;height:${this.size}px;border-radius:18px;overflow:hidden;background:rgba(10,14,18,.55);border:1px solid rgba(255,255,255,.14);box-shadow:0 6px 24px rgba(0,0,0,.35);backdrop-filter:blur(6px);`;
+    frame.style.cssText = `position:relative;width:${this.size}px;height:${this.size}px;border-radius:50%;overflow:hidden;background:rgba(10,14,18,.55);border:2px solid rgba(255,255,255,.22);box-shadow:0 6px 24px rgba(0,0,0,.35);backdrop-filter:blur(6px);`;
     wrap.appendChild(frame);
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     this.dpr = dpr;
@@ -260,13 +260,15 @@ const WorldMap = {
     this.hint.style.cssText = 'font-size:13.5px;color:#c4ccd0;';
     this.travel = el('div', null, root);
     this.travel.style.cssText = 'position:absolute;inset:0;pointer-events:none;';
-    const p = G.player.pos; this.cx = p.x; this.cz = p.z;
-    this.zoom = this.zoom || 0.12;
+    // BX: the whole continent fits on opening (on Earth), centred on it, with the player marked
+    const p = G.player.pos, fit = Math.min(innerWidth * 0.94, innerHeight * 0.94) / (Areas.isMoon ? 3200 : 12400);
+    if (Areas.isMoon) { this.cx = p.x; this.cz = p.z; } else { this.cx = 0; this.cz = 0; }
+    this.minZoom = fit * 0.85; this.zoom = fit;
     const cv = this.cv;
-    cv.addEventListener('wheel', (e) => { e.preventDefault(); const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top; const before = this._toWorld(mx, my); this.zoom = clamp(this.zoom * Math.exp(-e.deltaY * 0.0015), 0.02, 6); const after = this._toWorld(mx, my); this.cx += before[0] - after[0]; this.cz += before[1] - after[1]; }, { passive: false });
+    cv.addEventListener('wheel', (e) => { e.preventDefault(); const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top; const before = this._toWorld(mx, my); this.zoom = clamp(this.zoom * Math.exp(-e.deltaY * 0.0015), this.minZoom || 0.02, 6); const after = this._toWorld(mx, my); this.cx += before[0] - after[0]; this.cz += before[1] - after[1]; }, { passive: false });
     cv.addEventListener('mousedown', (e) => { this.drag = [e.clientX, e.clientY, this.cx, this.cz]; cv.style.cursor = 'grabbing'; });
     this._up = () => { this.drag = null; if (this.cv) this.cv.style.cursor = 'grab'; };
-    this._move = (e) => { if (!this.drag) return; this.cx = this.drag[2] - (e.clientX - this.drag[0]) / this.zoom; this.cz = this.drag[3] - (e.clientY - this.drag[1]) / this.zoom; };
+    this._move = (e) => { if (!this.drag) return; const L = Areas.isMoon ? 1e9 : 7000; this.cx = clamp(this.drag[2] - (e.clientX - this.drag[0]) / this.zoom, -L, L); this.cz = clamp(this.drag[3] - (e.clientY - this.drag[1]) / this.zoom, -L, L); };
     addEventListener('mouseup', this._up); addEventListener('mousemove', this._move);
     cv.addEventListener('dblclick', (e) => {
       if (!this._canTravel() || !window.Cheats || !Cheats.teleport) return;
@@ -275,7 +277,7 @@ const WorldMap = {
     });
     // touch: one finger pans, two fingers zoom
     cv.addEventListener('touchstart', (e) => { const t = e.touches; if (t.length === 1) this.drag = [t[0].clientX, t[0].clientY, this.cx, this.cz]; else if (t.length === 2) this.pinch = [Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY), this.zoom]; }, { passive: true });
-    cv.addEventListener('touchmove', (e) => { const t = e.touches; e.preventDefault(); if (t.length === 1 && this.drag) this._move(t[0]); else if (t.length === 2 && this.pinch) this.zoom = clamp(this.pinch[1] * Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) / this.pinch[0], 0.02, 6); }, { passive: false });
+    cv.addEventListener('touchmove', (e) => { const t = e.touches; e.preventDefault(); if (t.length === 1 && this.drag) this._move(t[0]); else if (t.length === 2 && this.pinch) this.zoom = clamp(this.pinch[1] * Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) / this.pinch[0], this.minZoom || 0.02, 6); }, { passive: false });
     cv.addEventListener('touchend', () => { this.drag = null; this.pinch = null; });
     const close = el('button', 'btn', root, 'Close'); close.style.cssText = 'position:absolute;right:16px;top:12px;z-index:3;font-family:' + MAP_FONT + ';font-size:14px;padding:8px 16px;';
     close.addEventListener('click', () => this.close());
@@ -347,7 +349,7 @@ const WorldMap = {
     const W = cv.clientWidth, H = cv.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     const ctx = cv.getContext('2d'), z = this.zoom * dpr;
-    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#0d1217'; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = Areas.isMoon ? '#0d1217' : '#0f2b3a'; ctx.fillRect(0, 0, cv.width, cv.height); // BX: open ocean round the continent
     ctx.imageSmoothingEnabled = this.zoom < 1;
     ctx.setTransform(z, 0, 0, z, cv.width / 2 - this.cx * z, cv.height / 2 - this.cz * z);
     const x0 = this.cx - W / 2 / this.zoom, x1 = this.cx + W / 2 / this.zoom, z0 = this.cz - H / 2 / this.zoom, z1 = this.cz + H / 2 / this.zoom;
@@ -356,6 +358,7 @@ const WorldMap = {
     for (let step = Math.min(64, want * 8); step >= want; step /= 2) {
       const span = N * step;
       for (let tz = Math.floor(z0 / span); tz <= Math.floor(z1 / span); tz++) for (let tx = Math.floor(x0 / span); tx <= Math.floor(x1 / span); tx++) {
+        if (!Areas.isMoon && Math.hypot(Math.max(Math.abs((tx + 0.5) * span) - span / 2, 0), Math.max(Math.abs((tz + 0.5) * span) - span / 2, 0)) > 6600) continue; // only ocean out there
         const t = this._tile(step, tx, tz, step === want || step === Math.min(64, want * 8));
         if (t && t.ready) ctx.drawImage(t.cv, tx * span, tz * span, span + step * 0.5, span + step * 0.5);
       }

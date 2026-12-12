@@ -445,8 +445,11 @@ const Creatures = {
   },
   trySpawn(world, player, night) {
     const a = Math.random() * 6.283;
-    const wantHostile = this.count(true) < (night > 0.6 ? 5 : 3) && Math.random() < (night > 0.6 ? 0.4 : 0.22) && player.mode === 'survival';
-    const d = wantHostile ? 17 + Math.random() * 26 : 20 + Math.random() * 38;
+    // BX: Settings.monsters sets how many night creatures may be about and how often they come (Henry: the old rate,
+    // now 'Many', made nights nearly impossible). They also never appear within 24 m of you.
+    const M = { off: [0, 0, 0], few: [1, 0.1, 0], normal: [3, 0.2, 1], many: [5, 0.4, 3] }[Settings.monsters || 'normal'] || [3, 0.2, 1];
+    const wantHostile = this.count(true) < (night > 0.6 ? M[0] : M[2]) && Math.random() < (night > 0.6 ? M[1] : M[1] * 0.5) && player.mode === 'survival';
+    const d = wantHostile ? 24 + Math.random() * 22 : 20 + Math.random() * 38;
     const x = Math.floor(player.pos.x + Math.cos(a) * d), z = Math.floor(player.pos.z + Math.sin(a) * d);
     if (!world.isLoaded(x, z)) return;
     if (wantHostile) {
@@ -548,7 +551,7 @@ const Creatures = {
         if (c.stateT > (S.floating ? 0.75 : 0.62)) { setState('lunge'); c.hasHit = false; c.vel.x = toP.x * (S.floating ? 8.5 : 7.2); c.vel.z = toP.z * (S.floating ? 8.5 : 7.2); if (!S.floating) c.vel.y = 4.6; else c.vel.y = clamp(dyP, -3, 3) * 2; Audio.creature(S.floating ? 'dash' : 'snarl', c.pos, 1); }
       } else if (c.state === 'lunge') {
         faceTo = toP;
-        if (!c.hasHit && flat < 1.25 && Math.abs(dyP) < 1.7) { c.hasHit = true; game.damagePlayer(S.damage, c.pos); }
+        if (!c.hasHit && flat < 1.25 && Math.abs(dyP) < 1.7) { c.hasHit = true; const hk = { gentle: 0.4, normal: 0.7, fierce: 1.25 }[Settings.monsterHarm || 'normal'] || 0.7; game.damagePlayer(Math.max(1, Math.round(S.damage * hk)), c.pos); }
         if (c.stateT > 0.42) { setState('recover'); }
       } else if (c.state === 'recover') {
         faceTo = toP;
