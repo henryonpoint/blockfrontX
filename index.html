@@ -5798,8 +5798,8 @@ Object.assign(WorldGen.prototype, {
     const city = sstep(ru + 34, ru + 40, u) * sstep(coast + 2, coast - 4, u) * sstep(712, 680, Math.hypot(u, v));
     const rwy = sstep(40, 0, rectDist(u, v, R.u0 - 30, R.u1 + 40, R.v - 40, R.v + 40));
     if (city > 0 || rwy > 0) { const k = Math.max(city, rwy * sstep(ru + 30, ru + 40, u)); h = lerp(h, FX.CITY_H, k * w); urban = Math.max(urban, k); village = k > 0.3 ? 1 : 0; }
-    // the park hill in the north of the city, under the Hill Tower
-    { const Hl = FXL.hill, hd = Math.hypot(u - Hl.u, v - Hl.v); if (hd < Hl.r) { h = lerp(h, FX.CITY_H + Hl.h * sstep(Hl.r, 6, hd) + this.sD.n2(x / 9, z / 9) * 0.6 * sstep(6, 14, hd), w); o.fxHill = 1; } }
+    // the Peak: a steep green summit behind the city, a road winding up it, mansions and towers on its slopes
+    if (Math.hypot(u - FXK.u, v - FXK.v) < FXK.r + 40) h = this.fxPeakShape(x, z, o, u, v, w, h);
     // the sea: a dredged harbor along the city's front, deeper water beyond
     if (u > coast - 4) h = lerp(h, Math.max(SEA - 24, SEA - 9 - (u - coast) * 0.08), sstep(coast - 4, coast + 2, u) * w);
     // the ancient side: valley floor by the river, mountains behind, the ridge carrying the rampart
@@ -5847,6 +5847,7 @@ Object.assign(WorldGen.prototype, {
     return h;
   },
   fxSurface(x, y, z, c, slope, talus, n1, n2) {
+    if (c.fxPeak) return slope >= 2.2 ? (n2 > 0.1 ? [B.moss_block, B.stone, 1] : [B.stone, 0, 0]) : n1 + n2 * 0.35 > 0.45 ? [B.forest_floor, B.dirt, 3] : n1 < -0.4 ? [B.moss_block, B.dirt, 2] : [B.grass, B.dirt, 3];
     if (c.paddy && c.wl) return [B.mud, B.clay, 2];
     if (c.paddy) return [B.grass, B.dirt, 2];
     if (c.wl && y < c.wl) return [B.gravel, B.clay, 2];
@@ -5860,6 +5861,7 @@ Object.assign(WorldGen.prototype, {
   },
   // ------------------------------------------------------------ plants
   fxTree(c, r, r2, clearing) {
+    if (c.fxPeak) return this.fxPeakTree(c, r, r2);
     if (c.urban > 0.3 || c.paddy || c.wl || c.river > 0.2) return null;
     if (c.au > fxRiverU(c.av) + 30) return null;
     if (this.fxNoTree(c.au, c.av)) return null;
@@ -6189,6 +6191,7 @@ Object.assign(WorldGen.prototype, {
     const H = FX.CITY_H, coast = fxCoastU(v);
     if (u > coast - 9) { this.fxHarbor(u, v, coast, set, g); return; }
     if (u < ru + 42) { if (u >= ru + 34) { for (let y = SEA - 6; y <= H; y++) set(y, B.concrete); for (let y = H + 1; y <= H + 4; y++) set(y, 0); if (u <= ru + 35 && (v & 1) === 0) set(H + 1, B.iron_block); if (u >= ru + 40 && ((v % 24) + 24) % 24 === 0) { for (let y = H + 1; y <= H + 5; y++) set(y, B.steel_beam); set(H + 6, B.lamp); } } return; }
+    if (Math.hypot(u - FXK.u, v - FXK.v) < FXK.r + 6) { this.fxPeakColumn(u, v, set, c, g); return; }
     const R = FX.RUNWAY;
     if (Math.abs(v - R.v) <= 44) { this.fxRunway(u, v, set, g); return; }
     if (Math.abs(u - FX.HWY.u) <= FX.HWY.half && v > R.v + 44) this.fxHighway(u, v, set);
@@ -6499,7 +6502,7 @@ Object.assign(WorldGen.prototype, {
 // Gate of Ten Thousand Lanterns before a city temple.
 const FXL = {
   opener: { u: 330, v: 96 }, stack: { u: 268, v: 160 }, twins: { u: 396, v: 160 }, bank: { u: 520, v: -40 },
-  pearl: { u: 520, v: 224 }, wheel: { u: 516, v: 96 }, hill: { u: 196, v: 416, r: 30, h: 22 }, temple: { u: 196, v: -160 },
+  pearl: { u: 520, v: 224 }, wheel: { u: 516, v: 96 }, hill: { u: -99999, v: 0, r: 30, h: 22 }, temple: { u: 196, v: -160 },
 };
 // the palace of the old capital: red walls, yellow tiled roofs, halls on white terraces, gate facing the river
 const FXP = { u0: -252, u1: -120, v0: 232, v1: 330, vc: 281 };
@@ -6521,7 +6524,7 @@ Object.assign(WorldGen.prototype, {
     const u0 = 100 + 64 * i + 8, u1 = 100 + 64 * (i + 1) - 8, v0 = 64 * j + 8, v1 = 64 * (j + 1) - 8;
     L = { i, j, u0, u1, v0, v1, kind: 'none', b: [], trees: [] };
     const A = FX.ALLEY, T = FX.TOWER;
-    const ok = u0 > Math.max(fxRiverU(v0), fxRiverU(v1), fxRiverU((v0 + v1) / 2)) + 42 && u1 < Math.min(fxCoastU(v0), fxCoastU(v1)) - 14 && Math.hypot(Math.max(Math.abs(u0), Math.abs(u1)), Math.max(Math.abs(v0), Math.abs(v1))) < 700 && Math.abs((v0 + v1) / 2 - FX.RUNWAY.v) > 70;
+    const ok = u0 > Math.max(fxRiverU(v0), fxRiverU(v1), fxRiverU((v0 + v1) / 2)) + 42 && u1 < Math.min(fxCoastU(v0), fxCoastU(v1)) - 14 && Math.hypot(Math.max(Math.abs(u0), Math.abs(u1)), Math.max(Math.abs(v0), Math.abs(v1))) < 700 && Math.abs((v0 + v1) / 2 - FX.RUNWAY.v) > 70 && Math.hypot((u0 + u1) / 2 - FXK.u, (v0 + v1) / 2 - FXK.v) > FXK.r + 34;
     if (!ok) { this.structCache.set(key, L); return L; }
     const r = mulberry32(ihash(i, j, 0xfa, this.seed));
     const uc = (u0 + u1) / 2, vc = (v0 + v1) / 2, H = FX.CITY_H, dist = fxDistrict(uc, vc);
@@ -6877,6 +6880,163 @@ Object.assign(WorldGen.prototype, {
     return false;
   },
 });
+
+// ---------------------------------------------------------------- the Peak: a steep summit behind Lumen Bay
+// A cone of green forest rising 146 m over the city's south edge. One road winds up it in two and a half turns
+// (the cone's slope and the road's climb agree, so the road sits on a level bench all the way), lined with
+// villas and slim apartment towers on stilted podiums. A cable hauled tram climbs straight up its city face on a
+// trestle (Peak Tram, two cars), from a station on the street to the summit plaza, where the Bowl lookout (a
+// terrace under an upswept roof deck) and the Hill Tower needle look over the city and the harbor.
+const FXK = { u: 250, v: 500, r: 150, top: SEA + 150, rs: 22, turns: 2.5 };
+// the cone: city level at its foot, the summit plate at rs
+function fxPeakH(r) { return r >= FXK.r ? SEA + 4 : r <= FXK.rs ? FXK.top : SEA + 4 + (FXK.top - SEA - 4) * (FXK.r - r) / (FXK.r - FXK.rs); }
+// the road: radius falls from the foot to the summit as the angle winds on (t in 0..1 along the road)
+function fxPeakRoadR(t) { return FXK.r - 4 - (FXK.r - 4 - FXK.rs - 4) * t; }
+const FXK_TH = FXK.turns * 6.2832, FXK_A0 = -1.2;
+// the peak is not a perfect cone: its spread varies with the bearing (the road and the slopes scale together)
+function fxPeakF(a) { return 1 + 0.13 * Math.sin(2 * a + 1.1) + 0.07 * Math.sin(3 * a - 0.4); }
+Object.assign(WorldGen.prototype, {
+  // nearest stretch of road to a point: { d (radial distance), t, r }
+  fxPeakRoad(du, dv) {
+    const rc = Math.hypot(du, dv) / fxPeakF(Math.atan2(dv, du));
+    let a = Math.atan2(dv, du) - FXK_A0; a = ((a % 6.2832) + 6.2832) % 6.2832;
+    let best = { d: 1e9, t: 0, r: 0 };
+    for (let k = 0; k <= FXK.turns + 1; k++) {
+      const t = (a + k * 6.2832) / FXK_TH;
+      if (t < 0 || t > 1) continue;
+      const r = fxPeakRoadR(t), d = Math.abs(rc - r);
+      if (d < best.d) best = { d, t, r };
+    }
+    return best;
+  },
+  // villas and apartment towers along the road's downhill side
+  fxPeakPlan() {
+    let P = this.structCache.get('fxpeak');
+    if (P) return P;
+    const b = [], r = mulberry32(ihash(9, 9, 0xf7, this.seed));
+    for (let t = 0.04; t < 0.9; t += 0.055 + r() * 0.03) {
+      const a = t * FXK_TH + FXK_A0, rr = (fxPeakRoadR(t) + 12) * fxPeakF(a), bu = FXK.u + Math.cos(a) * rr, bv = FXK.v + Math.sin(a) * rr;
+      if (Math.abs(Math.sin(a) + 1) < 0.08) continue; // keep the tram line clear
+      const tower = t < 0.45 && r() < 0.55;
+      b.push({ u: Math.round(bu), v: Math.round(bv), base: Math.round(fxPeakH(fxPeakRoadR(t))), tower, hu: tower ? 6 : 6 + Math.floor(r() * 3), hv: tower ? 6 : 4 + Math.floor(r() * 2), floors: tower ? 10 + Math.floor(r() * 12) : 2, mat: [B.plaster, B.pale_sandstone, B.hull_panel, B.terracotta][Math.floor(r() * 4)] });
+    }
+    P = { b };
+    this.structCache.set('fxpeak', P);
+    return P;
+  },
+  fxPeakShape(x, z, o, u, v, w, h) {
+    const du = u - FXK.u, dv = v - FXK.v, rc = Math.hypot(du, dv) / fxPeakF(Math.atan2(dv, du));
+    let H = fxPeakH(rc);
+    // ridges and gullies between the road's turns
+    const rd = this.fxPeakRoad(du, dv);
+    const relief = (this.sD.n2(Math.atan2(dv, du) * 3, rc / 26) * 7 + this.sD.n2(x / 13, z / 13) * 1.5) * sstep(FXK.rs, FXK.rs + 12, rc) * sstep(FXK.r + 20, FXK.r - 20, rc);
+    H += relief * sstep(3.5, 9, rd.d);
+    if (rd.d < 3.5) H = fxPeakH(rd.r);
+    const k = sstep(FXK.r + 40, FXK.r, rc);
+    h = lerp(h, Math.max(h * (rc < FXK.r ? 0 : 1), H), k * w);
+    if (rc < FXK.r + 4) { o.fxPeak = 1; o.urban = 0; o.village = rc < FXK.rs + 2 ? 1 : 0; o.fxRoad = rd.d < 4.5 ? 1 : 0; }
+    return h;
+  },
+  fxPeakTree(c, r, r2) {
+    const du = c.au - FXK.u, dv = c.av - FXK.v, rc = Math.hypot(du, dv) / fxPeakF(Math.atan2(dv, du));
+    if (rc < FXK.rs + 6 || c.fxRoad || Math.abs(du) < 6 && dv < 0) return null;
+    if (this.fxPeakRoad(du, dv).d < 7) return null;
+    for (const b of this.fxPeakPlan().b) if (Math.abs(c.au - b.u) < b.hu + 4 && Math.abs(c.av - b.v) < b.hv + 4) return null;
+    if (r > 0.78) return null;
+    return r2 < 0.35 ? 'oak' : r2 < 0.55 ? 'maple' : r2 < 0.75 ? 'blossom' : r2 < 0.9 ? 'pine' : 'bamboo';
+  },
+  fxPeakColumn(u, v, set, c, g) {
+    const du = u - FXK.u, dv = v - FXK.v, rc = Math.hypot(du, dv) / fxPeakF(Math.atan2(dv, du)), H = FX.CITY_H;
+    if (rc > FXK.r) { set(Math.max(g, H), B.concrete); return; }
+    // the summit plaza: the Bowl lookout, the Hill Tower, a railed terrace
+    if (rc <= FXK.rs + 1) { this.fxSummit(du, dv, rc, set); return; }
+    // the tram: a trestle straight up the city face, two cars, stations at both ends
+    if (Math.abs(du) <= 3 && dv < -FXK.rs) { if (this.fxTram(du, dv, rc, set, g)) return; }
+    // the road: asphalt on its bench, a low wall on the downhill side, lamps
+    const rd = this.fxPeakRoad(du, dv);
+    if (rd.d <= 4.5) {
+      const y = Math.round(fxPeakH(rd.r));
+      const out = rc > rd.r;
+
+      set(y, rd.d < 0.6 && ((Math.round(rd.t * 900) >> 1) & 1) ? B.paint : rd.d > 3.6 ? B.concrete : B.asphalt);
+      for (let yy = y + 1; yy <= y + 6; yy++) set(yy, 0);
+      if (rd.d > 3.6 && out) { set(y + 1, B.concrete); if ((Math.round(rd.t * 400) % 9) === 0) { for (let yy = y + 2; yy <= y + 5; yy++) set(yy, B.steel_beam); set(y + 6, B.lamp); } }
+      for (let yy = y - 1; yy >= y - 4; yy--) set(yy, B.stone);
+      return;
+    }
+    // villas and towers on podiums stepping down the slope
+    for (const b of this.fxPeakPlan().b) {
+      const a = u - b.u, bb = v - b.v;
+      if (Math.abs(a) > b.hu + 1 || Math.abs(bb) > b.hv + 1) continue;
+      const e = Math.abs(a) === b.hu || Math.abs(bb) === b.hv, inB = Math.abs(a) <= b.hu && Math.abs(bb) <= b.hv;
+      if (!inB) { set(b.base, B.concrete); return; }
+      for (let y = Math.min(g, b.base) - 1; y < b.base; y++) set(y, (Math.abs(a) === b.hu && Math.abs(bb) === b.hv) || (Math.abs(a) <= 1 && Math.abs(bb) <= 1) ? B.concrete : y >= b.base - 2 ? B.concrete : 0);
+      set(b.base, B.concrete);
+      const top = b.base + b.floors * 4;
+      for (let y = b.base + 1; y < top; y++) {
+        const fy = y - b.base;
+        let id = 0;
+        if (e) id = b.tower ? (fy % 4 === 1 ? B.concrete : fy % 4 === 2 ? (rand01(Math.floor(fy / 4), b.u, 83, this.seed) < 0.6 ? B.lit_window : B.glass_curtain) : b.mat) : (fy === 4 || fy === 8 ? B.concrete : (fy === 2 || fy === 6) && ((a + bb) & 1) ? B.lit_window : (fy <= 3 ? B.glass_curtain : b.mat));
+        else if (!b.tower && fy === 4) id = B.oak_planks;
+        set(y, id);
+      }
+      set(top, b.tower ? B.concrete : B.grass);
+      if (e) set(top + 1, b.tower ? B.concrete : B.glass);
+      return;
+    }
+  },
+  fxSummit(du, dv, rc, set) {
+    const T = FXK.top;
+    set(T, ((Math.round(du) + Math.round(dv)) & 3) === 0 ? B.pale_sandstone : B.stone_bricks);
+    for (let y = T + 1; y <= T + 40; y++) set(y, 0);
+    if (rc > FXK.rs - 0.5) { set(T + 1, B.glass); set(T + 2, B.steel_beam); if ((Math.round(Math.atan2(dv, du) * 12) % 5) === 0) { set(T + 3, B.steel_beam); set(T + 4, B.lamp); } return; }
+    // the Hill Tower needle on the summit's south side
+    const nu = du, nv = dv - 12, nd = Math.hypot(nu, nv);
+    if (nd < 2.6) { for (let y = T + 1; y <= T + 66; y++) set(y, B.concrete); for (let y = T + 67; y <= Math.min(252, T + 88); y++) set(y, B.steel_beam); set(Math.min(253, T + 89), B.lamp); return; }
+    if (nd < 8) { for (let y = T + 46; y <= T + 54; y++) set(y, y === T + 46 || y === T + 54 ? B.hull_panel : nd > 7 ? B.glass_silver : 0); if (nd > 7 && ((Math.round(Math.atan2(nv, nu) * 6) & 1) === 0)) set(T + 55, B.lamp); return; }
+    // the Bowl: a glazed hall carrying a roof deck that sweeps up at both ends
+    const bu = du, bv = dv + 4;
+    if (Math.abs(bu) <= 14 && Math.abs(bv) <= 6) {
+      const e = Math.abs(bu) === 12 || Math.abs(bv) === 5, inner = Math.abs(bu) <= 12 && Math.abs(bv) <= 5;
+      if (inner) for (let y = T + 1; y <= T + 7; y++) set(y, e ? ((Math.abs(bu) % 4 === 0) ? B.steel_beam : y === T + 1 ? B.concrete : B.glass_silver) : (y === T + 4 ? B.oak_planks : 0));
+      const deck = T + 8 + Math.round(((bu / 14) ** 2) * 6);
+      for (let y = T + 8; y <= deck; y++) set(y, y === deck ? B.hull_panel : (Math.abs(bu) > 12 || Math.abs(bv) > 5) ? 0 : B.concrete);
+      if (Math.abs(bv) === 6 || Math.abs(bu) === 14) { set(deck + 1, B.glass); }
+      if (Math.abs(bu) <= 1 && bv === 0) set(T + 3, B.lamp);
+      return;
+    }
+    // telescopes and benches round the terrace
+    if (Math.abs(rc - (FXK.rs - 3)) < 0.5 && (Math.round(Math.atan2(dv, du) * 10) % 4) === 0) { set(T + 1, B.iron_block); set(T + 2, B.steel_beam); }
+  },
+  fxTram(du, dv, rc, set, g) {
+    const deck = Math.round(fxPeakH(rc)) + 4;
+    if (rc > FXK.r - 4) {
+      // the lower station on the street: a long glazed shed over the platform
+      const L = FXK.r - rc;
+      if (Math.abs(du) <= 3) { const y0 = FX.CITY_H; set(y0, B.concrete); for (let y = y0 + 1; y <= y0 + 6; y++) set(y, Math.abs(du) === 3 ? (y <= y0 + 2 ? B.concrete : B.glass_silver) : 0); set(y0 + 7, B.red_wall); return true; }
+      return false;
+    }
+    if (Math.abs(du) <= 2) {
+      if (((Math.round(rc) % 6) === 0) && Math.abs(du) === 2) for (let y = g; y < deck; y++) set(y, B.concrete);
+      set(deck, Math.abs(du) === 2 ? B.concrete : B.oak_planks);
+      if (Math.abs(du) === 1) set(deck + 1, B.iron_block);
+      if (du === 0 && (Math.round(rc) % 3) === 0) set(deck + 1, B.steel_beam);
+      for (let y = deck + 2; y <= deck + 6; y++) set(y, 0);
+      // two cars, cream over red
+      for (const cr of [62, 112]) if (Math.abs(rc - cr) <= 7 && Math.abs(du) <= 2) { for (let y = deck + 2; y <= deck + 5; y++) set(y, y === deck + 2 ? B.red_wall : y === deck + 4 ? B.glass : y === deck + 5 ? B.plaster : B.plaster); if (Math.abs(rc - cr) === 7) set(deck + 4, B.plaster); }
+      return true;
+    }
+    return Math.abs(du) <= 3;
+  },
+});
+
+// the Peak's battle: up the road from the tram's lower station to the summit terrace
+{
+  const at = (t) => { const a = t * FXK_TH + FXK_A0, r = fxPeakRoadR(t) * fxPeakF(a); return [Math.round(FXK.u + Math.cos(a) * r), Math.round(FXK.v + Math.sin(a) * r), Math.round(fxPeakH(fxPeakRoadR(t))) + 1 - SEA]; };
+  const lo = [FXK.u + 8, Math.round(FXK.v - FXK.r * fxPeakF(-Math.PI / 2)) - 6];
+  const p = [at(0.3), at(0.55), at(0.78), at(0.95)];
+  AREA_BATTLE.fareast.push({ name: 'The Peak', c: [FXK.u, FXK.v - 60], bases: [[lo[0], lo[1]], [FXK.u - 12, FXK.v - 6, FXK.top + 1 - SEA]], pts: [['A', p[0][0], p[0][1], p[0][2]], ['B', p[1][0], p[1][1], p[1][2]], ['C', p[2][0], p[2][1]], ['D', p[3][0], p[3][1]], ['E', FXK.u + 12, FXK.v - 14, FXK.top + 1 - SEA]] });
+}
 
 // ---------------------------------------------------------------- BX: Heartlands gateways (set pieces near the home spawn)
 // An airfield (a 200 by 26 m runway between mown grass shoulders, cleared approaches 250 m out at both ends, a
