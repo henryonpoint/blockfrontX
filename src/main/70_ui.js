@@ -232,6 +232,8 @@ const UI = {
     el('h2', null, p, 'Controls');
     const g = el('div', 'keys', p);
     for (const [k, d] of [['W A S D', 'move'], ['Mouse', 'look'], ['Space', 'jump · swim up · climb'], ['Shift / double-tap W', 'sprint'], ['C or left Ctrl', 'crouch (will not walk off ledges) · descend'], ['F or double Space', 'toggle flight (creative)'], ['Left mouse', 'mine · attack · fire'], ['Right mouse', 'place · use · eat · aim'], ['Middle mouse', 'pick block (creative)'], ['1 to 9 / wheel', 'hotbar: weapons and blocks'], ['R', 'reload'], ['E', 'inventory and crafting · enter or leave a vehicle'], ['H', 'vehicle menu (creative or cheats) · vehicle hints'], ['V', 'vehicle camera'], ['B', 'quartermaster shop'], [',', 'minimap on or off'], ['K', 'world map (travel from it in creative or with cheats)'], ['Tab (hold)', 'scoreboard in battles'], ['`', 'cheat console'], ['Q', 'drop one item'], ['F3', 'debug overlay'], ['F1', 'hide HUD'], ['J', 'cycle weather'], ['T (hold)', 'fast-forward time (creative)'], ['Esc', 'pause']]) { el('kbd', null, g, k); el('span', null, g, d); }
+    // BX: vehicles, one line per class (from VEH.keyClasses, the same table the in vehicle hints use)
+    if (window.VEH && VEH.keyClasses) { el('h3', null, p, 'Vehicles'); const gv = el('div', 'keys', p); for (const [k, d] of VEH.keyClasses()) { el('kbd', null, gv, k); el('span', null, gv, d); } }
     this.button(p, 'Back', back, 'primary');
   },
   showSettings(game, back) {

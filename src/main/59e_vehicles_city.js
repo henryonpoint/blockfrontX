@@ -325,8 +325,8 @@ VPhys.hover = {
     }
     v.shakeEngine = v.driver === 'player' ? 0.3 : 0;
   },
-  hudInfo(v) { return 'W S thrust · A D turn · glides over land and water'; },
-  hints() { return [['W S', 'thrust'], ['A D', 'turn'], ['', 'skims land and water alike']]; },
+  hudInfo(v) { return 'W S thrust · A D turn · Shift boost · glides over land and water'; },
+  hints() { return [['W S', 'thrust and reverse'], ['A D', 'turn'], ['Shift', 'boost'], ['', 'skims land and water alike']]; },
 };
 
 // ---------------------------------------------------------------- dune buggy: a tube frame on huge tyres, open seats, engine out back

@@ -342,7 +342,7 @@ VPhys.boat = {
   },
   hudInfo(v) {
     const hl = v.def.hull;
-    if (hl.sub) return 'depth ' + Math.round(v.depth || 0) + ' m · target ' + Math.round(v.state.depthTarget) + ' · Space up · C dive · F surface';
+    if (hl.sub) return 'depth ' + Math.round(v.depth || 0) + ' m · target ' + Math.round(v.state.depthTarget) + ' · Shift up · C dive · F surface';
     if (v.nodes.ramp) return 'R ramp ' + (v.state.ramp ? 'down' : 'up');
     return '';
   },

@@ -322,18 +322,33 @@ Object.assign(VEH, {
   },
 
   // ---------------------------------------------------------------- control hints shown on entering
+  // the keys of each class of vehicle (one place: the hints, the Controls screen and the touch layout follow it)
+  keyMap(v) {
+    const d = v.def, ph = d.phys, stick = Settings.planeStick === false;
+    if (ph === 'wheeled' || ph === 'tracked') return [['W S', 'drive, brake and reverse'], ['A D', ph === 'tracked' ? 'turn the hull' : 'steer'], ['Shift', 'boost'], ['Space', 'handbrake'], ['L', 'lights']];
+    if (ph === 'plane') return [['Mouse', VEH.flightMode === 'arcade' ? 'point where to fly' : 'steer toward the aim'], ['Shift / C', 'throttle up / down (hold)'], [stick ? 'W / S' : 'S / W', 'nose up / down (arrows too)'], ['A D', 'turn (side arrows too)'], ['Z X', 'roll'], [stick ? 'W' : 'S', 'on the runway at speed: take off'], ['Shift at full', 'afterburner (jets)'], ['Space', 'brakes'], ['G F', 'gear, flaps'], ['M', VEH.flightMode === 'arcade' ? 'realistic flying' : 'easy flying']];
+    if (ph === 'heli') return [['Mouse', 'turn and aim'], ['W S', 'forward and back'], ['A D', 'slide sideways'], ['Shift', 'climb (Space too)'], ['C', 'descend']];
+    if (ph === 'boat') return d.hull && d.hull.sub ? [['W S', 'throttle and reverse'], ['A D', 'rudder'], ['Shift', 'rise (Space too)'], ['C', 'dive'], ['F', 'surface']] : [['W S', 'throttle and reverse'], ['A D', 'rudder'], ['Shift', 'boost']];
+    if (ph === 'rocket') return [['Space', 'ignite, then stage'], ['W S A D', 'steer the climb']];
+    if (ph === 'lander') return [['Shift', 'thrust up (Space too)'], ['C', 'down'], ['W S A D', 'tilt'], ['Mouse', 'turn']];
+    return v.phys.hints ? v.phys.hints(v) : [];
+  },
+  // one row per class for the Controls screen
+  keyClasses() {
+    return [
+      ['Cars, trucks, tanks', 'W S drive and reverse · A D steer · Shift boost · Space handbrake · L lights · mouse aims the gun'],
+      ['Planes', 'Shift C throttle · W S nose down and up (arrows too) · A D turn · Z X roll · mouse points where to fly · Space brakes · G gear · F flaps · M easy or realistic'],
+      ['Helicopters', 'Shift climb · C descend · W S forward and back · A D slide · mouse turns and aims'],
+      ['Jetpack, airship, balloon, lander', 'Shift up · C down · W S A D move · mouse turns'],
+      ['Boats and ships', 'W S throttle and reverse · A D rudder · Shift boost · R ramp or elevator · P launch a fighter (carrier)'],
+      ['Every vehicle', 'E get in and out · V view · 1 to 9 seats · H hints · mouse buttons fire'],
+    ];
+  },
   hintsFor(v, seat) {
     const ph = v.def.phys, gun = seat.weapons && seat.weapons.length;
     const L = [];
     if (seat.index === 0 || !gun) {
-      if (ph === 'wheeled' || ph === 'tracked') L.push(['W S', 'drive and reverse'], ['A D', ph === 'tracked' ? 'turn the hull' : 'steer'], ['Space', 'handbrake']);
-      else if (ph === 'plane' && VEH.flightMode !== 'mouse') L.push(['Mouse', 'point where to fly'], ['W S', 'throttle up / down (Shift C too)'], Settings.planeStick === false ? ['Up / Down', 'nose up / down'] : ['Down / Up', 'nose up / down (like a stick)'], ['A D', 'turn (side arrows too)'], ['Down at speed', 'take off'], ['Z X', 'roll'], ['Space', 'brakes'], ['G', 'gear'], ['M', 'realistic flying']);
-      else if (ph === 'plane') L.push(['Mouse', 'point where to fly'], ['W S', 'throttle'], ['Z X', 'roll'], ['Space', 'brakes'], ['G', 'gear'], ['M', 'easy flying']);
-      else if (ph === 'heli') L.push(['Mouse', 'turn'], ['W S A D', 'tilt and fly'], ['Space', 'climb'], ['Shift', 'descend']);
-      else if (ph === 'boat') { L.push(['W S', 'throttle'], ['A D', 'rudder']); if (v.def.hull && v.def.hull.sub) L.push(['C Space', 'dive and rise'], ['F', 'surface']); }
-      else if (ph === 'rocket') L.push(['Space', 'ignite, then stage'], ['W S A D', 'steer the climb']);
-      else if (ph === 'lander') L.push(['Space', 'thrust up'], ['C', 'down'], ['W S A D', 'tilt'], ['Mouse', 'turn']);
-      else if (v.phys.hints) L.push(...v.phys.hints(v));
+      L.push(...this.keyMap(v));
       if (v.def.hull && !v.def.hull.sub && v.nodes.ramp) L.push(['R', 'ramp']);
       if (v.def.carrier) L.push(['P', 'a fighter to the catapult'], ['R', 'elevator down or up']);
     }
