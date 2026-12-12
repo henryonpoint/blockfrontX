@@ -6628,7 +6628,7 @@ Object.assign(WorldGen.prototype, {
     if (lm === 'stack') this.fxMk(L, { cu: uc, cv: vc, hu: 15, hv: 15, top: 244, fac: 'curtain', main: B.glass_teal, crown: 'spire', stack: true });
     if (lm === 'twins') { for (const s of [-14, 14]) this.fxMk(L, { shape: 'oct', cu: uc + s, cv: vc, hu: 9, hv: 9, top: 236, fac: 'fins', main: B.glass_silver, crown: 'spire', twin: true, tiers: [{ y: H + 112, ins: 1 }, { y: H + 136, ins: 1 }, { y: H + 148, ins: 1 }] }); L.bridge = true; }
     if (lm === 'bank') this.fxMk(L, { cu: uc, cv: vc, hu: 16, hv: 12, top: 222, fac: 'brace', main: B.glass_silver, crown: 'masts' });
-    if (lm === 'shrine') L.shrine = true;
+    if (lm === 'shrine') { L.shrine = true; for (let k = 0; k < 10; k++) { const side = k % 2 ? 1 : -1; L.trees.push([Math.round(uc + side * (16 + r() * 6)), Math.round(vc - 14 + r() * 32), r() < 0.6 ? 'blossom' : 'maple']); } }
     if (lm === 'temple') L.shrine = true;
     if (lm === 'pearl') L.pearl = true;
     if (lm === 'wheel') L.wheel = true;
@@ -6732,7 +6732,7 @@ Object.assign(WorldGen.prototype, {
       case 'panel': return (fy % 4 === 2 || fy % 4 === 3) ? (lit ? B.lit_window : B.glass_curtain) : b.main;
       case 'granite': return (fy % 4 === 2 && ap % 3 !== 0) ? (lit ? B.lit_window : B.glass_curtain) : b.main;
       case 'led': return fy % 4 === 0 ? B.led_band : (lit && (ap & 1) ? B.lit_window : B.glass_curtain);
-      case 'resi': return fy % 4 === 1 ? B.concrete : (fy % 4 === 2 && ap % 4 !== 0 ? (lit ? B.lit_window : B.glass) : b.main);
+      case 'resi': return fy % 4 === 1 ? B.concrete : (fy % 4 === 2 && ap % 4 !== 0 ? (lit ? B.lit_window : B.glass_curtain) : b.main);
       case 'shop': return fy <= 4 ? (fy === 4 ? b.main : 0) : (fy % 4 === 2 && ap % 3 === 1 ? (lit ? B.lit_window : B.shoji) : b.main);
       case 'brace': {
         // exposed bracing: a diagonal cross on every face in 36 m modules, a heavy beam at each module line
