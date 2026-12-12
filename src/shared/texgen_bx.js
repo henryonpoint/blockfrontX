@@ -246,8 +246,8 @@ function paintLayerBX(name, m, s) {
       bxRivets(m, pts, 0.014, [96, 96, 90]);
       return [3.0, 1.2];
     }
-    case 'glass_curtain': case 'glass_gold': case 'glass_teal': case 'glass_silver': {
-      const gc = name === 'glass_gold' ? [104, 82, 46] : name === 'glass_teal' ? [40, 92, 88] : name === 'glass_silver' ? [118, 128, 136] : [44, 62, 72];
+    case 'glass_curtain': case 'glass_gold': case 'glass_teal': case 'glass_silver': case 'glass_noir': {
+      const gc = name === 'glass_gold' ? [104, 82, 46] : name === 'glass_teal' ? [40, 92, 88] : name === 'glass_silver' ? [118, 128, 136] : name === 'glass_noir' ? [16, 18, 24] : [44, 62, 72];
       // one tinted, coated glass panel per block between slim aluminium mullions; faint roller wave in the glass
       m.each((u, v, i) => {
         const mul = Math.min(u, 1 - u), tr = Math.min(v, 1 - v);

@@ -98,7 +98,7 @@ const Neon = {
     if (!this._mat) this._mat = makeModelMaterial();
     // the glow rises after dusk
     const sy = U.uSunDir ? U.uSunDir.value.y : 0.5;
-    this._mat.uniforms.uEmisBoost.value = lerp(0.6, 3.2, sstep(0.18, -0.08, sy));
+    this._mat.uniforms.uEmisBoost.value = lerp(1.1, 3.4, sstep(0.18, -0.08, sy)); // BX: neon reads by day too
     this._t -= dt;
     if (this._t > 0 && this._mesh) { this._mesh.visible = true; return; }
     this._t = 0.5;

@@ -428,6 +428,7 @@ const LAYER_DEFS = [
   ['lacquer', 1, 3, 0.012, 0.5, 0, 0.1], ['glazed_tile', 1, 3, 0.07, 0.35, 0, 0.05], ['jade_tile', 1, 3, 0.07, 0.35, 0, 0.05], ['shoji', 1, 3, 0.015, 0.4, 0, 0.6], // BX: The Far East
   ['imperial_tile', 1, 3, 0.07, 0.35, 0, 0.05], ['red_wall', 3, 1, 0.025, 0.4, 0, 0.6], ['glass_gold', 1, 3, 0.004, 0.08, 0, 0.0], ['glass_teal', 1, 3, 0.004, 0.08, 0, 0.0], ['glass_silver', 1, 3, 0.004, 0.08, 0, 0.0], ['led_band', 1, 3, 0.01, 0.2, 0, 0.0], // BX: Lumen Bay
   ['wool', 1, 3, 0.012, 0, 0, 0.95], ['wool_red', 1, 3, 0.012, 0, 0, 0.95], // BX: wool and beds
+  ['glass_noir', 1, 3, 0.004, 0.08, 0, 0.0], // BX: smoked black curtain glass for Lumen Bay
   ['leaf_oak', 1, 3, 0, 0, 1, 0.2], ['leaf_birch', 1, 3, 0, 0, 1, 0.2], ['leaf_pine', 1, 3, 0, 0, 1, 0.2],
   ['leaf_blossom', 1, 3, 0, 0, 1, 0.2], ['leaf_willow', 1, 3, 0, 0, 1, 0.2],
   ['plant_grass', 1, 3, 0, 0, 1, 0.2], ['plant_fern', 1, 3, 0, 0, 1, 0.2], ['flower_red', 1, 3, 0, 0, 1, 0.2],
@@ -605,6 +606,7 @@ defBlock('led_band', 'LED Facade', { ...era, tex: 'led_band', hardness: 0.8, too
 defBlock('shoji', 'Paper Screen', { ...era, tex: ['oak_planks', 'oak_planks', 'shoji'], hardness: 0.4, tool: 'axe', sound: 'wood' });
 // BX: wool from Fleecebacks, and the bed (two blocks long: meta & 3 is the direction from foot to head, meta & 4 marks
 // the head half). Using a bed sets your respawn point; at night it puts you to sleep.
+defBlock('glass_noir', 'Smoked Glass', { tex: 'glass_noir', hardness: 0.6, tool: null, sound: 'glass', pane: true });
 defBlock('wool', 'Wool', { tex: 'wool', hardness: 0.6, tool: null, sound: 'cloth', group: 'building' });
 defBlock('bed', 'Bed', { kind: 'model', tex: ['wool_red', 'oak_planks', 'oak_planks'], hardness: 0.5, tool: 'axe', sound: 'cloth', use: 'bed', group: 'functional' });
 const BED_DIR = [[0, 1], [-1, 0], [0, -1], [1, 0]];
@@ -6624,7 +6626,7 @@ Object.assign(WorldGen.prototype, {
 Object.assign(WorldGen.prototype, {
   fxSignsLot(i, j) {
     const L = this.fxLot(i, j), a = AREA.fareast, out = [];
-    if (!a || L.kind === 'none' || L.kind === 'park' || L.kind === 'tower' || (L.kind === 'landmark' && L.lm !== 'shrine')) return out;
+    if (!a || L.kind === 'none' || L.kind === 'park' || (L.kind === 'landmark' && L.lm !== 'shrine')) return out;
     const r = mulberry32(ihash(i, j, 0xfd, this.seed)), H = FX.CITY_H;
     const W = (u, v) => areaToWorld(a, u, v), D = (nu, nv) => [nu * a.dirX - nv * a.dirZ, nu * a.dirZ + nv * a.dirX];
     const faces = (b) => [[b.u1 + 0.5, (b.v0 + b.v1) / 2, 1, 0, b.v1 - b.v0], [b.u0 - 0.5, (b.v0 + b.v1) / 2, -1, 0, b.v1 - b.v0], [(b.u0 + b.u1) / 2, b.v1 + 0.5, 0, 1, b.u1 - b.u0], [(b.u0 + b.u1) / 2, b.v0 - 0.5, 0, -1, b.u1 - b.u0]];
@@ -6643,6 +6645,11 @@ Object.assign(WorldGen.prototype, {
     }
     for (const b of L.b) {
       const fs = faces(b);
+      // BX: towers carry tall vertical advert screens high on their faces and neon banners at street level
+      if (L.kind === 'tower') {
+        const ns = b.top > H + 80 ? 2 + Math.floor(r() * 2) : 1;
+        for (let k = 0; k < ns; k++) { const [fu, fv, nu, nv, len] = fs[Math.floor(r() * 4)]; if (len < 12) continue; const off = (r() - 0.5) * (len - 12), y = H + 20 + r() * Math.max(10, b.top - H - 70); push(fu + (nv ? off : 0) + nu * 0.7, y + 18, fv + (nu ? off : 0) + nv * 0.7, nu, nv, 7 + r() * 4, 22 + r() * 18, r() < 0.5 ? 'screen' : 'v'); }
+      }
       // giant screens on the faces looking onto the scramble crossing
       for (const [fu, fv, nu, nv, len] of fs) {
         const nearX = Math.hypot(fu + nu * 12 - C.u, fv + nv * 12 - C.v) < 60;
@@ -6675,6 +6682,10 @@ Object.assign(WorldGen.prototype, {
     return out;
   },
   // which half of the Far East a point is in: 'Ancient' west of the river, 'Modern' east of it
+  // BX: the area's frame for main thread scenery (air traffic): world to local and back, and the frame's axis
+  fxFrame() { const a = AREA.fareast; if (!a) return null; buildAreas(this.seed); return { dirX: a.dirX, dirZ: a.dirZ }; },
+  fxToWorld(u, v) { buildAreas(this.seed); return areaToWorld(AREA.fareast, u, v); },
+  fxToLocal(x, z) { buildAreas(this.seed); const L = { u: 0, v: 0 }; areaLocal(AREA.fareast, x, z, L); return L; },
   fxHalf(x, z) { const a = AREA.fareast; if (!a) return 'Modern'; buildAreas(this.seed); const L = { u: 0, v: 0 }; areaLocal(a, x, z, L); return L.u < fxRiverU(L.v) ? 'Ancient' : 'Modern'; },
 });
 
@@ -6785,8 +6796,10 @@ Object.assign(WorldGen.prototype, {
       const floors = Math.min(maxF, Math.round(maxF * tall));
       const shape = pick(['rect', 'rect', 'round', 'oct', 'tri', 'twist', 'taper', 'cross']);
       const hs = 13 + Math.floor(r() * 8);
-      const fac = pick(['curtain', 'curtain', 'panel', 'granite', 'led', 'fins']);
+      const fac = pick(['curtain', 'led', 'led', 'panel', 'granite', 'led', 'fins']); // BX: neon-noir: more towers banded in light
       const b = this.fxMk(L, { shape: shape === 'taper' ? 'rect' : shape, cu: uc, cv: vc, hu: hs, hv: shape === 'rect' ? hs - Math.floor(r() * 6) : hs, top: H + floors * 4, fac, main: fac === 'granite' ? pick([B.slate, B.basalt, B.red_granite]) : fac === 'panel' ? pick([B.plaster, B.hull_panel, B.pale_sandstone]) : pick(G), crown: pick(['spire', 'heli', 'jade', 'led', 'frame', 'pyramid', 'dome', 'masts', 'flat']) });
+      if (b.fac !== 'granite' && r() < 0.6) b.main = B.glass_noir; // BX: smoked black glass on most towers
+      if (b.crown === 'flat' && r() < 0.5) b.crown = 'led';
       if (shape === 'taper') b.taper = (hs - 7) / (floors * 4);
       if (shape === 'twist') b.twist = (0.5 + r() * 0.6) / (floors * 4);
       if (shape === 'cross') b.w = 5 + Math.floor(r() * 3);
@@ -7372,6 +7385,8 @@ Object.assign(WorldGen.prototype, {
     const walls = [B.plaster, B.plaster, B.pale_sandstone, B.clay_bricks, B.oak_planks], roofs = [B.glazed_tile, B.glazed_tile, B.jade_tile, B.thatch];
     const wall = walls[Math.floor(r() * walls.length)], roof = roofs[Math.floor(r() * roofs.length)];
     const door = r() < 0.5 ? [0, -1] : [-1, 0];
+    if (k >= 0.5 && k < 0.6 && iu >= 7 && iv >= 5) return this.fxDojo(du, dv, iu, iv, H, set, r) || true; // BX
+    if (k >= 0.6 && k < 0.68 && iu >= 7 && iv >= 5) return this.fxTempleHall(du, dv, iu, iv, H, set, r) || true;
     if (k < 0.3) {
       // one or two small houses of different sizes
       const hu = 2 + Math.floor(r() * (iu - 3)), hv = 3 + Math.floor(r() * (iv - 4)), ou = Math.floor((r() - 0.5) * (iu - hu)), ov = Math.floor((r() - 0.5) * (iv - hv));
@@ -7414,6 +7429,58 @@ Object.assign(WorldGen.prototype, {
       const half = Math.floor(iu / 2);
       for (const s of [-1, 1]) { const ddu = du - s * (half + 1); if (Math.abs(ddu) <= half + 2) { this.fxHouse(ddu, dv, Math.max(2, half - 1), iv - 1, H, 1 + (s > 0 && r() < 0.5 ? 1 : 0), walls[(ku + kv + s + 2) % walls.length], roof, set, { door: [0, -1], rise: 0.7 }); } }
     }
+    return true;
+  },
+  // BX: a dojo: a raised training hall open to a sand yard (practice posts, a weapon rack), a low wall with a
+  // tiled cap and a gate in front. du, dv run across the lot; iu, iv are its half sizes inside the lanes.
+  fxDojo(du, dv, iu, iv, H, set, r) {
+    const au = Math.abs(du), av = Math.abs(dv);
+    if (au > iu || av > iv) return false;
+    const hv = Math.max(2, Math.floor(iv * 0.45)), hu = iu - 2, hc = iv - hv - 1; // the hall at the back of the lot
+    // the wall round the lot, its gate on the front lane
+    if (au === iu || av === iv) {
+      set(H, B.cobble);
+      if (dv === -iv && au <= 1) { if (au === 1) { for (let y = H + 1; y <= H + 4; y++) set(y, B.lacquer_wood); set(H + 3, B.red_wall); } set(H + 5, B.glazed_tile); return true; }
+      set(H + 1, B.plaster); set(H + 2, B.plaster); set(H + 3, B.glazed_tile); return true;
+    }
+    const ddv = dv - hc;
+    if (Math.abs(ddv) <= hv + 2 && au <= hu + 2) {
+      if (Math.abs(ddv) <= hv && au <= hu) set(H + 1, B.stone_bricks);
+      this.fxHouse(du, ddv, hu, hv, H + 1, 1, B.oak_planks, B.glazed_tile, set, { door: [0, -1], shop: true, rise: 0.75, ridge: B.lacquer_wood, post: B.lacquer_wood });
+      // a name board over the open front, a drum inside
+      if (ddv === -hv && au <= 2) set(H + 5, B.lacquer_wood);
+      if (ddv === hv - 1 && du === 0) { set(H + 2, B.red_wall); set(H + 3, B.oak_planks); }
+      if (ddv === hv - 1 && (du === -hu + 1 || du === hu - 1)) { set(H + 2, B.lacquer_wood); set(H + 3, B.lacquer_wood); set(H + 4, B.lacquer_wood); } // weapon racks
+      return true;
+    }
+    // the yard: raked sand, practice posts with cross arms, a weapon rack by the wall
+    set(H, B.sand);
+    const pv = dv + iv - 2;
+    if ((du === -3 || du === 0 || du === 3) && pv === 2) { set(H + 1, B.oak_log); set(H + 2, B.oak_log); set(H + 3, B.oak_planks); }
+    if (du === iu - 1 && dv > -iv + 1 && dv < hc - hv - 2 && (dv & 1)) { set(H + 1, B.lacquer_wood); set(H + 2, B.lacquer_wood); }
+    if (du === -iu + 1 && pv === 1) { set(H + 1, B.stone_bricks); set(H + 2, B.lamp); }
+    return true;
+  },
+  // BX: a temple hall: a two storey hall with double eaves on a stone terrace up a step, a lacquered gate on the
+  // lane, stone lanterns, a bronze bell in a frame and an incense burner in the court
+  fxTempleHall(du, dv, iu, iv, H, set, r) {
+    const au = Math.abs(du), av = Math.abs(dv);
+    if (au > iu || av > iv) return false;
+    if (au === iu || av === iv) { set(H, B.stone_bricks); if (!(dv === -iv && au <= 2)) { set(H + 1, B.red_wall); set(H + 2, B.red_wall); set(H + 3, B.jade_tile); } return true; }
+    if (this.fxGateCol(dv + iv - 2, du, H, set)) return true;
+    const hv = Math.max(2, Math.floor(iv * 0.5)), hu = Math.max(3, iu - 3), hc = iv - hv - 1, ddv = dv - hc;
+    if (Math.abs(ddv) <= hv + 2 && au <= hu + 2) {
+      if (au <= hu + 1 && Math.abs(ddv) <= hv + 1) { set(H + 1, B.stone_bricks); set(H + 2, B.stone_bricks); }
+      if (ddv === -hv - 2 && au <= 2) set(H + 1, B.stone_slab); // the step up to the terrace
+      this.fxHouse(du, ddv, hu, hv, H + 2, 2, B.red_wall, B.jade_tile, set, { door: [0, -1], rise: 0.9, ridge: B.gold_leaf, post: B.lacquer_wood });
+      if (du === 0 && ddv === 0) { set(H + 3, B.gold_leaf); set(H + 4, B.gold_leaf); }
+      return true;
+    }
+    set(H, ((du + dv) & 1) ? B.pale_sandstone : B.stone_bricks);
+    if (au === 3 && dv === -iv + 3) { set(H + 1, B.stone_bricks); set(H + 2, B.stone_bricks); set(H + 3, B.lamp); set(H + 4, B.stone_slab); }
+    if (du === 0 && dv === hc - hv - 4) { set(H + 1, B.stone_bricks); set(H + 2, B.campfire); }
+    // the bell: two posts, a beam, a bronze bell hung under it
+    if (du === iu - 2 && Math.abs(dv - (hc - hv - 4)) <= 1) { if (dv - (hc - hv - 4) !== 0) for (let y = H + 1; y <= H + 5; y++) set(y, B.lacquer_wood); else { set(H + 5, B.lacquer_wood); set(H + 4, B.copper_block || B.gold_leaf); set(H + 3, B.copper_block || B.gold_leaf); } set(H + 6, B.glazed_tile); }
     return true;
   },
   // one wing of a courtyard house (the four wings share one hipped roof ring)
@@ -7473,6 +7540,15 @@ Object.assign(WorldGen.prototype, {
       // a ladder of steps down from the door
       if (du === 0 && dv > q.hv && dv <= q.hv + 2) { for (let y = g + 1; y < q.floor - (dv - q.hv - 1) * 1; y++) set(y, B.oak_planks); }
       return true;
+    }
+    // BX: a mountain temple and a dojo on stone terraces just outside the village
+    for (const [ou, ov, kind] of [[44, 18, 'temple'], [-40, 30, 'dojo']]) {
+      const K0 = FXV.kumo, cu = K0.u + ou, cv = K0.v + ov, du2 = u - cu, dv2 = v - cv;
+      if (Math.abs(du2) > 10 || Math.abs(dv2) > 9) continue;
+      const g0 = this.fxG(cu, cv) + 1;
+      for (let y = g + 1; y <= g0; y++) set(y, B.stone_bricks);
+      for (let y = g0 + 1; y <= g0 + 24; y++) set(y, 0);
+      return (kind === 'temple' ? this.fxTempleHall(du2, dv2, 10, 9, g0, set, null) : this.fxDojo(du2, dv2, 10, 9, g0, set, null)) || true;
     }
     const K = FXV.kumo, du = u - (K.u - 30), dv = v - (K.v - 26);
     if (Math.abs(du) <= 6 && Math.abs(dv) <= 6) {
@@ -10949,8 +11025,8 @@ function paintLayerBX(name, m, s) {
       bxRivets(m, pts, 0.014, [96, 96, 90]);
       return [3.0, 1.2];
     }
-    case 'glass_curtain': case 'glass_gold': case 'glass_teal': case 'glass_silver': {
-      const gc = name === 'glass_gold' ? [104, 82, 46] : name === 'glass_teal' ? [40, 92, 88] : name === 'glass_silver' ? [118, 128, 136] : [44, 62, 72];
+    case 'glass_curtain': case 'glass_gold': case 'glass_teal': case 'glass_silver': case 'glass_noir': {
+      const gc = name === 'glass_gold' ? [104, 82, 46] : name === 'glass_teal' ? [40, 92, 88] : name === 'glass_silver' ? [118, 128, 136] : name === 'glass_noir' ? [16, 18, 24] : [44, 62, 72];
       // one tinted, coated glass panel per block between slim aluminium mullions; faint roller wave in the glass
       m.each((u, v, i) => {
         const mul = Math.min(u, 1 - u), tr = Math.min(v, 1 - v);
@@ -17012,7 +17088,7 @@ const Neon = {
     if (!this._mat) this._mat = makeModelMaterial();
     // the glow rises after dusk
     const sy = U.uSunDir ? U.uSunDir.value.y : 0.5;
-    this._mat.uniforms.uEmisBoost.value = lerp(0.6, 3.2, sstep(0.18, -0.08, sy));
+    this._mat.uniforms.uEmisBoost.value = lerp(1.1, 3.4, sstep(0.18, -0.08, sy)); // BX: neon reads by day too
     this._t -= dt;
     if (this._t > 0 && this._mesh) { this._mesh.visible = true; return; }
     this._t = 0.5;
@@ -17048,6 +17124,72 @@ const Neon = {
   },
 };
 BX.register(Neon);
+
+// ─── 48g_aerocars.js ───
+// ================================================================ BX: air traffic over Lumen Bay (scenery)
+// Little flying cars cruise in lanes between the towers of Lumen Bay: a dark wedge body, white headlights, red tail
+// lights and a cool glow underneath, at a few heights, in both directions, along and across the city. They are
+// scenery only (no collisions, nothing to hit), drawn on each machine from the clock, so every player sees the same
+// traffic. Only built while you are in the Far East's modern half or above it.
+const AeroCars = {
+  name: 'aerocars', order: 23, N: 34, cars: null, geo: null, mat: null, group: null,
+  // lanes in the area's frame: along u at a fixed v, or along v at a fixed u; height; speed; direction
+  lanes() {
+    const L = [];
+    for (const v of [-232, -136, -40, 56, 152, 248]) for (const [y, dir] of [[62, 1], [96, -1], [138, 1]]) L.push({ axis: 'u', c: v + (dir > 0 ? 4 : -4), a0: 110, a1: 560, y: SEA + y + (v & 7), dir });
+    for (const u of [176, 288, 400, 500]) for (const [y, dir] of [[78, 1], [118, -1]]) L.push({ axis: 'v', c: u + (dir > 0 ? 4 : -4), a0: -300, a1: 300, y: SEA + y, dir });
+    return L;
+  },
+  _build() {
+    const mb = new ModelBuilder(), dark = { color: [0.06, 0.065, 0.075], rough: 0.35, metal: 0.6 };
+    // a low wedge body, a smoked canopy, short fins
+    mb.box([0, 0, 0], [0.9, 0.32, 2.1], dark);
+    mb.box([0, 0.36, 0.2], [0.7, 0.2, 1.0], { color: [0.02, 0.03, 0.05], rough: 0.1, metal: 0.2 });
+    for (const s of [-1, 1]) mb.box([s * 1.05, -0.05, 0.9], [0.25, 0.08, 0.6], dark);
+    // lights: white ahead (-z), red behind, a cool strip underneath
+    for (const s of [-1, 1]) {
+      mb.box([s * 0.55, 0.02, -2.12], [0.22, 0.08, 0.04], { color: [1, 0.97, 0.9], emissive: 8 });
+      mb.box([s * 0.6, 0.04, 2.12], [0.25, 0.06, 0.04], { color: [1, 0.1, 0.08], emissive: 7 });
+    }
+    mb.box([0, -0.34, 0], [0.6, 0.02, 1.6], { color: [0.25, 0.75, 1.0], emissive: 5 });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(mb.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(mb.nrm, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(mb.uv, 2));
+    g.setAttribute('aMat', new THREE.Float32BufferAttribute(mb.mat, 4)); g.setAttribute('aTint', new THREE.Float32BufferAttribute(mb.tint, 4)); g.setIndex(mb.idx);
+    g.computeBoundingSphere();
+    this.geo = g; this.mat = makeModelMaterial();
+    this.group = new THREE.Group(); Pipeline.scenes.gbuf.add(this.group);
+    const lanes = this.lanes(), r = mulberry32(4711);
+    this.cars = [];
+    for (let i = 0; i < this.N; i++) {
+      const m = new THREE.Mesh(g, this.mat); m.frustumCulled = true; this.group.add(m);
+      this.cars.push({ m, lane: lanes[i % lanes.length], ph: r(), sp: 18 + r() * 16 });
+    }
+  },
+  update() {
+    const g = Game.world && Game.world.gen, p = Game.player ? Game.player.pos : null;
+    let on = !!(g && g.fxFrame && p && window.Areas && !Areas.isMoon && Areas.current() === 'fareast');
+    const a = on ? g.fxFrame() : null;
+    if (on && a) { const L = g.fxToLocal(p.x, p.z); on = L.u > 60 || p.y > SEA + 80; } else on = false;
+    if (!on) { if (this.group) this.group.visible = false; return; }
+    if (!this.cars) this._build();
+    this.group.visible = true;
+    const t = U.uTime.value, sy = U.uSunDir ? U.uSunDir.value.y : 0.5;
+    this.mat.uniforms.uEmisBoost.value = lerp(1.2, 3.0, sstep(0.18, -0.08, sy));
+    for (const c of this.cars) {
+      const ln = c.lane, len = ln.a1 - ln.a0, s = (((c.ph * len + t * c.sp * ln.dir) % len) + len) % len, along = ln.a0 + s;
+      const u = ln.axis === 'u' ? along : ln.c, v = ln.axis === 'u' ? ln.c : along;
+      const [x, z] = g.fxToWorld(u, v);
+      // heading in world space: the lane direction turned into the area's frame
+      const du = ln.axis === 'u' ? ln.dir : 0, dv = ln.axis === 'v' ? ln.dir : 0;
+      const wx = du * a.dirX - dv * a.dirZ, wz = du * a.dirZ + dv * a.dirX;
+      c.m.position.set(x, ln.y + Math.sin(t * 0.7 + c.ph * 9) * 0.8, z);
+      c.m.rotation.set(0, Math.atan2(-wx, -wz), Math.sin(t * 0.5 + c.ph * 5) * 0.05);
+      c.m.updateMatrixWorld();
+    }
+  },
+};
+window.AeroCars = AeroCars;
+BX.register(AeroCars);
 
 // ─── 48g_gateways.js ───
 // ================================================================ BX: Heartlands gateways at run time

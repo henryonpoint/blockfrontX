@@ -687,7 +687,7 @@ Object.assign(WorldGen.prototype, {
 Object.assign(WorldGen.prototype, {
   fxSignsLot(i, j) {
     const L = this.fxLot(i, j), a = AREA.fareast, out = [];
-    if (!a || L.kind === 'none' || L.kind === 'park' || L.kind === 'tower' || (L.kind === 'landmark' && L.lm !== 'shrine')) return out;
+    if (!a || L.kind === 'none' || L.kind === 'park' || (L.kind === 'landmark' && L.lm !== 'shrine')) return out;
     const r = mulberry32(ihash(i, j, 0xfd, this.seed)), H = FX.CITY_H;
     const W = (u, v) => areaToWorld(a, u, v), D = (nu, nv) => [nu * a.dirX - nv * a.dirZ, nu * a.dirZ + nv * a.dirX];
     const faces = (b) => [[b.u1 + 0.5, (b.v0 + b.v1) / 2, 1, 0, b.v1 - b.v0], [b.u0 - 0.5, (b.v0 + b.v1) / 2, -1, 0, b.v1 - b.v0], [(b.u0 + b.u1) / 2, b.v1 + 0.5, 0, 1, b.u1 - b.u0], [(b.u0 + b.u1) / 2, b.v0 - 0.5, 0, -1, b.u1 - b.u0]];
@@ -706,6 +706,11 @@ Object.assign(WorldGen.prototype, {
     }
     for (const b of L.b) {
       const fs = faces(b);
+      // BX: towers carry tall vertical advert screens high on their faces and neon banners at street level
+      if (L.kind === 'tower') {
+        const ns = b.top > H + 80 ? 2 + Math.floor(r() * 2) : 1;
+        for (let k = 0; k < ns; k++) { const [fu, fv, nu, nv, len] = fs[Math.floor(r() * 4)]; if (len < 12) continue; const off = (r() - 0.5) * (len - 12), y = H + 20 + r() * Math.max(10, b.top - H - 70); push(fu + (nv ? off : 0) + nu * 0.7, y + 18, fv + (nu ? off : 0) + nv * 0.7, nu, nv, 7 + r() * 4, 22 + r() * 18, r() < 0.5 ? 'screen' : 'v'); }
+      }
       // giant screens on the faces looking onto the scramble crossing
       for (const [fu, fv, nu, nv, len] of fs) {
         const nearX = Math.hypot(fu + nu * 12 - C.u, fv + nv * 12 - C.v) < 60;
@@ -738,6 +743,10 @@ Object.assign(WorldGen.prototype, {
     return out;
   },
   // which half of the Far East a point is in: 'Ancient' west of the river, 'Modern' east of it
+  // BX: the area's frame for main thread scenery (air traffic): world to local and back, and the frame's axis
+  fxFrame() { const a = AREA.fareast; if (!a) return null; buildAreas(this.seed); return { dirX: a.dirX, dirZ: a.dirZ }; },
+  fxToWorld(u, v) { buildAreas(this.seed); return areaToWorld(AREA.fareast, u, v); },
+  fxToLocal(x, z) { buildAreas(this.seed); const L = { u: 0, v: 0 }; areaLocal(AREA.fareast, x, z, L); return L; },
   fxHalf(x, z) { const a = AREA.fareast; if (!a) return 'Modern'; buildAreas(this.seed); const L = { u: 0, v: 0 }; areaLocal(a, x, z, L); return L.u < fxRiverU(L.v) ? 'Ancient' : 'Modern'; },
 });
 
@@ -848,8 +857,10 @@ Object.assign(WorldGen.prototype, {
       const floors = Math.min(maxF, Math.round(maxF * tall));
       const shape = pick(['rect', 'rect', 'round', 'oct', 'tri', 'twist', 'taper', 'cross']);
       const hs = 13 + Math.floor(r() * 8);
-      const fac = pick(['curtain', 'curtain', 'panel', 'granite', 'led', 'fins']);
+      const fac = pick(['curtain', 'led', 'led', 'panel', 'granite', 'led', 'fins']); // BX: neon-noir: more towers banded in light
       const b = this.fxMk(L, { shape: shape === 'taper' ? 'rect' : shape, cu: uc, cv: vc, hu: hs, hv: shape === 'rect' ? hs - Math.floor(r() * 6) : hs, top: H + floors * 4, fac, main: fac === 'granite' ? pick([B.slate, B.basalt, B.red_granite]) : fac === 'panel' ? pick([B.plaster, B.hull_panel, B.pale_sandstone]) : pick(G), crown: pick(['spire', 'heli', 'jade', 'led', 'frame', 'pyramid', 'dome', 'masts', 'flat']) });
+      if (b.fac !== 'granite' && r() < 0.6) b.main = B.glass_noir; // BX: smoked black glass on most towers
+      if (b.crown === 'flat' && r() < 0.5) b.crown = 'led';
       if (shape === 'taper') b.taper = (hs - 7) / (floors * 4);
       if (shape === 'twist') b.twist = (0.5 + r() * 0.6) / (floors * 4);
       if (shape === 'cross') b.w = 5 + Math.floor(r() * 3);
@@ -1435,6 +1446,8 @@ Object.assign(WorldGen.prototype, {
     const walls = [B.plaster, B.plaster, B.pale_sandstone, B.clay_bricks, B.oak_planks], roofs = [B.glazed_tile, B.glazed_tile, B.jade_tile, B.thatch];
     const wall = walls[Math.floor(r() * walls.length)], roof = roofs[Math.floor(r() * roofs.length)];
     const door = r() < 0.5 ? [0, -1] : [-1, 0];
+    if (k >= 0.5 && k < 0.6 && iu >= 7 && iv >= 5) return this.fxDojo(du, dv, iu, iv, H, set, r) || true; // BX
+    if (k >= 0.6 && k < 0.68 && iu >= 7 && iv >= 5) return this.fxTempleHall(du, dv, iu, iv, H, set, r) || true;
     if (k < 0.3) {
       // one or two small houses of different sizes
       const hu = 2 + Math.floor(r() * (iu - 3)), hv = 3 + Math.floor(r() * (iv - 4)), ou = Math.floor((r() - 0.5) * (iu - hu)), ov = Math.floor((r() - 0.5) * (iv - hv));
@@ -1477,6 +1490,58 @@ Object.assign(WorldGen.prototype, {
       const half = Math.floor(iu / 2);
       for (const s of [-1, 1]) { const ddu = du - s * (half + 1); if (Math.abs(ddu) <= half + 2) { this.fxHouse(ddu, dv, Math.max(2, half - 1), iv - 1, H, 1 + (s > 0 && r() < 0.5 ? 1 : 0), walls[(ku + kv + s + 2) % walls.length], roof, set, { door: [0, -1], rise: 0.7 }); } }
     }
+    return true;
+  },
+  // BX: a dojo: a raised training hall open to a sand yard (practice posts, a weapon rack), a low wall with a
+  // tiled cap and a gate in front. du, dv run across the lot; iu, iv are its half sizes inside the lanes.
+  fxDojo(du, dv, iu, iv, H, set, r) {
+    const au = Math.abs(du), av = Math.abs(dv);
+    if (au > iu || av > iv) return false;
+    const hv = Math.max(2, Math.floor(iv * 0.45)), hu = iu - 2, hc = iv - hv - 1; // the hall at the back of the lot
+    // the wall round the lot, its gate on the front lane
+    if (au === iu || av === iv) {
+      set(H, B.cobble);
+      if (dv === -iv && au <= 1) { if (au === 1) { for (let y = H + 1; y <= H + 4; y++) set(y, B.lacquer_wood); set(H + 3, B.red_wall); } set(H + 5, B.glazed_tile); return true; }
+      set(H + 1, B.plaster); set(H + 2, B.plaster); set(H + 3, B.glazed_tile); return true;
+    }
+    const ddv = dv - hc;
+    if (Math.abs(ddv) <= hv + 2 && au <= hu + 2) {
+      if (Math.abs(ddv) <= hv && au <= hu) set(H + 1, B.stone_bricks);
+      this.fxHouse(du, ddv, hu, hv, H + 1, 1, B.oak_planks, B.glazed_tile, set, { door: [0, -1], shop: true, rise: 0.75, ridge: B.lacquer_wood, post: B.lacquer_wood });
+      // a name board over the open front, a drum inside
+      if (ddv === -hv && au <= 2) set(H + 5, B.lacquer_wood);
+      if (ddv === hv - 1 && du === 0) { set(H + 2, B.red_wall); set(H + 3, B.oak_planks); }
+      if (ddv === hv - 1 && (du === -hu + 1 || du === hu - 1)) { set(H + 2, B.lacquer_wood); set(H + 3, B.lacquer_wood); set(H + 4, B.lacquer_wood); } // weapon racks
+      return true;
+    }
+    // the yard: raked sand, practice posts with cross arms, a weapon rack by the wall
+    set(H, B.sand);
+    const pv = dv + iv - 2;
+    if ((du === -3 || du === 0 || du === 3) && pv === 2) { set(H + 1, B.oak_log); set(H + 2, B.oak_log); set(H + 3, B.oak_planks); }
+    if (du === iu - 1 && dv > -iv + 1 && dv < hc - hv - 2 && (dv & 1)) { set(H + 1, B.lacquer_wood); set(H + 2, B.lacquer_wood); }
+    if (du === -iu + 1 && pv === 1) { set(H + 1, B.stone_bricks); set(H + 2, B.lamp); }
+    return true;
+  },
+  // BX: a temple hall: a two storey hall with double eaves on a stone terrace up a step, a lacquered gate on the
+  // lane, stone lanterns, a bronze bell in a frame and an incense burner in the court
+  fxTempleHall(du, dv, iu, iv, H, set, r) {
+    const au = Math.abs(du), av = Math.abs(dv);
+    if (au > iu || av > iv) return false;
+    if (au === iu || av === iv) { set(H, B.stone_bricks); if (!(dv === -iv && au <= 2)) { set(H + 1, B.red_wall); set(H + 2, B.red_wall); set(H + 3, B.jade_tile); } return true; }
+    if (this.fxGateCol(dv + iv - 2, du, H, set)) return true;
+    const hv = Math.max(2, Math.floor(iv * 0.5)), hu = Math.max(3, iu - 3), hc = iv - hv - 1, ddv = dv - hc;
+    if (Math.abs(ddv) <= hv + 2 && au <= hu + 2) {
+      if (au <= hu + 1 && Math.abs(ddv) <= hv + 1) { set(H + 1, B.stone_bricks); set(H + 2, B.stone_bricks); }
+      if (ddv === -hv - 2 && au <= 2) set(H + 1, B.stone_slab); // the step up to the terrace
+      this.fxHouse(du, ddv, hu, hv, H + 2, 2, B.red_wall, B.jade_tile, set, { door: [0, -1], rise: 0.9, ridge: B.gold_leaf, post: B.lacquer_wood });
+      if (du === 0 && ddv === 0) { set(H + 3, B.gold_leaf); set(H + 4, B.gold_leaf); }
+      return true;
+    }
+    set(H, ((du + dv) & 1) ? B.pale_sandstone : B.stone_bricks);
+    if (au === 3 && dv === -iv + 3) { set(H + 1, B.stone_bricks); set(H + 2, B.stone_bricks); set(H + 3, B.lamp); set(H + 4, B.stone_slab); }
+    if (du === 0 && dv === hc - hv - 4) { set(H + 1, B.stone_bricks); set(H + 2, B.campfire); }
+    // the bell: two posts, a beam, a bronze bell hung under it
+    if (du === iu - 2 && Math.abs(dv - (hc - hv - 4)) <= 1) { if (dv - (hc - hv - 4) !== 0) for (let y = H + 1; y <= H + 5; y++) set(y, B.lacquer_wood); else { set(H + 5, B.lacquer_wood); set(H + 4, B.copper_block || B.gold_leaf); set(H + 3, B.copper_block || B.gold_leaf); } set(H + 6, B.glazed_tile); }
     return true;
   },
   // one wing of a courtyard house (the four wings share one hipped roof ring)
@@ -1536,6 +1601,15 @@ Object.assign(WorldGen.prototype, {
       // a ladder of steps down from the door
       if (du === 0 && dv > q.hv && dv <= q.hv + 2) { for (let y = g + 1; y < q.floor - (dv - q.hv - 1) * 1; y++) set(y, B.oak_planks); }
       return true;
+    }
+    // BX: a mountain temple and a dojo on stone terraces just outside the village
+    for (const [ou, ov, kind] of [[44, 18, 'temple'], [-40, 30, 'dojo']]) {
+      const K0 = FXV.kumo, cu = K0.u + ou, cv = K0.v + ov, du2 = u - cu, dv2 = v - cv;
+      if (Math.abs(du2) > 10 || Math.abs(dv2) > 9) continue;
+      const g0 = this.fxG(cu, cv) + 1;
+      for (let y = g + 1; y <= g0; y++) set(y, B.stone_bricks);
+      for (let y = g0 + 1; y <= g0 + 24; y++) set(y, 0);
+      return (kind === 'temple' ? this.fxTempleHall(du2, dv2, 10, 9, g0, set, null) : this.fxDojo(du2, dv2, 10, 9, g0, set, null)) || true;
     }
     const K = FXV.kumo, du = u - (K.u - 30), dv = v - (K.v - 26);
     if (Math.abs(du) <= 6 && Math.abs(dv) <= 6) {
