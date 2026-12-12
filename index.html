@@ -18231,6 +18231,8 @@ function vSwell(x, z, t, amp) {
   return h - 0.02;
 }
 
+// the default cockpit window (see _camera): reach 2.6 m, a rounded window 0.55 by 0.42 of the screen a little above centre
+const V_CLIP = [2.6, 0.55, 0.42, 0.12];
 const V_PASS_KEYS = new Set(['Backquote', 'Tab', 'KeyK', 'Comma', 'KeyB', 'KeyN', 'Enter', 'Slash', 'Escape']);
 // vehicles whose Shift and C mean up and down
 function vClimbs(def) { const p = def.phys; return p === 'heli' || p === 'jetpack' || p === 'airship' || p === 'lander' || p === 'rocket' || (p === 'boat' && def.hull && def.hull.sub); }
@@ -18582,7 +18584,7 @@ const VEH = {
     Audio.init();
     return true;
   },
-  _leaveSeat() { if (!this.seated) return; this.seated.seat.occupant = null; this.seated = null; },
+  _leaveSeat() { if (!this.seated) return; if (this.seated.v.look.clip) this.seated.v.look.clip.x = 0; this.seated.seat.occupant = null; this.seated = null; },
   exit(force) {
     if (!this.seated) return false;
     const { v, seat } = this.seated, g = window.__ashlar.Game, p = g.player;
@@ -18603,7 +18605,7 @@ const VEH = {
     p.pos.copy(spot); p.vel.copy(v.vel).multiplyScalar(0.6); p.onGround = false; p.peakY = p.pos.y;
     _e.setFromQuaternion(cam.quaternion, 'YXZ');
     p.yaw = p.camYaw = _e.y; p.pitch = p.camPitch = clamp(_e.x, -1.4, 1.4);
-    seat.occupant = null; this.seated = null;
+    seat.occupant = null; this.seated = null; if (v.look.clip) v.look.clip.x = 0;
     if (v.phys.onExit) v.phys.onExit(v);
     if (this.onExit) this.onExit(v);
     if (this.hudEl) this.hudEl.style.display = 'none';
@@ -19267,6 +19269,7 @@ const VEH = {
     const { v, seat } = this.seated;
     const def = v.def;
     const camDef = def.cam || {};
+    if (v.look.clip) v.look.clip.x = 0;
     const chase = this.camMode === 'chase' || !seat.eye;
     const tPos = V3(), tQuat = new THREE.Quaternion();
     let fov = camDef.fov || Settings.fov;
@@ -19324,6 +19327,10 @@ const VEH = {
       }
       // a wide view out: cockpits use at least 85 degrees
       fov = camDef.cockpitFov || Math.max(fov, 85);
+      // a clear window: the vehicle's own frames, sights and dash near the eye fade out of the middle of the view
+      // (seat.clip or def.cam.clip = [reach m, half width, half height, centre height] on screen; 0 turns it off)
+      const cl = seat.clip !== undefined ? seat.clip : camDef.clip !== undefined ? camDef.clip : V_CLIP;
+      if (cl) (v.look.clip || (v.look.clip = V4())).fromArray(cl); else if (v.look.clip) v.look.clip.set(0, 0, 0, 0);
       this._camPos = null;
     }
     // shake from guns, crashes, rough ground and the engine
@@ -19405,6 +19412,8 @@ const VEH = {
         if (node) { node.g.updateMatrixWorld(true); mp.applyMatrix4(node.g.matrixWorld); dir.transformDirection(node.g.matrixWorld); } else { v.toWorld(mp, mp); v.dirWorld(dir, dir); }
         pipAt = proj(mp.addScaledVector(dir, w.kind === 'shell' ? 300 : 250));
       }
+      // in the cockpit there is always a marker: a small dot where the view points when nothing else shows
+      if (!aimAt && !pipAt && this.camMode === 'cockpit') pipAt = [Math.round(innerWidth / 2), Math.round(innerHeight / 2)];
     }
     S(this.aimEl, 'display', aimAt ? '' : 'none'); if (aimAt) { S(this.aimEl, 'left', aimAt[0] + 'px'); S(this.aimEl, 'top', aimAt[1] + 'px'); }
     S(this.pipEl, 'display', pipAt ? '' : 'none'); if (pipAt) { S(this.pipEl, 'left', pipAt[0] + 'px'); S(this.pipEl, 'top', pipAt[1] + 'px'); }
@@ -19569,7 +19578,7 @@ const VK = { plain: 0, paint: 1, tyre: 2, trackL: 3, trackR: 4, canvas: 5, darkg
 const G_VEH_VERT = /* glsl */`
 precision highp float;
 in vec4 aMat; in vec4 aTint; in vec4 aPaint;
-out vec3 vWorld; out vec3 vNormal; out vec2 vUv; out vec4 vMat; out vec4 vTint; out vec4 vPaint; out vec3 vLocal;
+out vec3 vWorld; out vec3 vNormal; out vec2 vUv; out vec4 vMat; out vec4 vTint; out vec4 vPaint; out vec3 vLocal; out vec4 vClipPos;
 uniform vec3 uPartOff;
 void main(){
   vMat = aMat; vTint = aTint; vUv = uv; vPaint = aPaint; vLocal = position + uPartOff;
@@ -19582,7 +19591,7 @@ void main(){
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vWorld = wp.xyz; vNormal = mat3(modelMatrix) * normal;
 #endif
-  gl_Position = projectionMatrix * viewMatrix * wp;
+  gl_Position = projectionMatrix * viewMatrix * wp; vClipPos = gl_Position;
 }`;
 
 const G_VEH_FRAG = /* glsl */`
@@ -19594,7 +19603,8 @@ uniform vec3 uPaintA, uPaintB, uPaintC;
 uniform vec4 uWear;     // x wear, y dirt, z damage (scorch), w camo amount
 uniform vec4 uTrack;    // x left scroll, y right scroll, z seed, w lamps on
 uniform float uHit, uTime, uFrame, uWetness, uSnow;
-in vec3 vWorld; in vec3 vNormal; in vec2 vUv; in vec4 vMat; in vec4 vTint; in vec4 vPaint; in vec3 vLocal;
+uniform vec4 uCockClip; // seated view window: x reach (m, 0 off), y z half size on screen, w centre height
+in vec3 vWorld; in vec3 vNormal; in vec2 vUv; in vec4 vMat; in vec4 vTint; in vec4 vPaint; in vec3 vLocal; in vec4 vClipPos;
 ${G_COMMON}
 ${G_GBUF}
 float nz(vec2 p){ return texture(uNoiseTex, p).a; }
@@ -19617,6 +19627,16 @@ float seg7(vec2 p, int d){
   return c;
 }
 void main(){
+  // cockpit window: the vehicle's own parts close to the eye fade out of the middle of the view (dithered), so
+  // frames, sights and dashboards only stay at the edges and the way ahead is clear
+  if (uCockClip.x > 0.0) {
+    vec2 ndc = vClipPos.xy / vClipPos.w;
+    vec2 q = abs((ndc - vec2(0.0, uCockClip.w)) / uCockClip.yz);
+    float e = pow(pow(q.x, 3.5) + pow(q.y, 3.5), 1.0 / 3.5);   // a rounded rectangle, like a windscreen
+    float near = 1.0 - smoothstep(uCockClip.x * 0.75, uCockClip.x, distance(vWorld, cameraPosition));
+    float cut = (1.0 - smoothstep(0.965, 1.0, e)) * near;
+    if (cut > 0.0 && cut >= hash12(gl_FragCoord.xy + fract(uFrame * 0.6180339) * 113.0) * 0.999) discard;
+  }
   vec3 N = normalize(vNormal);
   if (!gl_FrontFacing) N = -N;
   int kind = int(vPaint.x + 0.5);
@@ -19706,7 +19726,8 @@ void main(){
       ao *= 1.0 - groove * 0.55; albedo *= 1.0 - groove * 0.35;
       bump += vec2(dFdx(lug), dFdy(lug)) * 0.0;
     } else albedo *= 0.9 + fine * 0.2;
-    grime = 1.6;
+    // rubber stays dark: dust only on the lower part and the tread, not a coat of mud over the whole tyre
+    grime = 0.35;
   } else if (kind == 3 || kind == 4) {
     // ---- track: cast links with grousers, rolling with the vehicle
     float s = vUv.x + (kind == 3 ? uTrack.x : uTrack.y);
@@ -19878,7 +19899,7 @@ const VMat = {
     this.ready = true;
     const u = Object.assign(uni('uAlbedoArr', 'uNormalArr', 'uExtraArr', 'uNoiseTex', 'uTime', 'uFrame'), {
       uLight: { value: V4(0, 0, 0, 1) }, uPaintA: { value: V3(0.3, 0.32, 0.2) }, uPaintB: { value: V3(0.2, 0.18, 0.12) }, uPaintC: { value: V3(0.1, 0.1, 0.08) },
-      uWear: { value: V4(0.5, 0.5, 0, 0) }, uTrack: { value: V4(0, 0, 0, 0) }, uHit: { value: 0 }, uWetness: { value: 0 }, uSnow: { value: 0 }, uPartOff: { value: V3() },
+      uWear: { value: V4(0.5, 0.5, 0, 0) }, uTrack: { value: V4(0, 0, 0, 0) }, uHit: { value: 0 }, uWetness: { value: 0 }, uSnow: { value: 0 }, uPartOff: { value: V3() }, uCockClip: { value: V4(0, 0, 0, 0) },
     });
     this.mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: G_VEH_VERT, fragmentShader: G_VEH_FRAG, uniforms: u, side: THREE.DoubleSide });
     this.shadowMat = makeModelShadowMaterial();
@@ -19897,7 +19918,7 @@ const VMat = {
       if (U2.uPaintA) {
         U2.uPaintA.value.copy(L.paintA); U2.uPaintB.value.copy(L.paintB); U2.uPaintC.value.copy(L.paintC);
         U2.uWear.value.set(L.wear, L.dirt, L.damage, L.camo); U2.uTrack.value.set(L.trackL, L.trackR, L.seed, L.lamps);
-        U2.uHit.value = L.hit; U2.uWetness.value = U.uWetness.value * L.exposed; U2.uSnow.value = L.snow; U2.uPartOff.value.copy(mesh.userData.partOff);
+        U2.uHit.value = L.hit; U2.uWetness.value = U.uWetness.value * L.exposed; U2.uSnow.value = L.snow; U2.uPartOff.value.copy(mesh.userData.partOff); if (L.clip) U2.uCockClip.value.copy(L.clip); else U2.uCockClip.value.set(0, 0, 0, 0);
       } else if (U2.uDamage) U2.uDamage.value = L.damage;
       material.uniformsNeedUpdate = true;
     };
@@ -20088,6 +20109,19 @@ function crewModel(vb, o = {}) {
 // a gauge needle (a thin emissive bar) for dial animation; pivot at origin, points +Y in its local frame
 function needleGeo(len) { const vb = new VB(); vb.box([0, len * 0.4, 0.002], [0.0035, len * 0.5, 0.0015], { kind: VK.plain, color: [0.95, 0.9, 0.75], emissive: 3, rough: 0.4 }); vb.box([0, 0, 0.003], [0.008, 0.008, 0.002], { kind: VK.plain, color: [0.1, 0.1, 0.1] }); return vb.build().full; }
 
+// a curved wheel arch over a wheel: a strip of width w and thickness t that follows a circle of radius r around the
+// axle at [x, y, z], from angle a0 to a1 (0 is straight ahead, PI/2 straight up, PI straight back), with a rolled lip
+function fenderArc(vb, x, y, z, r, w, a0, a1, P, t = 0.025, n = 10) {
+  const rings = [];
+  for (let i = 0; i <= n; i++) {
+    const a = lerp(a0, a1, i / n), cz = -Math.cos(a), cyy = Math.sin(a);
+    const ro = r + t, ri = r - t;
+    rings.push([[x - w, y + cyy * ri, z + cz * ri], [x + w, y + cyy * ri, z + cz * ri], [x + w, y + cyy * ro, z + cz * ro], [x - w, y + cyy * ro, z + cz * ro]]);
+  }
+  vb.rings(rings, P);
+  const lip = []; for (let i = 0; i <= n; i++) { const a = lerp(a0, a1, i / n); lip.push([x + Math.sign(x || 1) * w, y + Math.sin(a) * (r + t * 0.5), z - Math.cos(a) * (r + t * 0.5)]); }
+  vb.tube(lip, t * 1.3, 6, P);
+}
 // ---------------------------------------------------------------- ground vehicle models
 // Every model returns { vb (body), parts: { name: { vb, at:[x,y,z] } }, wheels: [...], eye, seats }.
 // Local frame: forward -Z, up +Y, origin on the ground under the centre of mass.
@@ -20102,8 +20136,11 @@ VModels.jeep = () => {
   vb.box([0, H + 0.1, -1.62], [0.6, 0.26, 0.04], { kind: VK.paint, py: 0.4 });  // grille plate
   for (let i = -3; i <= 3; i++) vb.box([i * 0.13, H + 0.12, -1.665], [0.03, 0.2, 0.012], { color: [0.06, 0.06, 0.05], rough: 0.7, detail: true });   // grille slots
   for (const s of [-1, 1]) {
-    vb.bbox([s * 0.72, H + 0.18, -1.15], [0.2, 0.05, 0.5], 0.03, P);           // front fenders
-    vb.bbox([s * 0.78, H + 0.14, 0.85], [0.12, 0.06, 0.45], 0.03, P);          // rear fender lips
+    // rounded wheel arches front and rear
+    fenderArc(vb, s * 0.8, 0.36, -1.12, 0.56, 0.2, 0.25, 2.9, P, 0.03);
+    fenderArc(vb, s * 0.8, 0.36, 1.0, 0.56, 0.17, 0.35, 2.8, P, 0.03);
+    vb.box([s * 0.77, H - 0.02, -0.06], [0.1, 0.025, 0.5], { kind: VK.steel, color: [0.22, 0.22, 0.2] });   // step
+    for (const k of [-1, 1]) vb.tube([[s * 0.42 + k * 0.1, H + 0.2, -1.69], [s * 0.42 + k * 0.1, H + 0.36, -1.73], [s * 0.42 + k * 0.1, H + 0.45, -1.69]], 0.012, 5, { kind: VK.steel, color: [0.2, 0.2, 0.19], detail: true });   // lamp guards
     vb.lathe([[0.1, 0], [0.11, 0.03], [0.09, 0.06], [0.001, 0.065]], 14, { kind: VK.lamp, color: [1, 0.95, 0.85], emissive: 18 }, [s * 0.42, H + 0.32, -1.66], [0, Math.PI, 0]);   // headlamps
     vb.lathe([[0.115, -0.04], [0.115, 0.02]], 14, { kind: VK.steel, color: [0.5, 0.5, 0.48] }, [s * 0.42, H + 0.32, -1.62], [0, Math.PI, 0]);
     vb.box([s * 0.6, H + 0.42, 1.3], [0.06, 0.04, 0.012], { kind: VK.lamp, color: [0.9, 0.1, 0.05], emissive: 6 });   // tail lamps
@@ -20127,6 +20164,10 @@ VModels.jeep = () => {
   // spare wheel, jerrycan, roll bar, pintle mount
   for (const s of [-1, 1]) vb.tube([[s * 0.66, H + 0.45, 0.75], [s * 0.66, H + 1.35, 0.75], [0, H + 1.4, 0.75]], 0.03, 8, P);
   vb.box([0, H + 0.95, 0.75], [0.05, 0.45, 0.05], { kind: VK.steel, color: [0.3, 0.3, 0.28] });
+  vb.cyl([0, H + 0.62, 1.28], 0.11, 1.3, 12, { kind: VK.canvas, color: [0.42, 0.4, 0.3] }, [0, Math.PI / 2, 0]);   // folded canvas top
+  for (const s of [-1, 1]) vb.lathe([[0.001, 0.115], [0.04, 0.115], [0.06, -0.12]], 10, { kind: VK.steel, color: [0.3, 0.3, 0.28] }, [s * 0.66, H + 0.62, 1.28], [0, s * Math.PI / 2, 0]);
+  vb.lathe([[0.26, -0.13], [0.38, -0.12], [0.4, -0.06], [0.4, 0.06], [0.38, 0.12], [0.26, 0.13]], 18, { kind: VK.tyre, py: 1 }, [-0.25, H + 0.4, 1.47], [0, 0, 0]);   // spare wheel
+  vb.lathe([[0.001, 0.1], [0.26, 0.1], [0.26, -0.1], [0.001, -0.1]], 14, { kind: VK.paint, py: -1 }, [-0.25, H + 0.4, 1.47], [0, 0, 0]);
   vb.box([0.62, H + 0.42, 1.18], [0.09, 0.17, 0.13], { kind: VK.paint, py: 0.3 }); vb.box([0.62, H + 0.6, 1.14], [0.03, 0.02, 0.05], { color: [0.1, 0.1, 0.1], detail: true });
   vb.decal([0, H + 0.56, -1.0], [0, 1, 0.12], [0, 0, -1], [0.5, 0.5], 1);
   vb.decal([0.755, H + 0.36, 0.3], [1, 0, 0], [0, 1, 0], [0.32, 0.22], 100 + 27);
@@ -20169,7 +20210,12 @@ VModels.truck = () => {
     vb.bbox([s * 0.93, H + 0.12, -2.2], [0.28, 0.06, 0.62], 0.04, P);         // fenders
     vb.lathe([[0.12, 0], [0.13, 0.04], [0.001, 0.07]], 14, { kind: VK.lamp, color: [1, 0.95, 0.85], emissive: 18 }, [s * 0.8, H + 0.35, -2.75], [0, Math.PI, 0]);
   }
-  vb.bbox([0, H + 0.95, -1.25], [1.0, 0.55, 0.42], 0.06, P);                     // cab
+  // cab: a hollow shell (lower body, roof, back wall and pillars) so the crew look out through the glass
+  vb.bbox([0, H + 0.7, -1.25], [1.0, 0.3, 0.42], 0.06, P);
+  vb.bbox([0, H + 1.46, -1.25], [1.0, 0.06, 0.42], 0.04, P);
+  vb.box([0, H + 1.21, -0.865], [1.0, 0.25, 0.035], P);
+  for (const s of [-1, 1]) { vb.box([s * 0.975, H + 1.21, -1.645], [0.035, 0.24, 0.035], P); vb.box([s * 0.975, H + 1.21, -0.9], [0.035, 0.24, 0.05], P); }
+  vb.box([0, H + 0.98, -1.56], [0.95, 0.06, 0.09], { kind: VK.interior });   // dash
   vb.bbox([0, H + 1.53, -1.25], [1.02, 0.04, 0.46], 0.02, P);                    // roof lip
   vb.glassQuad([[-0.9, H + 1.0, -1.68], [0.9, H + 1.0, -1.68], [0.88, H + 1.42, -1.66], [-0.88, H + 1.42, -1.66]]);
   for (const s of [-1, 1]) vb.glassQuad([[s * 1.005, H + 1.0, -1.55], [s * 1.005, H + 1.0, -1.0], [s * 1.005, H + 1.4, -1.0], [s * 1.005, H + 1.4, -1.55]]);
@@ -21554,6 +21600,8 @@ function surf(vb, o, P) {
   return rings;
 }
 const fus = (vb, st, P, seg = 16) => vb.rings(st.map((s) => sect(s[0], s[1], s[2], s[3], s[4], seg, s[5] || 2.2)), P);
+// a fuselage cut flat at the canopy sill: the open top is a deck the glazing sits on, so the crew inside look out
+const fusSill = (vb, st, P, seg, sill) => vb.rings(st.map((s) => sect(s[0], s[1], s[2], s[3], s[4], seg, s[5] || 2.2).map(([x, y, z]) => [x, Math.min(y, sill), z])), P);
 function propModel(vb, blades, r, chord, opts = {}) {
   const P = { kind: VK.paint, py: -1, color: opts.color || [0.12, 0.12, 0.11] };
   for (let i = 0; i < blades; i++) {
@@ -21779,14 +21827,20 @@ VModels.jet = () => {
 VModels.heli = () => {
   const vb = new VB(), P = { kind: VK.paint, py: 0.9 };
   const cy = 1.55;
-  fus(vb, [[-3.4, 0.25, 0.3, 0.3, cy - 0.1], [-3.0, 0.8, 0.7, 0.6, cy], [-1.8, 1.08, 0.95, 0.75, cy + 0.1, 3], [1.5, 1.1, 1.0, 0.75, cy + 0.1, 3.2], [2.6, 0.9, 0.85, 0.6, cy + 0.15, 3], [3.4, 0.35, 0.35, 0.3, cy + 0.45], [8.0, 0.18, 0.22, 0.2, cy + 0.65], [8.6, 0.12, 0.18, 0.15, cy + 0.7]], P, 18);
+  // the nose is a low tub up to the canopy sill (the crew see out through the glazing above it); the cabin and
+  // tail boom start at the bulkhead behind the seats
+  fusSill(vb, [[-3.45, 0.25, 0.3, 0.3, cy - 0.1], [-3.0, 0.8, 0.7, 0.6, cy], [-2.4, 0.98, 0.85, 0.7, cy + 0.05, 2.8], [-1.75, 1.08, 0.95, 0.75, cy + 0.1, 3]], P, 18, cy + 0.05);
+  fus(vb, [[-1.8, 1.08, 0.95, 0.75, cy + 0.1, 3], [1.5, 1.1, 1.0, 0.75, cy + 0.1, 3.2], [2.6, 0.9, 0.85, 0.6, cy + 0.15, 3], [3.4, 0.35, 0.35, 0.3, cy + 0.45], [8.0, 0.18, 0.22, 0.2, cy + 0.65], [8.6, 0.12, 0.18, 0.15, cy + 0.7]], P, 18);
+  // canopy frame: a sill rail and thin bows at the edges of the glazing
+  for (const s of [-1, 1]) vb.tube([[s * 0.62, cy + 0.05, -3.25], [s * 0.86, cy + 0.07, -2.6], [s * 1.02, cy + 0.07, -1.9]], 0.03, 6, { kind: VK.paint, py: -1, color: [0.12, 0.13, 0.11] });
+  for (const z of [-2.6]) { const k = Math.sqrt((z + 3.25) / 1.35), ring = []; for (let s2 = 0; s2 <= 10; s2++) { const a2 = -0.3 + (s2 / 10) * (Math.PI + 0.6); ring.push([Math.cos(a2) * lerp(0.62, 1.04, k) * 1.01, cy + 0.05 + Math.sin(a2) * lerp(0.62, 1.12, k) * 1.01, z]); } vb.tube(ring, 0.025, 6, { kind: VK.paint, py: -1, color: [0.12, 0.13, 0.11] }); }
   vb.bbox([0, cy + 1.25, 0.2], [0.75, 0.35, 1.6], 0.15, P);                       // engine housing
   for (const s of [-1, 1]) { vb.box([s * 0.76, cy + 1.25, -0.3], [0.02, 0.18, 0.4], { color: [0.04, 0.04, 0.04], detail: true }); vb.tube([[s * 0.5, cy + 1.3, 1.7], [s * 0.6, cy + 1.25, 2.3]], 0.12, 8, { kind: VK.exhaust }); }
   vb.cyl([0, cy + 1.75, -0.1], 0.18, 0.3, 10, { kind: VK.steel, color: [0.3, 0.3, 0.28] }, [Math.PI / 2, 0, 0]);
   surf(vb, { root: [0, cy + 0.6, 7.6], dir: [0, 1, 0], span: 1.6, rc: 1.2, tc: 0.7, sweep: 0.5, t: 0.12, th: [1, 0, 0], n: 3 }, P);
   for (const s of [-1, 1]) surf(vb, { root: [s * 0.1, cy + 0.5, 7.0], dir: [s, 0, 0], span: 1.5, rc: 0.8, tc: 0.5, t: 0.1, n: 2 }, P);
   // cockpit glazing, cabin windows, open doors
-  const wind = []; for (let i = 0; i <= 3; i++) { const z = lerp(-3.25, -1.9, i / 3); const k = i / 3; const ring = []; for (let s2 = 0; s2 <= 10; s2++) { const a = -0.3 + (s2 / 10) * (Math.PI + 0.6); ring.push([Math.cos(a) * lerp(0.62, 1.04, Math.sqrt(k)), cy + 0.05 + Math.sin(a) * lerp(0.55, 0.92, Math.sqrt(k)), z]); } wind.push(ring); }
+  const wind = []; for (let i = 0; i <= 3; i++) { const z = lerp(-3.25, -1.9, i / 3); const k = i / 3; const ring = []; for (let s2 = 0; s2 <= 10; s2++) { const a = -0.3 + (s2 / 10) * (Math.PI + 0.6); ring.push([Math.cos(a) * lerp(0.62, 1.04, Math.sqrt(k)), cy + 0.05 + Math.sin(a) * lerp(0.62, 1.12, Math.sqrt(k)), z]); } wind.push(ring); }
   vb.glassRings(wind, [0.8, 0.88, 0.9], 0.18, [false, false], true);
   for (const s of [-1, 1]) { vb.box([s * 1.1, cy + 0.15, 0.0], [0.02, 0.55, 0.85], { color: [0.04, 0.04, 0.04], rough: 0.9 }); vb.glassQuad([[s * 1.12, cy + 0.4, 1.3], [s * 1.12, cy + 0.4, 2.0], [s * 1.12, cy + 0.8, 2.0], [s * 1.12, cy + 0.8, 1.3]].map((p) => p), [0.8, 0.88, 0.9], 0.2); vb.decal([s * 0.38, cy + 0.68, 5.0], [s, 0, 0], [0, 1, 0], [0.55, 0.55], 1); vb.decal([s * 1.11, cy + 0.2, 1.65], [s, 0, 0], [0, 1, 0], [0.6, 0.42], 100 + 26); }
   vb.box([0, cy - 0.68, 0], [1.0, 0.05, 1.9], { kind: VK.interior });
@@ -21890,7 +21944,14 @@ VModels.lander = () => {
     vb.lathe([[0.001, 0], [0.42, 0.05], [0.42, 0.15], [0.2, 0.3]], 14, alu, [c * 2.75, 0.0, s * 2.75], [-Math.PI / 2, 0, 0]);
   }
   // ascent stage: angular crew cabin with triangular windows, RCS quads, antennas
-  vb.bbox([0, 3.1, -0.1], [1.25, 0.85, 1.05], 0.25, P);
+  { // a faceted cabin: angled cheeks either side of a flat front, a chamfered roof
+    const hx = (y, rx, zf, zb, ch) => [[-rx, y, zf + ch], [-rx * 0.55, y, zf], [rx * 0.55, y, zf], [rx, y, zf + ch], [rx, y, zb], [-rx, y, zb]];
+    vb.rings([hx(2.25, 1.2, -1.1, 0.95, 0.32), hx(2.6, 1.26, -1.16, 1.0, 0.32), hx(3.7, 1.26, -1.16, 1.0, 0.32), hx(3.98, 0.98, -0.88, 0.76, 0.26)], P);
+    vb.box([0, 3.99, -0.05], [0.42, 0.04, 0.42], { kind: VK.steel, color: [0.6, 0.6, 0.58] });                // docking hatch ring
+    vb.lathe([[0.36, 0], [0.38, 0.12], [0.3, 0.14]], 16, { kind: VK.steel, color: [0.55, 0.55, 0.52] }, [0, 4.0, -0.05], [-Math.PI / 2, 0, 0]);
+  }
+  for (const [x, z, w, d] of [[1.49, 0, 0.012, 0.5], [-1.49, 0, 0.012, 0.5], [0, 1.49, 0.5, 0.012], [0, -1.49, 0.5, 0.012]]) vb.box([x, 1.55, z], [w, 0.42, d], { kind: VK.plain, color: [0.12, 0.12, 0.13], metal: 0.6, rough: 0.35 });   // equipment bays
+  for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2 + Math.PI / 8; vb.tube([[Math.cos(a) * 1.61, 0.9, Math.sin(a) * 1.61], [Math.cos(a) * 1.61, 2.2, Math.sin(a) * 1.61]], 0.025, 5, { kind: VK.plain, color: [0.95, 0.85, 0.5], metal: 1, rough: 0.25, detail: true }); }   // foil seams
   vb.bbox([0, 3.0, 1.1], [0.9, 0.6, 0.45], 0.15, { kind: VK.plain, color: [0.15, 0.13, 0.1], metal: 0.5, rough: 0.45 });
   for (const s of [-1, 1]) vb.glassQuad([[s * 0.15, 3.35, -1.16], [s * 0.75, 3.35, -1.0], [s * 0.6, 3.75, -0.95], [s * 0.2, 3.75, -1.12]].map((p) => s > 0 ? p : p), [0.6, 0.65, 0.7], 0.25);
   vb.box([0, 2.65, -1.16], [0.38, 0.38, 0.02], { kind: VK.paint, py: -1, color: [0.7, 0.7, 0.68] });   // forward hatch
@@ -21914,7 +21975,7 @@ VEH.define('jeep', { name: 'Marten utility car', model: VModels.jeep, phys: 'whe
   seats: [{ role: 'driver', eye: [-0.35, 1.78, 0.02], figure: [-0.35, 1.08, -0.02] }, { role: 'passenger', eye: [0.35, 1.78, 0.02], figure: [0.35, 1.08, -0.02] }, { role: 'gunner', eye: [0, 2.45, 1.15], figure: [0, 1.62, 1.08], camDist: 6, turret: { yaw: 'gun', pitch: 'gun', rate: 3, minPitch: -0.3, maxPitch: 0.6 }, weapons: [MG('gun')] }],
   cam: { dist: 6.5, height: 2.0 } });
 VEH.define('truck', { name: 'Ox cargo truck', model: VModels.truck, phys: 'wheeled', mass: 5400, health: 600, susp: 0.3, power: 21000, vmax: 22, steer: 0.55, drag: 1.6, antiRoll: 2, gears: 5, ram: 2, ramSpeed: 4, sound: 'piston', idleHz: 18, topHz: 70, exhaust: [1.05, 2.6, -1.6], engine: [0, 1.6, -2.3], lampPos: [0, 1.4, -3.6], paint: OLIVE, clearance: 0.75,
-  seats: [{ role: 'driver', eye: [-0.5, 2.35, -1.25], figure: [-0.5, 1.6, -1.25] }, { role: 'passenger', eye: [0.5, 2.35, -1.25], figure: [0.5, 1.6, -1.25] }].concat([0, 1, 2, 3].map((i) => ({ role: 'cargo', eye: [(i % 2 ? 0.7 : -0.7), 2.3, 0.2 + Math.floor(i / 2) * 1.2], figure: [(i % 2 ? 0.7 : -0.7), 1.55, 0.2 + Math.floor(i / 2) * 1.2], figureYaw: i % 2 ? Math.PI / 2 : -Math.PI / 2 }))),
+  seats: [{ role: 'driver', eye: [-0.5, 2.12, -1.3], figure: [-0.5, 1.6, -1.25] }, { role: 'passenger', eye: [0.5, 2.12, -1.3], figure: [0.5, 1.6, -1.25] }].concat([0, 1, 2, 3].map((i) => ({ role: 'cargo', eye: [(i % 2 ? 0.7 : -0.7), 2.3, 0.2 + Math.floor(i / 2) * 1.2], figure: [(i % 2 ? 0.7 : -0.7), 1.55, 0.2 + Math.floor(i / 2) * 1.2], figureYaw: i % 2 ? Math.PI / 2 : -Math.PI / 2 }))),
   cam: { dist: 9, height: 2.6 } });
 VEH.define('armoredcar', { name: 'Badger armored car', model: VModels.armoredcar, phys: 'wheeled', mass: 7600, health: 900, armor: 0.7, susp: 0.32, power: 30000, vmax: 23, steer: 0.5, drag: 1.8, antiRoll: 2.5, ram: 2, ramSpeed: 3, sound: 'piston', idleHz: 20, topHz: 80, exhaust: [0.9, 1.3, 2.3], engine: [0, 1.6, 1.6], lampPos: [0, 1.3, -3.2], paint: OLIVE, camo: 0.9, clearance: 0.9, wreckPower: 3.5, closed: true,
   seats: [{ role: 'commander', eye: [0, 2.6, -0.4], turret: { yaw: 'turret', pitch: 'gun', rate: 1.4, minPitch: -0.12, maxPitch: 0.5, camOnGun: [0.3, 0.35, 0.2] }, weapons: [{ name: 'cannon', label: '20 mm', kind: 'shell', rate: 3.2, speed: 720, dmg: 55, power: 0.45, part: 'gun', muzzles: [[0, 0, -1.55]], spread: 0.004, caliber: 1.6 }] }, { role: 'driver', eye: [0, 1.75, -1.9] }],
@@ -22571,7 +22632,9 @@ VModels.divebomber = () => {
 VModels.transport = () => {
   const vb = new VB(), P = { kind: VK.paint, py: 1.1 };
   const cy = 2.2;
-  fus(vb, [[-8.0, 0.25, 0.3, 0.3, cy - 0.2], [-7.4, 0.95, 1.0, 1.0, cy - 0.05], [-6.0, 1.3, 1.35, 1.25, cy], [3.0, 1.3, 1.35, 1.25, cy], [6.5, 0.8, 0.9, 0.6, cy + 0.35], [9.5, 0.3, 0.35, 0.25, cy + 0.8], [10.1, 0.12, 0.15, 0.1, cy + 0.9]], P, 20);
+  // the nose is cut at the window sill under the flight deck glazing, so the pilots see out
+  fusSill(vb, [[-8.0, 0.25, 0.3, 0.3, cy - 0.2], [-7.4, 0.95, 1.0, 1.0, cy - 0.05], [-6.0, 1.3, 1.35, 1.25, cy]], P, 20, cy + 0.4);
+  fus(vb, [[-6.0, 1.3, 1.35, 1.25, cy], [3.0, 1.3, 1.35, 1.25, cy], [6.5, 0.8, 0.9, 0.6, cy + 0.35], [9.5, 0.3, 0.35, 0.25, cy + 0.8], [10.1, 0.12, 0.15, 0.1, cy + 0.9]], P, 20);
   for (const s of [-1, 1]) {
     surf(vb, { root: [s * 0.9, cy + 1.05, -2.4], dir: [s * Math.cos(0.05), Math.sin(0.05), 0], span: 11.2, rc: 3.6, tc: 1.4, sweep: 0.08, t: 0.15, n: 6 }, P);
     vb.decal([s * 8.0, cy + 1.05 + Math.sin(0.05) * 7.1 + 0.24, -1.6], [0, 1, 0], [0, 0, -1], [1.6, 1.6], 1);
@@ -22590,7 +22653,8 @@ VModels.transport = () => {
   for (const s of [-1, 1]) surf(vb, { root: [s * 0.3, cy + 0.9, 7.6], dir: [s, 0.02, 0], span: 4.4, rc: 2.4, tc: 1.1, sweep: 0.2, t: 0.1, n: 3 }, P);
   surf(vb, { root: [0, cy + 1.1, 6.8], dir: [0, 1, 0], span: 3.4, rc: 3.0, tc: 1.3, sweep: 0.45, t: 0.1, th: [1, 0, 0], n: 3 }, P);
   vb.decal([0.13, cy + 3.0, 8.6], [1, 0, 0], [0, 1, 0], [1.0, 0.7], 100 + 57); vb.decal([-0.13, cy + 3.0, 8.6], [-1, 0, 0], [0, 1, 0], [1.0, 0.7], 100 + 57);
-  const deck = []; for (let i = 0; i <= 3; i++) { const z = lerp(-7.5, -6.2, i / 3); const ring = []; for (let k = 0; k <= 8; k++) { const a = 0.4 + (k / 8) * (Math.PI - 0.8); ring.push([Math.cos(a) * 1.05, cy + 0.4 + Math.sin(a) * (0.75 - Math.abs(i - 1.5) * 0.08), z]); } deck.push(ring); }
+  const deck = []; for (let i = 0; i <= 3; i++) { const z = lerp(-7.45, -6.0, i / 3), k0 = i / 3; const ring = []; for (let k = 0; k <= 10; k++) { const a = (k / 10) * Math.PI; ring.push([Math.cos(a) * lerp(0.9, 1.3, Math.sqrt(k0)), cy + 0.4 + Math.sin(a) * lerp(0.55, 0.95, Math.sqrt(k0)), z]); } deck.push(ring); }
+  for (const s of [-1, 1]) vb.tube([[s * 0.9, cy + 0.42, -7.45], [s * 1.3, cy + 0.42, -6.0]], 0.035, 6, { kind: VK.paint, py: -1, color: [0.14, 0.15, 0.13] });
   vb.glassRings(deck, [0.8, 0.88, 0.9], 0.2, [false, false], true);
   cockpitModel(vb, { at: [-0.45, cy - 0.2, -6.4], w: 0.9, panelY: cy + 0.35, panelZ: -7.1, vmax: 400, horizon: true });
   vb.box([0, cy - 1.0, -0.5], [1.05, 0.04, 5.0], { kind: VK.interior });
@@ -22700,7 +22764,8 @@ VModels.halftrack = () => {
   for (let i = -4; i <= 4; i++) vb.box([i * 0.15, H + 0.45, -2.97], [0.04, 0.28, 0.012], { color: [0.05, 0.05, 0.05], detail: true });
   vb.tube([[-0.95, H + 0.15, -3.05], [0.95, H + 0.15, -3.05]], 0.08, 8, { kind: VK.steel, color: [0.25, 0.25, 0.24] });   // bumper roller
   for (const s of [-1, 1]) {
-    vb.box([s * 0.95, H + 0.55, -2.0], [0.22, 0.04, 0.6], { kind: VK.paint, py: 0.4 });       // mudguards
+    fenderArc(vb, s * 0.92, 0.45, -2.0, 0.56, 0.17, 0.2, 2.75, { kind: VK.paint, py: 0.4 }, 0.03);   // curved mudguards
+    vb.box([s * 0.9, H + 0.42, -1.05], [0.15, 0.02, 0.55], { kind: VK.steel, color: [0.22, 0.22, 0.2] });   // running board
     vb.lathe([[0.1, 0], [0.11, 0.03], [0.001, 0.05]], 12, { kind: VK.lamp, color: [1, 0.95, 0.85], emissive: 14 }, [s * 0.55, H + 0.9, -2.9], [0, Math.PI, 0]);
   }
   // the open body with sloped armour sides
@@ -22968,7 +23033,7 @@ VEH.define('heavytank', { name: 'Bastion heavy tank', blurb: 'slow, very tough, 
   seats: [{ role: 'commander', eye: [0.5, 3.7, 0.3], aimCam: true, turret: { yaw: 'turret', pitch: 'gun', rate: 0.42, minPitch: -0.12, maxPitch: 0.3, camOnGun: [-0.4, 0.45, -0.2] }, weapons: [{ name: 'main', label: '128 mm', kind: 'shell', rate: 0.14, speed: 560, dmg: 520, power: 2.8, part: 'gun', muzzles: [[0, 0, -5.4]], recoil: 2600, ammo: 30, caliber: 4 }, MG('gun', [0.32, 0.05, -0.65], { button: 2, label: 'coax', rate: 9 })] }, { role: 'loader', eye: [-0.5, 3.6, 0.6], figure: [-0.5, 2.55, 0.6] }],
   cam: { dist: 13, height: 3.4 } });
 VEH.define('mbt', { name: 'Aegis main battle tank', blurb: 'fast, stabilised gun', model: VModels.mbt, phys: 'tracked', mass: 55000, health: 2400, armor: 0.3, susp: 0.38, power: 520000, vmax: 18, steer: 0, turnRate: 0.85, turnTorque: 7, drag: 3.5, grip: 1.2, ram: 4, ramSpeed: 1.0, crashDamage: 0.8, sound: 'jet', idleHz: 40, topHz: 90, loud: 1.2, exhaust: [0.9, 1.7, 4.0], engine: [0, 1.6, 3.0], lampPos: [0, 1.6, -4.2], paint: SAND, camo: 0.6, wear: 0.25, dirt: 0.4, clearance: 0.6, wreckPower: 5, closed: true, dusty: 1.6, gears: 4, com: [0, 1.0, 0],
-  seats: [{ role: 'commander', eye: [0.7, 2.9, 0.3], aimCam: true, turret: { yaw: 'turret', pitch: 'gun', rate: 1.2, minPitch: -0.15, maxPitch: 0.35, camOnGun: [-0.75, 0.55, 1.5] }, weapons: [{ name: 'main', label: '120 mm', kind: 'shell', rate: 0.22, speed: 900, dmg: 460, power: 2.4, part: 'gun', muzzles: [[0, 0, -5.75]], recoil: 2000, ammo: 40, caliber: 3.5 }, MG('gun', [0.3, 0.05, -0.65], { button: 2, label: 'coax', rate: 12 })] }, { role: 'gunner', eye: [-0.7, 2.8, -0.6], figure: [-0.7, 1.75, -0.6] }],
+  seats: [{ role: 'commander', eye: [0.7, 2.9, 0.3], aimCam: true, turret: { yaw: 'turret', pitch: 'gun', rate: 1.2, minPitch: -0.15, maxPitch: 0.35, camOnGun: [-0.75, 0.95, 0.6] }, weapons: [{ name: 'main', label: '120 mm', kind: 'shell', rate: 0.22, speed: 900, dmg: 460, power: 2.4, part: 'gun', muzzles: [[0, 0, -5.75]], recoil: 2000, ammo: 40, caliber: 3.5 }, MG('gun', [0.3, 0.05, -0.65], { button: 2, label: 'coax', rate: 12 })] }, { role: 'gunner', eye: [-0.7, 2.8, -0.6], figure: [-0.7, 1.75, -0.6] }],
   cam: { dist: 12, height: 3.0 } });
 VEH.define('artillery', { name: 'Thunderhead self-propelled gun', blurb: 'long range arcing shells', model: VModels.artillery, phys: 'tracked', mass: 26000, health: 1300, armor: 0.6, susp: 0.32, power: 140000, vmax: 10, steer: 0, turnRate: 0.6, turnTorque: 6, drag: 4, grip: 1.1, ram: 3, ramSpeed: 1.4, crashDamage: 1, sound: 'tank', idleHz: 16, topHz: 50, loud: 1.3, exhaust: [0.55, 1.6, -2.4], engine: [0, 1.6, -1.6], lampPos: [0, 1.7, -3.2], paint: OLIVE, camo: 0.8, clearance: 0.75, wreckPower: 4.5, dusty: 1.2, gears: 5,
   seats: [{ role: 'gun layer', eye: [0.5, 3.0, 1.5], aimCam: true, camDist: 13, turret: { yaw: 'mount', pitch: 'gun', rate: 0.5, yawLimit: 0.45, minPitch: -0.05, maxPitch: 0.95 }, weapons: [{ name: 'howitzer', label: '150 mm howitzer', kind: 'shell', rate: 0.12, speed: 230, dmg: 600, power: 3.8, part: 'gun', muzzles: [[0, 0, -4.65]], recoil: 3000, ammo: 24, caliber: 5 }] }, { role: 'driver', eye: [0, 2.0, -2.2] }, { role: 'loader', eye: [-0.6, 2.9, 1.8], figure: [-0.6, 1.95, 1.8] }],
@@ -23381,7 +23446,12 @@ function vLightbar(v, dt) {
 VModels.firetruck = () => {
   const vb = new VB(), P = { kind: VK.paint, py: 1.0 };
   const H = 0.7;
-  vb.bbox([0, H + 0.95, -2.7], [1.15, 0.85, 0.85], 0.12, P);                                             // crew cab
+  // crew cab: a hollow shell (lower body, roof, back wall, pillars and dash) so the crew see out of the glass
+  vb.bbox([0, H + 0.62, -2.7], [1.15, 0.52, 0.85], 0.12, P);
+  vb.bbox([0, H + 1.76, -2.7], [1.15, 0.06, 0.85], 0.05, P);
+  vb.box([0, H + 1.45, -1.88], [1.15, 0.32, 0.03], P);
+  for (const s of [-1, 1]) { vb.box([s * 1.12, H + 1.45, -3.5], [0.04, 0.31, 0.05], P); vb.box([s * 1.12, H + 1.45, -1.95], [0.04, 0.31, 0.06], P); vb.box([s * 1.12, H + 1.45, -2.65], [0.04, 0.31, 0.04], P); }
+  vb.box([0, H + 1.1, -3.36], [1.05, 0.06, 0.13], { kind: VK.interior });
   vb.glassQuad([[-1.05, H + 1.15, -3.57], [1.05, H + 1.15, -3.57], [1.0, H + 1.7, -3.5], [-1.0, H + 1.7, -3.5]], [0.45, 0.5, 0.52], 0.25);
   for (const s of [-1, 1]) { vb.glassQuad([[s * 1.16, H + 1.15, -3.3], [s * 1.16, H + 1.15, -2.0], [s * 1.16, H + 1.65, -2.0], [s * 1.16, H + 1.65, -3.3]], [0.45, 0.5, 0.52], 0.25); }
   vb.bbox([0, H + 0.85, 1.0], [1.18, 0.75, 2.85], 0.08, P);                                              // equipment body
@@ -23445,13 +23515,23 @@ VModels.hovercraft = () => {
   const skirt = { kind: VK.plain, color: [0.08, 0.08, 0.08], rough: 0.85, layer: LAYER.leather };
   vb.rings([sect(-3.6, 1.2, 0.35, 0.45, 0.5, 18, 2.2), sect(-3.0, 1.75, 0.4, 0.5, 0.5, 18, 2.6), sect(2.6, 1.8, 0.4, 0.5, 0.5, 18, 2.6), sect(3.2, 1.6, 0.35, 0.45, 0.5, 18, 2.4)], skirt);
   vb.bbox([0, 1.05, 0], [1.6, 0.18, 3.1], 0.12, P);
-  vb.bbox([0, 1.6, -0.9], [0.95, 0.45, 1.2], 0.18, P);                                                     // cabin
-  vb.glassQuad([[-0.85, 1.45, -2.11], [0.85, 1.45, -2.11], [0.8, 1.95, -1.9], [-0.8, 1.95, -1.9]], [0.5, 0.55, 0.6], 0.25);
+  // cabin: a rounded loft with a raked windscreen
+  vb.rings([sect(-2.2, 0.82, 0.28, 0.42, 1.6, 18, 3), sect(-1.95, 0.95, 0.45, 0.45, 1.6, 18, 3.4), sect(0.15, 0.95, 0.45, 0.45, 1.6, 18, 3.4), sect(0.3, 0.88, 0.38, 0.45, 1.6, 18, 3)], P);
+  vb.bbox([0, 2.08, -0.9], [0.7, 0.04, 0.9], 0.03, P);                                                     // roof panel
+  vb.glassQuad([[-0.8, 1.5, -2.22], [0.8, 1.5, -2.22], [0.82, 1.97, -2.0], [-0.82, 1.97, -2.0]], [0.5, 0.55, 0.6], 0.25);
+  vb.tube([[0, 2.1, -0.3], [0, 2.6, -0.25]], 0.03, 6, { kind: VK.steel, color: [0.3, 0.3, 0.3] });          // mast and lamp
+  vb.lathe([[0.001, 0], [0.05, 0.02], [0.04, 0.08], [0.001, 0.09]], 10, { kind: VK.lamp, color: [1, 0.6, 0.2], emissive: 6 }, [0, 2.6, -0.25], [-Math.PI / 2, 0, 0]);
+  // rub rail round the deck, skirt finger seams
+  for (const s2 of [-1, 1]) { vb.tube([[s2 * 1.63, 0.98, -2.9], [s2 * 1.63, 0.98, 2.9]], 0.05, 6, { kind: VK.plain, color: [0.1, 0.1, 0.1], rough: 0.8 }); for (let z = -2.8; z <= 2.6; z += 0.4) vb.box([s2 * 1.8, 0.2, z], [0.012, 0.22, 0.01], { kind: VK.plain, color: [0.03, 0.03, 0.03], rough: 0.9, detail: true }); }
+  vb.tube([[-1.45, 0.98, -3.12], [1.45, 0.98, -3.12]], 0.05, 6, { kind: VK.plain, color: [0.1, 0.1, 0.1], rough: 0.8 });
   for (const s of [-1, 1]) vb.glassQuad([[s * 0.96, 1.5, -1.8], [s * 0.96, 1.5, -0.3], [s * 0.96, 1.9, -0.3], [s * 0.96, 1.9, -1.8]], [0.5, 0.55, 0.6], 0.25);
   vb.decal([0.96, 1.6, 0.4], [1, 0, 0], [0, 1, 0], [0.5, 0.5], 1); vb.decal([-0.96, 1.6, 0.4], [-1, 0, 0], [0, 1, 0], [0.5, 0.5], 1);
   for (const s of [-1, 1]) {
     vb.lathe([[0.95, -0.25], [1.0, -0.2], [1.0, 0.25], [0.95, 0.3]], 20, P, [s * 0.95, 2.05, 2.4]);           // fan ducts
     vb.box([s * 0.95, 2.05, 2.75], [0.04, 0.9, 0.3], P);                                                     // rudder vanes
+    for (const r of [0.35, 0.7]) vb.lathe([[r - 0.015, -0.3], [r + 0.015, -0.3], [r + 0.015, -0.27], [r - 0.015, -0.27]], 20, { kind: VK.steel, color: [0.2, 0.2, 0.2] }, [s * 0.95, 2.05, 2.4]);   // guard grille
+    for (let k = 0; k < 2; k++) { const a = k * Math.PI / 2; vb.box([s * 0.95, 2.05, 2.115], [Math.abs(Math.cos(a)) * 0.96 + 0.015, Math.abs(Math.sin(a)) * 0.96 + 0.015, 0.012], { kind: VK.steel, color: [0.2, 0.2, 0.2], detail: true }); }
+    vb.lathe([[0.001, -0.2], [0.16, -0.12], [0.16, 0.1], [0.001, 0.12]], 12, { kind: VK.steel, color: [0.25, 0.25, 0.25] }, [s * 0.95, 2.05, 2.5]);   // fan hub
     vb.tube([[s * 0.95, 1.15, 2.4], [s * 0.95, 1.2, 2.4]], 0.1, 6, { kind: VK.steel, color: [0.3, 0.3, 0.3] });
   }
   cockpitModel(vb, { at: [-0.4, 1.15, -1.3], w: 0.7, panelY: 1.55, panelZ: -1.85, vmax: 140, gauges: [['speed', 140], ['rpm', 1], ['fuel', 1]] });
@@ -23599,7 +23679,7 @@ VEH.define('pickup', { name: 'Rook pickup', blurb: 'tough, rides two in the bed'
 VEH.define('interceptor', { name: 'Sentinel patrol interceptor', blurb: 'fast, light bar on L', model: VModels.interceptor, phys: 'wheeled', mass: 1700, health: 420, armor: 0.9, susp: 0.2, power: 13500, vmax: 46, steer: 0.56, drag: 0.65, antiRoll: 2.8, grip: 1.45, ram: 2, ramSpeed: 3, sound: 'piston', idleHz: 30, topHz: 140, exhaust: [0.4, 0.5, 2.46], engine: [0, 0.9, -1.8], lampPos: [0, 0.9, -2.45], paint: [[0.08, 0.1, 0.16], [0.08, 0.1, 0.16], [0.08, 0.1, 0.16]], wear: 0.1, dirt: 0.15, clearance: 0.4, gears: 6, closed: true, anim: vLightbar,
   seats: [{ role: 'driver', eye: [-0.38, 1.3, -0.2] }, { role: 'passenger', eye: [0.38, 1.3, -0.2] }, { role: 'passenger', eye: [0, 1.3, 0.9] }], cam: { dist: 7, height: 1.9 } });
 VEH.define('firetruck', { name: 'Ember fire engine', blurb: 'big, heavy, a turntable ladder', model: VModels.firetruck, phys: 'wheeled', mass: 11000, health: 1200, susp: 0.32, power: 52000, vmax: 26, steer: 0.5, drag: 1.8, antiRoll: 2.6, grip: 1.3, ram: 3, ramSpeed: 2.5, sound: 'piston', idleHz: 16, topHz: 66, loud: 1.4, exhaust: [1.1, 0.6, -1.8], engine: [0, 1.5, -2.6], lampPos: [0, 1.4, -3.6], paint: [[0.72, 0.06, 0.04], [0.72, 0.06, 0.04], [0.72, 0.06, 0.04]], wear: 0.15, dirt: 0.2, clearance: 0.8, gears: 5, closed: true,
-  seats: [{ role: 'driver', eye: [-0.5, 2.55, -3.0] }, { role: 'officer', eye: [0.5, 2.55, -3.0] }, { role: 'crew', eye: [-0.5, 2.55, -2.2] }, { role: 'crew', eye: [0.5, 2.55, -2.2] }], cam: { dist: 11, height: 3.2 } });
+  seats: [{ role: 'driver', eye: [-0.5, 2.15, -3.0] }, { role: 'officer', eye: [0.5, 2.15, -3.0] }, { role: 'crew', eye: [-0.5, 2.15, -2.2] }, { role: 'crew', eye: [0.5, 2.15, -2.2] }], cam: { dist: 11, height: 3.2 } });
 VEH.define('gunship', { name: 'Pelican gunship', blurb: 'circles and fires broadside', model: VModels.gunship, phys: 'plane', mass: 9500, health: 1800, armor: 0.75, com: [0, 2.3, -1.1], inertia: [1.6e5, 2.2e5, 1.5e5], wingArea: 125, span: 24, cl0: 0.4, cla: 5.0, stall: 0.26, cd0: 0.024, k: 0.045, thrust: 78000, vmax: 105, rates: [1.6, 0.6, 1.8], stab: [6, 3], side: 0.5, counterProps: true, sound: 'bomber', idleHz: 17, topHz: 54, hearDist: 600, loud: 1.5, engine: [4.0, 3.1, -3.0], paint: [[0.22, 0.24, 0.26], [0.2, 0.22, 0.24], [0.18, 0.2, 0.22]], wear: 0.35, dirt: 0.25, crashDamage: 6, wreckPower: 3, closed: true, bellyFriction: 0.4, gearSusp: 0.45,
   seats: [{ role: 'pilot', eye: [-0.45, 2.85, -6.6], figure: [-0.45, 2.2, -6.55], camDist: 28, weapons: [{ name: 'side', label: 'broadside cannon', kind: 'shell', rate: 4, speed: 600, dmg: 60, power: 0.8, spread: 0.01, muzzles: [[-2.75, 1.85, -2.0], [-2.75, 1.85, 0.5]], caliber: 2, dir: [-0.97, -0.24, 0], aimCone: 0.5 }] },
     { role: 'gunner', eye: [-1.55, 2.5, -0.4], camDist: 28, aimCam: true, weapons: [{ name: 'howitzer', label: 'side howitzer', kind: 'shell', rate: 0.5, speed: 400, dmg: 300, power: 2.4, muzzles: [[-2.9, 1.9, -1.0]], caliber: 4, dir: [-0.97, -0.24, 0], aimCone: 0.6 }] }],
@@ -24111,11 +24191,11 @@ VEH.define('battleship', { name: 'Ironhold battleship', blurb: 'nine big guns, s
   seats: [
     { role: 'captain and main battery', eye: WARSHIP_EYE(BS_P), camDist: 95, aimCam: true, turret: { yaw: 'T0', pitch: 'G0', rate: 0.35, minPitch: -0.05, maxPitch: 0.75, yawLimit: 2.5, links: TURRET_LINKS(3, 0, 2) },
       weapons: [vMainBattery(3, 3, BS_P.gunGap, BS_P.gunLen, { label: '9 heavy guns, salvo', rate: 0.14, speed: 300, dmg: 900, power: 4.5, recoil: 4000 })] },
-    { role: 'secondary battery', eye: [0, 12.2, -4], camDist: 60, aimCam: true, turret: { yaw: 'S0', pitch: 'SG0', rate: 0.8, minPitch: -0.08, maxPitch: 0.7, links: [{ yaw: 'S1', pitch: 'SG1' }, { yaw: 'S2', pitch: 'SG2' }, { yaw: 'S3', pitch: 'SG3' }] },
+    { role: 'secondary battery', eye: WARSHIP_EYE(BS_P), camDist: 60, aimCam: true, turret: { yaw: 'S0', pitch: 'SG0', rate: 0.8, minPitch: -0.08, maxPitch: 0.7, links: [{ yaw: 'S1', pitch: 'SG1' }, { yaw: 'S2', pitch: 'SG2' }, { yaw: 'S3', pitch: 'SG3' }] },
       weapons: [{ name: 'sec', label: 'twin 130 mm', kind: 'shell', rate: 1.2, speed: 520, dmg: 260, power: 2.2, muzzles: [[-0.21, 0, -3.8, 'SG0'], [0.21, 0, -3.8, 'SG1'], [-0.21, 0, -3.8, 'SG2'], [0.21, 0, -3.8, 'SG3']], caliber: 3 }] },
-    { role: 'AA gunner fore', eye: [0, 11.2, -12], camDist: 40, aimCam: true, turret: { yaw: 'A2', pitch: 'AG2', rate: 2.6, minPitch: -0.1, maxPitch: 1.45, links: [{ yaw: 'A3', pitch: 'AG3' }] },
+    { role: 'AA gunner fore', eye: [2.6, 10.7, -10.6], camDist: 40, aimCam: true, turret: { yaw: 'A2', pitch: 'AG2', rate: 2.6, minPitch: -0.1, maxPitch: 1.45, links: [{ yaw: 'A3', pitch: 'AG3' }] },
       weapons: [{ name: 'aa', label: 'quad 40 mm', kind: 'shell', rate: 6, speed: 820, dmg: 40, power: 0.5, spread: 0.01, muzzles: [[-0.33, 0, -2.4, 'AG2'], [0.33, 0, -2.4, 'AG3'], [-0.11, 0, -2.4, 'AG2'], [0.11, 0, -2.4, 'AG3']], caliber: 1.5 }] },
-    { role: 'AA gunner aft', eye: [0, 11.2, 11.5], camDist: 40, aimCam: true, turret: { yaw: 'A0', pitch: 'AG0', rate: 2.6, minPitch: -0.1, maxPitch: 1.45, links: [{ yaw: 'A1', pitch: 'AG1' }] },
+    { role: 'AA gunner aft', eye: [3.2, 10.7, 12.9], camDist: 40, aimCam: true, turret: { yaw: 'A0', pitch: 'AG0', rate: 2.6, minPitch: -0.1, maxPitch: 1.45, links: [{ yaw: 'A1', pitch: 'AG1' }] },
       weapons: [{ name: 'aa', label: 'quad 40 mm', kind: 'shell', rate: 6, speed: 820, dmg: 40, power: 0.5, spread: 0.01, muzzles: [[-0.33, 0, -2.4, 'AG0'], [0.33, 0, -2.4, 'AG1'], [-0.11, 0, -2.4, 'AG0'], [0.11, 0, -2.4, 'AG1']], caliber: 1.5 }] },
   ],
   cam: { dist: 95, height: 22 } });
@@ -24123,7 +24203,7 @@ VEH.define('cruiser', { name: 'Corsair light cruiser', blurb: 'six guns, fast, A
   seats: [
     { role: 'captain and main battery', eye: WARSHIP_EYE(CR_P), camDist: 70, aimCam: true, turret: { yaw: 'T0', pitch: 'G0', rate: 0.5, minPitch: -0.06, maxPitch: 0.7, yawLimit: 2.5, links: TURRET_LINKS(3, 0, 2) },
       weapons: [vMainBattery(3, 2, CR_P.gunGap, CR_P.gunLen, { label: '6 guns, salvo', rate: 0.25, speed: 340, dmg: 480, power: 3.2, recoil: 1800 })] },
-    { role: 'AA gunner', eye: [0, 9.2, 8], camDist: 35, aimCam: true, turret: { yaw: 'A0', pitch: 'AG0', rate: 2.6, minPitch: -0.1, maxPitch: 1.45, links: [{ yaw: 'A1', pitch: 'AG1' }] },
+    { role: 'AA gunner', eye: [2.2, 8.2, 8.9], camDist: 35, aimCam: true, turret: { yaw: 'A0', pitch: 'AG0', rate: 2.6, minPitch: -0.1, maxPitch: 1.45, links: [{ yaw: 'A1', pitch: 'AG1' }] },
       weapons: [{ name: 'aa', label: 'quad 40 mm', kind: 'shell', rate: 6, speed: 820, dmg: 40, power: 0.5, spread: 0.01, muzzles: [[-0.33, 0, -2.4, 'AG0'], [0.33, 0, -2.4, 'AG1']], caliber: 1.5 }] },
   ],
   cam: { dist: 70, height: 16 } });
@@ -24591,6 +24671,13 @@ const Navy = {
   },
 };
 BX.register(Navy);
+
+// ---------------------------------------------------------------- cockpit windows for closed cabins
+// Capsules, gondolas and pressurised cabs have walls close round the eye: a wide window (reach, half width, half
+// height, centre) opens most of the view, so only the frame and the corners of the cabin stay in sight.
+for (const [k, clip] of [['crawler', [4, 0.9, 0.62, 0.08]], ['lander', [4, 0.9, 0.62, 0.08]], ['rocket', [4, 0.9, 0.62, 0.08]], ['blimp', [4.5, 0.9, 0.62, 0.05]], ['transport', [3.2, 0.7, 0.5, 0.1]], ['truck', [3, 0.75, 0.5, 0.1]], ['firetruck', [3, 0.75, 0.5, 0.1]]]) {
+  const d = VEH.types[k]; if (d) d.cam = Object.assign({}, d.cam || {}, { clip });
+}
 
 // ─── 60_player.js ───
 // ================================================================ first person controller, interaction and survival
