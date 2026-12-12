@@ -153,6 +153,11 @@ kbd { justify-self: start; font-size: 12px; padding: 3px 9px; border-radius: 5px
 @media (max-height: 720px) { :root { --slot: 44px; } }
 @media (max-width: 900px) { .col.book { display: none; } :root { --slot: 40px; } }
 
+/* BX: close button on inventory style screens (needed on touch devices) */
+.panel.inv { position: relative; }
+.inv-close { position: absolute; top: -16px; right: -16px; box-shadow: 0 4px 14px #0008; background: #1c1f24 !important; width: 44px; height: 44px; border-radius: 22px; border: 1px solid var(--line); background: #0006; color: #fff; font: 600 28px/1 system-ui, -apple-system, "Segoe UI", sans-serif; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; z-index: 5; touch-action: manipulation; }
+.inv-close:hover { background: #fff2; }
+
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js"}}</script>
 </head>
@@ -32840,6 +32845,10 @@ const UI = {
     game.state = 'screen'; this.screen = kind; this.clearLayer(); this.layer.classList.add('dim');
     game.releaseMouse();
     const p = el('div', 'panel inv', this.layer);
+    // BX: a close button, so touch devices (no E or Escape key) can always leave the screen
+    const x = el('button', 'inv-close', p, '\u00d7'); x.type = 'button'; x.title = 'Close'; x.setAttribute('aria-label', 'Close');
+    const shut = (e) => { e.preventDefault(); e.stopPropagation(); Game.closeScreen(); };
+    x.addEventListener('click', shut); x.addEventListener('touchend', shut, { passive: false });
     this.layer.onmousedown = (e) => { if (e.target === this.layer && this.cursor) { this._throwCursor(); } };
     return p;
   },

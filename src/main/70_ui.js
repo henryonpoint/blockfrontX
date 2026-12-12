@@ -281,6 +281,10 @@ const UI = {
     game.state = 'screen'; this.screen = kind; this.clearLayer(); this.layer.classList.add('dim');
     game.releaseMouse();
     const p = el('div', 'panel inv', this.layer);
+    // BX: a close button, so touch devices (no E or Escape key) can always leave the screen
+    const x = el('button', 'inv-close', p, '\u00d7'); x.type = 'button'; x.title = 'Close'; x.setAttribute('aria-label', 'Close');
+    const shut = (e) => { e.preventDefault(); e.stopPropagation(); Game.closeScreen(); };
+    x.addEventListener('click', shut); x.addEventListener('touchend', shut, { passive: false });
     this.layer.onmousedown = (e) => { if (e.target === this.layer && this.cursor) { this._throwCursor(); } };
     return p;
   },
