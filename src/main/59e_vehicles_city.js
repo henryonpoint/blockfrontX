@@ -166,7 +166,12 @@ function vLightbar(v, dt) {
 VModels.firetruck = () => {
   const vb = new VB(), P = { kind: VK.paint, py: 1.0 };
   const H = 0.7;
-  vb.bbox([0, H + 0.95, -2.7], [1.15, 0.85, 0.85], 0.12, P);                                             // crew cab
+  // crew cab: a hollow shell (lower body, roof, back wall, pillars and dash) so the crew see out of the glass
+  vb.bbox([0, H + 0.62, -2.7], [1.15, 0.52, 0.85], 0.12, P);
+  vb.bbox([0, H + 1.76, -2.7], [1.15, 0.06, 0.85], 0.05, P);
+  vb.box([0, H + 1.45, -1.88], [1.15, 0.32, 0.03], P);
+  for (const s of [-1, 1]) { vb.box([s * 1.12, H + 1.45, -3.5], [0.04, 0.31, 0.05], P); vb.box([s * 1.12, H + 1.45, -1.95], [0.04, 0.31, 0.06], P); vb.box([s * 1.12, H + 1.45, -2.65], [0.04, 0.31, 0.04], P); }
+  vb.box([0, H + 1.1, -3.36], [1.05, 0.06, 0.13], { kind: VK.interior });
   vb.glassQuad([[-1.05, H + 1.15, -3.57], [1.05, H + 1.15, -3.57], [1.0, H + 1.7, -3.5], [-1.0, H + 1.7, -3.5]], [0.45, 0.5, 0.52], 0.25);
   for (const s of [-1, 1]) { vb.glassQuad([[s * 1.16, H + 1.15, -3.3], [s * 1.16, H + 1.15, -2.0], [s * 1.16, H + 1.65, -2.0], [s * 1.16, H + 1.65, -3.3]], [0.45, 0.5, 0.52], 0.25); }
   vb.bbox([0, H + 0.85, 1.0], [1.18, 0.75, 2.85], 0.08, P);                                              // equipment body
@@ -394,7 +399,7 @@ VEH.define('pickup', { name: 'Rook pickup', blurb: 'tough, rides two in the bed'
 VEH.define('interceptor', { name: 'Sentinel patrol interceptor', blurb: 'fast, light bar on L', model: VModels.interceptor, phys: 'wheeled', mass: 1700, health: 420, armor: 0.9, susp: 0.2, power: 13500, vmax: 46, steer: 0.56, drag: 0.65, antiRoll: 2.8, grip: 1.45, ram: 2, ramSpeed: 3, sound: 'piston', idleHz: 30, topHz: 140, exhaust: [0.4, 0.5, 2.46], engine: [0, 0.9, -1.8], lampPos: [0, 0.9, -2.45], paint: [[0.08, 0.1, 0.16], [0.08, 0.1, 0.16], [0.08, 0.1, 0.16]], wear: 0.1, dirt: 0.15, clearance: 0.4, gears: 6, closed: true, anim: vLightbar,
   seats: [{ role: 'driver', eye: [-0.38, 1.3, -0.2] }, { role: 'passenger', eye: [0.38, 1.3, -0.2] }, { role: 'passenger', eye: [0, 1.3, 0.9] }], cam: { dist: 7, height: 1.9 } });
 VEH.define('firetruck', { name: 'Ember fire engine', blurb: 'big, heavy, a turntable ladder', model: VModels.firetruck, phys: 'wheeled', mass: 11000, health: 1200, susp: 0.32, power: 52000, vmax: 26, steer: 0.5, drag: 1.8, antiRoll: 2.6, grip: 1.3, ram: 3, ramSpeed: 2.5, sound: 'piston', idleHz: 16, topHz: 66, loud: 1.4, exhaust: [1.1, 0.6, -1.8], engine: [0, 1.5, -2.6], lampPos: [0, 1.4, -3.6], paint: [[0.72, 0.06, 0.04], [0.72, 0.06, 0.04], [0.72, 0.06, 0.04]], wear: 0.15, dirt: 0.2, clearance: 0.8, gears: 5, closed: true,
-  seats: [{ role: 'driver', eye: [-0.5, 2.55, -3.0] }, { role: 'officer', eye: [0.5, 2.55, -3.0] }, { role: 'crew', eye: [-0.5, 2.55, -2.2] }, { role: 'crew', eye: [0.5, 2.55, -2.2] }], cam: { dist: 11, height: 3.2 } });
+  seats: [{ role: 'driver', eye: [-0.5, 2.15, -3.0] }, { role: 'officer', eye: [0.5, 2.15, -3.0] }, { role: 'crew', eye: [-0.5, 2.15, -2.2] }, { role: 'crew', eye: [0.5, 2.15, -2.2] }], cam: { dist: 11, height: 3.2 } });
 VEH.define('gunship', { name: 'Pelican gunship', blurb: 'circles and fires broadside', model: VModels.gunship, phys: 'plane', mass: 9500, health: 1800, armor: 0.75, com: [0, 2.3, -1.1], inertia: [1.6e5, 2.2e5, 1.5e5], wingArea: 125, span: 24, cl0: 0.4, cla: 5.0, stall: 0.26, cd0: 0.024, k: 0.045, thrust: 78000, vmax: 105, rates: [1.6, 0.6, 1.8], stab: [6, 3], side: 0.5, counterProps: true, sound: 'bomber', idleHz: 17, topHz: 54, hearDist: 600, loud: 1.5, engine: [4.0, 3.1, -3.0], paint: [[0.22, 0.24, 0.26], [0.2, 0.22, 0.24], [0.18, 0.2, 0.22]], wear: 0.35, dirt: 0.25, crashDamage: 6, wreckPower: 3, closed: true, bellyFriction: 0.4, gearSusp: 0.45,
   seats: [{ role: 'pilot', eye: [-0.45, 2.85, -6.6], figure: [-0.45, 2.2, -6.55], camDist: 28, weapons: [{ name: 'side', label: 'broadside cannon', kind: 'shell', rate: 4, speed: 600, dmg: 60, power: 0.8, spread: 0.01, muzzles: [[-2.75, 1.85, -2.0], [-2.75, 1.85, 0.5]], caliber: 2, dir: [-0.97, -0.24, 0], aimCone: 0.5 }] },
     { role: 'gunner', eye: [-1.55, 2.5, -0.4], camDist: 28, aimCam: true, weapons: [{ name: 'howitzer', label: 'side howitzer', kind: 'shell', rate: 0.5, speed: 400, dmg: 300, power: 2.4, muzzles: [[-2.9, 1.9, -1.0]], caliber: 4, dir: [-0.97, -0.24, 0], aimCone: 0.6 }] }],
