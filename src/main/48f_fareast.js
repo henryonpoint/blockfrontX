@@ -55,15 +55,21 @@ const Neon = {
       }
     }
   },
-  _lot(gen, i, j) {
-    const key = i + ',' + j;
+  // a distant lot: one glowing face per sign, enough to light the skyline seen from the Peak or the air
+  _signLite(mb, s) {
+    const col = NEON_COLS[s.col], t = [s.t[0], 0, s.t[1]], n = [s.n[0], 0, s.n[1]], hw = s.w / 2, hh = s.h / 2;
+    const at = (a, b) => [s.p[0] + t[0] * a + n[0] * 0.3, s.p[1] + b, s.p[2] + t[2] * a + n[2] * 0.3];
+    mb.quad([at(-hw, -hh), at(hw, -hh), at(hw, hh), at(-hw, hh)], [[0, 0], [1, 0], [1, 1], [0, 1]], { color: col, emissive: 5, rough: 0.3 }, [n, n, n, n]);
+  },
+  _lot(gen, i, j, lite) {
+    const key = i + ',' + j + (lite ? 'L' : '');
     let c = this._cache.get(key);
     if (c) return c;
     const mb = new ModelBuilder();
-    for (const s of gen.fxSignsLot(i, j)) this._sign(mb, s);
+    for (const s of gen.fxSignsLot(i, j)) if (lite) this._signLite(mb, s); else this._sign(mb, s);
     c = { pos: mb.pos, nrm: mb.nrm, uv: mb.uv, mat: mb.mat, tint: mb.tint, idx: mb.idx, n: mb.n };
     this._cache.set(key, c);
-    if (this._cache.size > 160) this._cache.delete(this._cache.keys().next().value);
+    if (this._cache.size > 400) this._cache.delete(this._cache.keys().next().value);
     return c;
   },
   update(dt) {
@@ -78,10 +84,14 @@ const Neon = {
     this._t -= dt;
     if (this._t > 0 && this._mesh) { this._mesh.visible = true; return; }
     this._t = 0.5;
-    const lots = w.gen.fxSignLots(p.x, p.z, this.R), keys = lots.map((l) => l.key).join(';');
+    // up high (the Peak, a rooftop, the air) the whole skyline lights up: near lots in full, far ones as glowing faces
+    const high = p.y > SEA + 60, R = high ? 640 : this.R;
+    const lots = w.gen.fxSignLots(p.x, p.z, R);
+    const near = new Set(w.gen.fxSignLots(p.x, p.z, this.R).map((l) => l.key));
+    const keys = lots.map((l) => l.key + (near.has(l.key) ? '' : 'L')).join(';');
     if (keys === this._keys) { if (this._mesh) this._mesh.visible = true; return; }
     this._keys = keys;
-    const parts = lots.map((l) => this._lot(w.gen, l.i, l.j)).filter((c) => c.n);
+    const parts = lots.map((l) => this._lot(w.gen, l.i, l.j, !near.has(l.key))).filter((c) => c.n);
     let nv = 0, ni = 0; for (const c of parts) { nv += c.n; ni += c.idx.length; }
     if (this._mesh) { Pipeline.scenes.gbuf.remove(this._mesh); this._mesh.geometry.dispose(); this._mesh = null; }
     if (!nv) return;
