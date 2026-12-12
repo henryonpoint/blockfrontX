@@ -72,10 +72,28 @@ const Neon = {
     if (this._cache.size > 400) this._cache.delete(this._cache.keys().next().value);
     return c;
   },
+  // the skyline's lit floors, drawn only after dusk and only from up high
+  _glow(gen, lots) {
+    const key = lots.map((l) => l.key).join(';');
+    if (key === this._gkeys) return;
+    this._gkeys = key;
+    if (this._gmesh) { Pipeline.scenes.gbuf.remove(this._gmesh); this._gmesh.geometry.dispose(); this._gmesh = null; }
+    const mb = new ModelBuilder();
+    for (const l of lots) for (const g of gen.fxGlowLot(l.i, l.j)) {
+      const t = [g.t[0], 0, g.t[1]], n = [g.n[0], 0, g.n[1]], hw = g.w / 2, hh = g.h / 2;
+      const at = (a, b) => [g.p[0] + t[0] * a, g.p[1] + b, g.p[2] + t[2] * a];
+      mb.quad([at(-hw, -hh), at(hw, -hh), at(hw, hh), at(-hw, hh)], [[0, 0], [1, 0], [1, 1], [0, 1]], { color: g.warm ? [1.0, 0.78, 0.5] : [0.7, 0.85, 1.0], emissive: 1.6, rough: 0.6 }, [n, n, n, n]);
+    }
+    if (!mb.n) return;
+    if (!this._gmat) this._gmat = makeModelMaterial();
+    this._gmesh = new THREE.Mesh(mb.geometry(), this._gmat);
+    Pipeline.scenes.gbuf.add(this._gmesh);
+    this.glowTris = mb.idx.length / 3;
+  },
   update(dt) {
     const w = Game.world;
     const here = w && w.gen && w.gen.fxSignLots && window.Areas && !Areas.isMoon && Areas.current() === 'fareast';
-    if (!here) { if (this._mesh) this._mesh.visible = false; return; }
+    if (!here) { if (this._mesh) this._mesh.visible = false; if (this._gmesh) this._gmesh.visible = false; return; }
     const p = Game.player ? Game.player.pos : null; if (!p) return;
     if (!this._mat) this._mat = makeModelMaterial();
     // the glow rises after dusk
@@ -87,6 +105,10 @@ const Neon = {
     // up high (the Peak, a rooftop, the air) the whole skyline lights up: near lots in full, far ones as glowing faces
     const high = p.y > SEA + 60, R = high ? 640 : this.R;
     const lots = w.gen.fxSignLots(p.x, p.z, R);
+    // lit floors across the whole skyline once night falls and the camera is up high
+    const night = sstep(0.12, -0.06, sy);
+    if (high && night > 0.01) { this._glow(w.gen, lots); if (this._gmesh) { this._gmesh.visible = true; this._gmat.uniforms.uEmisBoost.value = night * 2.4; } }
+    else if (this._gmesh) this._gmesh.visible = false;
     const near = new Set(w.gen.fxSignLots(p.x, p.z, this.R).map((l) => l.key));
     const keys = lots.map((l) => l.key + (near.has(l.key) ? '' : 'L')).join(';');
     if (keys === this._keys) { if (this._mesh) this._mesh.visible = true; return; }

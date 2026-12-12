@@ -6356,6 +6356,17 @@ Object.assign(WorldGen.prototype, {
   // ------------------------------------------------------------ stamping, skylines
   stamp_fareast(a, blocks, x0, z0, cols) {
     this._stampColumns(a, blocks, x0, z0, cols, (u, v, x, z, set, get, c) => this.fxColumn(a, u, v, x, z, set, get, c));
+    // the Peak's forest: its slopes are too steep for the shared tree pass, so it is planted here
+    { const Lc = { u: 0, v: 0 }; areaLocal(a, x0 + 8, z0 + 8, Lc);
+      if (Math.hypot(Lc.u - FXK.u, Lc.v - FXK.v) < FXK.r * 1.25 + 24) {
+        for (let gz = Math.floor((z0 - 12) / 8); gz <= Math.floor((z0 + 28) / 8); gz++) for (let gx = Math.floor((x0 - 12) / 8); gx <= Math.floor((x0 + 28) / 8); gx++) {
+          const tx = gx * 8 + Math.floor(rand01(gx, 31, gz, this.seed) * 7), tz = gz * 8 + Math.floor(rand01(gx, 32, gz, this.seed) * 7), c = this.col(tx, tz);
+          if (!c.fxPeak || c.fxRoad) continue;
+          const kind = this.fxPeakTree(c, rand01(gx, 33, gz, this.seed), rand01(gx, 34, gz, this.seed));
+          if (kind && kind !== 'bamboo' && rand01(gx, 36, gz, this.seed) < 0.7) this._growAt(blocks, x0, z0, tx, Math.floor(c.h), tz, kind, ihash(gx, 35, gz, this.seed));
+        }
+      }
+    }
     // park trees and the garden's maples and cherries
     const L = { u: 0, v: 0 };
     areaLocal(a, x0 + 8, z0 + 8, L);
@@ -7364,6 +7375,27 @@ Object.assign(WorldGen.prototype, {
     return false;
   };
 }
+
+// lit floors for the skyline seen from far away (the Peak, the air): one warm band per lit floor on each face
+Object.assign(WorldGen.prototype, {
+  fxGlowLot(i, j) {
+    const L = this.fxLot(i, j), a = AREA.fareast, out = [];
+    if (!a || !L.b.length) return out;
+    const H = FX.CITY_H, W = (u, v) => areaToWorld(a, u, v), D = (nu, nv) => [nu * a.dirX - nv * a.dirZ, nu * a.dirZ + nv * a.dirX];
+    for (const b of L.b) {
+      if (b.top < H + 24 || b.podium) continue;
+      const faces = [[b.u1 + 0.7, (b.v0 + b.v1) / 2, 1, 0, b.v1 - b.v0], [b.u0 - 0.7, (b.v0 + b.v1) / 2, -1, 0, b.v1 - b.v0], [(b.u0 + b.u1) / 2, b.v1 + 0.7, 0, 1, b.u1 - b.u0], [(b.u0 + b.u1) / 2, b.v0 - 0.7, 0, -1, b.u1 - b.u0]];
+      for (let y = H + 6; y < b.top - 4; y += 8) for (let f = 0; f < 4; f++) {
+        if (rand01(y, b.lit & 1023, 90 + f, this.seed) > 0.42) continue;
+        const [fu, fv, nu, nv, len] = faces[f];
+        const shrink = b.taper ? (y - H) * b.taper : 0;
+        const [x, z] = W(fu - nu * shrink, fv - nv * shrink);
+        out.push({ p: [x, y, z], n: D(nu, nv), t: D(-nv, nu), w: Math.max(4, (len - 2 * shrink) * 0.82), h: 2.4, warm: rand01(y, b.lit & 511, 97, this.seed) < 0.75 });
+      }
+    }
+    return out;
+  },
+});
 
 // ---------------------------------------------------------------- BX: Heartlands gateways (set pieces near the home spawn)
 // An airfield (a 200 by 26 m runway between mown grass shoulders, cleared approaches 250 m out at both ends, a
@@ -16522,10 +16554,28 @@ const Neon = {
     if (this._cache.size > 400) this._cache.delete(this._cache.keys().next().value);
     return c;
   },
+  // the skyline's lit floors, drawn only after dusk and only from up high
+  _glow(gen, lots) {
+    const key = lots.map((l) => l.key).join(';');
+    if (key === this._gkeys) return;
+    this._gkeys = key;
+    if (this._gmesh) { Pipeline.scenes.gbuf.remove(this._gmesh); this._gmesh.geometry.dispose(); this._gmesh = null; }
+    const mb = new ModelBuilder();
+    for (const l of lots) for (const g of gen.fxGlowLot(l.i, l.j)) {
+      const t = [g.t[0], 0, g.t[1]], n = [g.n[0], 0, g.n[1]], hw = g.w / 2, hh = g.h / 2;
+      const at = (a, b) => [g.p[0] + t[0] * a, g.p[1] + b, g.p[2] + t[2] * a];
+      mb.quad([at(-hw, -hh), at(hw, -hh), at(hw, hh), at(-hw, hh)], [[0, 0], [1, 0], [1, 1], [0, 1]], { color: g.warm ? [1.0, 0.78, 0.5] : [0.7, 0.85, 1.0], emissive: 1.6, rough: 0.6 }, [n, n, n, n]);
+    }
+    if (!mb.n) return;
+    if (!this._gmat) this._gmat = makeModelMaterial();
+    this._gmesh = new THREE.Mesh(mb.geometry(), this._gmat);
+    Pipeline.scenes.gbuf.add(this._gmesh);
+    this.glowTris = mb.idx.length / 3;
+  },
   update(dt) {
     const w = Game.world;
     const here = w && w.gen && w.gen.fxSignLots && window.Areas && !Areas.isMoon && Areas.current() === 'fareast';
-    if (!here) { if (this._mesh) this._mesh.visible = false; return; }
+    if (!here) { if (this._mesh) this._mesh.visible = false; if (this._gmesh) this._gmesh.visible = false; return; }
     const p = Game.player ? Game.player.pos : null; if (!p) return;
     if (!this._mat) this._mat = makeModelMaterial();
     // the glow rises after dusk
@@ -16537,6 +16587,10 @@ const Neon = {
     // up high (the Peak, a rooftop, the air) the whole skyline lights up: near lots in full, far ones as glowing faces
     const high = p.y > SEA + 60, R = high ? 640 : this.R;
     const lots = w.gen.fxSignLots(p.x, p.z, R);
+    // lit floors across the whole skyline once night falls and the camera is up high
+    const night = sstep(0.12, -0.06, sy);
+    if (high && night > 0.01) { this._glow(w.gen, lots); if (this._gmesh) { this._gmesh.visible = true; this._gmat.uniforms.uEmisBoost.value = night * 2.4; } }
+    else if (this._gmesh) this._gmesh.visible = false;
     const near = new Set(w.gen.fxSignLots(p.x, p.z, this.R).map((l) => l.key));
     const keys = lots.map((l) => l.key + (near.has(l.key) ? '' : 'L')).join(';');
     if (keys === this._keys) { if (this._mesh) this._mesh.visible = true; return; }

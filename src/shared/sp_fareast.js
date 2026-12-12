@@ -610,6 +610,17 @@ Object.assign(WorldGen.prototype, {
   // ------------------------------------------------------------ stamping, skylines
   stamp_fareast(a, blocks, x0, z0, cols) {
     this._stampColumns(a, blocks, x0, z0, cols, (u, v, x, z, set, get, c) => this.fxColumn(a, u, v, x, z, set, get, c));
+    // the Peak's forest: its slopes are too steep for the shared tree pass, so it is planted here
+    { const Lc = { u: 0, v: 0 }; areaLocal(a, x0 + 8, z0 + 8, Lc);
+      if (Math.hypot(Lc.u - FXK.u, Lc.v - FXK.v) < FXK.r * 1.25 + 24) {
+        for (let gz = Math.floor((z0 - 12) / 8); gz <= Math.floor((z0 + 28) / 8); gz++) for (let gx = Math.floor((x0 - 12) / 8); gx <= Math.floor((x0 + 28) / 8); gx++) {
+          const tx = gx * 8 + Math.floor(rand01(gx, 31, gz, this.seed) * 7), tz = gz * 8 + Math.floor(rand01(gx, 32, gz, this.seed) * 7), c = this.col(tx, tz);
+          if (!c.fxPeak || c.fxRoad) continue;
+          const kind = this.fxPeakTree(c, rand01(gx, 33, gz, this.seed), rand01(gx, 34, gz, this.seed));
+          if (kind && kind !== 'bamboo' && rand01(gx, 36, gz, this.seed) < 0.7) this._growAt(blocks, x0, z0, tx, Math.floor(c.h), tz, kind, ihash(gx, 35, gz, this.seed));
+        }
+      }
+    }
     // park trees and the garden's maples and cherries
     const L = { u: 0, v: 0 };
     areaLocal(a, x0 + 8, z0 + 8, L);
@@ -1618,3 +1629,24 @@ Object.assign(WorldGen.prototype, {
     return false;
   };
 }
+
+// lit floors for the skyline seen from far away (the Peak, the air): one warm band per lit floor on each face
+Object.assign(WorldGen.prototype, {
+  fxGlowLot(i, j) {
+    const L = this.fxLot(i, j), a = AREA.fareast, out = [];
+    if (!a || !L.b.length) return out;
+    const H = FX.CITY_H, W = (u, v) => areaToWorld(a, u, v), D = (nu, nv) => [nu * a.dirX - nv * a.dirZ, nu * a.dirZ + nv * a.dirX];
+    for (const b of L.b) {
+      if (b.top < H + 24 || b.podium) continue;
+      const faces = [[b.u1 + 0.7, (b.v0 + b.v1) / 2, 1, 0, b.v1 - b.v0], [b.u0 - 0.7, (b.v0 + b.v1) / 2, -1, 0, b.v1 - b.v0], [(b.u0 + b.u1) / 2, b.v1 + 0.7, 0, 1, b.u1 - b.u0], [(b.u0 + b.u1) / 2, b.v0 - 0.7, 0, -1, b.u1 - b.u0]];
+      for (let y = H + 6; y < b.top - 4; y += 8) for (let f = 0; f < 4; f++) {
+        if (rand01(y, b.lit & 1023, 90 + f, this.seed) > 0.42) continue;
+        const [fu, fv, nu, nv, len] = faces[f];
+        const shrink = b.taper ? (y - H) * b.taper : 0;
+        const [x, z] = W(fu - nu * shrink, fv - nv * shrink);
+        out.push({ p: [x, y, z], n: D(nu, nv), t: D(-nv, nu), w: Math.max(4, (len - 2 * shrink) * 0.82), h: 2.4, warm: rand01(y, b.lit & 511, 97, this.seed) < 0.75 });
+      }
+    }
+    return out;
+  },
+});
