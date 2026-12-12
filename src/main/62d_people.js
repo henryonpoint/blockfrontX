@@ -364,7 +364,7 @@ class Puppet {
     if (sp > 0.15) { const l = Math.hypot(st.vx, st.vz); this.dirX = lerp(this.dirX, st.vx / l, k(10)); this.dirZ = lerp(this.dirZ, st.vz / l, k(10)); }
     if (st.dead >= 0) { this._death(st, dt); this._skin(out); return; }
     // stride: one cycle is two steps; the phase follows distance so feet do not slide
-    const stride = lerp(1.15, 2.1, this.run) * (1 - this.crouch * 0.3);
+    const stride = lerp(1.15, 2.1, this.run) * (1 - this.crouch * 0.3) * (1 - Math.abs(this.dirX) * 0.5);
     if (sp > 0.05) this.phase = (this.phase + sp * dt / stride) % 1;
     // turning on the spot: small steps in place while the hips come round
     this.turnW = lerp(this.turnW || 0, clamp((Math.abs(st.turn || 0) - 0.5) / 2, 0, 1) * (1 - this.move) * (st.seated ? 0 : 1), k(6));
@@ -448,7 +448,7 @@ class Puppet {
     // yaw of the hips only, for foot and knee directions
     const fy = _pv[0].set(0, 0, 1).applyQuaternion(pelvisQ); const hipYaw = Math.atan2(fy.x, fy.z);
     qEuler(_pq[2], 0, hipYaw * 0.5, 0);
-    const stance = lerp(0.62, 0.38, this.run), stride = lerp(1.15, 2.1, this.run) * (1 - this.crouch * 0.3);
+    const stance = lerp(0.62, 0.38, this.run), stride = lerp(1.15, 2.1, this.run) * (1 - this.crouch * 0.3) * (1 - Math.abs(this.dirX) * 0.5);
     const lift = lerp(0.1, 0.22, this.run) * (1 - this.crouch * 0.4);
     const wide = 0.1 + this.crouch * 0.05;
     for (const side of [0, 1]) {
@@ -461,7 +461,9 @@ class Puppet {
       const tgt = _pv[4];
       const idle = side ? this.idleR : this.idleL;
       const Wt = Math.max(W, this.turnW * 0.7);
-      tgt.set(sx * wide + this.dirX * along * W + idle.x * 0 , 0.095 + up * Wt, this.dirZ * along * W + idle.z * (1 - W) + along * this.turnW * 0.08);
+      // sideways steps open the stance and shorten, so the feet never scissor through each other
+      const side2 = Math.abs(this.dirX), wideS = wide + side2 * 0.1 * W;
+      tgt.set(sx * wideS + this.dirX * along * W, 0.095 + up * Wt, this.dirZ * along * W + idle.z * (1 - W) + along * this.turnW * 0.08);
       tgt.x += (1 - W) * (idle.x - sx * wide) + shift * 0.02 * (1 - W);
       // feet tuck in the air, kick when swimming, rest forward when seated
       if (this.air > 0.01) tgt.lerp(_pv[5].set(sx * 0.12, 0.42 - side * 0.1, side ? -0.05 : 0.12), this.air * 0.8);
@@ -605,8 +607,9 @@ class Puppet {
       const ua = s > 0 ? PB.uaL : PB.uaR, fa = s > 0 ? PB.faL : PB.faR, th = s > 0 ? PB.thL : PB.thR, sh = s > 0 ? PB.shL : PB.shR;
       qEuler(lq[ua], -fwd * k2 * 1.6 - k1 * 0.4, 0, s * k2 * 0.7);
       qEuler(lq[fa], -0.6 * k2 - 0.3 * k1, 0, 0);
-      qEuler(lq[th], -k1 * (s > 0 ? 1.0 : 0.6) + fwd * k2 * 0.5, 0, s * 0.08);
-      qEuler(lq[sh], k1 * (s > 0 ? 1.5 : 1.1) * (1 - k2 * 0.5), 0, 0);
+      // the knees buckle first, then the legs lie out nearly straight with soft knees as the body lands
+      qEuler(lq[th], -k1 * (s > 0 ? 1.0 : 0.6) * (1 - k2) - k2 * (s > 0 ? 0.25 : 0.1), 0, s * (0.08 + k2 * 0.1));
+      qEuler(lq[sh], k1 * (s > 0 ? 1.5 : 1.1) * (1 - k2) + k2 * (s > 0 ? 0.45 : 0.2), 0, 0);
     }
     this._fk();
     this.gunP.copy(this.wp[PB.hdR]); qEuler(_pq[0], 1.45, 0, 0); this.gunQ.multiplyQuaternions(this.wq[PB.hdR], _pq[0]);

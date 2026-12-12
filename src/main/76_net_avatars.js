@@ -134,6 +134,9 @@ class RemotePlayer {
   // a state arrived at local time t (seconds)
   push(t, x, y, z, yaw, pitch, vx, vy, vz, flags, health, item = 0, act = 0) {
     const b = this.buf, i = this.head * RP_F;
+    // the arrival rhythm (mean gap and its spread) sets how far behind live this player is drawn
+    if (this._lastT) { const g = Math.min(0.5, t - this._lastT); this.gap = lerp(this.gap || g, g, 0.08); this.jit = lerp(this.jit || 0, Math.abs(g - this.gap), 0.08); }
+    this._lastT = t;
     b[i + 11] = item; b[i + 12] = act; b[i] = t; b[i + 1] = x; b[i + 2] = y; b[i + 3] = z; b[i + 4] = yaw; b[i + 5] = pitch; b[i + 6] = vx; b[i + 7] = vy; b[i + 8] = vz; b[i + 9] = flags; b[i + 10] = health;
     this.head = (this.head + 1) % RP_N; if (this.count < RP_N) this.count++;
     if (!this.seen) { this.seen = true; this.pos.set(x, y, z); }
@@ -188,11 +191,14 @@ const Remotes = {
   clear() { for (const r of this.map.values()) r.dispose(); this.map.clear(); },
   update(dt, now) {
     if (!Game.world || !this.map.size) return;
-    const world = Game.world, cam = Pipeline.camera, t = now - RP_DELAY;
+    const world = Game.world, cam = Pipeline.camera;
     const maxD = Math.min(Q.viewDist * 16, 320);
     for (const r of this.map.values()) {
       if (!r.seen) continue;
-      r.sample(t);
+      // smooth render delay: about one and a half gaps plus the jitter, eased so it never jumps
+      const want = clamp((r.gap || 0.066) * 1.5 + (r.jit || 0) * 2 + 0.02, RP_DELAY, 0.3);
+      r.delay = r.delay ? lerp(r.delay, want, 1 - Math.exp(-dt * 0.8)) : want;
+      r.sample(now - r.delay);
       const fl = r.flags;
       const wasAlive = r.alive; r.alive = !(fl & 16);
       if (wasAlive && !r.alive) { r.deadT = 0.001; Entities.burst(world, V3(r.pos.x, r.pos.y + 1, r.pos.z), B.gravel, 14, 1.2); }
