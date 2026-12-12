@@ -181,5 +181,6 @@ const CheatRegistry = (() => {
   CheatRegistry.add('bots', 'Spawn AI soldiers: bots <n> [team 1|2]', (args) => { const n = clamp(parseInt(args[0], 10) || 4, 1, 32), team = args[1] === '1' ? 1 : 2; Battle.addBots(n, team); return 'Spawned ' + n + ' soldiers for ' + BX.teams[team].name; });
   CheatRegistry.add('battle', 'Start a battle here: battle [conquest|tdm] [per side]', (args) => { const m = args[0] === 'tdm' ? 'tdm' : 'conquest'; const per = parseInt(args[1], 10) || undefined; return Battle.start(m, { perTeam: per }) ? 'Battle started: ' + m : 'Could not start a battle'; });
   CheatRegistry.add('endbattle', 'Leave the current battle', () => { Battle.stop(); return 'Battle ended'; });
+  CheatRegistry.add('pvp', 'Player versus player in online creative: pvp on | off', (args) => { const f = BX.cheats.flags; f.nopvp = args[0] === 'off' ? true : args[0] === 'on' ? false : !f.nopvp; return 'Creative player versus player ' + (f.nopvp ? 'off' : 'on'); });
   CheatRegistry.add('difficulty', 'AI difficulty: easy, normal, hard, veteran', (args) => { if (AI_DIFF[args[0]]) Soldiers.difficulty = args[0]; return 'AI difficulty ' + Soldiers.difficulty; });
 }
