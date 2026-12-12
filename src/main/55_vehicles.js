@@ -95,8 +95,8 @@ function vSwell(x, z, t, amp) {
   return h - 0.02;
 }
 
-// the default cockpit window (see _camera): reach 2.6 m, an ellipse 0.5 by 0.42 of the screen a little above centre
-const V_CLIP = [2.6, 0.5, 0.42, 0.1];
+// the default cockpit window (see _camera): reach 2.6 m, a rounded window 0.55 by 0.42 of the screen a little above centre
+const V_CLIP = [2.6, 0.55, 0.42, 0.12];
 const V_PASS_KEYS = new Set(['Backquote', 'Tab', 'KeyK', 'Comma', 'KeyB', 'KeyN', 'Enter', 'Slash', 'Escape']);
 // vehicles whose Shift and C mean up and down
 function vClimbs(def) { const p = def.phys; return p === 'heli' || p === 'jetpack' || p === 'airship' || p === 'lander' || p === 'rocket' || (p === 'boat' && def.hull && def.hull.sub); }

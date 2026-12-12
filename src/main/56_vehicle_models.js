@@ -66,9 +66,10 @@ void main(){
   // frames, sights and dashboards only stay at the edges and the way ahead is clear
   if (uCockClip.x > 0.0) {
     vec2 ndc = vClipPos.xy / vClipPos.w;
-    float e = length((ndc - vec2(0.0, uCockClip.w)) / uCockClip.yz);
+    vec2 q = abs((ndc - vec2(0.0, uCockClip.w)) / uCockClip.yz);
+    float e = pow(pow(q.x, 3.5) + pow(q.y, 3.5), 1.0 / 3.5);   // a rounded rectangle, like a windscreen
     float near = 1.0 - smoothstep(uCockClip.x * 0.75, uCockClip.x, distance(vWorld, cameraPosition));
-    float cut = (1.0 - smoothstep(0.8, 1.0, e)) * near;
+    float cut = (1.0 - smoothstep(0.9, 1.0, e)) * near;
     if (cut > 0.0 && cut >= hash12(gl_FragCoord.xy + fract(uFrame * 0.6180339) * 113.0) * 0.999) discard;
   }
   vec3 N = normalize(vNormal);
@@ -161,7 +162,7 @@ void main(){
       bump += vec2(dFdx(lug), dFdy(lug)) * 0.0;
     } else albedo *= 0.9 + fine * 0.2;
     // rubber stays dark: dust only on the lower part and the tread, not a coat of mud over the whole tyre
-    grime = 0.75;
+    grime = 0.35;
   } else if (kind == 3 || kind == 4) {
     // ---- track: cast links with grousers, rolling with the vehicle
     float s = vUv.x + (kind == 3 ? uTrack.x : uTrack.y);
@@ -624,7 +625,12 @@ VModels.truck = () => {
     vb.bbox([s * 0.93, H + 0.12, -2.2], [0.28, 0.06, 0.62], 0.04, P);         // fenders
     vb.lathe([[0.12, 0], [0.13, 0.04], [0.001, 0.07]], 14, { kind: VK.lamp, color: [1, 0.95, 0.85], emissive: 18 }, [s * 0.8, H + 0.35, -2.75], [0, Math.PI, 0]);
   }
-  vb.bbox([0, H + 0.95, -1.25], [1.0, 0.55, 0.42], 0.06, P);                     // cab
+  // cab: a hollow shell (lower body, roof, back wall and pillars) so the crew look out through the glass
+  vb.bbox([0, H + 0.7, -1.25], [1.0, 0.3, 0.42], 0.06, P);
+  vb.bbox([0, H + 1.46, -1.25], [1.0, 0.06, 0.42], 0.04, P);
+  vb.box([0, H + 1.21, -0.865], [1.0, 0.25, 0.035], P);
+  for (const s of [-1, 1]) { vb.box([s * 0.975, H + 1.21, -1.645], [0.035, 0.24, 0.035], P); vb.box([s * 0.975, H + 1.21, -0.9], [0.035, 0.24, 0.05], P); }
+  vb.box([0, H + 0.98, -1.56], [0.95, 0.06, 0.09], { kind: VK.interior });   // dash
   vb.bbox([0, H + 1.53, -1.25], [1.02, 0.04, 0.46], 0.02, P);                    // roof lip
   vb.glassQuad([[-0.9, H + 1.0, -1.68], [0.9, H + 1.0, -1.68], [0.88, H + 1.42, -1.66], [-0.88, H + 1.42, -1.66]]);
   for (const s of [-1, 1]) vb.glassQuad([[s * 1.005, H + 1.0, -1.55], [s * 1.005, H + 1.0, -1.0], [s * 1.005, H + 1.4, -1.0], [s * 1.005, H + 1.4, -1.55]]);
