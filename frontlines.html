@@ -8395,7 +8395,8 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
   const water = new VB(256);
   let minY = 1e9, maxY = -1e9;
   const push = (p, n, c, kind, layer, u, v) => {
-    pos.push(p[0], p[1], p[2]); nrm.push(n[0] * 127, n[1] * 127, n[2] * 127, layer > 127 ? layer - 255 : layer); // BX: 8 bit layers, decoded in G_LOD_VERT col.push(clamp(c[0], 0, 255), clamp(c[1], 0, 255), clamp(c[2], 0, 255), kind); uv.push(u * 255, v * 255);
+    pos.push(p[0], p[1], p[2]); nrm.push(n[0] * 127, n[1] * 127, n[2] * 127, layer > 127 ? layer - 255 : layer); // BX: 8 bit layers, decoded in G_LOD_VERT
+    col.push(clamp(c[0], 0, 255), clamp(c[1], 0, 255), clamp(c[2], 0, 255), kind); uv.push(u * 255, v * 255);
     if (p[1] < minY) minY = p[1]; if (p[1] > maxY) maxY = p[1];
   };
   const quadL = (p, ns, cs, kind, layer) => { for (let q = 0; q < 4; q++) push(p[q], ns[q] || ns[0], cs[q] || cs[0], kind, layer, q === 1 || q === 2 ? 1 : 0, q > 1 ? 1 : 0); };
@@ -13963,6 +13964,7 @@ class World {
       this._requestMesh(c, nb, c.urgent ? -100 + r.d : 100 + r.d + behind);
     }
     this.missing = missing;
+    this._ldx = dirx; this._ldz = dirz; // BX: far rings ahead of the view load first
     this._updateLOD(px, pz, viewDist);
     this._updateFar(px, pz);
   }
@@ -14342,7 +14344,10 @@ class World {
       const list = [];
       for (let dz = -L.k; dz <= L.k; dz++) for (let dx = -L.k; dx <= L.k; dx++) {
         if (li === 1 && dx * dx + dz * dz > (L.k + 0.6) ** 2) continue;
-        list.push([dx * dx + dz * dz, tx + dx, tz + dz]);
+        // tiles behind the view direction count as farther, so fast flight fills the rings ahead first
+        const d = Math.hypot(dx, dz), dot = d > 0 ? (dx * (this._ldx || 0) + dz * (this._ldz || 0)) / d : 1;
+        const e = d * (1 + 0.7 * Math.max(0, -dot));
+        list.push([e * e, tx + dx, tz + dz]);
       }
       list.sort((a, b) => a[0] - b[0]);
       for (const [d2, ax, az] of list) {
