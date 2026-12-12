@@ -43,7 +43,7 @@ export default async ({ page, url, ready, run, shot, logs }) => {
     if (!String(r).startsWith('ok')) { console.log(t, 'skip:', r); continue; }
     await shot('vs_' + t + '_ext'); console.log('PERF', await run(`return window.__perf`));
     if (process.env.SIDE) { await run(`__shotSide(); return 1`); await shot('vs_' + t + '_side'); }
-    const n = Math.min(+String(r).split(':')[1] || 1, +(process.env.MAXSEATS || 4)); const seatList = process.env.SEATLIST ? process.env.SEATLIST.split(',').map(Number) : [...Array(n).keys()];
+    const n = Math.min(+String(r).split(':')[1] || 1, +(process.env.MAXSEATS || 4)); const seatAll = +String(r).split(':')[1] || 1, seatList = process.env.SEATLIST ? process.env.SEATLIST.split(',').map(Number).filter((k) => k < seatAll) : [...Array(n).keys()];
     if (process.env.SEATS !== '0') for (const s of seatList) {
       const ok = await run(`const v = VEH.list.find((o) => o.def.key === '${t}'); VEH.camMode = 'cockpit'; if (!VEH.seated) VEH.enter(v, ${s}); else VEH.switchSeat(${s}); if (!VEH.seated || VEH.seated.seat !== v.seats[${s}]) { VEH.exit(true); VEH.enter(v, ${s}); }
         if (!VEH.seated || VEH.seated.v !== v) return 'no seat'; VEH.aim.yaw = v.yaw; VEH.aim.pitch = -0.04;

@@ -842,6 +842,19 @@ VModels.snowmobile = () => {
   }
   // rear track tunnel and track
   vb.box([0, 0.4, 0.6], [0.3, 0.12, 0.65], { kind: VK.paint, py: -1, color: [0.2, 0.2, 0.2] });
+  { // running boards, a rear grab bar and bumper, hood vents, a contrast stripe, handlebar riser and mirrors
+    const blk = { kind: VK.plain, color: [0.08, 0.08, 0.08], rough: 0.6 }, al = { kind: VK.steel, color: [0.55, 0.55, 0.55] };
+    for (const s of [-1, 1]) {
+      vb.box([s * 0.4, 0.42, 0.45], [0.12, 0.02, 0.5], blk);
+      for (let i = 0; i < 4; i++) vb.box([s * 0.4, 0.445, 0.1 + i * 0.22], [0.1, 0.006, 0.02], al);
+      vb.box([s * 0.47, 0.7, -0.45], [0.012, 0.025, 0.42], { kind: VK.plain, color: [0.95, 0.95, 0.92], rough: 0.35 });   // stripe
+      for (let k = 0; k < 3; k++) vb.box([s * 0.18, 0.95 - k * 0.03, -0.85 + k * 0.08], [0.1, 0.006, 0.015], blk);              // vents
+      vb.box([s * 0.34, 1.08, -0.27], [0.04, 0.025, 0.012], { color: [0.05, 0.05, 0.05], metal: 0.6, rough: 0.2, detail: true });
+    }
+    vb.tube([[-0.28, 0.55, 1.28], [-0.3, 0.6, 1.4], [0.3, 0.6, 1.4], [0.28, 0.55, 1.28]], 0.022, 6, al);
+    vb.tube([[-0.25, 0.95, 0.78], [-0.27, 1.0, 0.92], [0.27, 1.0, 0.92], [0.25, 0.95, 0.78]], 0.018, 6, blk);
+    vb.box([0, 0.97, -0.26], [0.04, 0.04, 0.04], blk);
+  }
   const loop = [[-0.05, 0.36], [0.0, 0.08], [1.2, 0.08], [1.3, 0.3]];
   let acc = 0;
   for (let i = 0; i < loop.length; i++) {
@@ -1019,6 +1032,15 @@ VModels.submarine = () => {
   vb.lathe(prof.map(([r, z]) => [r, z]), 20, P, [0, 1.3, 0]);
   // flattened casing deck on top
   vb.box([0, 2.62, -1.0], [0.55, 0.06, 6.2], { kind: VK.deck, color: [0.45, 0.43, 0.4] });
+  // dark red anti-fouling below the waterline, casing sides with free-flood holes, a deck gun, a bridge rail
+  { const red = { kind: VK.plain, color: [0.36, 0.1, 0.08], rough: 0.7 }, rs = [];
+    for (const [r, z] of prof.slice(1, -1)) { const ring = []; for (let k = 0; k < 20; k++) { const a = (k / 20) * Math.PI * 2; ring.push([Math.cos(a) * r * 1.012, Math.min(1.3 + Math.sin(a) * r * 1.012, 0.95), z]); } rs.push(ring); }
+    vb.rings(rs, red); }
+  for (const s of [-1, 1]) { vb.box([s * 0.57, 2.45, -1.0], [0.02, 0.15, 6.2], P); for (let i = 0; i < 36; i++) vb.box([s * 0.595, 2.42, -6.8 + i * 0.33], [0.006, 0.04, 0.09], { color: [0.03, 0.03, 0.03], detail: true }); }
+  vb.cyl([0, 2.8, -3.6], 0.18, 0.3, 12, { kind: VK.steel, color: [0.3, 0.3, 0.3] }, [Math.PI / 2, 0, 0]);
+  vb.bbox([0, 3.0, -3.6], [0.16, 0.14, 0.3], 0.04, P);
+  vb.lathe([[0.06, 0], [0.05, -1.6], [0.065, -1.65]], 10, { kind: VK.steel, color: [0.22, 0.22, 0.22] }, [0, 3.02, -3.8]);
+  { const ring = []; for (let k = 0; k <= 16; k++) { const a = (k / 16) * Math.PI * 2; ring.push([Math.cos(a) * 0.48, 4.25, -0.8 + Math.sin(a) * 1.25]); } vb.tube(ring, 0.02, 4, { kind: VK.steel, color: [0.3, 0.3, 0.3], detail: true }); for (let k = 0; k < 16; k += 2) vb.tube([[ring[k][0], 3.98, ring[k][2]], ring[k]], 0.015, 4, { kind: VK.steel, color: [0.3, 0.3, 0.3], detail: true }); }
   // conning tower (sail)
   vb.rings([sect(-2.4, 0.12, 0.05, 0.05, 3.2, 12, 2), sect(-2.0, 0.5, 0.7, 0.3, 3.1, 12, 2.2), sect(0.3, 0.5, 0.75, 0.3, 3.1, 12, 2.2), sect(1.4, 0.3, 0.5, 0.3, 3.0, 12, 2)], P);
   vb.box([0, 3.95, -0.8], [0.42, 0.06, 1.2], P);
