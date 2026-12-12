@@ -1623,6 +1623,7 @@ Object.assign(WorldGen.prototype, {
   WorldGen.prototype.fxNoTree = function (u, v) {
     if (nt0.call(this, u, v)) return true;
     if (fxRoadD(u, v) < 4) return true;
+    if (u > FXV.falls.u - 30 && u < FXV.shui.u0 && Math.abs(v - FXV.falls.v) < 9) return true;
     const S = FXV.shui; if (u > S.u0 - 6 && u < S.u1 + 26 && v > S.v0 - 6 && v < S.v1 + 6) return true;
     if (Math.hypot(u - FXV.kumo.u, v - FXV.kumo.v) < FXV.kumo.r - 8) return true;
     if (v > FXV.ami.v0 && v < FXV.ami.v1 && u > fxRiverU(v) - 76) return true;
