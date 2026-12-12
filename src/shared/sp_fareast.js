@@ -52,6 +52,8 @@ Object.assign(WorldGen.prototype, {
     const city = sstep(ru + 34, ru + 40, u) * sstep(coast + 2, coast - 4, u) * sstep(712, 680, Math.hypot(u, v));
     const rwy = sstep(40, 0, rectDist(u, v, R.u0 - 30, R.u1 + 40, R.v - 40, R.v + 40));
     if (city > 0 || rwy > 0) { const k = Math.max(city, rwy * sstep(ru + 30, ru + 40, u)); h = lerp(h, FX.CITY_H, k * w); urban = Math.max(urban, k); village = k > 0.3 ? 1 : 0; }
+    // the park hill in the north of the city, under the Hill Tower
+    { const Hl = FXL.hill, hd = Math.hypot(u - Hl.u, v - Hl.v); if (hd < Hl.r) { h = lerp(h, FX.CITY_H + Hl.h * sstep(Hl.r, 6, hd) + this.sD.n2(x / 9, z / 9) * 0.6 * sstep(6, 14, hd), w); o.fxHill = 1; } }
     // the sea: a dredged harbor along the city's front, deeper water beyond
     if (u > coast - 4) h = lerp(h, Math.max(SEA - 24, SEA - 9 - (u - coast) * 0.08), sstep(coast - 4, coast + 2, u) * w);
     // the ancient side: valley floor by the river, mountains behind, the ridge carrying the rampart
@@ -68,6 +70,10 @@ Object.assign(WorldGen.prototype, {
       // the pass road through the gate: a cut down to the gate's floor
       const pv = Math.abs(v - FX.GATE.v);
       if (pv < 52 && u < ru - 30) { const road = fxCrest(FX.GATE.v) - Math.abs(u - fxWallU(FX.GATE.v)) * 0.08; h = lerp(h, Math.min(h, Math.max(road, FX.TOWN_H) + Math.max(0, pv - 14) * 0.6), w * sstep(52, 30, pv)); }
+      // the palace plate and its moat
+      const pp = sstep(34, 0, rectDist(u, v, FXP.u0 - 8, FXP.u1 + 8, FXP.v0 - 8, FXP.v1 + 8));
+      if (pp > 0) { h = lerp(h, FX.TOWN_H, pp * w); if (pp > 0.6) { urban = Math.max(urban, 0.6); village = 1; } }
+      { const md = rectDist(u, v, FXP.u0 - 3, FXP.u1 + 3, FXP.v0 - 3, FXP.v1 + 3); if (md > 0 && md < 5 && !(Math.abs(v - FXP.vc) <= 4 && u > FXP.u1)) { h = FX.TOWN_H - 3; wl = FX.TOWN_H - 1; } }
       // the old town plate and the castle hill
       const tp = sstep(40, 0, rectDist(u, v, FX.TOWN[0], FX.TOWN[1], FX.TOWN[2], FX.TOWN[3]));
       if (tp > 0) { h = lerp(h, FX.TOWN_H + this.sD.n2(x / 41, z / 41) * 0.3 * (1 - tp), tp * w); if (tp > 0.6) { urban = Math.max(urban, 0.6); village = 1; } }
@@ -99,6 +105,7 @@ Object.assign(WorldGen.prototype, {
     if (c.paddy) return [B.grass, B.dirt, 2];
     if (c.wl && y < c.wl) return [B.gravel, B.clay, 2];
     if (y < SEA - 1) return c.river > 0.3 ? (n1 > 0.2 ? [B.gravel, B.clay, 2] : [B.clay, B.clay, 2]) : [B.sand, B.sand, 3];
+    if (c.fxHill) return slope > 1.4 ? [B.moss_block, B.dirt, 2] : [B.grass, B.dirt, 3];
     if (c.urban > 0.5 && c.fxCity) return [B.concrete, B.concrete, 2];
     if (c.urban > 0.5) return n2 > 0.2 ? [B.gravel, B.dirt, 2] : [B.grass, B.dirt, 2];
     if (slope >= 1.6) return n2 > 0.45 && slope < 2.4 ? [B.moss_block, B.stone, 1] : [this.strata(x, y, z, c), 0, 0];
@@ -197,6 +204,7 @@ Object.assign(WorldGen.prototype, {
   // ------------------------------------------------------------ the old side
   fxOldColumn(u, v, x, z, set, get, c, g, ru) {
     if (this.fxWall(u, v, set, c, g)) return;
+    if (u > FXP.u0 - 8 && u < FXP.u1 + 8 && v > FXP.v0 - 8 && v < FXP.v1 + 8 && this.fxPalace(u, v, set, c, g)) return;
     const T = FX.TOWN;
     if (u > T[0] - 50 && u < T[1] + 8 && v > T[2] - 50 && v < T[3] + 8) {
       if (this.fxCastle(u, v, set, g)) return;
@@ -431,42 +439,6 @@ Object.assign(WorldGen.prototype, {
 
 // ---------------------------------------------------------------- Lumen Bay, the modern city
 Object.assign(WorldGen.prototype, {
-  // a city lot between the streets: none, a park, the tower plaza, the alley quarter, or one or two buildings
-  fxLot(i, j) {
-    const key = 'fx' + i + ',' + j;
-    let L = this.structCache.get(key);
-    if (L) return L;
-    const u0 = 100 + 64 * i + 8, u1 = 100 + 64 * (i + 1) - 8, v0 = 64 * j + 8, v1 = 64 * (j + 1) - 8;
-    L = { i, j, u0, u1, v0, v1, kind: 'none', b: [], trees: [] };
-    const A = FX.ALLEY, T = FX.TOWER;
-    const ok = u0 > Math.max(fxRiverU(v0), fxRiverU(v1), fxRiverU((v0 + v1) / 2)) + 42 && u1 < Math.min(fxCoastU(v0), fxCoastU(v1)) - 14 && Math.hypot(Math.max(Math.abs(u0), Math.abs(u1)), Math.max(Math.abs(v0), Math.abs(v1))) < 700 && Math.abs((v0 + v1) / 2 - FX.RUNWAY.v) > 70;
-    if (!ok) { this.structCache.set(key, L); return L; }
-    const r = mulberry32(ihash(i, j, 0xfa, this.seed));
-    if (T.u > u0 && T.u < u1 && T.v > v0 && T.v < v1) L.kind = 'tower';
-    else if (u1 > A[0] && u0 < A[1] && v1 > A[2] && v0 < A[3]) L.kind = 'alley';
-    else if (r() < 0.07) { L.kind = 'park'; for (let k = 0; k < 9; k++) L.trees.push([u0 + 4 + Math.floor(r() * (u1 - u0 - 8)), v0 + 4 + Math.floor(r() * (v1 - v0 - 8)), r() < 0.6 ? 'blossom' : 'maple']); }
-    else {
-      L.kind = 'bld';
-      const uc = (u0 + u1) / 2, vc = (v0 + v1) / 2, core = sstep(430, 70, Math.hypot(uc - 330, vc - 110));
-      const mk = (bu0, bu1, bv0, bv1) => {
-        const q = r();
-        let floors = Math.round(lerp(4, 12, r()) + core * lerp(8, 38, Math.pow(q, 0.6)));
-        floors = Math.min(floors, Math.floor((246 - FX.CITY_H) / 4));
-        const top = FX.CITY_H + floors * 4, w = Math.min(bu1 - bu0, bv1 - bv0);
-        const tiers = [{ k: 0, top }];
-        if (floors > 16 && w > 24 && r() < 0.7) { tiers[0].top = FX.CITY_H + Math.round(floors * (0.5 + r() * 0.2)) * 4; tiers.push({ k: 3 + Math.floor(r() * 3), top }); if (floors > 30 && w > 30 && r() < 0.6) { tiers[1].top = tiers[0].top + Math.round((top - tiers[0].top) * 0.55 / 4) * 4; tiers.push({ k: tiers[1].k + 3, top }); } }
-        const sr = r(), style = core > 0.45 ? (sr < 0.55 ? 'glass' : sr < 0.8 ? 'band' : 'grid') : (sr < 0.25 ? 'glass' : sr < 0.6 ? 'band' : 'grid');
-        const cr = r(), crown = floors > 24 ? (cr < 0.28 ? 'spire' : cr < 0.5 ? 'heli' : cr < 0.72 ? 'jade' : 'box') : (cr < 0.4 ? 'box' : cr < 0.55 ? 'jade' : 'flat');
-        const b = { u0: bu0, u1: bu1, v0: bv0, v1: bv1, tiers, style, crown, top, lit: ihash(i, j, 0xfb, this.seed) };
-        L.b.push(b);
-      };
-      const inset = 2 + Math.floor(r() * 4);
-      if (core < 0.5 && r() < 0.5) { const mid = Math.round((u0 + u1) / 2); mk(u0 + inset, mid - 2, v0 + inset, v1 - inset); mk(mid + 2, u1 - inset, v0 + inset, v1 - inset); }
-      else mk(u0 + inset, u1 - inset, v0 + inset, v1 - inset);
-    }
-    this.structCache.set(key, L);
-    return L;
-  },
   fxCityColumn(u, v, x, z, set, get, c, g, ru) {
     const H = FX.CITY_H, coast = fxCoastU(v);
     if (u > coast - 9) { this.fxHarbor(u, v, coast, set, g); return; }
@@ -480,11 +452,9 @@ Object.assign(WorldGen.prototype, {
     const rdU = Math.abs(ou) <= 7, rdV = Math.abs(ov) <= 7;
     if (rdU || rdV) { this.fxStreet(u, v, ou, ov, rdU, rdV, ku, kv, set); return; }
     const L = this.fxLot(Math.floor((u - 100) / 64), Math.floor(v / 64));
-    set(H, B.concrete);
-    if (L.kind === 'tower') { this.fxSkyTower(u, v, set); return; }
-    if (L.kind === 'alley') { this.fxAlley(u, v, set); return; }
-    if (L.kind === 'park') { set(H, ((u + v) % 7) === 0 ? B.gravel : B.grass); return; }
-    for (const b of L.b) if (u >= b.u0 && u <= b.u1 && v >= b.v0 && v <= b.v1) { this.fxBuilding(b, u, v, set); return; }
+    if (L.kind === 'none') { set(H, B.concrete); return; }
+    if (L.hill) { const d = Math.hypot(u - FXL.hill.u, v - FXL.hill.v); if (d >= 3.2 && ((Math.round(Math.atan2(v - FXL.hill.v, u - FXL.hill.u) * 8) & 7) === 0) && d > 10 && d < 26) set(Math.floor(c.h), B.gravel); this.fxLandmark(L, u, v, set); return; }
+    this.fxLotColumn(L, u, v, set);
   },
   fxStreet(u, v, ou, ov, rdU, rdV, ku, kv, set) {
     const H = FX.CITY_H, C = FX.CROSS;
@@ -504,43 +474,6 @@ Object.assign(WorldGen.prototype, {
     // street lamps along the kerbs
     if (!junction && Math.abs(o) === 7 && ((along % 24) + 24) % 24 === 12) { for (let y = H + 1; y <= H + 6; y++) set(y, B.steel_beam); set(H + 7, B.lamp); }
   },
-  // a tower: tiers of facade with hollow floors behind, a glazed lobby, a crown
-  fxBuilding(b, u, v, set) {
-    const H = FX.CITY_H;
-    let prev = H;
-    for (let t = 0; t < b.tiers.length; t++) {
-      const T = b.tiers[t], u0 = b.u0 + T.k, u1 = b.u1 - T.k, v0 = b.v0 + T.k, v1 = b.v1 - T.k;
-      if (u < u0 || u > u1 || v < v0 || v > v1) break;
-      const eu = u === u0 || u === u1, ev = v === v0 || v === v1, edge = eu || ev, corner = eu && ev;
-      const p = eu ? v - v0 : u - u0;
-      for (let y = prev + 1; y < T.top; y++) {
-        if (!edge) { set(y, 0); continue; }
-        const fy = y - H;
-        let id;
-        if (t === 0 && fy <= 4) id = corner ? B.steel_beam : (fy <= 3 && Math.abs(p - (eu ? (v1 - v0) / 2 : (u1 - u0) / 2)) <= 1.5 ? 0 : B.glass_curtain);
-        else if (corner) id = b.style === 'glass' ? B.steel_beam : B.concrete;
-        else {
-          const lit = rand01(Math.floor(fy / 4), b.lit & 1023, 77, this.seed) < 0.55;
-          if (b.style === 'glass') id = fy % 8 === 0 ? B.steel_beam : (lit && fy % 4 === 2 && (p & 3) !== 0 ? B.lit_window : B.glass_curtain);
-          else if (b.style === 'band') id = fy % 4 === 0 ? B.concrete : (lit ? B.lit_window : B.glass_curtain);
-          else id = (p % 3 === 0 || fy % 4 === 0) ? B.concrete : (lit ? B.lit_window : B.glass_curtain);
-        }
-        set(y, id);
-      }
-      set(T.top, B.concrete);
-      if (edge && t === b.tiers.length - 1) set(T.top + 1, B.concrete);
-      prev = T.top;
-      if (t === b.tiers.length - 1) this.fxCrown(b, u, v, u0, u1, v0, v1, set);
-    }
-    set(H, B.concrete);
-  },
-  fxCrown(b, u, v, u0, u1, v0, v1, set) {
-    const top = b.top, cu = (u0 + u1) / 2, cv = (v0 + v1) / 2, du = u - cu, dv = v - cv;
-    if (b.crown === 'spire') { if (Math.abs(du) < 1 && Math.abs(dv) < 1) { const hgt = Math.min(20, 252 - top); for (let y = top + 1; y < top + hgt; y++) set(y, B.steel_beam); set(top + hgt, B.lamp); } else if (Math.abs(du) <= 3 && Math.abs(dv) <= 3 && top + 4 < 250) for (let y = top + 1; y <= top + 4; y++) set(y, Math.abs(du) === 3 || Math.abs(dv) === 3 ? B.glass_curtain : 0); }
-    else if (b.crown === 'heli') { const r = Math.hypot(du, dv); if (Math.abs(r - 6) < 0.6 || (Math.abs(du) <= 2 && (Math.abs(dv) === 0 || (Math.abs(du) === 2 && Math.abs(dv) <= 3)))) set(top, B.paint); if (Math.abs(r - 8) < 0.5 && ((Math.round(Math.atan2(dv, du) * 4) & 1) === 0)) set(top + 1, B.lamp); }
-    else if (b.crown === 'jade') { const HU = Math.floor((u1 - u0) / 2) + 1, HV = Math.floor((v1 - v0) / 2) + 1; if (top + Math.min(HU, HV) * 0.5 < 250) this.fxRoof(Math.round(du), Math.round(dv), HU, HV, top + 1, set, B.jade_tile, 0.55, B.gold_leaf); }
-    else if (b.crown === 'box') { if (u >= u1 - 9 && u <= u1 - 2 && v >= v1 - 8 && v <= v1 - 2 && top + 3 < 250) for (let y = top + 1; y <= top + 3; y++) set(y, B.concrete); if (u >= u0 + 3 && u <= u0 + 5 && v >= v0 + 3 && v <= v0 + 5 && top + 4 < 250) for (let y = top + 1; y <= top + 4; y++) set(y, B.iron_block); }
-  },
   // the Sky Lantern: a tapering lattice tower with two glazed observation decks and a mast to the sky
   fxSkyTower(u, v, set) {
     const T = FX.TOWER, du = u - T.u, dv = v - T.v, H = FX.CITY_H, TOP = 244;
@@ -555,7 +488,7 @@ Object.assign(WorldGen.prototype, {
       if (deck1 || deck2) { const R = hs + 2.5; if (m <= R) id = (y === H + 98 || y === H + 146) ? B.hull_panel : m > R - 1 ? (y === H + 105 || y === H + 151 ? B.hull_panel : B.glass_curtain) : 0; }
       else if (Math.abs(m - hs) < 0.55) {
         const corner = Math.abs(Math.abs(du) - Math.abs(dv)) < 1.1;
-        id = corner || ((y + Math.round(Math.abs(du) + Math.abs(dv))) % 6 === 0) || (y - H) % 12 === 0 ? B.steel_beam : 0;
+        id = corner || ((y + Math.round(Math.abs(du) + Math.abs(dv))) % 6 === 0) || (y - H) % 12 === 0 ? (Math.floor((y - H) / 14) % 2 ? B.plaster : B.red_wall) : 0;
       }
       if (m <= 1) id = (deck1 || deck2) ? B.hull_panel : B.hull_panel;
       if (id) set(y, id);
@@ -679,7 +612,7 @@ Object.assign(WorldGen.prototype, {
     if (L.u > 100) {
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
         const lot = this.fxLot(Math.floor((L.u - 100) / 64) + di, Math.floor(L.v / 64) + dj);
-        for (const [tu, tv, kind] of lot.trees) { const [x, z] = areaToWorld(a, tu, tv); this._growAt(blocks, x0, z0, x, FX.CITY_H, z, kind, ihash(tu, tv, 3, this.seed)); }
+        for (const [tu, tv, kind] of lot.trees) { const [x, z] = areaToWorld(a, tu, tv); const y = lot.hill ? FX.CITY_H + Math.floor(FXL.hill.h * sstep(FXL.hill.r, 6, Math.hypot(tu - FXL.hill.u, tv - FXL.hill.v))) : FX.CITY_H; this._growAt(blocks, x0, z0, x, y, z, kind, ihash(tu, tv, 3, this.seed)); }
       }
     } else if (Math.hypot(L.u - FX.GARDEN.u, L.v - FX.GARDEN.v) < 60) {
       for (let k = 0; k < 8; k++) {
@@ -697,11 +630,13 @@ Object.assign(WorldGen.prototype, {
       const ku = Math.round((u - 100) / 64), kv = Math.round(v / 64);
       if (Math.abs(u - (100 + 64 * ku)) <= 7 || Math.abs(v - 64 * kv) <= 7) return null;
       const L = this.fxLot(Math.floor((u - 100) / 64), Math.floor(v / 64));
-      for (const b of L.b) if (u >= b.u0 && u <= b.u1 && v >= b.v0 && v <= b.v1) {
-        let top = b.tiers[0].top;
-        for (const t of b.tiers) if (u >= b.u0 + t.k && u <= b.u1 - t.k && v >= b.v0 + t.k && v <= b.v1 - t.k) top = t.top;
-        return { h: top + 1, layer: b.style === 'glass' ? LAYER.glass_curtain : LAYER.lit_window, facade: true };
-      }
+      let best = null;
+      for (const b of L.b) if (u >= b.u0 && u <= b.u1 && v >= b.v0 && v <= b.v1 && this.fxIn(b, u - b.cu, v - b.cv, FX.CITY_H + 6) && (!best || b.top > best.top)) best = b;
+      if (best) return { h: best.top + 1, layer: BLOCKS[best.main].layers[2], facade: true };
+      const uc = (L.u0 + L.u1) / 2, vc = (L.v0 + L.v1) / 2, d = Math.hypot(u - uc, v - vc);
+      if (L.pearl && d < 13) return { h: d < 3 ? 245 : FX.CITY_H + 82, layer: LAYER.red_wall };
+      if (L.wheel && Math.abs(u - uc) <= 1 && Math.abs(v - vc) < 24) return { h: FX.CITY_H + 29 + Math.sqrt(576 - (v - vc) ** 2), layer: LAYER.steel_beam };
+      if (L.hill && d < 3) return { h: FX.CITY_H + FXL.hill.h + 100, layer: LAYER.concrete };
       if (L.kind === 'alley') return { h: FX.CITY_H + 12, layer: LAYER.plaster };
       return null;
     }
@@ -726,7 +661,7 @@ Object.assign(WorldGen.prototype, {
 Object.assign(WorldGen.prototype, {
   fxSignsLot(i, j) {
     const L = this.fxLot(i, j), a = AREA.fareast, out = [];
-    if (!a || L.kind === 'none' || L.kind === 'park' || L.kind === 'tower') return out;
+    if (!a || L.kind === 'none' || L.kind === 'park' || L.kind === 'tower' || (L.kind === 'landmark' && L.lm !== 'shrine')) return out;
     const r = mulberry32(ihash(i, j, 0xfd, this.seed)), H = FX.CITY_H;
     const W = (u, v) => areaToWorld(a, u, v), D = (nu, nv) => [nu * a.dirX - nv * a.dirZ, nu * a.dirZ + nv * a.dirX];
     const faces = (b) => [[b.u1 + 0.5, (b.v0 + b.v1) / 2, 1, 0, b.v1 - b.v0], [b.u0 - 0.5, (b.v0 + b.v1) / 2, -1, 0, b.v1 - b.v0], [(b.u0 + b.u1) / 2, b.v1 + 0.5, 0, 1, b.u1 - b.u0], [(b.u0 + b.u1) / 2, b.v0 - 0.5, 0, -1, b.u1 - b.u0]];
@@ -805,3 +740,392 @@ Object.assign(WorldGen.prototype, {
     return L.map(([kind, u, v, hu, hv]) => { const [x, z] = areaToWorld(a, u, v), hx = hu * a.dirX - hv * a.dirZ, hz = hu * a.dirZ + hv * a.dirX; return { kind, x, z, y: SEA, yaw: Math.atan2(-hx, -hz), dir: [hx, hz], depth: kind === 'boat' || kind === 'landingcraft' ? 5 : 10 }; });
   };
 }
+
+// ---------------------------------------------------------------- Lumen Bay, varied: districts, tower types and landmarks
+// Every lot is one of: a tower (rectangular, round, octagonal, triangular, cross shaped, twisted or tapered, with
+// setbacks and a crown), residential slabs, shop houses round a market court, a temple, a park or plaza, the neon
+// alleys, or a landmark. Districts: supertalls round the financial core, mid-rise neon blocks round the crossing,
+// the old market quarter by the river, the harbor front skyline. Landmarks (invented names, original forms in the
+// spirit of the great Asian skylines): the Opener (a supertall with a trapezoid opening in its crown), the
+// Lotus Stack (eight flared segments stacked like a pagoda), the Twin Lanterns (twin towers with a sky bridge),
+// the Strait Bank (a tower behind exposed diagonal bracing), the Pearl Spire (spheres on three legs), the Sky
+// Lantern (a red and white lattice tower), the Hill Tower (a needle on a park hill), the Harbor Wheel, and the
+// Gate of Ten Thousand Lanterns before a city temple.
+const FXL = {
+  opener: { u: 330, v: 96 }, stack: { u: 268, v: 160 }, twins: { u: 396, v: 160 }, bank: { u: 520, v: -40 },
+  pearl: { u: 520, v: 224 }, wheel: { u: 516, v: 96 }, hill: { u: 196, v: 416, r: 30, h: 22 }, temple: { u: 196, v: -160 },
+};
+// the palace of the old capital: red walls, yellow tiled roofs, halls on white terraces, gate facing the river
+const FXP = { u0: -252, u1: -120, v0: 232, v1: 330, vc: 281 };
+const FX_GLASS = () => [B.glass_curtain, B.glass_gold, B.glass_teal, B.glass_silver];
+function fxLotIJ(u, v) { return [Math.floor((u - 100) / 64), Math.floor(v / 64)]; }
+function fxDistrict(uc, vc) {
+  if (vc > -330 && vc < -100 && uc < 260) return 'market';
+  if (Math.hypot(uc - 330, vc - 110) < 150) return 'fin';
+  if (Math.hypot(uc - FX.CROSS.u, vc - FX.CROSS.v) < 100) return 'neon';
+  if (uc > fxCoastU(vc) - 110) return 'water';
+  return 'res';
+}
+
+Object.assign(WorldGen.prototype, {
+  fxLot(i, j) {
+    const key = 'fx' + i + ',' + j;
+    let L = this.structCache.get(key);
+    if (L) return L;
+    const u0 = 100 + 64 * i + 8, u1 = 100 + 64 * (i + 1) - 8, v0 = 64 * j + 8, v1 = 64 * (j + 1) - 8;
+    L = { i, j, u0, u1, v0, v1, kind: 'none', b: [], trees: [] };
+    const A = FX.ALLEY, T = FX.TOWER;
+    const ok = u0 > Math.max(fxRiverU(v0), fxRiverU(v1), fxRiverU((v0 + v1) / 2)) + 42 && u1 < Math.min(fxCoastU(v0), fxCoastU(v1)) - 14 && Math.hypot(Math.max(Math.abs(u0), Math.abs(u1)), Math.max(Math.abs(v0), Math.abs(v1))) < 700 && Math.abs((v0 + v1) / 2 - FX.RUNWAY.v) > 70;
+    if (!ok) { this.structCache.set(key, L); return L; }
+    const r = mulberry32(ihash(i, j, 0xfa, this.seed));
+    const uc = (u0 + u1) / 2, vc = (v0 + v1) / 2, H = FX.CITY_H, dist = fxDistrict(uc, vc);
+    L.district = dist;
+    const isLot = (p) => p.u > u0 - 8 && p.u < u1 + 8 && p.v > v0 - 8 && p.v < v1 + 8;
+    let lm = null;
+    for (const k in FXL) if (isLot(FXL[k])) lm = k;
+    if (T.u > u0 && T.u < u1 && T.v > v0 && T.v < v1) L.kind = 'tower';
+    else if (u1 > A[0] && u0 < A[1] && v1 > A[2] && v0 < A[3]) L.kind = 'alley';
+    else if (lm) { L.kind = 'landmark'; L.lm = lm; this.fxLandmarkLot(L, lm, r); }
+    else {
+      // an archetype that differs from the lots to the west and south
+      const arch = { fin: ['tower', 'tower', 'tower', 'tower', 'tower', 'plaza'], water: ['tower', 'tower', 'slab', 'plaza', 'tower'], neon: ['mid', 'mid', 'tower', 'mid'], market: ['shops', 'shops', 'shops', 'temple', 'park'], res: ['slab', 'cross', 'tower', 'slab', 'park', 'mid', 'cross'] }[dist];
+      const pick = (a, b) => arch[ihash(a, b, 0xf9, this.seed) % arch.length];
+      let kind = pick(i, j);
+      if (kind !== 'tower' && (kind === pick(i - 1, j) || kind === pick(i, j - 1))) kind = arch[(arch.indexOf(kind) + 1 + (ihash(i, j, 0xf8, this.seed) % (arch.length - 1))) % arch.length];
+      L.kind = kind;
+      this.fxFillLot(L, kind, dist, r);
+    }
+    this.structCache.set(key, L);
+    return L;
+  },
+  // a building record: a footprint shape round (cu, cv) with half sizes, profile changes with height, a facade, a crown
+  fxMk(L, o) {
+    const b = Object.assign({ shape: 'rect', taper: 0, twist: 0, tiers: [], fac: 'curtain', main: B.glass_curtain, band: B.steel_beam, fins: false, crown: 'flat', w: 4 }, o);
+    b.u0 = Math.floor(b.cu - b.hu - 1); b.u1 = Math.ceil(b.cu + b.hu + 1); b.v0 = Math.floor(b.cv - b.hv - 1); b.v1 = Math.ceil(b.cv + b.hv + 1);
+    b.lit = ihash(L.i * 7 + L.b.length, L.j, 0xfb, this.seed);
+    L.b.push(b);
+    return b;
+  },
+  fxFillLot(L, kind, dist, r) {
+    const H = FX.CITY_H, uc = (L.u0 + L.u1) / 2, vc = (L.v0 + L.v1) / 2, maxF = Math.floor((244 - H) / 4);
+    const G = FX_GLASS(), pick = (a) => a[Math.floor(r() * a.length)];
+    if (kind === 'park' || kind === 'plaza') {
+      L.plaza = kind === 'plaza';
+      const n = kind === 'park' ? 12 : 5;
+      for (let k = 0; k < n; k++) { const a = r() * 6.283, d = 8 + r() * 14; L.trees.push([Math.round(uc + Math.cos(a) * d), Math.round(vc + Math.sin(a) * d), r() < 0.5 ? 'blossom' : r() < 0.6 ? 'maple' : 'oak']); }
+      return;
+    }
+    if (kind === 'tower') {
+      const tall = dist === 'fin' ? 0.75 + r() * 0.25 : dist === 'water' ? 0.4 + r() * 0.45 : 0.3 + r() * 0.4;
+      const floors = Math.min(maxF, Math.round(maxF * tall));
+      const shape = pick(['rect', 'rect', 'round', 'oct', 'tri', 'twist', 'taper', 'cross']);
+      const hs = 13 + Math.floor(r() * 8);
+      const fac = pick(['curtain', 'curtain', 'panel', 'granite', 'led', 'fins']);
+      const b = this.fxMk(L, { shape: shape === 'taper' ? 'rect' : shape, cu: uc, cv: vc, hu: hs, hv: shape === 'rect' ? hs - Math.floor(r() * 6) : hs, top: H + floors * 4, fac, main: fac === 'granite' ? pick([B.slate, B.basalt, B.red_granite]) : fac === 'panel' ? pick([B.plaster, B.hull_panel, B.pale_sandstone]) : pick(G), crown: pick(['spire', 'heli', 'jade', 'led', 'frame', 'pyramid', 'dome', 'masts', 'flat']) });
+      if (shape === 'taper') b.taper = (hs - 7) / (floors * 4);
+      if (shape === 'twist') b.twist = (0.5 + r() * 0.6) / (floors * 4);
+      if (shape === 'cross') b.w = 5 + Math.floor(r() * 3);
+      if ((shape === 'rect' || shape === 'round' || shape === 'oct') && floors > 20) { b.tiers.push({ y: H + Math.round(floors * (0.45 + r() * 0.2)) * 4, ins: 2 + Math.floor(r() * 3) }); if (r() < 0.5) b.tiers.push({ y: H + Math.round(floors * 0.82) * 4, ins: 2 + Math.floor(r() * 2) }); }
+      // a podium under towers in the core
+      if (dist === 'fin' || dist === 'water') this.fxMk(L, { cu: uc, cv: vc, hu: 22, hv: 22, top: H + 8 + Math.floor(r() * 2) * 4, fac: 'granite', main: pick([B.stone_bricks, B.slate, B.pale_sandstone, B.concrete]), crown: 'flat', podium: true });
+      return;
+    }
+    if (kind === 'slab') {
+      // two residential slabs with balcony bands, set at right angles or side by side
+      const along = r() < 0.5, mat = pick([B.plaster, B.pale_sandstone, B.terracotta, B.hull_panel, B.clay_bricks]);
+      for (const off of [-12, 12]) {
+        const floors = 8 + Math.floor(r() * 20);
+        this.fxMk(L, { cu: uc + (along ? off : 0), cv: vc + (along ? 0 : off), hu: along ? 6 : 20, hv: along ? 20 : 6, top: H + floors * 4, fac: 'resi', main: mat, crown: r() < 0.5 ? 'box' : 'flat' });
+      }
+      return;
+    }
+    if (kind === 'cross') {
+      // a cruciform residential point tower on a podium
+      const floors = 18 + Math.floor(r() * 22);
+      this.fxMk(L, { shape: 'cross', cu: uc, cv: vc, hu: 15, hv: 15, w: 5, top: H + Math.min(maxF, floors) * 4, fac: 'resi', main: pick([B.plaster, B.pale_sandstone, B.hull_panel]), crown: 'box' });
+      this.fxMk(L, { cu: uc, cv: vc, hu: 22, hv: 22, top: H + 8, fac: 'panel', main: B.concrete, crown: 'flat', podium: true });
+      return;
+    }
+    if (kind === 'mid') {
+      // two or three mid-rise blocks of different heights and skins
+      const n = 2 + Math.floor(r() * 2);
+      for (let k = 0; k < n; k++) {
+        const w = (L.u1 - L.u0) / n, cu = L.u0 + w * (k + 0.5);
+        const fac = pick(['led', 'panel', 'granite', 'curtain', 'resi']);
+        this.fxMk(L, { cu, cv: vc + (r() - 0.5) * 6, hu: Math.floor(w / 2) - 2, hv: 14 + Math.floor(r() * 7), top: H + (5 + Math.floor(r() * 12)) * 4, fac, main: fac === 'granite' ? pick([B.slate, B.brick, B.red_granite]) : fac === 'panel' || fac === 'resi' ? pick([B.plaster, B.hull_panel, B.terracotta, B.verdigris]) : pick(G), crown: pick(['flat', 'box', 'led', 'heli']) });
+      }
+      return;
+    }
+    if (kind === 'shops') {
+      // shop houses along the four street faces: narrow fronts, three to five storeys, arcades, mixed colours
+      const P = [B.plaster, B.pale_sandstone, B.terracotta, B.clay_bricks, B.verdigris, B.hull_panel, B.red_wall, B.brick];
+      for (const side of [0, 1, 2, 3]) {
+        let at = side < 2 ? L.v0 : L.u0;
+        const end = side < 2 ? L.v1 : L.u1;
+        while (at < end - 5) {
+          const w = Math.min(end - at, 6 + Math.floor(r() * 4)), dep = 11;
+          const c0 = at + w / 2 - 0.5;
+          const o = side === 0 ? { cu: L.u0 + dep / 2, cv: c0, hu: dep / 2 - 0.5, hv: w / 2 - 0.5 } : side === 1 ? { cu: L.u1 - dep / 2, cv: c0, hu: dep / 2 - 0.5, hv: w / 2 - 0.5 } : side === 2 ? { cu: c0, cv: L.v0 + dep / 2, hu: w / 2 - 0.5, hv: dep / 2 - 0.5 } : { cu: c0, cv: L.v1 - dep / 2, hu: w / 2 - 0.5, hv: dep / 2 - 0.5 };
+          if (side >= 2 && (at < L.u0 + dep || at + w > L.u1 - dep)) { at += w; continue; }
+          this.fxMk(L, Object.assign(o, { top: H + (3 + Math.floor(r() * 3)) * 4, fac: 'shop', main: P[Math.floor(r() * P.length)], crown: r() < 0.3 ? 'eaves' : 'flat', face: side }));
+          at += w;
+        }
+      }
+      L.market = true;
+      return;
+    }
+    if (kind === 'temple') { L.kind = 'landmark'; L.lm = 'shrine'; this.fxLandmarkLot(L, 'shrine', r); }
+  },
+  fxLandmarkLot(L, lm, r) {
+    const H = FX.CITY_H, uc = (L.u0 + L.u1) / 2, vc = (L.v0 + L.v1) / 2;
+    if (lm === 'opener') this.fxMk(L, { cu: uc, cv: vc, hu: 20, hv: 20, taper: 11 / (246 - H), top: 246, fac: 'fins', main: B.glass_silver, crown: 'flat', opener: true });
+    if (lm === 'stack') this.fxMk(L, { cu: uc, cv: vc, hu: 15, hv: 15, top: 244, fac: 'curtain', main: B.glass_teal, crown: 'spire', stack: true });
+    if (lm === 'twins') { for (const s of [-14, 14]) this.fxMk(L, { shape: 'oct', cu: uc + s, cv: vc, hu: 9, hv: 9, top: 236, fac: 'fins', main: B.glass_silver, crown: 'spire', twin: true, tiers: [{ y: H + 112, ins: 1 }, { y: H + 136, ins: 1 }, { y: H + 148, ins: 1 }] }); L.bridge = true; }
+    if (lm === 'bank') this.fxMk(L, { cu: uc, cv: vc, hu: 16, hv: 12, top: 222, fac: 'brace', main: B.glass_silver, crown: 'masts' });
+    if (lm === 'shrine') L.shrine = true;
+    if (lm === 'temple') L.shrine = true;
+    if (lm === 'pearl') L.pearl = true;
+    if (lm === 'wheel') L.wheel = true;
+    if (lm === 'hill') { L.hill = true; for (let k = 0; k < 16; k++) { const a = r() * 6.283, d = 12 + r() * 14; L.trees.push([Math.round(uc + Math.cos(a) * d), Math.round(vc + Math.sin(a) * d), r() < 0.5 ? 'blossom' : 'pine']); } }
+  },
+  // is (du, dv) inside building b at height y
+  fxPalace(u, v, set, c, g) {
+    const P = FXP, H = FX.TOWN_H, dv = v - P.vc;
+    const inside = u >= P.u0 && u <= P.u1 && v >= P.v0 && v <= P.v1;
+    const md = rectDist(u, v, P.u0, P.u1, P.v0, P.v1);
+    // the bridge over the moat to the gate
+    if (Math.abs(dv) <= 4 && u > P.u1 && u <= P.u1 + 8) { set(H, B.pale_sandstone); for (let y = H - 2; y < H; y++) set(y, B.stone_bricks); if (Math.abs(dv) === 4) set(H + 1, B.plaster); return true; }
+    if (!inside) return false;
+    const ew = Math.min(u - P.u0, P.u1 - u, v - P.v0, P.v1 - v);
+    // the wall: red, three thick, a yellow tiled coping; corner pavilions; the gate tower on the river side
+    if (ew <= 2) {
+      const gate = u >= P.u1 - 2 && Math.abs(dv) <= 14;
+      for (let y = H; y <= H + 8; y++) set(y, gate && Math.abs(dv) <= 3 && y <= H + 6 && y > H ? 0 : (y === H ? B.stone_bricks : B.red_wall));
+      if (!gate) { set(H + 9, B.imperial_tile); if (ew === 1) set(H + 10, B.imperial_tile); }
+      const corner = (u - P.u0 <= 6 || P.u1 - u <= 6) && (v - P.v0 <= 6 || P.v1 - v <= 6);
+      if (corner) { const cu = u - P.u0 <= 6 ? P.u0 + 3 : P.u1 - 3, cv = v - P.v0 <= 6 ? P.v0 + 3 : P.v1 - 3; this.fxRoof(u - cu, v - cv, 5, 5, H + 10, set, B.imperial_tile, 0.9, B.gold_leaf); }
+      if (gate) this.fxPalaceGate(u, dv, set, H);
+      return true;
+    }
+    if (u >= P.u1 - 6 && Math.abs(dv) <= 14) { this.fxPalaceGate(u, dv, set, H); return true; }
+    // courts: pale stone paving with a straight axis of white stone
+    set(H, Math.abs(dv) <= 3 ? B.plaster : ((u + v) & 7) === 0 ? B.stone_bricks : B.pale_sandstone);
+    for (let y = H + 1; y <= H + 26; y++) set(y, 0);
+    // the great hall on a three tier white terrace, and a second hall behind it
+    for (const [hu0, HU, HV, tiers] of [[-180, 20, 14, 3], [-226, 13, 10, 2]]) {
+      const du = u - hu0, au = Math.abs(du), av = Math.abs(dv);
+      if (au > HU + 6 || av > HV + 6) continue;
+      let top = H;
+      for (let t = 0; t < tiers; t++) { const e = 6 - t * 2; if (au <= HU + e && av <= HV + e) { top = H + 1 + t * 2; set(top - 1, B.plaster); set(top, B.plaster); if ((au === HU + e || av === HV + e) && ((u + v) & 1)) set(top + 1, B.plaster); } }
+      const WU = HU - 4, WV = HV - 4;
+      if (au <= WU && av <= WV) {
+        const e = au === WU || av === WV;
+        for (let y = top + 1; y <= top + 10; y++) set(y, e ? (((au + av) % 3 === 0) || (au === WU && av === WV) ? B.lacquer_wood : (y >= top + 7 ? B.shoji : (au === WU && du > 0 && av <= 2 && y <= top + 5 ? 0 : B.red_wall))) : 0);
+        if (!e && au <= 1 && av <= 2) { set(top + 1, B.gold_leaf); set(top + 2, B.gold_leaf); }
+        if (!e && au === WU - 2 && (av & 3) === 0) set(top + 1, B.lamp);
+      }
+      // a double roof: a lower skirt of eaves, then the upper hip
+      if (au <= WU + 3 && av <= WV + 3 && !(au <= WU - 1 && av <= WV - 1)) set(top + 11 + (au > WU + 1 || av > WV + 1 ? 0 : 1), B.imperial_tile);
+      if (au <= WU && av <= WV && (au === WU || av === WV)) for (let y = top + 11; y <= top + 13; y++) set(y, B.red_wall);
+      this.fxRoof(du, dv, WU + 1, WV + 1, top + 14, set, B.imperial_tile, 0.7, B.gold_leaf);
+      return true;
+    }
+    // long side halls along the north and south walls
+    if (Math.abs(dv) >= 34 && Math.abs(dv) <= 44 && u > P.u0 + 10 && u < P.u1 - 16) {
+      const e = Math.abs(dv) === 34 || Math.abs(dv) === 44 || u === P.u0 + 11 || u === P.u1 - 17;
+      for (let y = H + 1; y <= H + 6; y++) set(y, e ? ((u % 4 === 0) ? B.lacquer_wood : y >= H + 4 ? B.shoji : B.red_wall) : 0);
+      this.fxRoof(u - ((P.u0 + P.u1 - 6) / 2 | 0), Math.abs(dv) - 39, ((P.u1 - P.u0 - 26) / 2 | 0) + 1, 6, H + 7, set, B.imperial_tile, 0.6, null);
+      return true;
+    }
+    // bronze lions and lanterns along the axis
+    if (Math.abs(dv) === 6 && ((u + 300) % 14) === 0) { set(H + 1, B.stone_bricks); set(H + 2, B.iron_block); set(H + 3, B.lamp); }
+    return true;
+  },
+  fxPalaceGate(u, dv, set, H) {
+    const P = FXP, du = u - (P.u1 - 2), av = Math.abs(dv);
+    // the gate tower: a red mass with three arches, a double eaved hall on top
+    if (Math.abs(du) <= 4 && av <= 14) {
+      for (let y = H; y <= H + 10; y++) set(y, y === H ? B.stone_bricks : ((av <= 2 || (av >= 7 && av <= 9)) && y <= H + 6 && y > H ? 0 : B.red_wall));
+      set(H + 11, B.plaster);
+      if (Math.abs(du) <= 3 && av <= 12) for (let y = H + 12; y <= H + 17; y++) set(y, (Math.abs(du) === 3 || av === 12) ? ((av % 3 === 0) ? B.lacquer_wood : y >= H + 15 ? B.shoji : B.red_wall) : 0);
+      this.fxRoof(du, dv, 6, 16, H + 18, set, B.imperial_tile, 0.7, B.gold_leaf);
+    }
+    if (du <= 4 && Math.abs(du) > 4 && av <= 14) return;
+  },
+  fxIn(b, du, dv, y) {
+    if (y > b.top) return false;
+    let ins = 0; for (const t of b.tiers) if (y > t.y) ins += t.ins;
+    const k = ins + (y - FX.CITY_H) * b.taper;
+    let hu = b.hu - k, hv = b.hv - k;
+    if (b.stack) {
+      // the Lotus Stack: a podium, then eight segments that flare outward as they rise
+      if (y <= FX.CITY_H + 24) { hu = hv = 18; }
+      else { const s = (y - FX.CITY_H - 24) % 18; hu = hv = 11 + Math.floor(s / 5); if (y > FX.CITY_H + 24 + 8 * 18) hu = hv = 6; }
+    }
+    if (b.opener && y > b.top - 40 && y < b.top - 8) {
+      // the opening through the crown, widening upward, the tower's sides left standing round it
+      const wgt = Math.min(hu - 3, 3 + (y - (b.top - 40)) * 0.16);
+      if (Math.abs(du) < wgt) return false;
+    }
+    switch (b.shape) {
+      case 'round': return du * du + dv * dv <= (hu + 0.45) * (hu + 0.45);
+      case 'oct': return Math.abs(du) <= hu && Math.abs(dv) <= hv && Math.abs(du) + Math.abs(dv) <= (hu + hv) * 0.72;
+      case 'tri': return dv >= -hv * 0.55 && dv <= hv - 1.6 * Math.abs(du) * hv / hu;
+      case 'cross': return (Math.abs(du) <= b.w && Math.abs(dv) <= hv) || (Math.abs(dv) <= b.w && Math.abs(du) <= hu);
+      case 'twist': { const a = (y - FX.CITY_H) * b.twist, c = Math.cos(a), s = Math.sin(a), x = du * c - dv * s, z = du * s + dv * c; return Math.abs(x) <= hu * 0.86 && Math.abs(z) <= hv * 0.86; }
+      default: return Math.abs(du) <= hu && Math.abs(dv) <= hv;
+    }
+  },
+  // one facade voxel
+  fxFace(b, du, dv, y) {
+    const fy = y - FX.CITY_H, p = (Math.abs(du) >= Math.abs(dv) ? dv : du) | 0, ap = Math.abs(p);
+    const lit = rand01(Math.floor(fy / 4), b.lit & 1023, 77, this.seed) < 0.5;
+    switch (b.fac) {
+      case 'curtain': return fy % 4 === 0 ? (fy % 16 === 0 ? b.band : b.main) : (lit && fy % 4 === 2 && (ap & 3) === 1 ? B.lit_window : b.main);
+      case 'fins': return (ap % 3 === 0) ? B.hull_panel : fy % 12 === 0 ? B.steel_beam : (lit && fy % 4 === 2 && (ap % 3) === 1 ? B.lit_window : b.main);
+      case 'panel': return (fy % 4 === 2 || fy % 4 === 3) ? (lit ? B.lit_window : B.glass_curtain) : b.main;
+      case 'granite': return (fy % 4 === 2 && ap % 3 !== 0) ? (lit ? B.lit_window : B.glass_curtain) : b.main;
+      case 'led': return fy % 4 === 0 ? B.led_band : (lit && (ap & 1) ? B.lit_window : B.glass_curtain);
+      case 'resi': return fy % 4 === 1 ? B.concrete : (fy % 4 === 2 && ap % 4 !== 0 ? (lit ? B.lit_window : B.glass) : b.main);
+      case 'shop': return fy <= 4 ? (fy === 4 ? b.main : 0) : (fy % 4 === 2 && ap % 3 === 1 ? (lit ? B.lit_window : B.shoji) : b.main);
+      case 'brace': {
+        // exposed bracing: a diagonal cross on every face in 36 m modules, a heavy beam at each module line
+        const m = fy % 36, side = Math.abs(du) >= Math.abs(dv) ? b.hv : b.hu, line = side * (1 - 2 * Math.abs(m / 36 - 0.5));
+        if (m === 0 || Math.abs(ap - line) < 0.9) return B.steel_beam;
+        if (ap >= side - 0.5) return B.hull_panel;
+        return lit && fy % 4 === 2 ? B.lit_window : b.main;
+      }
+    }
+    return b.main;
+  },
+  fxTower(b, u, v, set) {
+    const du = u - b.cu, dv = v - b.cv, H = FX.CITY_H;
+    if (!this.fxIn(b, du, dv, H + 1) && !b.opener && !b.stack && b.taper === 0 && !b.twist) return false;
+    let any = false;
+    for (let y = H + 1; y <= b.top; y++) {
+      if (!this.fxIn(b, du, dv, y)) continue;
+      any = true;
+      const roof = !this.fxIn(b, du, dv, y + 1);
+      const edge = !this.fxIn(b, du + 1, dv, y) || !this.fxIn(b, du - 1, dv, y) || !this.fxIn(b, du, dv + 1, y) || !this.fxIn(b, du, dv - 1, y);
+      if (roof) set(y, edge && b.stack ? B.jade_tile : B.concrete);
+      else if (edge) {
+        let id = this.fxFace(b, du, dv, y);
+        // the Lotus Stack's segment lips, the lobby glass
+        if (b.stack && y > H + 24 && (y - H - 24) % 18 === 0) id = B.gold_leaf;
+        if (y <= H + 4 && !b.podium && b.fac !== 'shop') id = y === H + 4 ? B.concrete : ((Math.abs(du) < 1.5 || Math.abs(dv) < 1.5) && y <= H + 3 ? 0 : B.glass_curtain);
+        set(y, id);
+      } else if (y === H + 4 && b.fac === 'shop') set(y, B.oak_planks);
+    }
+    if (any) set(H, B.concrete);
+    if (any) this.fxCrown2(b, du, dv, set);
+    return any;
+  },
+  fxCrown2(b, du, dv, set) {
+    const top = b.top, room = 252 - top, au = Math.abs(du), av = Math.abs(dv);
+    if (room < 2 || !this.fxIn(b, du, dv, top)) return;
+    const edge = !this.fxIn(b, du + 1, dv, top) || !this.fxIn(b, du - 1, dv, top) || !this.fxIn(b, du, dv + 1, top) || !this.fxIn(b, du, dv - 1, top);
+    switch (b.crown) {
+      case 'spire': if (au < 1 && av < 1) { const h = Math.min(room - 1, b.twin ? 16 : 22); for (let y = top + 1; y < top + h; y++) set(y, b.twin ? B.hull_panel : B.steel_beam); set(top + h, B.lamp); } else if (b.twin && au <= 2 && av <= 2) for (let y = top + 1; y <= top + 6; y++) set(y, au + av <= 3 ? B.hull_panel : 0); break;
+      case 'heli': { const r = Math.hypot(du, dv); if (Math.abs(r - 6) < 0.6 || (au <= 2 && (dv === 0 || (au === 2 && av <= 3)))) set(top, B.paint); if (Math.abs(r - 8) < 0.5 && ((Math.round(Math.atan2(dv, du) * 4) & 1) === 0)) set(top + 1, B.lamp); break; }
+      case 'jade': if (room > 10) this.fxRoof(Math.round(du), Math.round(dv), Math.ceil(b.hu) + 1, Math.ceil(b.hv) + 1, top + 1, set, B.jade_tile, 0.45, B.gold_leaf); break;
+      case 'led': if (edge && room > 6) for (let y = top + 1; y <= top + 5; y++) set(y, y % 2 ? B.led_band : 0); break;
+      case 'frame': if (edge && room > 10 && ((Math.round(du + dv) & 3) === 0)) for (let y = top + 1; y <= top + 8; y++) set(y, B.steel_beam); else if (edge && room > 10) set(top + 8, B.steel_beam); break;
+      case 'pyramid': { const k = Math.min(Math.ceil(b.hu) - au, Math.ceil(b.hv) - av); if (k >= 0 && room > 12) for (let y = top + 1; y <= top + Math.min(10, Math.floor(k * 0.8)); y++) set(y, y === top + Math.floor(k * 0.8) ? b.main : 0); if (k >= 0 && room > 12) set(top + Math.min(10, Math.floor(k * 0.8)), b.main); break; }
+      case 'dome': { const R = Math.min(b.hu, b.hv) * 0.8, d = Math.hypot(du, dv); if (d < R && room > R) { const yy = top + Math.round(Math.sqrt(R * R - d * d) * 0.7); for (let y = Math.max(top + 1, yy - 1); y <= yy; y++) set(y, B.glass_silver); } break; }
+      case 'masts': if ((Math.abs(du - b.hu * 0.6) < 0.6 || Math.abs(du + b.hu * 0.6) < 0.6) && av < 0.6) { const h = Math.min(room - 1, 18); for (let y = top + 1; y < top + h; y++) set(y, B.steel_beam); set(top + h, B.lamp); } break;
+      case 'box': if (au <= 4 && av <= 3 && room > 4) for (let y = top + 1; y <= top + 3; y++) set(y, au === 4 || av === 3 ? B.concrete : 0); if (au <= 4 && av <= 3 && room > 4) set(top + 3, B.concrete); break;
+      case 'eaves': { if (room > 4) this.fxRoof(Math.round(du), Math.round(dv), Math.ceil(b.hu) + 1, Math.ceil(b.hv) + 1, top + 1, set, B.glazed_tile, 0.5, null); break; }
+      default: if (edge) set(top + 1, B.concrete);
+    }
+  },
+  // the lot writer: towers and blocks, plazas, the market court, landmarks
+  fxLotColumn(L, u, v, set) {
+    const H = FX.CITY_H;
+    set(H, L.plaza ? (((u ^ v) & 3) === 0 ? B.pale_sandstone : B.stone_bricks) : B.concrete);
+    if (L.kind === 'tower') { this.fxSkyTower(u, v, set); return; }
+    if (L.kind === 'alley') { this.fxAlley(u, v, set); return; }
+    if (L.kind === 'park') { set(H, ((u + v) % 9) === 0 ? B.gravel : B.grass); return; }
+    if (L.plaza) {
+      const uc = (L.u0 + L.u1) / 2, vc = (L.v0 + L.v1) / 2, d = Math.hypot(u - uc, v - vc);
+      if (d < 7) { set(H, d > 6 ? B.stone_bricks : B.water); if (d > 6) set(H + 1, B.stone_bricks); if (d < 1) { for (let y = H + 1; y <= H + 5; y++) set(y, B.gold_leaf); } }
+      return;
+    }
+    if (L.kind === 'landmark') { if (this.fxLandmark(L, u, v, set)) return; }
+    for (const b of L.b) if (u >= b.u0 && u <= b.u1 && v >= b.v0 && v <= b.v1 && this.fxTower(b, u, v, set)) return;
+    if (L.market) {
+      // the market court: rows of stalls under red and thatch awnings
+      const pu = ((u - L.u0) % 6 + 6) % 6, pv = ((v - L.v0) % 5 + 5) % 5;
+      if (u > L.u0 + 13 && u < L.u1 - 13 && v > L.v0 + 13 && v < L.v1 - 13 && pu < 4 && pv < 3) { if ((pu === 0 || pu === 3) && (pv === 0 || pv === 2)) { set(H + 1, B.oak_log); set(H + 2, B.oak_log); } if (pv === 1 && pu > 0 && pu < 3) set(H + 1, B.oak_planks); set(H + 3, ((u >> 2) + (v >> 2)) & 1 ? B.red_wall : B.thatch); }
+    }
+  },
+  fxLandmark(L, u, v, set) {
+    const H = FX.CITY_H, uc = (L.u0 + L.u1) / 2, vc = (L.v0 + L.v1) / 2, du = u - uc, dv = v - vc;
+    if (L.bridge) {
+      // the Twin Lanterns' sky bridge between the towers, with its V legs
+      if (Math.abs(dv) <= 2 && Math.abs(du) <= 6) { for (let y = H + 82; y <= H + 85; y++) set(y, y === H + 82 || y === H + 85 ? B.hull_panel : Math.abs(dv) === 2 ? B.glass_silver : 0); }
+      if (Math.abs(dv) <= 0 && Math.abs(du) <= 6) { const yl = H + 82 - Math.round((6 - Math.abs(du)) * 2.2); if (yl > H + 60) set(yl, B.steel_beam); }
+    }
+    if (L.pearl) {
+      // the Pearl Spire: three legs, a central shaft, two spheres and a needle
+      const d = Math.hypot(du, dv);
+      for (let k = 0; k < 3; k++) { const a = k * 2.094 + 0.3, lu = Math.cos(a) * 10, lv = Math.sin(a) * 10; if (Math.hypot(du - lu, dv - lv) < 2.2) { for (let y = H + 1; y <= H + 60; y++) set(y, B.hull_panel); return true; } }
+      let hit = false;
+      if (d < 2.6) { for (let y = H + 1; y <= 238; y++) set(y, B.hull_panel); hit = true; }
+      for (const [cy, R] of [[H + 70, 13], [H + 136, 7.5], [H + 104, 3.5]]) {
+        if (d > R + 0.5) continue;
+        const hh = Math.sqrt(Math.max(0, R * R - d * d));
+        for (let y = Math.round(cy - hh); y <= Math.round(cy + hh); y++) { const s = Math.hypot(d, y - cy); if (s > R - 1.3 && s <= R + 0.5) set(y, Math.abs(y - cy) < 1.5 ? B.glass_silver : B.red_wall); }
+        hit = true;
+      }
+      if (d < 1) { for (let y = 239; y <= 252; y++) set(y, B.steel_beam); set(253, B.lamp); }
+      if (d < 22 && !hit && d > 16 && ((Math.round(Math.atan2(dv, du) * 6) & 1) === 0)) set(H + 1, B.stone_bricks);
+      return hit;
+    }
+    if (L.wheel) {
+      // the Harbor Wheel: a ring of cabins on spokes, standing on A frames, the axle along u
+      const R = 24, cy = H + 29, hub = Math.hypot(dv, 0);
+      if (Math.abs(du) <= 1) {
+        let hit = false;
+        for (let y = H + 1; y <= cy + R + 3; y++) {
+          const dy = y - cy, r = Math.hypot(dv, dy);
+          const spoke = Math.abs(du) === 0 && r < R && (() => { const a = Math.atan2(dy, dv); const k = Math.round(a / 0.3927) * 0.3927; return Math.abs(Math.sin(a - k)) * r < 0.55; })();
+          if ((Math.abs(du) === 1 && Math.abs(r - R) < 0.7) || spoke || (r < 2 && du === 0)) { set(y, B.steel_beam); hit = true; }
+        }
+        if (hit) return true;
+      }
+      // cabins hang off the rim on both sides
+      for (let k = 0; k < 16; k++) { const a = k * 0.3927, cv = Math.cos(a) * R, cyy = cy + Math.sin(a) * R; if (Math.abs(dv - cv) <= 1.2 && Math.abs(du) >= 2 && Math.abs(du) <= 3) { for (let y = Math.round(cyy) - 3; y <= Math.round(cyy) - 1; y++) set(y, y === Math.round(cyy) - 2 ? B.glass : [B.container_red, B.container_blue, B.container_green][k % 3]); return true; } }
+      // the A frame legs
+      for (const s of [-1, 1]) if (Math.abs(du - s * 3) < 0.6) for (const side of [-1, 1]) { const t = (dv * side) / 14; if (t > 0 && t <= 1) { const y = Math.round(cy - t * (cy - H)); set(y, B.steel_beam); set(y + 1, B.steel_beam); return true; } }
+      return false;
+    }
+    if (L.hill) {
+      // the Hill Tower: a slender shaft on the park hill with a glazed pod and an antenna
+      const d = Math.hypot(du, dv), g = H + Math.round(FXL.hill.h * sstep(FXL.hill.r, 6, d));
+      if (d < 3.2) { for (let y = g + 1; y <= g + 78; y++) set(y, B.concrete); for (let y = g + 79; y <= Math.min(252, g + 100); y++) set(y, B.steel_beam); set(Math.min(253, g + 101), B.lamp); }
+      if (d < 9 && d >= 3.2) for (let y = g + 56; y <= g + 64; y++) set(y, y === g + 56 || y === g + 64 ? B.hull_panel : d > 8 ? B.glass_silver : 0);
+      return d < 9;
+    }
+    if (L.shrine) {
+      // a city temple: the great lantern gate on the street, a court, a hall under imperial roofs, a small pagoda
+      const gate = Math.abs(dv - (L.v0 - vc)) <= 2 && Math.abs(du) <= 9;
+      if (gate) {
+        if (Math.abs(du) >= 6) { for (let y = H + 1; y <= H + 10; y++) set(y, B.lacquer_wood); }
+        if (Math.abs(du) <= 1 && Math.abs(dv - (L.v0 - vc)) <= 1) { for (let y = H + 5; y <= H + 8; y++) set(y, y === H + 5 || y === H + 8 ? B.iron_block : B.red_wall); set(H + 9, B.lamp); }
+        set(H + 11, B.lacquer_wood);
+        this.fxRoof(du, dv - (L.v0 - vc), 10, 4, H + 12, set, B.imperial_tile, 0.7, B.gold_leaf);
+        return true;
+      }
+      if (Math.abs(du) <= 2 && dv < 0) { set(H, B.stone_bricks); return true; }
+      const hv = dv - 8;
+      if (Math.abs(du) <= 13 && Math.abs(hv) <= 9) {
+        set(H + 1, B.pale_sandstone);
+        if (Math.abs(du) <= 9 && Math.abs(hv) <= 6) { const e = Math.abs(du) === 9 || Math.abs(hv) === 6; for (let y = H + 2; y <= H + 8; y++) set(y, e ? (Math.abs(du) % 3 === 0 ? B.lacquer_wood : (hv === -6 && Math.abs(du) <= 2 && y <= H + 5 ? 0 : y > H + 5 ? B.shoji : B.red_wall)) : 0); }
+        this.fxRoof(du, hv, 13, 9, H + 9, set, B.imperial_tile, 0.8, B.gold_leaf);
+        return true;
+      }
+      return false;
+    }
+    return false;
+  },
+});
