@@ -275,9 +275,17 @@ VModels.artillery = () => {
   const vb = new VB(), P = { kind: VK.paint, py: 0.8 };
   const H = 0.55;
   vb.rings([sect(-3.0, 1.15, 0.35, 0.2, H + 0.55, 8, 1.1), sect(-2.7, 1.25, 0.5, 0.3, H + 0.6, 8, 1.1), sect(2.6, 1.25, 0.5, 0.3, H + 0.6, 8, 1.1), sect(2.95, 1.15, 0.45, 0.2, H + 0.6, 8, 1.1)], P);
-  vb.bbox([0, H + 1.05, -1.4], [1.5, 0.22, 1.5], 0.06, P);
-  // open-topped fighting compartment at the rear
-  for (const s of [-1, 1]) { vb.box([s * 1.48, H + 1.65, 0.9], [0.04, 0.6, 1.9], { kind: VK.paint, py: 0.6 }); vb.decal([s * 1.53, H + 1.6, 0.6], [s, 0, 0], [0, 1, 0], [0.6, 0.6], 1); }
+  // front superstructure with a sloped glacis, track guards, a recoil spade folded up at the rear
+  const rc = (z, y0, y1, w = 1.5) => [[-w, y0, z], [w, y0, z], [w, y1, z], [-w, y1, z]];
+  vb.rings([rc(-2.95, H + 0.83, H + 0.96, 1.42), rc(-2.05, H + 0.83, H + 1.27), rc(0.1, H + 0.83, H + 1.27)], P);
+  for (const s of [-1, 1]) {
+    vb.box([s * 1.45, H + 1.1, 0], [0.28, 0.02, 2.95], { kind: VK.paint, py: 0.5 });
+    for (let i = 0; i < 3; i++) vb.bbox([s * 1.6, H + 1.2, -2.2 + i * 0.75], [0.12, 0.08, 0.3], 0.03, { kind: VK.paint, py: 0.3, detail: true });   // stowage bins
+  }
+  vb.box([0, H + 0.75, 3.05], [0.95, 0.32, 0.04], { kind: VK.steel, color: [0.25, 0.25, 0.23] }, [[1, 0, 0], [0, 0.94, 0.34], [0, -0.34, 0.94]]);
+  for (let k = 0; k < 4; k++) vb.box([-0.66 + k * 0.44, H + 0.48, 3.12], [0.03, 0.08, 0.06], { kind: VK.steel, color: [0.2, 0.2, 0.19], detail: true });
+  // open-topped fighting compartment at the rear: armour plates leaning in, with rolled top edges
+  for (const s of [-1, 1]) { const c = Math.cos(0.1), sn = Math.sin(0.1); vb.box([s * 1.46, H + 1.65, 0.9], [0.04, 0.6, 1.9], { kind: VK.paint, py: 0.6 }, [[c, s * sn, 0], [-s * sn, c, 0], [0, 0, 1]]); vb.tube([[s * 1.4, H + 2.25, -1.0], [s * 1.4, H + 2.25, 2.8]], 0.035, 6, { kind: VK.paint, py: -1 }); vb.decal([s * 1.53, H + 1.6, 0.6], [s, 0, 0], [0, 1, 0], [0.6, 0.6], 1); }
   vb.box([0, H + 1.65, 2.78], [1.5, 0.6, 0.04], { kind: VK.paint, py: 0.6 });
   vb.box([0, H + 1.2, 0.9], [1.45, 0.03, 1.85], { kind: VK.deck, color: [0.55, 0.46, 0.34] });
   for (let i = 0; i < 6; i++) vb.cyl([-1.1 + (i % 3) * 0.12, H + 1.5, 2.4 - Math.floor(i / 3) * 0.3], 0.07, 0.6, 8, { kind: VK.steel, color: [0.62, 0.5, 0.25] }, [-Math.PI / 2, 0, 0]);   // shells in the rack
@@ -286,7 +294,8 @@ VModels.artillery = () => {
   for (const s of [-1, 1]) wheels.push(...vRunningGear(vb, { tx: s * 1.4, H, n: 6, z0: -2.15, z1: 2.15, r: 0.36, half: 0.24, s }));
   // the gun shield traverses a little; the barrel elevates high
   const mount = new VB();
-  mount.box([0, 0.5, 0], [1.3, 0.55, 0.06], { kind: VK.paint, py: 0.6 });
+  for (const s of [-1, 1]) { const c = Math.cos(0.28), sn = Math.sin(0.28); mount.box([s * 0.66, 0.5, 0.08], [0.66, 0.55, 0.05], { kind: VK.paint, py: 0.6 }, [[c, 0, s * sn], [0, 1, 0], [-s * sn, 0, c]]); }   // angled gun shield, wings swept back
+  mount.box([0, 1.07, 0.02], [0.3, 0.02, 0.06], { kind: VK.paint, py: -1 });
   mount.box([0, 0.2, 0.4], [0.4, 0.25, 0.4], { kind: VK.paint, py: 0.4 });
   const gun = new VB(); gun.bbox([0, 0, 0.3], [0.32, 0.3, 0.6], 0.06, P); vGunTube(gun, 4.2, 0.13);
   gun.cyl([0, 0.3, 0.2], 0.08, 1.2, 10, { kind: VK.steel, color: [0.3, 0.3, 0.28] });     // recuperator

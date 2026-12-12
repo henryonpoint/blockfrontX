@@ -34,7 +34,7 @@ export default async ({ page, url, ready, run, shot, logs }) => {
       v.vel.set(0, 0, 0); v.angVel.set(0, 0, 0);
       const bb = v.model.bbox, L = Math.max(bb.mx.z - bb.mn.z, bb.mx.x - bb.mn.x, 2.5), T = A.THREE;
       const c = v.toWorld(new T.Vector3((bb.mn.x + bb.mx.x) / 2, (bb.mn.y + bb.mx.y) * 0.45, (bb.mn.z + bb.mx.z) / 2));
-      const d = L * 0.95 + 2, p = c.clone().add(v.right(new T.Vector3()).multiplyScalar(d * 0.72)).add(v.fwd(new T.Vector3()).multiplyScalar(d * 0.6)).add(new T.Vector3(0, L * 0.22 + 0.8, 0));
+      const d = (L * 0.95 + 2) * ${+process.env.CLOSE || 1}, p = c.clone().add(v.right(new T.Vector3()).multiplyScalar(d * 0.72)).add(v.fwd(new T.Vector3()).multiplyScalar(d * 0.6)).add(new T.Vector3(0, L * 0.22 + 0.8, 0));
       window.__shotSide = () => { const q = c.clone().add(v.right(new T.Vector3()).multiplyScalar(d * 0.95)).add(new T.Vector3(0, L * 0.06 + 0.4, 0)); A.Pipeline.dirtyHistory = true; __frames(5, { p: q, t: c, fov: 40 }); };
       A.Pipeline.dirtyHistory = true; __frames(5, { p, t: c, fov: 40 }); let tris = 0, draws = 0; v.root.traverse((o) => { if (o.isMesh && o.visible) { draws++; const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); } });
       let lod = 0; for (const m of v.meshes) { const g = m.userData.lod; if (g) lod += (g.index ? g.index.count : g.attributes.position.count) / 3 * (m.isInstancedMesh ? m.count : 1); }
