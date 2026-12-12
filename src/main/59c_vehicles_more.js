@@ -428,8 +428,9 @@ VModels.balloon = () => {
 // ---------------------------------------------------------------- jetpack (the pack on its stand; the pilot shows when someone flies it)
 VModels.jetpack = () => {
   const vb = new VB(), P = { kind: VK.paint, py: 0.4 };
-  // a small launch stand so an empty pack does not lie in the dirt
-  vb.box([0, 0.03, 0], [0.45, 0.03, 0.45], { kind: VK.steel, color: [0.35, 0.35, 0.33] });
+  // no stand or base: the pack is worn on the pilot's back, and set down upright on its nozzles when nobody wears it
+  // (the body keeps only a 2 cm stub, hidden under the pack, so the vehicle has a body to bind to)
+  vb.box([0, 0.01, 0.25], [0.02, 0.01, 0.02], { kind: VK.steel, color: [0.2, 0.2, 0.2] });
   const pilot = new VB(); vStandingFigure(pilot);
   const pack = new VB();
   for (const s of [-1, 1]) { pack.lathe([[0.13, -0.32], [0.14, 0.3], [0.08, 0.42]], 12, P, [s * 0.15, 0, 0], [-Math.PI / 2, 0, 0]); pack.lathe([[0.1, 0], [0.12, -0.16], [0.07, -0.18]], 12, { kind: VK.exhaust }, [s * 0.15, -0.32, 0], [-Math.PI / 2, 0, 0]); }
@@ -572,7 +573,7 @@ VEH.define('artillery', { name: 'Thunderhead self-propelled gun', blurb: 'long r
   seats: [{ role: 'gun layer', eye: [0.5, 3.0, 1.5], aimCam: true, camDist: 13, turret: { yaw: 'mount', pitch: 'gun', rate: 0.5, yawLimit: 0.45, minPitch: -0.05, maxPitch: 0.95 }, weapons: [{ name: 'howitzer', label: '150 mm howitzer', kind: 'shell', rate: 0.12, speed: 230, dmg: 600, power: 3.8, part: 'gun', muzzles: [[0, 0, -4.65]], recoil: 3000, ammo: 24, caliber: 5 }] }, { role: 'driver', eye: [0, 2.0, -2.2] }, { role: 'loader', eye: [-0.6, 2.9, 1.8], figure: [-0.6, 1.95, 1.8] }],
   cam: { dist: 12, height: 3.2 } });
 VEH.define('halftrack', { name: 'Mule half-track', blurb: 'troop carrier with an MG', model: VModels.halftrack, phys: 'wheeled', halfTrack: true, mass: 7800, health: 800, armor: 0.75, susp: 0.3, power: 36000, vmax: 17, steer: 0.5, drag: 2, antiRoll: 2.4, grip: 1.35, ram: 2, ramSpeed: 3, sound: 'piston', idleHz: 20, topHz: 76, exhaust: [0.8, 1.0, -1.6], engine: [0, 1.2, -2.2], lampPos: [0, 1.4, -3.0], paint: OLIVE, camo: 0.5, clearance: 0.7, wreckPower: 3, gears: 4,
-  seats: [{ role: 'driver', eye: [-0.45, 2.1, -1.0], figure: [-0.45, 1.35, -1.0] }, { role: 'gunner', eye: [0, 3.1, 2.2], figure: [0, 2.15, 2.1], camDist: 8, turret: { yaw: 'gun', pitch: 'gun', rate: 3, minPitch: -0.3, maxPitch: 0.7 }, weapons: [MG('gun', [0, 0.07, -0.76], { label: 'heavy MG', dmg: 12, rate: 9 })] }].concat([0, 1, 2, 3, 4, 5].map((i) => ({ role: 'troops', eye: [(i % 2 ? 0.65 : -0.65), 2.1, -0.1 + Math.floor(i / 2) * 0.75], figure: [(i % 2 ? 0.65 : -0.65), 1.35, -0.1 + Math.floor(i / 2) * 0.75], figureYaw: i % 2 ? Math.PI / 2 : -Math.PI / 2 }))),
+  seats: [{ role: 'driver', eye: [-0.45, 2.45, -0.9], figure: [-0.45, 1.35, -1.0] }, { role: 'gunner', eye: [0, 3.1, 2.2], figure: [0, 2.15, 2.1], camDist: 8, turret: { yaw: 'gun', pitch: 'gun', rate: 3, minPitch: -0.3, maxPitch: 0.7 }, weapons: [MG('gun', [0, 0.07, -0.76], { label: 'heavy MG', dmg: 12, rate: 9 })] }].concat([0, 1, 2, 3, 4, 5].map((i) => ({ role: 'troops', eye: [(i % 2 ? 0.65 : -0.65), 2.1, -0.1 + Math.floor(i / 2) * 0.75], figure: [(i % 2 ? 0.65 : -0.65), 1.35, -0.1 + Math.floor(i / 2) * 0.75], figureYaw: i % 2 ? Math.PI / 2 : -Math.PI / 2 }))),
   cam: { dist: 9, height: 2.7 } });
 
 VEH.define('destroyer', { name: 'Tidewarden destroyer', blurb: 'two gun turrets and an AA mount', model: VModels.destroyer, phys: 'boat', mass: 260000, health: 6000, armor: 0.5, power: 1.5e6, vmax: 15, turn: 0.1, bank: 0.04, keel: 2.6, hullDrag: 0.1, sound: 'boat', idleHz: 12, topHz: 34, loud: 2, hearDist: 700, engine: [0, 4.5, 3], lampPos: [0, 7.5, -8.9], paint: GREY_BLUE, wear: 0.4, dirt: 0.2, ram: 3, ramSpeed: 2, com: [0, 1.6, 0], closed: true, wreckPower: 6, probeCount: 70,

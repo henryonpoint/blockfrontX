@@ -582,8 +582,9 @@ VModels.jeep = () => {
   const gun = new VB();
   mgModel(gun, 1.0);
   const wheels = [];
-  for (const [x, z, steer] of [[-0.74, -1.12, 1], [0.74, -1.12, 1], [-0.74, 1.0, 0], [0.74, 1.0, 0]]) wheels.push({ x, y: 0.36, z, r: 0.36, w: 0.24, steer, drive: 1 });
-  return { vb, wheels, wheelR: 0.36, wheelW: 0.24, parts: { gun: { vb: gun, at: [0, H + 1.42, 0.75] } } };
+  // big chunky off-road tyres (the body rides higher on them)
+  for (const [x, z, steer] of [[-0.8, -1.12, 1], [0.8, -1.12, 1], [-0.8, 1.0, 0], [0.8, 1.0, 0]]) wheels.push({ x, y: 0.36, z, r: 0.46, w: 0.32, steer, drive: 1 });
+  return { vb, wheels, wheelR: 0.46, wheelW: 0.32, parts: { gun: { vb: gun, at: [0, H + 1.42, 0.75] } } };
 };
 
 // a belt-fed machine gun on a cradle; muzzle toward -Z, pivot at origin

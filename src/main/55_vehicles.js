@@ -95,6 +95,11 @@ function vSwell(x, z, t, amp) {
   return h - 0.02;
 }
 
+// the ground height from the world generator where chunks have not loaded yet (aircraft fly on over them)
+function vGenGround(world, x, z) {
+  try { const g = world.gen; if (g && g.column) return Math.max(g.column(x, z, {}).h + 1, SEA + 1); } catch (e) { /* no generator */ }
+  return -1e9;
+}
 // how high a block step a ground vehicle drives over: one block for light wheeled vehicles, two for tanks and big trucks
 function vStepH(def) {
   if (def.stepH !== undefined) return def.stepH;
@@ -548,9 +553,17 @@ const VEH = {
       v._deckHit = null;
       const cx = Math.floor(v.pos.x), cz = Math.floor(v.pos.z);
       // parked vehicles wait for their chunk; anything in the air keeps flying over terrain still streaming in
-      if (!world.isLoaded(cx, cz)) { if (v.onGround || v.asleep || !V_AIR[v.def.phys] || !v.flown || v.pos.y < v.lastGroundY + 3) { if (this.seated && this.seated.v === v) this._visual(v, dt, world, cam); continue; } }
+      if (!world.isLoaded(cx, cz)) {
+        // an aircraft in flight never freezes over terrain still streaming in: it flies on over the generated ground
+        // (it used to hang in mid air, or fly into a ridge it could not see and crash when the chunks arrived)
+        const flying = V_AIR[v.def.phys] && !v.onGround && !v.asleep && (v.flown || v.speed > 8);
+        if (!flying) { v._skip = 'chunk'; if (this.seated && this.seated.v === v) this._visual(v, dt, world, cam); continue; }
+        const gg = vGenGround(world, v.pos.x, v.pos.z) + 2;
+        if (v.pos.y < gg) { v.pos.y = gg; if (v.vel.y < 0) v.vel.y = 0; }
+      }
       else { if (!v.onGround && v.speed > 8) v.flown = true; if ((v.age * 4 | 0) !== ((v.age - dt) * 4 | 0)) v.lastGroundY = world.surfaceY(cx, cz); }
-      if (v.asleep) { if (v.driver || v.vel.lengthSq() > 0.01) v.asleep = false; else { if (v._deck) this._deckRecord(v); this._visual(v, dt, world, cam); continue; } }
+      if (v.asleep) { if (v.driver || v.vel.lengthSq() > 0.01) v.asleep = false; else { v._skip = 'asleep'; if (v._deck) this._deckRecord(v); this._visual(v, dt, world, cam); continue; } }
+      v._skip = v.remote ? 'remote' : '';   // diagnostics: why a vehicle did not simulate this frame
       if (v.remote) { this._remoteStep(v, dt); this._damageState(v, dt, world); this._weapons(v, dt); this._visual(v, dt, world, cam); continue; }
       this._seatInputs(v, dt);
       for (let k = 0; k < steps; k++) {
@@ -582,6 +595,9 @@ const VEH = {
   _readControls(p) {
     const { v, seat } = this.seated, K = p.keys, c = this._raw || (this._raw = { aimDir: V3() });
     c.fw = (K.has('KeyW') || K.has('ArrowUp') ? 1 : 0) - (K.has('KeyS') || K.has('ArrowDown') ? 1 : 0);
+    // the keys apart, for aircraft: W S throttle, the arrows are the stick
+    c.ws = (K.has('KeyW') ? 1 : 0) - (K.has('KeyS') ? 1 : 0); c.ud = (K.has('ArrowUp') ? 1 : 0) - (K.has('ArrowDown') ? 1 : 0);
+    c.ad = (K.has('KeyD') ? 1 : 0) - (K.has('KeyA') ? 1 : 0); c.lr = (K.has('ArrowRight') ? 1 : 0) - (K.has('ArrowLeft') ? 1 : 0);
     c.st = (K.has('KeyD') || K.has('ArrowRight') ? 1 : 0) - (K.has('KeyA') || K.has('ArrowLeft') ? 1 : 0);
     c.up = K.has('Space') ? 1 : 0; c.down = K.has('KeyC') || K.has('ControlLeft') ? 1 : 0;
     c.boost = K.has('ShiftLeft') || K.has('ShiftRight') ? 1 : 0;
@@ -735,7 +751,9 @@ const VEH = {
     if (stepN) {
       const rate = clamp(hsp * 1.1, def.climbRate || 2.2, 4.5);
       v.pos.y += Math.min(stepRise + 0.02, rate * dt);
-      if (v.vel.y < 0) v.vel.y = 0;
+      // a bouncy buggy hops off a block edge it hits at speed (Blockfront), others are lifted onto it
+      if (def.bouncy && hsp > 4) { const kick = clamp(hsp * 0.42 * def.bouncy, 2, 8); if (v.vel.y < kick) v.vel.y = kick; }
+      else if (v.vel.y < 0) v.vel.y = 0;
       v.onGround = true;
       v.state.groundAge = 0;   // resting on the step: keep climbing even while the wheels are briefly off the ground
     }

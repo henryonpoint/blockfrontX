@@ -28,22 +28,78 @@ function vCarInterior(vb, H, z, wheelX = -0.38, gauges = true) {
   for (const s of [-1, 1]) vb.bbox([s * 0.38, H + 0.45, z + 0.05], [0.24, 0.06, 0.25], 0.04, { layer: LAYER.leather, color: [0.14, 0.13, 0.12], kind: VK.plain });
 }
 
-// ---------------------------------------------------------------- sports coupe
+// ---------------------------------------------------------------- faceted bodywork: flat-shaded panels, so every crease stays crisp
+// rings: open polylines (equal point counts) at increasing z; each pair of neighbours becomes flat quads facing out
+function vFacetLoft(vb, rings, o) {
+  for (let i = 0; i < rings.length - 1; i++) {
+    const A = rings[i], Bq = rings[i + 1];
+    let cy = 0; for (const p of A) cy += p[1]; cy /= A.length;
+    for (let j = 0; j < A.length - 1; j++) {
+      let q = [A[j], Bq[j], Bq[j + 1], A[j + 1]];
+      let n = v3norm(v3cross(v3sub(q[1], q[0]), v3sub(q[3], q[0])));
+      const mid = [(q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2, (q[0][2] + q[2][2]) / 2];
+      if (v3dot(n, [mid[0], mid[1] - cy, 0]) < 0) { q = [q[0], q[3], q[2], q[1]]; n = [-n[0], -n[1], -n[2]]; }
+      const qq = q;
+      vb._wrap((mb) => mb.quad(qq, [[0, 0], [0, 1], [1, 1], [1, 0]], o, [n, n, n, n]), o);
+    }
+  }
+}
+// a flat polygon cap (nose, tail), fanned from its first point, facing `dir`
+function vFacetCap(vb, ring, dir, o) {
+  for (let j = 1; j < ring.length - 1; j++) {
+    let q = [ring[0], ring[j], ring[j + 1], ring[j + 1]];
+    const n = v3norm(v3cross(v3sub(q[1], q[0]), v3sub(q[2], q[0])));
+    if (v3dot(n, dir) < 0) q = [q[0], q[2], q[1], q[1]];
+    const qq = q, nn = v3norm(dir);
+    vb._wrap((mb) => mb.quad(qq, [[0, 0], [1, 0], [1, 1], [0, 1]], o, [nn, nn, nn, nn]), o);
+  }
+}
+
+// ---------------------------------------------------------------- sports coupe: a sharp wedge supercar
+// a narrow lower body with a wide shoulder crease that overhangs big wheels (the arches read clearly), a flat
+// faceted glasshouse with a steep screen and a fastback, a chopped tail; thin light strips
 VModels.sportscar = () => {
-  const vb = new VB(), P = { kind: VK.paint, py: -1 };
-  const H = 0.3;
-  vCarBody(vb, [[-2.25, 0.5, 0.12, 0.12, H + 0.32, 2.6], [-2.05, 0.86, 0.22, 0.2, H + 0.34, 3], [-1.0, 0.92, 0.3, 0.22, H + 0.36, 3.4], [0.4, 0.95, 0.32, 0.22, H + 0.36, 3.4], [1.5, 0.96, 0.34, 0.22, H + 0.38, 3.4], [2.15, 0.88, 0.3, 0.2, H + 0.4, 3], [2.3, 0.7, 0.22, 0.14, H + 0.42, 2.6]], P,
-    [[-0.85, 0.84, H + 0.66, H + 0.69], [-0.2, 0.8, H + 0.66, H + 1.02], [0.5, 0.76, H + 0.67, H + 1.04], [1.3, 0.72, H + 0.69, H + 0.8], [1.8, 0.7, H + 0.71, H + 0.73]]);
-  vCarLights(vb, H, -2.2, 2.31, 0.62, 0.38);
-  vb.box([0, H + 0.2, -2.26], [0.55, 0.07, 0.02], { color: [0.04, 0.04, 0.04], rough: 0.6 });            // intake
-  vb.box([0, H + 0.72, 2.18], [0.8, 0.02, 0.12], P);                                                       // rear wing
-  for (const s of [-1, 1]) { vb.box([s * 0.6, H + 0.66, 2.15], [0.02, 0.08, 0.06], { color: [0.05, 0.05, 0.05] }); vb.tube([[s * 0.35, H + 0.18, 2.3], [s * 0.35, H + 0.18, 2.42]], 0.05, 8, { kind: VK.exhaust }); }
-  for (const s of [-1, 1]) vb.box([s * 0.96, H + 0.38, 0.3], [0.02, 0.012, 0.6], { color: [0.04, 0.04, 0.04], detail: true });    // door line
-  vCarInterior(vb, H, 0.1);
-  vb.decal([0, H + 0.66, -1.4], [0, 1, 0.15], [0, 0, -1], [0.34, 0.34], 1);
+  const vb = new VB(), P = { kind: VK.paint, py: -1 }, D = { color: [0.05, 0.05, 0.05], rough: 0.55 };
+  // stations: z, sill y0, shoulder y, deck top y, lower half width, shoulder half width, deck half width
+  const S = [
+    [-2.32, 0.24, 0.40, 0.46, 0.70, 0.80, 0.58], [-2.05, 0.18, 0.50, 0.58, 0.78, 0.95, 0.66], [-1.35, 0.16, 0.62, 0.72, 0.78, 0.99, 0.70],
+    [-0.45, 0.16, 0.68, 0.80, 0.80, 0.99, 0.72], [0.55, 0.16, 0.71, 0.84, 0.80, 0.99, 0.74], [1.35, 0.16, 0.74, 0.88, 0.80, 1.0, 0.76],
+    [1.95, 0.18, 0.72, 0.84, 0.78, 0.98, 0.72], [2.32, 0.26, 0.66, 0.74, 0.70, 0.90, 0.66],
+  ];
+  const ring = ([z, y0, ys, yt, wl, ws, wt]) => [[-wl, y0, z], [-wl, 0.46, z], [-ws, ys, z], [-wt, yt, z], [wt, yt, z], [ws, ys, z], [wl, 0.46, z], [wl, y0, z]];
+  const rings = S.map(ring);
+  vFacetLoft(vb, rings, P);
+  vFacetCap(vb, rings[0], [0, 0, -1], P); vFacetCap(vb, rings[rings.length - 1], [0, 0, 1], P);
+  vb.box([0, 0.15, 0], [0.76, 0.02, 2.2], D);                                                                 // the floor
+  // the glasshouse: sill to roof facets, screen and rear window as glass, black frames on every edge
+  const G = [[-0.45, 0.80, 0.80, 0.70, 0.70], [0.30, 0.82, 1.25, 0.70, 0.50], [0.95, 0.84, 1.25, 0.72, 0.50], [1.65, 0.87, 0.98, 0.73, 0.56], [2.0, 0.84, 0.86, 0.72, 0.66]];
+  const gp = G.map(([z, ys, yr, ws, wr]) => [[-ws, ys, z], [-wr, yr, z], [wr, yr, z], [ws, ys, z]]);
+  const tint = [0.36, 0.4, 0.44];
+  vb.glassQuad([gp[0][0], gp[0][3], gp[1][2], gp[1][1]], tint, 0.25);                                        // windscreen
+  for (const s of [0, 1]) { const a = s ? 3 : 0, b = s ? 2 : 1; vb.glassQuad([gp[1][a], gp[2][a], gp[2][b], gp[1][b]], tint, 0.25); vb.glassQuad([gp[2][a], gp[3][a], gp[3][b], gp[2][b]], tint, 0.25); vb.glassQuad([gp[0][a], gp[1][a], gp[1][b], gp[0][a]], tint, 0.25); }
+  vb.glassQuad([gp[3][1], gp[3][2], gp[4][2], gp[4][1]], tint, 0.25);                                        // rear window
+  vFacetLoft(vb, [gp[1].slice(1, 3), gp[2].slice(1, 3), gp[3].slice(1, 3)], P);                              // the roof panel
+  for (const s of [0, 3]) { const t = s ? 2 : 1; vb.tube([gp[0][s], gp[1][t], gp[2][t], gp[3][t], gp[4][t]], 0.022, 4, D); vb.tube([gp[0][s], gp[1][s], gp[2][s], gp[3][s], gp[4][s]], 0.018, 4, D); vb.tube([gp[2][s], gp[2][t]], 0.03, 4, D); }
+  vb.tube([gp[1][1], gp[1][2]], 0.02, 4, D);
+  // arch liners: black flared lips round each wheel under the shoulder
+  for (const [z, r] of [[-1.35, 0.36], [1.32, 0.37]]) for (const s of [-1, 1]) {
+    const arc = []; for (let k = 0; k <= 8; k++) { const a = Math.PI * (0.08 + 0.84 * k / 8); arc.push([s * 0.97, 0.34 + Math.sin(a) * (r + 0.07), z - Math.cos(a) * (r + 0.07)]); }
+    vb.tube(arc, 0.035, 5, D);
+  }
+  // light strips: a thin blade across the nose, a full-width bar at the tail
+  for (const s of [-1, 1]) vb.box([s * 0.55, 0.47, -2.3], [0.24, 0.018, 0.02], { kind: VK.lamp, color: [1, 0.97, 0.92], emissive: 10 });
+  vb.box([0, 0.69, 2.33], [0.62, 0.02, 0.012], { kind: VK.lamp, color: [1, 0.08, 0.04], emissive: 3 });
+  // a split intake low in the nose, side intakes behind the doors, a rear diffuser and a ducktail lip
+  vb.box([0, 0.26, -2.31], [0.5, 0.06, 0.012], D);
+  for (const s of [-1, 1]) vb.box([s * 0.805, 0.4, 0.95], [0.012, 0.1, 0.32], D);
+  for (let i = -3; i <= 3; i++) vb.box([i * 0.14, 0.2, 2.31], [0.012, 0.06, 0.08], D);
+  vb.box([0, 0.75, 2.27], [0.64, 0.012, 0.08], P);
+  for (const s of [-1, 1]) { vb.box([s * 0.22, 0.22, 2.36], [0.06, 0.04, 0.04], { kind: VK.exhaust }); vb.box([s * 0.82, 0.83, -0.25], [0.09, 0.04, 0.06], P); }   // pipes, mirrors
+  vCarInterior(vb, 0.2, 0.25);
+  vb.decal([0, 0.79, -1.3], [0, 1, 0.2], [0, 0, -1], [0.32, 0.32], 1);
   const wheels = [];
-  for (const [x, z, steer] of [[-0.84, -1.35, 1], [0.84, -1.35, 1], [-0.86, 1.35, 0], [0.86, 1.35, 0]]) wheels.push({ x, y: 0.34, z, r: 0.34, w: 0.26, steer, drive: 1 });
-  return { vb, wheels, wheelR: 0.34, wheelW: 0.26 };
+  for (const [x, z, steer, r] of [[-0.86, -1.35, 1, 0.34], [0.86, -1.35, 1, 0.34], [-0.87, 1.32, 0, 0.35], [0.87, 1.32, 0, 0.35]]) wheels.push({ x, y: r, z, r, w: 0.27, steer, drive: 1 });
+  return { vb, wheels, wheelR: 0.35, wheelW: 0.27 };
 };
 
 // ---------------------------------------------------------------- pickup truck
@@ -273,9 +329,55 @@ VPhys.hover = {
   hints() { return [['W S', 'thrust'], ['A D', 'turn'], ['', 'skims land and water alike']]; },
 };
 
+// ---------------------------------------------------------------- dune buggy: a tube frame on huge tyres, open seats, engine out back
+VModels.buggy = () => {
+  const vb = new VB(), P = { kind: VK.paint, py: -1 }, T = { kind: VK.steel, color: [0.12, 0.12, 0.12], rough: 0.45 };
+  const H = 0.62;
+  // floor pan and the low nose panel (painted fibreglass)
+  vb.box([0, H, 0.05], [0.62, 0.05, 1.25], { kind: VK.steel, color: [0.22, 0.22, 0.21] });
+  vb.rings([sect(-1.95, 0.2, 0.08, 0.06, H + 0.18, 10, 2.2), sect(-1.6, 0.55, 0.18, 0.1, H + 0.2, 12, 2.6), sect(-0.85, 0.66, 0.3, 0.12, H + 0.24, 12, 2.8), sect(-0.55, 0.66, 0.32, 0.12, H + 0.26, 12, 2.8)], { kind: VK.paint, py: 0.6 });
+  // the tube frame: side rails, a roll cage over the seats, a rear frame round the engine
+  const tube = (pts) => vb.tube(pts, 0.045, 6, T);
+  for (const s of [-1, 1]) {
+    tube([[s * 0.62, H + 0.05, -1.4], [s * 0.66, H + 0.12, -0.5], [s * 0.66, H + 0.12, 1.0], [s * 0.6, H + 0.2, 1.75]]);
+    tube([[s * 0.5, H + 0.45, -0.7], [s * 0.56, H + 1.45, 0.05], [s * 0.56, H + 1.45, 0.55], [s * 0.6, H + 0.2, 1.3]]);   // the cage
+    tube([[s * 0.66, H + 0.12, 0.6], [s * 0.56, H + 1.45, 0.55]]);
+    tube([[s * 0.6, H + 0.2, 1.75], [s * 0.55, H + 0.85, 1.5], [s * 0.56, H + 1.45, 0.55]]);
+    tube([[s * 0.62, H + 0.05, -1.4], [s * 0.85, H + 0.0, -1.25]]);                                  // front suspension arms
+    tube([[s * 0.6, H + 0.15, 1.2], [s * 0.88, H + 0.05, 1.05]]);
+  }
+  tube([[-0.56, H + 1.45, 0.05], [0.56, H + 1.45, 0.05]]); tube([[-0.56, H + 1.45, 0.55], [0.56, H + 1.45, 0.55]]);
+  tube([[-0.62, H + 0.05, -1.45], [0.62, H + 0.05, -1.45]]); tube([[-0.5, H + 0.45, -0.7], [0.5, H + 0.45, -0.7]]);
+  tube([[-0.55, H + 0.85, 1.5], [0.55, H + 0.85, 1.5]]);
+  // a light bar on the cage, a bumper bar at the nose
+  vb.box([0, H + 1.5, 0.05], [0.5, 0.06, 0.06], { color: [0.08, 0.08, 0.08] });
+  for (let i = -2; i <= 2; i++) vb.box([i * 0.2, H + 1.5, -0.02], [0.07, 0.045, 0.02], { kind: VK.lamp, color: [1, 0.95, 0.85], emissive: 1.5 });
+  tube([[-0.5, H + 0.15, -2.0], [-0.55, H + 0.32, -1.85], [0.55, H + 0.32, -1.85], [0.5, H + 0.15, -2.0]]);
+  // two bucket seats with harnesses, a small wheel and dials
+  for (const s of [-1, 1]) {
+    vb.bbox([s * 0.33, H + 0.2, 0.25], [0.22, 0.08, 0.24], 0.04, { layer: LAYER.leather, color: [0.12, 0.12, 0.12], kind: VK.plain });
+    vb.bbox([s * 0.33, H + 0.55, 0.5], [0.22, 0.32, 0.06], 0.04, { layer: LAYER.leather, color: [0.12, 0.12, 0.12], kind: VK.plain });
+    for (const k of [-1, 1]) vb.box([s * 0.33 + k * 0.08, H + 0.55, 0.44], [0.025, 0.3, 0.01], { color: [0.75, 0.15, 0.08], detail: true });
+  }
+  vb.lathe([[0.15, 0], [0.165, 0.025]], 14, { color: [0.08, 0.08, 0.08], rough: 0.6 }, [-0.33, H + 0.62, -0.32], [0.9, 0, 0]);
+  vb.box([0, H + 0.5, -0.5], [0.5, 0.05, 0.12], { kind: VK.interior });
+  vb.gauge([-0.2, H + 0.53, -0.4], [0, 0.6, 1], [0, 1, 0], 0.04, 0, 'speed', 160); vb.gauge([0.0, H + 0.53, -0.4], [0, 0.6, 1], [0, 1, 0], 0.035, 3, 'rpm', 1);
+  // the engine out back: a block, finned heads and two upswept pipes
+  vb.bbox([0, H + 0.4, 1.35], [0.38, 0.28, 0.32], 0.06, { kind: VK.steel, color: [0.32, 0.32, 0.3] });
+  for (const s of [-1, 1]) { for (let i = 0; i < 4; i++) vb.box([s * 0.42, H + 0.35 + i * 0.08, 1.35], [0.06, 0.012, 0.26], { kind: VK.steel, color: [0.45, 0.45, 0.43], detail: true }); vb.tube([[s * 0.2, H + 0.3, 1.6], [s * 0.25, H + 0.45, 1.85], [s * 0.28, H + 1.0, 1.95]], 0.05, 8, { kind: VK.exhaust }); }
+  vb.box([0, H + 0.78, 1.3], [0.22, 0.1, 0.18], { color: [0.08, 0.08, 0.08] });                       // air filter
+  // a spare tyre strapped behind the seats
+  vb.lathe([[0.3, -0.12], [0.36, -0.1], [0.36, 0.1], [0.3, 0.12]], 14, { kind: VK.tyre, py: 1 }, [0, H + 0.95, 0.95], [-0.5, 0, 0]);
+  for (const s of [-1, 1]) vb.decal([s * 0.67, H + 0.28, -1.0], [s, 0, 0], [0, 1, 0], [0.45, 0.45], 100 + 7);
+  const wheels = [];
+  // huge tyres: wide paddles at the back, slimmer steering tyres at the front
+  for (const [x, z, steer, r, w] of [[-0.98, -1.3, 1, 0.5, 0.32], [0.98, -1.3, 1, 0.5, 0.32], [-1.02, 1.1, 0, 0.6, 0.46], [1.02, 1.1, 0, 0.6, 0.46]]) wheels.push({ x, y: r, z, r, w, steer, drive: z > 0 ? 1 : 0 });
+  return { vb, wheels, wheelR: 0.6, wheelW: 0.46 };
+};
+
 // ---------------------------------------------------------------- definitions
 VEH.define('sportscar', { name: 'Vela sports coupe', blurb: 'very fast, grippy', model: VModels.sportscar, phys: 'wheeled', mass: 1350, health: 300, susp: 0.16, power: 15000, vmax: 52, steer: 0.55, drag: 0.55, antiRoll: 3.2, grip: 1.6, ram: 1, ramSpeed: 4, sound: 'piston', idleHz: 38, topHz: 170, exhaust: [0.35, 0.48, 2.42], engine: [0, 0.8, 1.6], lampPos: [0, 0.8, -2.3], paint: [[0.75, 0.08, 0.06], [0.75, 0.08, 0.06], [0.75, 0.08, 0.06]], wear: 0.05, dirt: 0.08, clearance: 0.3, gears: 6, closed: true,
-  seats: [{ role: 'driver', eye: [-0.38, 1.02, 0.3] }, { role: 'passenger', eye: [0.38, 1.02, 0.3] }], cam: { dist: 6.5, height: 1.8 } });
+  seats: [{ role: 'driver', eye: [-0.36, 1.06, 0.48] }, { role: 'passenger', eye: [0.36, 1.06, 0.48] }], cam: { dist: 6.5, height: 1.8 } });
 VEH.define('pickup', { name: 'Rook pickup', blurb: 'tough, rides two in the bed', model: VModels.pickup, phys: 'wheeled', mass: 2100, health: 480, susp: 0.27, power: 11000, vmax: 34, steer: 0.58, drag: 0.85, antiRoll: 2.4, grip: 1.3, ram: 2, ramSpeed: 3, sound: 'piston', idleHz: 24, topHz: 100, exhaust: [0.6, 0.45, 2.55], engine: [0, 1.1, -1.8], lampPos: [0, 1.0, -2.55], paint: [[0.2, 0.32, 0.45], [0.2, 0.32, 0.45], [0.2, 0.32, 0.45]], wear: 0.2, dirt: 0.3, clearance: 0.55, gears: 5, closed: true,
   seats: [{ role: 'driver', eye: [-0.38, 1.66, -0.25] }, { role: 'passenger', eye: [0.38, 1.66, -0.25] }, { role: 'bed', eye: [-0.5, 2.2, 1.3], figure: [-0.5, 1.15, 1.3], figureYaw: -Math.PI / 2 }, { role: 'bed', eye: [0.5, 2.2, 1.3], figure: [0.5, 1.15, 1.3], figureYaw: Math.PI / 2 }],
   cam: { dist: 7, height: 2.2 } });
@@ -285,16 +387,18 @@ VEH.define('firetruck', { name: 'Ember fire engine', blurb: 'big, heavy, a turnt
   seats: [{ role: 'driver', eye: [-0.5, 2.55, -3.0] }, { role: 'officer', eye: [0.5, 2.55, -3.0] }, { role: 'crew', eye: [-0.5, 2.55, -2.2] }, { role: 'crew', eye: [0.5, 2.55, -2.2] }], cam: { dist: 11, height: 3.2 } });
 VEH.define('gunship', { name: 'Pelican gunship', blurb: 'circles and fires broadside', model: VModels.gunship, phys: 'plane', mass: 9500, health: 1800, armor: 0.75, com: [0, 2.3, -1.1], inertia: [1.6e5, 2.2e5, 1.5e5], wingArea: 125, span: 24, cl0: 0.4, cla: 5.0, stall: 0.26, cd0: 0.024, k: 0.045, thrust: 78000, vmax: 105, rates: [1.6, 0.6, 1.8], stab: [6, 3], side: 0.5, counterProps: true, sound: 'bomber', idleHz: 17, topHz: 54, hearDist: 600, loud: 1.5, engine: [4.0, 3.1, -3.0], paint: [[0.22, 0.24, 0.26], [0.2, 0.22, 0.24], [0.18, 0.2, 0.22]], wear: 0.35, dirt: 0.25, crashDamage: 6, wreckPower: 3, closed: true, bellyFriction: 0.4, gearSusp: 0.45,
   seats: [{ role: 'pilot', eye: [-0.45, 2.85, -6.6], figure: [-0.45, 2.2, -6.55], camDist: 28, weapons: [{ name: 'side', label: 'broadside cannon', kind: 'shell', rate: 4, speed: 600, dmg: 60, power: 0.8, spread: 0.01, muzzles: [[-2.75, 1.85, -2.0], [-2.75, 1.85, 0.5]], caliber: 2, dir: [-0.97, -0.24, 0], aimCone: 0.5 }] },
-    { role: 'gunner', eye: [-1.0, 2.6, 0.0], camDist: 28, aimCam: true, weapons: [{ name: 'howitzer', label: 'side howitzer', kind: 'shell', rate: 0.5, speed: 400, dmg: 300, power: 2.4, muzzles: [[-2.9, 1.9, -1.0]], caliber: 4, dir: [-0.97, -0.24, 0], aimCone: 0.6 }] }],
+    { role: 'gunner', eye: [-1.55, 2.5, -0.4], camDist: 28, aimCam: true, weapons: [{ name: 'howitzer', label: 'side howitzer', kind: 'shell', rate: 0.5, speed: 400, dmg: 300, power: 2.4, muzzles: [[-2.9, 1.9, -1.0]], caliber: 4, dir: [-0.97, -0.24, 0], aimCone: 0.6 }] }],
   cam: { dist: 28, height: 6, pivotY: 2.4 } });
 VEH.define('stealth', { name: 'Wraith stealth fighter', blurb: 'very fast, two missiles', model: VModels.stealth, phys: 'plane', mass: 11000, health: 800, com: [0, 1.7, -0.4], inertia: [1.1e5, 1.4e5, 4e4], wingArea: 78, span: 12.4, cl0: 0.1, cla: 3.4, stall: 0.42, cd0: 0.012, k: 0.12, thrust: 125000, afterburner: 0.5, vmax: 460, rates: [3.2, 1.1, 6.0], stab: [7, 3], sound: 'jet', idleHz: 36, topHz: 115, hearDist: 900, loud: 1.7, nozzle: [0, 1.9, 3.6], engine: [0, 2.0, 2.5], paint: [[0.16, 0.17, 0.19], [0.14, 0.15, 0.17], [0.12, 0.13, 0.15]], wear: 0.1, dirt: 0.05, crashDamage: 10, wreckPower: 3, closed: true, bellyFriction: 0.35, gearSusp: 0.4,
-  seats: [{ role: 'pilot', eye: [0, 2.2, -3.45], figure: [0, 1.6, -3.4], weapons: [{ name: 'gun', label: '25 mm', kind: 'bullet', rate: 28, speed: 1050, dmg: 14, spread: 0.005, muzzles: [[0.7, 1.75, -4.5]] }, { name: 'missile', label: 'Missiles', kind: 'missile', button: 2, rate: 1.2, speed: 45, thrust: 170, dmg: 320, power: 1.9, ammo: 2, muzzles: [[-0.8, 1.35, -1.0], [0.8, 1.35, -1.0]] }] }],
+  seats: [{ role: 'pilot', eye: [0, 2.48, -3.7], figure: [0, 1.6, -3.4], weapons: [{ name: 'gun', label: '25 mm', kind: 'bullet', rate: 28, speed: 1050, dmg: 14, spread: 0.005, muzzles: [[0.7, 1.75, -4.5]] }, { name: 'missile', label: 'Missiles', kind: 'missile', button: 2, rate: 1.2, speed: 45, thrust: 170, dmg: 320, power: 1.9, ammo: 2, muzzles: [[-0.8, 1.35, -1.0], [0.8, 1.35, -1.0]] }] }],
   cam: { dist: 17, height: 3.6, pivotY: 1.9 } });
 VEH.define('hovercraft', { name: 'Skate hovercraft', blurb: 'over land and water alike', cat: 'special', model: VModels.hovercraft, phys: 'hover', hoverH: 0.75, hoverPts: [[-1.4, -2.6], [1.4, -2.6], [-1.4, 2.4], [1.4, 2.4]], mass: 3200, health: 600, power: 14000, vmax: 30, turnRate: 1.6, sideGrip: 0.5, com: [0, 1.0, 0], sound: 'prop', idleHz: 30, topHz: 80, loud: 1.3, paint: [[0.85, 0.82, 0.3], [0.85, 0.82, 0.3], [0.85, 0.82, 0.3]], wear: 0.2, dirt: 0.2, crashDamage: 3, wreckPower: 2.5, closed: true,
-  seats: [{ role: 'pilot', eye: [-0.4, 2.0, -1.3] }, { role: 'passenger', eye: [0.4, 2.0, -1.3] }, { role: 'passenger', eye: [0, 2.0, -0.4] }], cam: { dist: 10, height: 3 } });
+  seats: [{ role: 'pilot', eye: [-0.4, 1.66, -1.4] }, { role: 'passenger', eye: [0.4, 1.66, -1.4] }, { role: 'passenger', eye: [0, 1.66, -0.4] }], cam: { dist: 10, height: 3 } });
 VEH.define('hovertank', { name: 'Lumen hover tank', blurb: 'skims the regolith, twin rail guns', cat: 'space', model: VModels.hovertank, phys: 'hover', hoverH: 0.9, hoverPts: [[-1.5, -2.0], [1.5, -2.0], [-1.5, 2.0], [1.5, 2.0]], mass: 18000, health: 2000, armor: 0.45, power: 95000, vmax: 22, turnRate: 1.4, sideGrip: 0.9, com: [0, 1.0, 0], sound: 'electric', idleHz: 140, topHz: 360, paint: [[0.82, 0.83, 0.85], [0.7, 0.72, 0.75], [0.5, 0.52, 0.55]], camo: 0.3, wear: 0.2, dirt: 0.3, crashDamage: 1, wreckPower: 4.5, closed: true,
   seats: [{ role: 'commander', eye: [0.5, 2.9, 0.4], aimCam: true, turret: { yaw: 'turret', pitch: 'gun', rate: 1.2, minPitch: -0.15, maxPitch: 0.4, camOnGun: [-0.5, 0.5, 1.4] }, weapons: [{ name: 'rail', label: 'twin rail guns', kind: 'shell', rate: 0.6, speed: 1200, dmg: 380, power: 1.8, part: 'gun', muzzles: [[-0.12, 0, -2.95], [0.12, 0, -2.95]], recoil: 1200, caliber: 3 }] }],
   cam: { dist: 12, height: 3 } });
+VEH.define('buggy', { name: 'Sandhopper dune buggy', blurb: 'huge tyres, jumps everything', model: VModels.buggy, phys: 'wheeled', mass: 760, health: 260, susp: 0.42, bouncy: 1.25, power: 7600, vmax: 30, steer: 0.62, drag: 0.6, antiRoll: 2.6, grip: 1.7, com: [0, 0.75, 0.25], ram: 1, ramSpeed: 3, sound: 'piston', idleHz: 30, topHz: 120, exhaust: [0.28, 1.62, 1.95], engine: [0, 1.0, 1.35], lampPos: [0, 2.1, -0.1], paint: [[0.95, 0.55, 0.1], [0.95, 0.55, 0.1], [0.95, 0.55, 0.1]], wear: 0.25, dirt: 0.45, dusty: 1.6, clearance: 0.55,
+  seats: [{ role: 'driver', eye: [-0.33, 1.68, 0.18], figure: [-0.33, 0.98, 0.18] }, { role: 'passenger', eye: [0.33, 1.68, 0.18], figure: [0.33, 0.98, 0.18] }], cam: { dist: 6.5, height: 2.1 } });
 // the city and Moon sets grow with the new machines
-V_ERAS.harbor = { all: ['suv', 'sportscar', 'pickup', 'interceptor', 'firetruck', 'mbt', 'attackheli', 'jet', 'stealth', 'speedboat', 'hovercraft'], battle: ['suv', 'mbt', 'attackheli'] };
+V_ERAS.harbor = { all: ['suv', 'buggy', 'sportscar', 'pickup', 'interceptor', 'firetruck', 'mbt', 'attackheli', 'jet', 'stealth', 'speedboat', 'hovercraft'], battle: ['suv', 'mbt', 'attackheli'] };
 V_ERAS.moon = { all: ['rover', 'crawler', 'hovertank', 'lander', 'jetpack'], battle: ['rover', 'crawler', 'hovertank'] };

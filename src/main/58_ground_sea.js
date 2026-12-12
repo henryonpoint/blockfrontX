@@ -22,7 +22,8 @@ VPhys.wheeled = {
     v.state.wheels = d.wheels.map((w) => ({ comp: d.susp * 0.4, prev: d.susp * 0.4, contact: false, spin: 0, steer: 0, pt: V3(), lastMark: null, id: 0, slip: 0 }));
     const n = d.wheels.length;
     d.kSpring = d.kSpring || (d.mass * 9.81 / (n * 0.4 * d.susp));
-    d.cDamp = d.cDamp || (2 * (d.phys === 'tracked' ? 0.75 : 0.5) * Math.sqrt(d.kSpring * d.mass / n));
+    // bouncy buggies (Blockfront style) ride on lightly damped springs, so bumps throw them up and they rebound
+    d.cDamp = d.cDamp || (2 * (d.phys === 'tracked' ? 0.75 : d.bouncy ? 0.24 : 0.5) * Math.sqrt(d.kSpring * d.mass / n));
     // each wheel's spring is sized for the weight it actually carries, so the hull sits level
     const loads = vLoads(d.wheels, v.comL.z);
     v.state.k = loads.map((f) => d.kSpring * f * n); v.state.c = loads.map((f) => d.cDamp * Math.sqrt(f * n));
@@ -117,7 +118,11 @@ VPhys.wheeled = {
     }
     v.onGround = contacts > 0;
     if (contacts) { st.groundY = gy; st.groundAge = 0; } else st.groundAge = (st.groundAge || 0) + h;
-    if (rise > 0.03 && up.y > 0.75 && !v.dead) { v.pos.y += Math.min(rise, clamp(Math.abs(speedF) * 1.1, d.climbRate || 2.2, 4.5) * h); if (v.vel.y < 0) v.vel.y *= 0.5; }
+    if (rise > 0.03 && up.y > 0.75 && !v.dead) {
+      v.pos.y += Math.min(rise, clamp(Math.abs(speedF) * 1.1, d.climbRate || 2.2, 4.5) * h);
+      if (d.bouncy && Math.abs(speedF) > 4) { const kick = clamp(Math.abs(speedF) * 0.42 * d.bouncy, 2, 8); if (v.vel.y < kick) v.vel.y = kick; }
+      else if (v.vel.y < 0) v.vel.y *= 0.5;
+    }
     const yawRate = v.angVel.dot(up);
     if (tracked) {
       st.trackL = (st.trackL || 0) + (nL ? sL / nL : 0) * h;
@@ -127,6 +132,15 @@ VPhys.wheeled = {
         const want = -c.steer * (d.turnRate || 0.7) * (speedF < -0.5 ? -1 : 1) * healthK;
         v.addTorque(T.t.copy(up).multiplyScalar((want - yawRate) * v.mass * (d.turnTorque || 5) * 2.2));
       }
+    } else if (d.bouncy && contacts === 0 && !v.dead) {
+      // airborne buggy: level the wings and hold the nose along the flight path, so it lands on its wheels
+      const fh = T.f.set(fwd.x, 0, fwd.z); const fl = fh.length() || 1; fh.multiplyScalar(1 / fl);
+      const p = clamp(v.vel.y * 0.04, -0.45, 0.35);
+      const want = T.app.set(-fh.x * Math.sin(p), Math.cos(p), -fh.z * Math.sin(p));
+      const ax = T.t.crossVectors(up, want);
+      v.addTorque(ax.multiplyScalar(7 / v.invI.x));
+      v.addTorque(T.vp.copy(v.angVel).multiplyScalar(-2.2 / v.invI.x));
+      v.addTorque(T.t.copy(up).multiplyScalar((-c.steer * 1.2 - yawRate) * 1.5 / v.invI.y));   // a little air steering
     } else if (contacts >= Math.min(3, nW) && Math.abs(speedF) > 0.5) {
       // arcade yaw assist toward the turn the front wheels ask for (bicycle model), limited by grip
       const want = -speedF * Math.tan(steerN ? steerSum / steerN : 0) / d.wheelBase;

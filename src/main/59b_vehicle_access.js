@@ -27,7 +27,7 @@ function vCat(def) {
   return 'ground';
 }
 const V_ALIAS = {
-  car: 'jeep', jeep: 'jeep', buggy: 'jeep', truck: 'truck', lorry: 'truck', apc: 'armoredcar', armored: 'armoredcar', armoured: 'armoredcar',
+  car: 'jeep', jeep: 'jeep', buggy: 'buggy', dunebuggy: 'buggy', sandhopper: 'buggy', truck: 'truck', lorry: 'truck', apc: 'armoredcar', armored: 'armoredcar', armoured: 'armoredcar',
   tank: 'tank', bike: 'motorcycle', motorbike: 'motorcycle', sidecar: 'motorcycle', snowmobile: 'snowmobile', sled: 'snowmobile', rover: 'rover', moonbuggy: 'rover',
   plane: 'fighter', fighter: 'fighter', warplane: 'fighter', bomber: 'bomber', jet: 'jet', jetfighter: 'jet', earlyjet: 'earlyjet',
   heli: 'heli', helicopter: 'heli', chopper: 'heli', gunship: 'attackheli', attackheli: 'attackheli',
@@ -327,7 +327,8 @@ Object.assign(VEH, {
     const L = [];
     if (seat.index === 0 || !gun) {
       if (ph === 'wheeled' || ph === 'tracked') L.push(['W S', 'drive and reverse'], ['A D', ph === 'tracked' ? 'turn the hull' : 'steer'], ['Space', 'handbrake']);
-      else if (ph === 'plane') L.push(['Mouse', 'point where to fly'], ['Shift / C', 'throttle up / down'], ['W', 'throttle up on the runway'], ['S or mouse up', 'pull up and take off'], ['W S A D', 'nudge the aim (arrows too)'], ['Z X', 'roll'], ['Space', 'brakes'], ['G', 'gear'], ['M', 'realistic flying']);
+      else if (ph === 'plane' && VEH.flightMode !== 'mouse') L.push(['Mouse', 'point where to fly'], ['W S', 'throttle up / down (Shift C too)'], Settings.planeStick === false ? ['Up / Down', 'nose up / down'] : ['Down / Up', 'nose up / down (like a stick)'], ['A D', 'turn (side arrows too)'], ['Down at speed', 'take off'], ['Z X', 'roll'], ['Space', 'brakes'], ['G', 'gear'], ['M', 'realistic flying']);
+      else if (ph === 'plane') L.push(['Mouse', 'point where to fly'], ['W S', 'throttle'], ['Z X', 'roll'], ['Space', 'brakes'], ['G', 'gear'], ['M', 'easy flying']);
       else if (ph === 'heli') L.push(['Mouse', 'turn'], ['W S A D', 'tilt and fly'], ['Space', 'climb'], ['Shift', 'descend']);
       else if (ph === 'boat') { L.push(['W S', 'throttle'], ['A D', 'rudder']); if (v.def.hull && v.def.hull.sub) L.push(['C Space', 'dive and rise'], ['F', 'surface']); }
       else if (ph === 'rocket') L.push(['Space', 'ignite, then stage'], ['W S A D', 'steer the climb']);
