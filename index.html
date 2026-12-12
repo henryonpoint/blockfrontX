@@ -13976,21 +13976,22 @@ class World {
   }
 
   // ---------------------------------------------------------------- BX: backdrop
-  // A coarse coloured height field, 4 km square at 16 m, built from the world map samples. It sits a few metres
+  // A coarse coloured height field, 4 km square at 32 m, built from the world map samples. It sits a few metres
   // below the real ground, so wherever a ring tile or chunk is not built yet (fast flight, a fresh teleport) the
   // view shows terrain and water at the right height and colour instead of an empty void. It is cut away over
   // loaded voxel chunks, so it never shows in caves.
   _updateBackdrop(px, pz) {
     if (this.bdPending || !Materials.avg.length) return;
-    const step = 16, n = 256, ext = step * n, snap = 512;
+    // 32 m samples are plenty for a fallback that the rings cover a moment later, and keep the worker cost small
+    const step = 32, n = 128, ext = step * n, snap = 512;
     const cx = Math.round(px / snap) * snap, cz = Math.round(pz / snap) * snap;
-    if (this.bdCenter && Math.abs(cx - this.bdCenter[0]) <= 1024 && Math.abs(cz - this.bdCenter[1]) <= 1024) return;
+    if (this.bdCenter && Math.abs(cx - this.bdCenter[0]) <= 1280 && Math.abs(cz - this.bdCenter[1]) <= 1280) return;
     this.bdPending = true;
     const x0 = cx - ext / 2, z0 = cz - ext / 2, T = 64, jobs = [];
     for (let tj = 0; tj < n / T; tj++) for (let ti = 0; ti < n / T; ti++) {
       // nearer tiles first, ahead of the voxel chunks when flying fast
       const d = Math.hypot((ti + 0.5) * T * step + x0 - px, (tj + 0.5) * T * step + z0 - pz);
-      jobs.push(this.pool.run({ type: 'map', x0: x0 + ti * T * step, z0: z0 + tj * T * step, step, n: T, colors: Materials.avg }, (this.fastSpeed > 35 ? 55 : 140) + d / 60).then((r) => [ti, tj, r]));
+      jobs.push(this.pool.run({ type: 'map', x0: x0 + ti * T * step, z0: z0 + tj * T * step, step, n: T, colors: Materials.avg }, (!this.bdMesh ? 55 : this.fastSpeed > 35 ? 100 : 140) + d / 60).then((r) => [ti, tj, r]));
     }
     Promise.all(jobs).then((parts) => {
       this.bdPending = false;
