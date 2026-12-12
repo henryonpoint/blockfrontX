@@ -544,6 +544,19 @@ function crewModel(vb, o = {}) {
 // a gauge needle (a thin emissive bar) for dial animation; pivot at origin, points +Y in its local frame
 function needleGeo(len) { const vb = new VB(); vb.box([0, len * 0.4, 0.002], [0.0035, len * 0.5, 0.0015], { kind: VK.plain, color: [0.95, 0.9, 0.75], emissive: 3, rough: 0.4 }); vb.box([0, 0, 0.003], [0.008, 0.008, 0.002], { kind: VK.plain, color: [0.1, 0.1, 0.1] }); return vb.build().full; }
 
+// a curved wheel arch over a wheel: a strip of width w and thickness t that follows a circle of radius r around the
+// axle at [x, y, z], from angle a0 to a1 (0 is straight ahead, PI/2 straight up, PI straight back), with a rolled lip
+function fenderArc(vb, x, y, z, r, w, a0, a1, P, t = 0.025, n = 10) {
+  const rings = [];
+  for (let i = 0; i <= n; i++) {
+    const a = lerp(a0, a1, i / n), cz = -Math.cos(a), cyy = Math.sin(a);
+    const ro = r + t, ri = r - t;
+    rings.push([[x - w, y + cyy * ri, z + cz * ri], [x + w, y + cyy * ri, z + cz * ri], [x + w, y + cyy * ro, z + cz * ro], [x - w, y + cyy * ro, z + cz * ro]]);
+  }
+  vb.rings(rings, P);
+  const lip = []; for (let i = 0; i <= n; i++) { const a = lerp(a0, a1, i / n); lip.push([x + Math.sign(x || 1) * w, y + Math.sin(a) * (r + t * 0.5), z - Math.cos(a) * (r + t * 0.5)]); }
+  vb.tube(lip, t * 1.3, 6, P);
+}
 // ---------------------------------------------------------------- ground vehicle models
 // Every model returns { vb (body), parts: { name: { vb, at:[x,y,z] } }, wheels: [...], eye, seats }.
 // Local frame: forward -Z, up +Y, origin on the ground under the centre of mass.
@@ -558,8 +571,11 @@ VModels.jeep = () => {
   vb.box([0, H + 0.1, -1.62], [0.6, 0.26, 0.04], { kind: VK.paint, py: 0.4 });  // grille plate
   for (let i = -3; i <= 3; i++) vb.box([i * 0.13, H + 0.12, -1.665], [0.03, 0.2, 0.012], { color: [0.06, 0.06, 0.05], rough: 0.7, detail: true });   // grille slots
   for (const s of [-1, 1]) {
-    vb.bbox([s * 0.72, H + 0.18, -1.15], [0.2, 0.05, 0.5], 0.03, P);           // front fenders
-    vb.bbox([s * 0.78, H + 0.14, 0.85], [0.12, 0.06, 0.45], 0.03, P);          // rear fender lips
+    // rounded wheel arches front and rear
+    fenderArc(vb, s * 0.8, 0.36, -1.12, 0.56, 0.2, 0.25, 2.9, P, 0.03);
+    fenderArc(vb, s * 0.8, 0.36, 1.0, 0.56, 0.17, 0.35, 2.8, P, 0.03);
+    vb.box([s * 0.77, H - 0.02, -0.06], [0.1, 0.025, 0.5], { kind: VK.steel, color: [0.22, 0.22, 0.2] });   // step
+    for (const k of [-1, 1]) vb.tube([[s * 0.42 + k * 0.1, H + 0.2, -1.69], [s * 0.42 + k * 0.1, H + 0.36, -1.73], [s * 0.42 + k * 0.1, H + 0.45, -1.69]], 0.012, 5, { kind: VK.steel, color: [0.2, 0.2, 0.19], detail: true });   // lamp guards
     vb.lathe([[0.1, 0], [0.11, 0.03], [0.09, 0.06], [0.001, 0.065]], 14, { kind: VK.lamp, color: [1, 0.95, 0.85], emissive: 18 }, [s * 0.42, H + 0.32, -1.66], [0, Math.PI, 0]);   // headlamps
     vb.lathe([[0.115, -0.04], [0.115, 0.02]], 14, { kind: VK.steel, color: [0.5, 0.5, 0.48] }, [s * 0.42, H + 0.32, -1.62], [0, Math.PI, 0]);
     vb.box([s * 0.6, H + 0.42, 1.3], [0.06, 0.04, 0.012], { kind: VK.lamp, color: [0.9, 0.1, 0.05], emissive: 6 });   // tail lamps
@@ -583,6 +599,10 @@ VModels.jeep = () => {
   // spare wheel, jerrycan, roll bar, pintle mount
   for (const s of [-1, 1]) vb.tube([[s * 0.66, H + 0.45, 0.75], [s * 0.66, H + 1.35, 0.75], [0, H + 1.4, 0.75]], 0.03, 8, P);
   vb.box([0, H + 0.95, 0.75], [0.05, 0.45, 0.05], { kind: VK.steel, color: [0.3, 0.3, 0.28] });
+  vb.cyl([0, H + 0.62, 1.28], 0.11, 1.3, 12, { kind: VK.canvas, color: [0.42, 0.4, 0.3] }, [0, Math.PI / 2, 0]);   // folded canvas top
+  for (const s of [-1, 1]) vb.lathe([[0.001, 0.115], [0.04, 0.115], [0.06, -0.12]], 10, { kind: VK.steel, color: [0.3, 0.3, 0.28] }, [s * 0.66, H + 0.62, 1.28], [0, s * Math.PI / 2, 0]);
+  vb.lathe([[0.26, -0.13], [0.38, -0.12], [0.4, -0.06], [0.4, 0.06], [0.38, 0.12], [0.26, 0.13]], 18, { kind: VK.tyre, py: 1 }, [-0.25, H + 0.4, 1.47], [0, 0, 0]);   // spare wheel
+  vb.lathe([[0.001, 0.1], [0.26, 0.1], [0.26, -0.1], [0.001, -0.1]], 14, { kind: VK.paint, py: -1 }, [-0.25, H + 0.4, 1.47], [0, 0, 0]);
   vb.box([0.62, H + 0.42, 1.18], [0.09, 0.17, 0.13], { kind: VK.paint, py: 0.3 }); vb.box([0.62, H + 0.6, 1.14], [0.03, 0.02, 0.05], { color: [0.1, 0.1, 0.1], detail: true });
   vb.decal([0, H + 0.56, -1.0], [0, 1, 0.12], [0, 0, -1], [0.5, 0.5], 1);
   vb.decal([0.755, H + 0.36, 0.3], [1, 0, 0], [0, 1, 0], [0.32, 0.22], 100 + 27);

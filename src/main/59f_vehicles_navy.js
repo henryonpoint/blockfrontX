@@ -970,3 +970,10 @@ const Navy = {
   },
 };
 BX.register(Navy);
+
+// ---------------------------------------------------------------- cockpit windows for closed cabins
+// Capsules, gondolas and pressurised cabs have walls close round the eye: a wide window (reach, half width, half
+// height, centre) opens most of the view, so only the frame and the corners of the cabin stay in sight.
+for (const [k, clip] of [['crawler', [4, 0.9, 0.62, 0.08]], ['lander', [4, 0.9, 0.62, 0.08]], ['rocket', [4, 0.9, 0.62, 0.08]], ['blimp', [4.5, 0.9, 0.62, 0.05]], ['transport', [3.2, 0.7, 0.5, 0.1]], ['truck', [3, 0.75, 0.5, 0.1]], ['firetruck', [3, 0.75, 0.5, 0.1]]]) {
+  const d = VEH.types[k]; if (d) d.cam = Object.assign({}, d.cam || {}, { clip });
+}
