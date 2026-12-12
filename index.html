@@ -18,7 +18,22 @@ h3 { font-weight: 400; font-size: 12px; letter-spacing: .22em; text-transform: u
 
 #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: radial-gradient(120% 90% at 50% 40%, #18222c 0%, #07090c 70%); z-index: 50; transition: opacity .9s ease; }
 #loading.done { opacity: 0; pointer-events: none; }
-.load-box { text-align: center; width: min(420px, 80vw); }
+.load-box { text-align: center; width: min(620px, 86vw); }
+/* BX: the Blockfront X logo (SVG built in code) and its load animation */
+.bxlogo { display: block; width: 100%; height: auto; overflow: visible; }
+.bxlogo-load .bxlogo { filter: drop-shadow(0 6px 28px rgba(0,0,0,.6)); }
+.bxlogo .bxlogo-cube, .bxlogo .bxlogo-x, .bxlogo .bxlogo-word, .bxlogo .bxlogo-glow { transform-box: fill-box; transform-origin: center; }
+.bxlogo-anim .bxlogo-cube { animation: bxlogoCube .8s cubic-bezier(.2,.8,.2,1) both; }
+.bxlogo-anim .bxlogo-x { animation: bxlogoX .9s .25s cubic-bezier(.2,1.4,.3,1) both; }
+.bxlogo-anim .bxlogo-glow { animation: bxlogoGlow 3.2s 1s ease-in-out infinite; }
+.bxlogo-anim .bxlogo-shine { animation: bxlogoShine 3.6s 1.1s ease-in-out infinite; }
+.bxlogo-load .bxlogo-word { animation: bxlogoWord .9s .15s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes bxlogoCube { from { opacity: 0; transform: scale(.6) rotate(-30deg); } to { opacity: 1; transform: none; } }
+@keyframes bxlogoX { from { opacity: 0; transform: scale(.2) rotate(-90deg); } to { opacity: 1; transform: none; } }
+@keyframes bxlogoGlow { 0%, 100% { opacity: .35; } 50% { opacity: .75; } }
+@keyframes bxlogoShine { 0% { transform: rotate(20deg) translateX(0); } 40%, 100% { transform: rotate(20deg) translateX(150px); } }
+@keyframes bxlogoWord { from { opacity: 0; transform: translateX(-24px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .bxlogo-anim .bxlogo-cube, .bxlogo-anim .bxlogo-x, .bxlogo-anim .bxlogo-glow, .bxlogo-anim .bxlogo-shine, .bxlogo-load .bxlogo-word { animation: none; } }
 .wordmark { font-weight: 300; font-size: 54px; letter-spacing: .46em; padding-left: .46em; }
 .tagline { margin-top: 4px; font-size: 13px; letter-spacing: .2em; text-transform: uppercase; color: var(--mute); }
 .load-bar { margin: 34px auto 12px; height: 2px; background: #ffffff1c; overflow: hidden; }
@@ -146,11 +161,88 @@ kbd { justify-self: start; font-size: 12px; padding: 3px 9px; border-radius: 5px
 <div id="ui"></div>
 <div id="loading">
   <div class="load-box">
-    <div class="wordmark" style="letter-spacing: .14em; padding-left: .14em;">Blockfront <b style="font-weight: 600; color: #f3dfb0;">X</b></div>
+    <div id="load-logo" class="bxlogo-load"></div>
     <div class="load-bar"><i id="load-fill"></i></div>
     <div id="load-text">preparing</div>
   </div>
 </div>
+<script>
+// BX: the Blockfront X logo, drawn as SVG in code: a beveled gold X of crossed blades over a steel voxel cube, beside
+// a heavy system sans wordmark. BXLogo.svg({ word, anim, glow, id }) returns markup; BXLogo.favicon() sets the tab icon.
+window.BXLogo = (function () {
+  let n = 0;
+  const blade = (ang, L, w, c) => {
+    const ca = Math.cos(ang), sa = Math.sin(ang), P = (a, b) => [(a * ca - b * sa).toFixed(2), (a * sa + b * ca).toFixed(2)].join(',');
+    return [P(-L, 0), P(-L + c, -w), P(L - c, -w), P(L, 0), P(L - c, w), P(-L + c, w)].join(' ');
+  };
+  const ridge = (ang, L) => { const ca = Math.cos(ang), sa = Math.sin(ang); return `M${(-L * ca).toFixed(2)},${(-L * sa).toFixed(2)} L${(L * ca).toFixed(2)},${(L * sa).toFixed(2)}`; };
+  // the emblem, centred on 0,0, radius about 50
+  function emblem(id, o) {
+    const hx = (k, r) => { const a = Math.PI / 6 + k * Math.PI / 3; return [(Math.cos(a) * r).toFixed(2), (Math.sin(a) * r).toFixed(2)]; };
+    const R = 42, v = [0, 1, 2, 3, 4, 5].map((k) => hx(k, R));
+    // cube faces: top (v3 v4 v5 + centre), left (v1 v2 v3 + c), right (v5 v0 v1 + c)
+    const face = (a, b, c) => `M0,0 L${v[a].join(',')} L${v[b].join(',')} L${v[c].join(',')} Z`;
+    const A = Math.PI / 4, L = 50, W = 10.5, C = 11;
+    const a = o.anim ? ` class="bxlogo-anim"` : '';
+    return `
+      <g${a}>
+        ${o.glow ? `<g class="bxlogo-glow" filter="url(#${id}gl)" opacity="0.7"><polygon points="${blade(A, L, W, C)}" fill="#f0b955"/><polygon points="${blade(-A, L, W, C)}" fill="#f0b955"/></g>` : ''}
+        <g class="bxlogo-cube">
+          <path d="${face(3, 4, 5)}" fill="url(#${id}ct)"/>
+          <path d="${face(1, 2, 3)}" fill="url(#${id}cl)"/>
+          <path d="${face(5, 0, 1)}" fill="url(#${id}cr)"/>
+          <path d="M${v.map((p) => p.join(',')).join(' L')} Z M0,0 L${v[1].join(',')} M0,0 L${v[3].join(',')} M0,0 L${v[5].join(',')}" fill="none" stroke="#e7c27a" stroke-opacity="0.55" stroke-width="1.6" stroke-linejoin="round"/>
+        </g>
+        <g class="bxlogo-x">
+          <polygon points="${blade(A, L, W, C)}" fill="url(#${id}g1)" stroke="#120d06" stroke-width="2.6" stroke-linejoin="round"/>
+          <path d="${ridge(A, L - 7)}" stroke="#fff3c9" stroke-opacity="0.75" stroke-width="1.6" stroke-linecap="round"/>
+          <polygon points="${blade(-A, L, W, C)}" fill="url(#${id}g2)" stroke="#120d06" stroke-width="2.6" stroke-linejoin="round"/>
+          <path d="${ridge(-A, L - 7)}" stroke="#fff3c9" stroke-opacity="0.85" stroke-width="1.6" stroke-linecap="round"/>
+          <circle r="4.2" fill="#2a1c0b" stroke="#ffe7a8" stroke-width="1.3"/>
+          ${o.anim ? `<rect class="bxlogo-shine" x="-70" y="-60" width="26" height="120" fill="url(#${id}sh)" mask="url(#${id}mk)" transform="rotate(20)"/>` : ''}
+        </g>
+      </g>`;
+  }
+  function defs(id) {
+    return `<defs>
+      <linearGradient id="${id}g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff0c2"/><stop offset=".35" stop-color="#e8b862"/><stop offset=".7" stop-color="#b07a32"/><stop offset="1" stop-color="#6e4718"/></linearGradient>
+      <linearGradient id="${id}g2" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6d8"/><stop offset=".3" stop-color="#f0c675"/><stop offset=".72" stop-color="#bd8638"/><stop offset="1" stop-color="#7a501c"/></linearGradient>
+      <linearGradient id="${id}ct" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#55616c"/><stop offset="1" stop-color="#333c44"/></linearGradient>
+      <linearGradient id="${id}cl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#20262c"/><stop offset="1" stop-color="#14191e"/></linearGradient>
+      <linearGradient id="${id}cr" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a444d"/><stop offset="1" stop-color="#262d34"/></linearGradient>
+      <linearGradient id="${id}wm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#e3e8ec"/><stop offset=".56" stop-color="#c3ccd3"/><stop offset="1" stop-color="#8f9ba4"/></linearGradient>
+      <linearGradient id="${id}rl" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#d9b778" stop-opacity="0"/><stop offset=".12" stop-color="#d9b778"/><stop offset="1" stop-color="#f3dfb0"/></linearGradient>
+      <linearGradient id="${id}sh" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".85"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+      <mask id="${id}mk"><polygon points="${blade(Math.PI / 4, 50, 10.5, 11)}" fill="#fff"/><polygon points="${blade(-Math.PI / 4, 50, 10.5, 11)}" fill="#fff"/></mask>
+      <filter id="${id}gl" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
+    </defs>`;
+  }
+  function svg(o = {}) {
+    const id = 'bxl' + (n++) + '_';
+    if (!o.word) return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-54 -54 108 108" class="bxlogo ${o.cls || ''}" role="img" aria-label="Blockfront X">${defs(id)}${emblem(id, o)}</svg>`;
+    // wordmark: BLOCKFRONT in a heavy system sans, fitted to an exact width, then the emblem as the X
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 150" class="bxlogo ${o.cls || ''}" role="img" aria-label="Blockfront X">${defs(id)}
+      <g class="bxlogo-word">
+        <text x="2" y="110" textLength="596" lengthAdjust="spacingAndGlyphs" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-weight="800" font-size="94" fill="url(#${id}wm)" stroke="#0a0e12" stroke-width="3" paint-order="stroke" stroke-linejoin="round">BLOCKFRONT</text>
+        <rect x="4" y="126" width="592" height="3" rx="1.5" fill="url(#${id}rl)"/>
+      </g>
+      <g transform="translate(700 72) scale(1.5)">${emblem(id, o)}</g>
+    </svg>`;
+  }
+  function favicon() {
+    try {
+      const s = svg({ glow: false });
+      let link = document.querySelector('link[rel="icon"]');
+      if (!link) { link = document.createElement('link'); link.rel = 'icon'; document.head.appendChild(link); }
+      link.type = 'image/svg+xml';
+      link.href = 'data:image/svg+xml,' + encodeURIComponent(s);
+    } catch (e) { /* no icon */ }
+  }
+  return { svg, favicon };
+})();
+BXLogo.favicon();
+document.getElementById('load-logo').innerHTML = BXLogo.svg({ word: true, anim: true, glow: true });
+</script>
 <script id="shared-src" type="text/js-shared">
 // ---------------------------------------------------------------- noise & hashing
 function ihash(x, y = 0, z = 0, s = 0) {
@@ -29522,6 +29614,8 @@ const UI = {
       .bx-title, .bx-title * , .bx-new, .bx-new * { font-family: ${F}; }
       .bx-title .wordmark { font-family: ${F}; font-weight: 300; letter-spacing: .08em; font-size: clamp(48px, 5.6vw, 76px); padding-left: 0; text-shadow: 0 2px 30px #0009; }
       .bx-title .wordmark b { font-weight: 600; color: var(--gold-hi); letter-spacing: .02em; }
+      .bx-title.title-panel { width: min(500px, 88vw); }
+      .bx-title .bx-logo { width: 100%; margin: 0 0 8px -4px; filter: drop-shadow(0 4px 22px rgba(0,0,0,.55)); }
       .bx-title .tagline { font-size: 15px; letter-spacing: .04em; text-transform: none; color: #e2e6e2; margin: 6px 0 36px; line-height: 1.5; }
       .bx-title .btn, .bx-new .btn { font-family: ${F}; font-size: 16px; letter-spacing: .01em; padding: 13px 20px; }
       .bx-title .btn small { display: block; font-size: 12.5px; opacity: .75; margin-top: 2px; }
@@ -29556,7 +29650,9 @@ const UI = {
     this.screen = 'title'; this.clearLayer(); this.setHUD(false);
     this.layer.classList.add('title');
     const panel = el('div', 'title-panel bx-title', this.layer);
-    const wm = el('div', 'wordmark', panel); wm.append('Blockfront '); el('b', null, wm, 'X');
+    const wm = el('div', 'bx-logo', panel); // BX: the Blockfront X logo
+    if (window.BXLogo) wm.innerHTML = BXLogo.svg({ word: true, glow: true, anim: !this._logoShown }); else { wm.className = 'wordmark'; wm.textContent = 'Blockfront X'; }
+    this._logoShown = true;
     wm.style.marginBottom = '36px';
     const menu = el('div', 'menu', panel);
     const save = game.peekSave();
@@ -29633,7 +29729,7 @@ const UI = {
     const p = el('div', 'panel wide', this.layer);
     el('h2', null, p, 'Controls');
     const g = el('div', 'keys', p);
-    for (const [k, d] of [['W A S D', 'move'], ['Mouse', 'look'], ['Space', 'jump · swim up · climb'], ['Shift / double-tap W', 'sprint'], ['C or left Ctrl', 'crouch (will not walk off ledges) · descend'], ['F or double Space', 'toggle flight (creative)'], ['Left mouse', 'mine · attack · fire'], ['Right mouse', 'place · use · eat · aim'], ['Middle mouse', 'pick block (creative)'], ['1 to 9 / wheel', 'hotbar: weapons and blocks'], ['R', 'reload'], ['E', 'inventory and crafting · enter or leave a vehicle'], ['H', 'vehicle menu (creative or cheats) · vehicle hints'], ['V', 'vehicle camera'], ['B', 'quartermaster shop'], ['Tab (hold)', 'scoreboard in battles'], ['`', 'cheat console'], ['Q', 'drop one item'], ['F3', 'debug overlay'], ['F1', 'hide HUD'], ['J', 'cycle weather'], ['T (hold)', 'fast-forward time (creative)'], ['Esc', 'pause']]) { el('kbd', null, g, k); el('span', null, g, d); }
+    for (const [k, d] of [['W A S D', 'move'], ['Mouse', 'look'], ['Space', 'jump · swim up · climb'], ['Shift / double-tap W', 'sprint'], ['C or left Ctrl', 'crouch (will not walk off ledges) · descend'], ['F or double Space', 'toggle flight (creative)'], ['Left mouse', 'mine · attack · fire'], ['Right mouse', 'place · use · eat · aim'], ['Middle mouse', 'pick block (creative)'], ['1 to 9 / wheel', 'hotbar: weapons and blocks'], ['R', 'reload'], ['E', 'inventory and crafting · enter or leave a vehicle'], ['H', 'vehicle menu (creative or cheats) · vehicle hints'], ['V', 'vehicle camera'], ['B', 'quartermaster shop'], [',', 'minimap on or off'], ['K', 'world map (travel from it in creative or with cheats)'], ['Tab (hold)', 'scoreboard in battles'], ['`', 'cheat console'], ['Q', 'drop one item'], ['F3', 'debug overlay'], ['F1', 'hide HUD'], ['J', 'cycle weather'], ['T (hold)', 'fast-forward time (creative)'], ['Esc', 'pause']]) { el('kbd', null, g, k); el('span', null, g, d); }
     this.button(p, 'Back', back, 'primary');
   },
   showSettings(game, back) {
@@ -29655,9 +29751,11 @@ const UI = {
     addRange('Day length', 5, 60, 1, Settings.dayLength, (v) => v + ' min', (v) => { Settings.dayLength = v; });
     const bob = document.createElement('input'); bob.type = 'checkbox'; bob.checked = Settings.bob; row('Head bob', bob);
     const dyn = document.createElement('input'); dyn.type = 'checkbox'; dyn.checked = Settings.dynRes !== false; row('Dynamic resolution (holds 60 fps)', dyn); // BX
+    const mm = document.createElement('input'); mm.type = 'checkbox'; mm.checked = typeof MapPrefs === 'undefined' || MapPrefs.on; row('Minimap (Comma)', mm); // BX map
+    const mmr = document.createElement('input'); mmr.type = 'checkbox'; mmr.checked = typeof MapPrefs === 'undefined' || MapPrefs.rotate; row('Minimap turns with you (off: north up)', mmr); // BX map
     this.button(p, 'Apply and return', async () => {
       const changed = preset.value !== Settings.preset || rd !== Settings.renderDist || shadows.value !== Settings.shadows;
-      Settings.preset = preset.value; Settings.renderDist = rd; Settings.shadows = shadows.value; Settings.bob = bob.checked; Settings.dynRes = dyn.checked; Settings.save();
+      Settings.preset = preset.value; Settings.renderDist = rd; Settings.shadows = shadows.value; Settings.bob = bob.checked; Settings.dynRes = dyn.checked; Settings.save(); if (window.Minimap) { Minimap.setOn(mm.checked); Minimap.setRotate(mmr.checked); }
       if (changed) await game.applyGraphics();
       back();
     }, 'primary');
