@@ -109,7 +109,7 @@ const Viewmodel = {
     this.flame.position.set(0, 0.218, 0);
     if (it.type === 'tool') {
       this.item.position.set(0, 0.075, 0);
-      this.item.rotation.set(0, it.tool === 'blade' ? -1.0 : -1.38, 0);
+      this.item.rotation.set(0, it.tool === 'blade' ? -1.0 : it.tool === 'axe' ? 1.38 : -1.38, 0); // BX: the hatchet's edge faces forward, not back at you
       if (it.tool === 'blade') this.item.position.set(0, 0.04, 0);
     } else if (it.type === 'block') {
       if (key !== 'torch') {
