@@ -458,6 +458,21 @@ VModels.tanklander = () => {
   vb.bbox([1.6, D + 4.0, 10.8], [1.6, 0.8, 1.4], 0.1, P);
   for (let k = -2; k <= 2; k++) vb.box([1.6 + k * 0.55, D + 4.1, 9.39], [0.22, 0.3, 0.02], { kind: VK.darkglass, detail: true });
   vb.tube([[1.6, D + 4.8, 11], [1.6, D + 8.5, 11.2]], 0.08, 6, { kind: VK.paint, py: -1 });
+  { // bridge wings with rails, a crosstree and lamp on the mast, a funnel, ventilators, rafts, a coaming along the walls
+    const st = { kind: VK.steel, color: [0.3, 0.31, 0.3] };
+    vb.box([1.6, D + 3.22, 9.9], [3.2, 0.05, 0.5], P);
+    for (const s2 of [-1, 1]) vb.tube([[1.6 + s2 * 3.2, D + 3.25, 9.45], [1.6 + s2 * 3.2, D + 3.75, 9.45], [1.6 + s2 * 3.2, D + 3.75, 10.35]], 0.03, 5, st);
+    vb.tube([[-1.6, D + 3.75, 9.45], [4.8, D + 3.75, 9.45]], 0.03, 5, st);
+    vb.box([1.6, D + 7.4, 11.15], [0.9, 0.04, 0.06], P);
+    vb.lathe([[0.001, 0], [0.09, 0.03], [0.07, 0.16], [0.001, 0.18]], 8, { kind: VK.lamp, color: [1, 0.95, 0.85], emissive: 3 }, [1.6, D + 8.5, 11.2], [-Math.PI / 2, 0, 0]);
+    vb.lathe([[0.55, 0], [0.55, 1.5], [0.5, 1.6], [0.001, 1.6]], 14, P, [-1.7, D + 3.2, 11.4], [-Math.PI / 2, 0, 0]);
+    vb.lathe([[0.4, 1.6], [0.42, 1.68]], 14, { kind: VK.exhaust }, [-1.7, D + 3.2, 11.4], [-Math.PI / 2, 0, 0]);
+    for (const x of [-3.2, 3.6]) { vb.cyl([x, D + 3.6, 12.3], 0.14, 0.8, 10, st, [Math.PI / 2, 0, 0]); vb.lathe([[0.14, 0], [0.3, 0.2], [0.32, 0.45], [0.001, 0.5]], 12, st, [x, D + 4.0, 12.3], [0, Math.PI, 0]); }
+    for (const s2 of [-1, 1]) {
+      vb.tube([[s2 * (W + 0.5), D + 2.24, -12.4], [s2 * (W + 0.5), D + 2.24, 8.4]], 0.07, 6, P);
+      for (const z of [-6, 2]) { vb.bbox([s2 * (W + 1.12), D + 1.4, z], [0.12, 0.35, 1.1], 0.06, { kind: VK.plain, color: [0.28, 0.3, 0.26], rough: 0.8 }); vb.tube([[s2 * (W + 1.24), D + 1.4, z - 1.0], [s2 * (W + 1.24), D + 1.4, z + 1.0]], 0.03, 5, { kind: VK.plain, color: [0.9, 0.45, 0.15], rough: 0.6 }); }
+    }
+  }
   for (const s of [-1, 1]) vb.decal([s * B * 1.01, D * 0.6, 0], [s, 0, 0], [0, 1, 0], [2.4, 1.6], 100 + 14);
   // the ramp: a part hinged at the bow, ribbed so tracks grip
   const ramp = new VB();
