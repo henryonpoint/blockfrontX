@@ -13571,7 +13571,10 @@ class World {
   update(px, pz, viewDist, dirx = 0, dirz = 1) {
     // BX: ground speed over the last half second; in fast flight the distant rings come before voxel chunks
     const now = performance.now();
-    if (!this._spT || now - this._spT > 500) { if (this._spT) this.fastSpeed = Math.hypot(px - this._spX, pz - this._spZ) / ((now - this._spT) / 1000); this._spT = now; this._spX = px; this._spZ = pz; }
+    if (!this._spT || now - this._spT > 500) {
+      if (this._spT) { const dt = (now - this._spT) / 1000; this._vx = (px - this._spX) / dt; this._vz = (pz - this._spZ) / dt; this.fastSpeed = Math.hypot(this._vx, this._vz); }
+      this._spT = now; this._spX = px; this._spZ = pz;
+    }
     const ccx = Math.floor(px / 16), ccz = Math.floor(pz / 16);
     const key = ccx + ',' + ccz + ',' + viewDist;
     if (key !== this.ringKey) {
@@ -14038,6 +14041,9 @@ class World {
   // ---------------------------------------------------------------- distant terrain
   _updateLOD(px, pz, viewDist) {
     if (!Materials.avg.length) return;
+    // BX: in fast flight the rings centre on where the camera will be in 2.5 s (at most 400 m ahead), so the tiles
+    // ahead are requested before they come into view
+    if (this.fastSpeed > 35 && this._vx !== undefined) { const k = Math.min(2.5, 400 / this.fastSpeed); px += this._vx * k; pz += this._vz * k; }
     // BX perf: nothing to do while the camera stays in the same tiles and every tile is built
     const lk = Math.floor(px / 128) + ',' + Math.floor(pz / 128) + ',' + Math.floor(px / 512) + ',' + Math.floor(pz / 512) + ',' + viewDist + ',' + Q.lodDist + ',' + Q.lodNear;
     if (lk === this._lodKey && !this.lodPending && !this.lodInflight) return;
@@ -14105,7 +14111,11 @@ class World {
         if (!t.ready) { complete = false; pending++; }
       }
       for (const [key, t] of store) {
-        if (!wanted.has(key)) { this._freeLod(t); store.delete(key); }
+        if (wanted.has(key)) continue;
+        // BX: a tile that just left the ring stays until it is two tiles outside, so turning or the moving ring
+        // centre never opens a gap while the replacement is still being built
+        const [ax, az] = key.split(',').map(Number);
+        if (Math.max(Math.abs(ax - tx), Math.abs(az - tz)) > L.k + 2 || !t.ready) { this._freeLod(t); store.delete(key); }
       }
       if (li === 0) rectA = complete ? [(tx - L.k) * L.size, (tz - L.k) * L.size, (tx + L.k + 1) * L.size, (tz + L.k + 1) * L.size] : null;
     }
