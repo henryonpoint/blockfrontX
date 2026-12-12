@@ -8,7 +8,15 @@ const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
 const { server, port } = await serve();
 const browser = await chromium.launch({ executablePath: EDGE, headless: true, args: GPU_ARGS });
-const context = await browser.newContext({ viewport: { width: +opt('w', 1600), height: +opt('h', 900) } });
+// DEVICE=iphone or DEVICE=ipad (landscape) or iphone-p / ipad-p (portrait): touch emulation with an iOS user agent
+const DEVS = {
+  iphone: { viewport: { width: 852, height: 393 }, deviceScaleFactor: 1, ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1' },
+  'iphone-p': { viewport: { width: 393, height: 852 }, deviceScaleFactor: 1, ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1' },
+  ipad: { viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1, ua: 'Mozilla/5.0 (iPad; CPU OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1' },
+};
+DEVS['ipad-p'] = { ...DEVS.ipad, viewport: { width: 820, height: 1180 } };
+const dev = DEVS[process.env.DEVICE];
+const context = await browser.newContext(dev ? { viewport: dev.viewport, deviceScaleFactor: dev.deviceScaleFactor, userAgent: dev.ua, hasTouch: true, isMobile: true } : { viewport: { width: +opt('w', 1600), height: +opt('h', 900) } });
 await routeThree(context);
 const page = await context.newPage();
 const logs = [];

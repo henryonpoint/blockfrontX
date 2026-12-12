@@ -49,7 +49,7 @@ html.bxtouch canvas#view { touch-action: none; }
 .bxt-more.open { display: flex; }
 .bxt-more .bxt-b { position: static; justify-content: flex-start; border-radius: 10px; min-height: 44px; padding: 0 16px; min-width: 150px; font-size: 14px; letter-spacing: .04em; }
 .bxt-turn { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); padding: 8px 16px; border-radius: 999px; background: rgba(14, 18, 22, .78); border: 1px solid rgba(255, 255, 255, .18); color: #f3dfb0; font-size: 14px; font-weight: 600; pointer-events: none; display: none; white-space: nowrap; }
-.bxt-bar { position: fixed; left: 50%; transform: translateX(-50%); z-index: 9; display: flex; gap: 8px; padding: 8px; border-radius: 14px; background: rgba(14, 18, 22, .88); border: 1px solid rgba(255, 255, 255, .16); font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.bxt-bar { position: fixed; left: 50%; transform: translateX(-50%); z-index: 12; display: flex; gap: 8px; padding: 8px; border-radius: 14px; background: rgba(14, 18, 22, .88); border: 1px solid rgba(255, 255, 255, .16); font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 .bxt-bar button { min-height: 44px; min-width: 76px; padding: 0 16px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .22); background: rgba(36, 44, 54, .85); color: #eef0ec; font: 600 14px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; touch-action: manipulation; }
 .bxt-bar button.on { background: rgba(217, 183, 120, .55); border-color: #f3dfb0; color: #fff; }
 html.bxtouch .btn, html.bxtouch .panel button, html.bxtouch .panel .btn { min-height: 48px; font-size: 17px; }
@@ -61,6 +61,10 @@ html.bxtouch.bxt-phone .panel.inv { --slot: 44px; }
 html.bxtouch.bxt-phone .vitals { transform: scale(.82); transform-origin: bottom center; }
 html.bxtouch.bxt-recipes .col.book { display: block !important; }
 html.bxtouch .layer .panel.inv { padding-bottom: 78px; }
+html.bxtouch .inv-close { top: 6px; right: 6px; }
+html.bxtouch #bx-minimap { right: calc(8px + env(safe-area-inset-right, 0px)) !important; top: calc(8px + env(safe-area-inset-top, 0px)) !important; transform: scale(.8); transform-origin: top right; }
+html.bxtouch.bxt-phone #bx-minimap { transform: scale(.5); }
+html.bxtouch.bxt-phone #bx-minimap > div:nth-child(2) { display: none; }
 `,
 
   // detection
@@ -161,7 +165,7 @@ html.bxtouch .layer .panel.inv { padding-bottom: 78px; }
     const A = [
       [0.30, 0.50, 1.18],   // 0 main (FIRE, GAS, THR UP, UP)
       [1.62, 0.36, 0.84],   // 1 second (AIM or PLACE, BRAKE, THR DOWN, DOWN)
-      [0.42, 1.92, 0.78],   // 2 JUMP (HANDBRAKE, GEAR)
+      [0.42, 1.78, 0.78],   // 2 JUMP (HANDBRAKE, GEAR)
       [1.50, 1.42, 0.62],   // 3 DUCK (BOOST)
       [2.62, 0.52, 0.64],   // 4 RELOAD (FIRE in a vehicle with guns)
       [2.52, 1.30, 0.62],   // 5 SWAP (LIGHTS)
@@ -436,10 +440,11 @@ html.bxtouch .layer .panel.inv { padding-bottom: 78px; }
       c.appendChild(i); c.appendChild(out); g.appendChild(lab); g.appendChild(c);
     };
     // the world map: double tap travels (a double click on a mouse), and the hint says so
-    if (window.WorldMap) {
+    if (typeof WorldMap !== 'undefined') {
       const open0 = WorldMap.open.bind(WorldMap);
       WorldMap.open = () => {
         open0();
+        if (UI.screen !== 'worldmap') return;
         if (!this.active || !WorldMap.cv) return;
         const cv = WorldMap.cv; let last = null;
         cv.addEventListener('pointerup', (e) => {
