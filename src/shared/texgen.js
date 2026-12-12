@@ -1025,6 +1025,7 @@ function paintLayer(name, m, s) {
     }
     case 'leaf_oak': txLeafCluster(m, s, { twigs: 7, count: 150, len: [0.1, 0.17], wid: 0.34, lobes: 3.5, colors: [[128, 134, 118], [140, 146, 112], [116, 126, 110], [150, 142, 104]] }); return [2.2, 0.9];
     case 'leaf_birch': txLeafCluster(m, s, { twigs: 8, count: 190, len: [0.075, 0.12], wid: 0.38, serrate: 0.14, point: 0.72, colors: [[146, 152, 106], [158, 160, 100], [132, 144, 108], [170, 156, 90]] }); return [2.0, 0.8];
+    case 'leaf_maple': txLeafCluster(m, s, { twigs: 7, count: 120, len: [0.09, 0.15], wid: 0.5, lobes: 5, serrate: 0.12, point: 0.6, colors: [[196, 52, 30], [214, 84, 34], [178, 38, 32], [226, 128, 44]] }); return [2.2, 0.9]; // BX: The Far East
     case 'leaf_blossom': {
       txLeafCluster(m, s, { twigs: 7, count: 52, len: [0.07, 0.12], wid: 0.34, mask: 0, colors: [[112, 134, 62], [136, 142, 66]] });
       const r = mulberry32(s + 9);

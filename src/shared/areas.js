@@ -16,6 +16,8 @@ const AREA_DEFS = [
     weather: 'clear', fog: { density: 0.7, color: [0.86, 0.76, 0.6] }, grade: { tint: [1.05, 1.0, 0.9], sat: 1.04, contrast: 1.04 }, mood: 'ancient' },
   { id: 'frostspire', name: 'Frostspire', era: 'Cold War', radius: 480, trans: 300, angle: 5.0, dist: 1700,
     weather: 'snow', fog: { density: 1.4, color: [0.78, 0.84, 0.92] }, grade: { tint: [0.97, 1.0, 1.05], sat: 0.88, contrast: 1.02 }, mood: 'cold' },
+  { id: 'fareast', name: 'The Far East', era: 'Ancient and Modern', radius: 740, trans: 260, angle: 5.58, dist: 3250,
+    weather: 'clear', fog: { density: 1.15, color: [0.74, 0.79, 0.85] }, grade: { tint: [1.0, 1.0, 1.02], sat: 1.04, contrast: 1.03 }, mood: 'urban' },
   { id: 'moon', name: 'Selene Base, the Moon', era: 'Future', radius: 900, trans: 0, angle: 0, dist: 0, world: 'moon',
     weather: 'none', fog: { density: 0, color: [0, 0, 0] }, grade: { tint: [1, 1, 1.02], sat: 0.9, contrast: 1.1 }, mood: 'space', gravity: 0.17 },
 ];

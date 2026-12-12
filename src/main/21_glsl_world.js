@@ -569,7 +569,7 @@ flat out int vLayer;
 uniform float uFarShift;
 void main(){
   vec4 wp = modelMatrix * vec4(position, 1.0);
-  vWorld = wp.xyz; vNormal = aNrm.xyz; vCol = aCol; vUv = aUv; vLayer = int(aNrm.w * 127.0 + 0.5);
+  vWorld = wp.xyz; vNormal = aNrm.xyz; vCol = aCol; vUv = aUv; int L = int(floor(aNrm.w * 127.0 + 0.5)); vLayer = L < 0 ? L + 255 : L; // BX: layers above 127 are stored as layer - 255
   wp.y += uFarShift;
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
