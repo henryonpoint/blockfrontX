@@ -224,6 +224,9 @@ class World {
 
   // ---------------------------------------------------------------- streaming
   update(px, pz, viewDist, dirx = 0, dirz = 1) {
+    // BX: ground speed over the last half second; in fast flight the distant rings come before voxel chunks
+    const now = performance.now();
+    if (!this._spT || now - this._spT > 500) { if (this._spT) this.fastSpeed = Math.hypot(px - this._spX, pz - this._spZ) / ((now - this._spT) / 1000); this._spT = now; this._spX = px; this._spZ = pz; }
     const ccx = Math.floor(px / 16), ccz = Math.floor(pz / 16);
     const key = ccx + ',' + ccz + ',' + viewDist;
     if (key !== this.ringKey) {
@@ -657,11 +660,12 @@ class World {
         wanted.add(key);
         let t = store.get(key);
         if (!t) {
-          if (this.lodInflight >= Math.max(3, this.pool.workers.length - 2)) { complete = false; continue; }
+          const fast = this.fastSpeed > 35;
+          if (this.lodInflight >= (fast ? Math.max(3, this.pool.workers.length) : Math.max(3, this.pool.workers.length - 2))) { complete = false; continue; }
           t = { ready: false, mesh: null };
           store.set(key, t);
           this.lodInflight++;
-          this.pool.run({ type: 'lod', tx: ax, tz: az, size: L.size, cell: L.cell, colors: Materials.avg }, 150 + Math.sqrt(d2) * (li ? 18 : 6)).then((r) => {
+          this.pool.run({ type: 'lod', tx: ax, tz: az, size: L.size, cell: L.cell, colors: Materials.avg }, (fast ? 60 : 150) + Math.sqrt(d2) * (li ? 18 : 6)).then((r) => {
             this.lodInflight--;
             if (this.disposed || store.get(key) !== t) return;
             t.ready = true;
