@@ -15,9 +15,17 @@ const V_ERAS = {
   frostspire: { all: ['snowmobile', 'halftrack', 'earlyjet', 'heli'], battle: ['snowmobile', 'halftrack'] },
   dynasty: { all: ['chariot', 'barge'], battle: ['chariot', 'chariot'] },
   moon: { all: ['rover', 'crawler', 'lander', 'jetpack'], battle: ['rover', 'crawler'] },
+  // the Far East: the ancient old town west of the river and the modern Lumen Bay east of it (picked by position, see eraVehicles)
+  fareast: { all: ['suv', 'sportscar', 'interceptor', 'mbt', 'attackheli', 'jet', 'speedboat', 'chariot', 'barge'], battle: ['suv', 'mbt', 'attackheli'] },
+  fareastOld: { all: ['chariot', 'barge'], battle: ['chariot', 'chariot'] },
+  fareastCity: { all: ['suv', 'sportscar', 'interceptor', 'mbt', 'attackheli', 'jet', 'speedboat'], battle: ['suv', 'mbt', 'attackheli'] },
 };
 Object.assign(VEH, {
   eraVehicles(areaId, opts = {}) {
+    // the Far East picks its half by position: chariots and barges in the old town, modern machines in Lumen Bay
+    if (areaId === 'fareast') {
+      try { const g = Game.world && Game.world.gen, p = opts.pos || (Game.player && Game.player.pos); if (g && g.fxHalf && p) areaId = /ancient/i.test(String(g.fxHalf(p.x, p.z))) ? 'fareastOld' : 'fareastCity'; } catch (e) { /* no position yet: both halves */ }
+    }
     const e = V_ERAS[areaId] || V_ERAS.heartlands;
     return (opts.battle ? e.battle : e.all).filter((k) => this.types[k]);
   },

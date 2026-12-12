@@ -113,7 +113,7 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
   const water = new VB(256);
   let minY = 1e9, maxY = -1e9;
   const push = (p, n, c, kind, layer, u, v) => {
-    pos.push(p[0], p[1], p[2]); nrm.push(n[0] * 127, n[1] * 127, n[2] * 127, layer); col.push(clamp(c[0], 0, 255), clamp(c[1], 0, 255), clamp(c[2], 0, 255), kind); uv.push(u * 255, v * 255);
+    pos.push(p[0], p[1], p[2]); nrm.push(n[0] * 127, n[1] * 127, n[2] * 127, layer > 127 ? layer - 255 : layer); // BX: 8 bit layers, decoded in G_LOD_VERT col.push(clamp(c[0], 0, 255), clamp(c[1], 0, 255), clamp(c[2], 0, 255), kind); uv.push(u * 255, v * 255);
     if (p[1] < minY) minY = p[1]; if (p[1] > maxY) maxY = p[1];
   };
   const quadL = (p, ns, cs, kind, layer) => { for (let q = 0; q < 4; q++) push(p[q], ns[q] || ns[0], cs[q] || cs[0], kind, layer, q === 1 || q === 2 ? 1 : 0, q > 1 ? 1 : 0); };
@@ -285,6 +285,9 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
       else if (t.kind === 'cypress') { H = 7.2; W = 7.6; VH = 4.0; layer = LAYER.leaf_willow; }
       else if (t.kind === 'jungle') { H = 10; W = 7; VH = 4.2; } // BX
       else if (t.kind === 'bigjungle') { H = 15; W = 9.5; VH = 5.5; }
+      else if (t.kind === 'maple') { H = 7; W = 7.5; VH = 4; layer = LAYER.leaf_maple; tn = null; } // BX: The Far East
+      else if (t.kind === 'rain') { H = 11; W = 9; VH = 3.6; }
+      else if (t.kind === 'bamboo') { H = 9; W = 4; VH = 6; layer = LAYER.leaf_willow; }
       H += (r() - 0.5) * 1.6;
       const cc = tc(layer, tn);
       const n = fine ? 7 : 3;

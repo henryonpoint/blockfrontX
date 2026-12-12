@@ -116,6 +116,8 @@ const UI = {
       .bx-title, .bx-title * , .bx-new, .bx-new * { font-family: ${F}; }
       .bx-title .wordmark { font-family: ${F}; font-weight: 300; letter-spacing: .08em; font-size: clamp(48px, 5.6vw, 76px); padding-left: 0; text-shadow: 0 2px 30px #0009; }
       .bx-title .wordmark b { font-weight: 600; color: var(--gold-hi); letter-spacing: .02em; }
+      .bx-title.title-panel { width: min(500px, 88vw); }
+      .bx-title .bx-logo { width: 100%; margin: 0 0 8px -4px; filter: drop-shadow(0 4px 22px rgba(0,0,0,.55)); }
       .bx-title .tagline { font-size: 15px; letter-spacing: .04em; text-transform: none; color: #e2e6e2; margin: 6px 0 36px; line-height: 1.5; }
       .bx-title .btn, .bx-new .btn { font-family: ${F}; font-size: 16px; letter-spacing: .01em; padding: 13px 20px; }
       .bx-title .btn small { display: block; font-size: 12.5px; opacity: .75; margin-top: 2px; }
@@ -150,7 +152,9 @@ const UI = {
     this.screen = 'title'; this.clearLayer(); this.setHUD(false);
     this.layer.classList.add('title');
     const panel = el('div', 'title-panel bx-title', this.layer);
-    const wm = el('div', 'wordmark', panel); wm.append('Blockfront '); el('b', null, wm, 'X');
+    const wm = el('div', 'bx-logo', panel); // BX: the Blockfront X logo
+    if (window.BXLogo) wm.innerHTML = BXLogo.svg({ word: true, glow: true, anim: !this._logoShown }); else { wm.className = 'wordmark'; wm.textContent = 'Blockfront X'; }
+    this._logoShown = true;
     wm.style.marginBottom = '36px';
     const menu = el('div', 'menu', panel);
     const save = game.peekSave();
@@ -172,9 +176,9 @@ const UI = {
     const st = this._newGame || (this._newGame = { area: 'heartlands', match: 'sandbox', mode: 'survival', seed: '' });
     el('h3', null, p, 'Area');
     const cards = el('div', 'bx-cards', p);
-    const swatch = { heartlands: '#7fae5a', harbor: '#7f9bb4', ironcoast: '#9a9174', atoll: '#4fb3a8', dynasty: '#d9b06a', frostspire: '#cfdde8', moon: '#9a9a9e' };
-    const order = ['heartlands', 'harbor', 'ironcoast', 'atoll', 'dynasty', 'frostspire', 'moon'];
-    const names = { heartlands: 'The Heartlands', harbor: 'Harbor City', ironcoast: 'Iron Coast, 1944', atoll: 'The Atoll', dynasty: 'The Sun Dynasty', frostspire: 'Frostspire', moon: 'Selene Base, the Moon' };
+    const swatch = { heartlands: '#7fae5a', harbor: '#7f9bb4', ironcoast: '#9a9174', atoll: '#4fb3a8', dynasty: '#d9b06a', frostspire: '#cfdde8', fareast: '#c8455a', moon: '#9a9a9e' };
+    const order = ['heartlands', 'harbor', 'ironcoast', 'atoll', 'dynasty', 'frostspire', 'fareast', 'moon'];
+    const names = { heartlands: 'The Heartlands', harbor: 'Harbor City', ironcoast: 'Iron Coast, 1944', atoll: 'The Atoll', dynasty: 'The Sun Dynasty', frostspire: 'Frostspire', fareast: 'The Far East', moon: 'Selene Base, the Moon' };
     const cardEls = [];
     for (const id of order) {
       const info = typeof AREA_BLURBS !== 'undefined' ? AREA_BLURBS[id] : { era: '', blurb: '' };
@@ -227,7 +231,7 @@ const UI = {
     const p = el('div', 'panel wide', this.layer);
     el('h2', null, p, 'Controls');
     const g = el('div', 'keys', p);
-    for (const [k, d] of [['W A S D', 'move'], ['Mouse', 'look'], ['Space', 'jump · swim up · climb'], ['Shift / double-tap W', 'sprint'], ['C or left Ctrl', 'crouch (will not walk off ledges) · descend'], ['F or double Space', 'toggle flight (creative)'], ['Left mouse', 'mine · attack · fire'], ['Right mouse', 'place · use · eat · aim'], ['Middle mouse', 'pick block (creative)'], ['1 to 9 / wheel', 'hotbar: weapons and blocks'], ['R', 'reload'], ['E', 'inventory and crafting · enter or leave a vehicle'], ['H', 'vehicle menu (creative or cheats) · vehicle hints'], ['V', 'vehicle camera'], ['B', 'quartermaster shop'], ['Tab (hold)', 'scoreboard in battles'], ['`', 'cheat console'], ['Q', 'drop one item'], ['F3', 'debug overlay'], ['F1', 'hide HUD'], ['J', 'cycle weather'], ['T (hold)', 'fast-forward time (creative)'], ['Esc', 'pause']]) { el('kbd', null, g, k); el('span', null, g, d); }
+    for (const [k, d] of [['W A S D', 'move'], ['Mouse', 'look'], ['Space', 'jump · swim up · climb'], ['Shift / double-tap W', 'sprint'], ['C or left Ctrl', 'crouch (will not walk off ledges) · descend'], ['F or double Space', 'toggle flight (creative)'], ['Left mouse', 'mine · attack · fire'], ['Right mouse', 'place · use · eat · aim'], ['Middle mouse', 'pick block (creative)'], ['1 to 9 / wheel', 'hotbar: weapons and blocks'], ['R', 'reload'], ['E', 'inventory and crafting · enter or leave a vehicle'], ['H', 'vehicle menu (creative or cheats) · vehicle hints'], ['V', 'vehicle camera'], ['B', 'quartermaster shop'], [',', 'minimap on or off'], ['K', 'world map (travel from it in creative or with cheats)'], ['Tab (hold)', 'scoreboard in battles'], ['`', 'cheat console'], ['Q', 'drop one item'], ['F3', 'debug overlay'], ['F1', 'hide HUD'], ['J', 'cycle weather'], ['T (hold)', 'fast-forward time (creative)'], ['Esc', 'pause']]) { el('kbd', null, g, k); el('span', null, g, d); }
     this.button(p, 'Back', back, 'primary');
   },
   showSettings(game, back) {
@@ -250,9 +254,11 @@ const UI = {
     const bob = document.createElement('input'); bob.type = 'checkbox'; bob.checked = Settings.bob; row('Head bob', bob);
     const stick = document.createElement('input'); stick.type = 'checkbox'; stick.checked = Settings.planeStick !== false; row('Planes: down arrow pulls the nose up', stick); // BX: flight stick pitch
     const dyn = document.createElement('input'); dyn.type = 'checkbox'; dyn.checked = Settings.dynRes !== false; row('Dynamic resolution (holds 60 fps)', dyn); // BX
+    const mm = document.createElement('input'); mm.type = 'checkbox'; mm.checked = typeof MapPrefs === 'undefined' || MapPrefs.on; row('Minimap (Comma)', mm); // BX map
+    const mmr = document.createElement('input'); mmr.type = 'checkbox'; mmr.checked = typeof MapPrefs === 'undefined' || MapPrefs.rotate; row('Minimap turns with you (off: north up)', mmr); // BX map
     this.button(p, 'Apply and return', async () => {
       const changed = preset.value !== Settings.preset || rd !== Settings.renderDist || shadows.value !== Settings.shadows;
-      Settings.preset = preset.value; Settings.renderDist = rd; Settings.shadows = shadows.value; Settings.bob = bob.checked; Settings.planeStick = stick.checked; /* BX */ Settings.dynRes = dyn.checked; Settings.save();
+      Settings.preset = preset.value; Settings.renderDist = rd; Settings.shadows = shadows.value; Settings.bob = bob.checked; Settings.planeStick = stick.checked; /* BX */ Settings.dynRes = dyn.checked; Settings.save(); if (window.Minimap) { Minimap.setOn(mm.checked); Minimap.setRotate(mmr.checked); }
       if (changed) await game.applyGraphics();
       back();
     }, 'primary');

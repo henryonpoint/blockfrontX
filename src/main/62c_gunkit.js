@@ -66,6 +66,14 @@ const GK = {
       feather: { color: [0.86, 0.84, 0.78], metal: 0, rough: 0.9 },
       redFeather: { color: [0.62, 0.16, 0.1], metal: 0, rough: 0.9 },
     };
+    // handling wear and grime so nothing reads as flat plastic: a soft blotchy variation in the finish, faces that
+    // look up catch a little polish, faces underneath sit darker
+    const wear = (o, k) => {
+      const c = o.color;
+      o.colorFn = (p, n) => { const v = rand01(Math.floor(p[0] * 28 + 500), Math.floor(p[1] * 28 + 500), Math.floor(p[2] * 28 + 500), 7) - 0.5, up = Math.max(0, n[1]) * k; return [c[0] * (1 + v * 0.1 + up), c[1] * (1 + v * 0.1 + up), c[2] * (1 + v * 0.09 + up)]; };
+      o.aoFn = (p, n) => 1 - Math.max(0, -n[1]) * 0.22;
+    };
+    for (const key of ['blued', 'worn', 'dark', 'walnut', 'beech', 'ash', 'polymer', 'tan', 'olive', 'olivePaint', 'bronze', 'leather', 'darkLeather', 'hullDark']) wear(this._M[key], key === 'polymer' || key === 'dark' ? 0.05 : 0.08);
     return this._M;
   },
   glow(c, e = 6) { return { color: c, emissive: e, rough: 0.3, metal: 0 }; },
@@ -249,26 +257,34 @@ const GK = {
       this.box(P.bolt, 0.022, 0.05, -0.02, 0.005, 0.006, 0.012, M.steel);
       return { muzzle: [0, 0.045, -0.48], sightY: 0.085, sightZ: 0.12, eject: [0.025, 0.06, -0.05], rh: { p: [0, -0.03, 0.04], tilt: 0.45 }, lh: { p: [0, -0.07, -0.135], under: true }, len: 0.9, adsDist: 0.2 };
     },
-    // WW2 light machine gun: heavy barrel with a carry handle, bipod and a top mounted pan magazine
+    // WW2 light machine gun: finned heavy barrel with a carry handle, bipod, curved top box magazine; the sights sit
+    // on the left of the magazine (drum rear sight on the receiver, blade on a bracket off the barrel)
     lmg(P, M) {
       const b = P.body;
-      this.rbox(b, -0.2, 0.12, 0.01, 0.078, 0.046, M.olivePaint);
+      this.rbox(b, -0.2, 0.12, 0.01, 0.074, 0.046, M.olivePaint);
+      this.rbox(b, -0.19, -0.05, 0.068, 0.08, 0.04, M.blued, 0, 0.004);
       this.bar(b, -0.2, -0.78, 0.05, 0.016, 0.013, M.blued, 16);
-      for (let i = 0; i < 9; i++) this.ring(b, -0.24 - i * 0.036, 0.05, 0.0185, 0.006, M.dark);
+      for (let i = 0; i < 9; i++) this.ring(b, -0.24 - i * 0.036, 0.05, 0.0185, 0.004, M.dark);
+      this.bar(b, -0.73, -0.8, 0.05, 0.02, 0.017, M.dark, 14);
       this.bar(b, -0.2, -0.5, 0.025, 0.011, 0.011, M.dark, 10);
       this.prof(b, [[0.48, -0.1], [0.48, 0.03], [0.2, 0.06], [0.12, 0.05], [0.12, 0.0], [0.36, -0.03]], 0.04, M.walnut, 0, 0.006);
+      this.box(b, 0, -0.035, 0.472, 0.021, 0.066, 0.006, M.worn);
       this.grip(b, M.walnut, 0.032);
       this.trigger(b, -0.02);
-      b.tube([[0.0, 0.08, -0.12], [0, 0.11, -0.2], [0, 0.11, -0.32], [0, 0.08, -0.38]], 0.008, 8, M.blued);
+      b.tube([[0.026, 0.07, -0.26], [0.03, 0.115, -0.3], [0.03, 0.115, -0.4], [0.026, 0.07, -0.44]], 0.007, 8, M.blued);
       for (const s of [-1, 1]) b.tube([[0, 0.04, -0.66], [s * 0.06, -0.12, -0.7], [s * 0.07, -0.2, -0.72]], [0.006, 0.005, 0.005], 6, M.blued);
-      this.prof(b, [[-0.773, 0.062], [-0.753, 0.062], [-0.758, 0.092], [-0.766, 0.092]], 0.005, M.blued, 0, 0.001);
-      this.box(b, 0, 0.09, 0.08, 0.012, 0.014, 0.01, M.blued);
+      // left side sights: drum rear sight and a blade on a bracket, both on the line x = -0.04
+      b.tube([[-0.04, 0.084, 0.07], [-0.04, 0.084, 0.04]], [0.011, 0.011], 12, M.blued);
+      this.box(b, -0.022, 0.08, 0.055, 0.018, 0.005, 0.012, M.blued);
+      this.box(b, -0.04, 0.1, 0.055, 0.0045, 0.012, 0.004, M.blued);
+      this.box(b, -0.028, 0.062, -0.7, 0.014, 0.004, 0.008, M.blued);
+      this.prof(b, [[-0.712, 0.062], [-0.692, 0.062], [-0.697, 0.1], [-0.705, 0.1]], 0.004, M.blued, -0.04, 0.001);
       P.mag = new ModelBuilder();
-      P.mag.tube([[0, 0.085, -0.06], [0, 0.11, -0.06]], [0.11, 0.11], 26, M.olivePaint);
-      P.mag.tube([[0, 0.11, -0.06], [0, 0.12, -0.06]], [0.11, 0.02], 26, M.dark);
+      this.prof(P.mag, [[-0.02, 0.07], [-0.11, 0.07], [-0.15, 0.13], [-0.175, 0.2], [-0.12, 0.208], [-0.1, 0.15], [-0.045, 0.1]], 0.016, M.olivePaint, 0, 0.004);
+      this.box(P.mag, 0, 0.206, -0.147, 0.017, 0.006, 0.028, M.dark);
       P.bolt = new ModelBuilder();
       this.box(P.bolt, 0.032, 0.04, -0.06, 0.012, 0.006, 0.006, M.steel);
-      return { muzzle: [0, 0.05, -0.79], sightY: 0.1, sightZ: 0.08, eject: [0.0, -0.01, -0.04], rh: { p: [0, -0.035, 0.025], tilt: 0.3 }, lh: { p: [0, -0.01, -0.3] }, len: 1.3, adsDist: 0.22 };
+      return { muzzle: [0, 0.05, -0.81], sightX: -0.04, sightY: 0.1, sightZ: 0.07, eject: [0.0, -0.01, -0.04], rh: { p: [0, -0.035, 0.025], tilt: 0.3 }, lh: { p: [0, -0.01, -0.3] }, len: 1.3, adsDist: 0.22 };
     },
     // WW2 pistol: slide over a frame, wooden grip panels
     pistol(P, M) {
@@ -305,7 +321,7 @@ const GK = {
       this.rbox(b, -0.02, 0.06, 0.085, 0.098, 0.026, M.polymer);
       for (const s of [-1, 1]) this.box(b, s * 0.0135, 0.118, -0.005, 0.002, 0.02, 0.012, M.polymer);
       this.box(b, 0, 0.14, -0.005, 0.015, 0.002, 0.012, M.polymer);
-      b.box([0, 0.118, -0.01], [0.0115, 0.018, 0.0008], { color: [0.12, 0.16, 0.18], rough: 0.04, metal: 0.5 });
+      for (const s of [-1, 1]) b.box([s * 0.0105, 0.118, -0.0125], [0.0012, 0.018, 0.0008], { color: [0.12, 0.16, 0.18], rough: 0.04, metal: 0.5 });
       b.ellipsoid([0, 0.118, -0.011], [0.0012, 0.0012, 0.0012], 6, 4, this.glow([1, 0.15, 0.08], 30));
       this.rbox(b, -0.34, -0.26, -0.06, 0.02, 0.026, M.polymer);
       P.mag = new ModelBuilder();

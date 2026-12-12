@@ -64,6 +64,7 @@ Object.assign(WorldGen.prototype, {
       case 'dynasty':
         P.cont = toward(P.cont, 0.2, w); P.temp = toward(P.temp, 0.52, w); P.hum = toward(P.hum, -0.5, w);
         break;
+      case 'fareast': this.fxPre(P, u, v, w); break; // sp_fareast.js
       case 'frostspire':
         P.cont = toward(P.cont, 0.32, w); P.temp = toward(P.temp, -0.72, w); P.hum = toward(P.hum, 0.05, w);
         break;
@@ -74,6 +75,7 @@ Object.assign(WorldGen.prototype, {
   areaMM(P, mm) {
     const id = P.a.id, w = P.w;
     if (id === 'frostspire') return lerp(mm, Math.max(mm, 0.78 + 0.22 * sstep(-200, 100, P.u)), w);
+    if (id === 'fareast') return lerp(mm * (1 - w), Math.max(mm, 0.46 + 0.2 * sstep(-420, -620, P.u)), w * sstep(-80, -300, P.u)); // the mountain half
     return mm * (1 - w);
   },
   // landform pass: final height and flags for the column (o.h is the natural height)
@@ -164,6 +166,7 @@ Object.assign(WorldGen.prototype, {
       case 'atoll': h = this.atShape(x, z, o, u, v, w, h); break; // sp_atoll.js
       case 'dynasty': h = this.dyShape(x, z, o, u, v, w, h); break; // sp_dynasty.js
       case 'frostspire': h = this.fsShape(x, z, o, u, v, w, h); break; // sp_frostspire.js
+      case 'fareast': h = this.fxShape(x, z, o, u, v, w, h); break; // sp_fareast.js
     }
     o.h = h;
     o.area = a.id; o.aw = w; o.au = u; o.av = v;
@@ -249,6 +252,7 @@ Object.assign(WorldGen.prototype, {
         return n2 > 0.55 && n1 > 0.3 ? [B.pebbles === undefined ? B.sand : B.sand, B.pale_sandstone, 2] : [B.sand, B.sandstone, 5];
       }
       case 'atoll': return this.atSurface(x, y, z, c, slope, talus, n1, n2); // sp_atoll.js
+      case 'fareast': return this.fxSurface(x, y, z, c, slope, talus, n1, n2); // sp_fareast.js
       case 'harbor': {
         if (y < SEA - 1) return n1 > 0.3 ? [B.mud, B.gravel, 2] : [B.gravel, B.gravel, 3];
         if (c.urban > 0.5) return n2 > 0.3 ? [B.asphalt, B.concrete, 2] : [B.concrete, B.dirt, 2];
@@ -269,6 +273,7 @@ Object.assign(WorldGen.prototype, {
     switch (c.area) {
       case 'ironcoast': mix(g, [104, 128, 58], w * 0.7); mix(f, [80, 104, 46], w * 0.7); break;
       case 'atoll': mix(g, [96, 140, 54], w * 0.8); mix(f, [70, 124, 44], w * 0.8); break;
+      case 'fareast': mix(g, [92, 138, 58], w * 0.75); mix(f, [66, 118, 48], w * 0.75); break;
       case 'dynasty': mix(g, [96, 136, 46], w * c.flood); mix(f, [84, 122, 40], w * c.flood); break;
     }
   },
@@ -277,6 +282,7 @@ Object.assign(WorldGen.prototype, {
     if (c.aw < 0.35) return undefined;
     switch (c.area) {
       case 'atoll': return this.atTree(c, r, r2, clearing, tx, tz); // sp_atoll.js
+      case 'fareast': return this.fxTree(c, r, r2, clearing, tx, tz); // sp_fareast.js
       case 'dynasty': {
         if (c.flood > 0.3 && c.h > SEA + 0.8) return r < 0.035 + c.flood * 0.03 ? 'datepalm' : null;
         if (c.desert > 0.5) return r < 0.004 ? 'datepalm' : null;
@@ -334,5 +340,24 @@ Object.assign(WorldGen.prototype, {
       return true;
     }
     return false;
+  },
+});
+
+// ---------------------------------------------------------------- BX: world map tiles (top-down colour and height, n x n samples)
+Object.assign(WorldGen.prototype, {
+  mapTile(x0, z0, step, n, colors) {
+    const rgb = new Uint8Array(n * n * 3), hs = new Float32Array(n * n), o = {}, s = {};
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = Math.floor(x0 + (i + 0.5) * step), z = Math.floor(z0 + (j + 0.5) * step), k = j * n + i;
+      const c = this.column(x, z, o);
+      let h = c.h, col;
+      const st = this.structTop(x, z);
+      const wl = c.wl > SEA ? c.wl : SEA;
+      if (st && st.h > h) { h = st.h; const q = colors[st.layer] || [140, 140, 140]; col = [q[0], q[1], q[2]]; }
+      else if (h < wl && !this.isMoon) { const d = clamp((wl - h) / 18, 0, 1); col = [lerp(58, 14, d), lerp(112, 46, d), lerp(128, 86, d)]; h = wl; }
+      else col = lodSurface(this, x, z, Math.floor(h), c, 0.3, colors, s).col;
+      rgb[k * 3] = col[0]; rgb[k * 3 + 1] = col[1]; rgb[k * 3 + 2] = col[2]; hs[k] = h;
+    }
+    return { rgb, h: hs };
   },
 });

@@ -593,7 +593,7 @@ const NAVY_FLEETS = {
 };
 // which anchorage kinds suit each ship type, best first
 const NAVY_ANCHOR_KINDS = { battleship: ['battleship', 'carrier'], carrier: ['carrier', 'battleship'], cruiser: ['destroyer', 'transport'], destroyer: ['destroyer', 'transport'], ptboat: ['boat', 'destroyer', 'landingcraft'], tanklander: ['landingcraft', 'transport'], landingcraft: ['landingcraft', 'boat'], speedboat: ['boat', 'landingcraft'], submarine: ['destroyer'] };
-const NAVY_MOORED = { atoll: ['battleship', 'carrier', 'tanklander', 'ptboat'], ironcoast: ['cruiser', 'destroyer', 'tanklander'], harbor: ['destroyer', 'speedboat'] };
+const NAVY_MOORED = { atoll: ['battleship', 'carrier', 'tanklander', 'ptboat'], ironcoast: ['cruiser', 'destroyer', 'tanklander'], harbor: ['destroyer', 'speedboat'], fareast: ['speedboat', 'barge'] };
 const _nv1 = V3(), _nv2 = V3();
 // the low angle that lands a shell of speed u at horizontal distance d and height difference h (null if out of reach)
 function vBallistic(u, d, h, g) {

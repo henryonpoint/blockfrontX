@@ -18,7 +18,22 @@ h3 { font-weight: 400; font-size: 12px; letter-spacing: .22em; text-transform: u
 
 #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: radial-gradient(120% 90% at 50% 40%, #18222c 0%, #07090c 70%); z-index: 50; transition: opacity .9s ease; }
 #loading.done { opacity: 0; pointer-events: none; }
-.load-box { text-align: center; width: min(420px, 80vw); }
+.load-box { text-align: center; width: min(620px, 86vw); }
+/* BX: the Blockfront X logo (SVG built in code) and its load animation */
+.bxlogo { display: block; width: 100%; height: auto; overflow: visible; }
+.bxlogo-load .bxlogo { filter: drop-shadow(0 6px 28px rgba(0,0,0,.6)); }
+.bxlogo .bxlogo-cube, .bxlogo .bxlogo-x, .bxlogo .bxlogo-word, .bxlogo .bxlogo-glow { transform-box: fill-box; transform-origin: center; }
+.bxlogo-anim .bxlogo-cube { animation: bxlogoCube .8s cubic-bezier(.2,.8,.2,1) both; }
+.bxlogo-anim .bxlogo-x { animation: bxlogoX .9s .25s cubic-bezier(.2,1.4,.3,1) both; }
+.bxlogo-anim .bxlogo-glow { animation: bxlogoGlow 3.2s 1s ease-in-out infinite; }
+.bxlogo-anim .bxlogo-shine { animation: bxlogoShine 3.6s 1.1s ease-in-out infinite; }
+.bxlogo-load .bxlogo-word { animation: bxlogoWord .9s .15s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes bxlogoCube { from { opacity: 0; transform: scale(.6) rotate(-30deg); } to { opacity: 1; transform: none; } }
+@keyframes bxlogoX { from { opacity: 0; transform: scale(.2) rotate(-90deg); } to { opacity: 1; transform: none; } }
+@keyframes bxlogoGlow { 0%, 100% { opacity: .35; } 50% { opacity: .75; } }
+@keyframes bxlogoShine { 0% { transform: rotate(20deg) translateX(0); } 40%, 100% { transform: rotate(20deg) translateX(150px); } }
+@keyframes bxlogoWord { from { opacity: 0; transform: translateX(-24px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .bxlogo-anim .bxlogo-cube, .bxlogo-anim .bxlogo-x, .bxlogo-anim .bxlogo-glow, .bxlogo-anim .bxlogo-shine, .bxlogo-load .bxlogo-word { animation: none; } }
 .wordmark { font-weight: 300; font-size: 54px; letter-spacing: .46em; padding-left: .46em; }
 .tagline { margin-top: 4px; font-size: 13px; letter-spacing: .2em; text-transform: uppercase; color: var(--mute); }
 .load-bar { margin: 34px auto 12px; height: 2px; background: #ffffff1c; overflow: hidden; }
@@ -146,11 +161,88 @@ kbd { justify-self: start; font-size: 12px; padding: 3px 9px; border-radius: 5px
 <div id="ui"></div>
 <div id="loading">
   <div class="load-box">
-    <div class="wordmark" style="letter-spacing: .14em; padding-left: .14em;">Blockfront <b style="font-weight: 600; color: #f3dfb0;">X</b></div>
+    <div id="load-logo" class="bxlogo-load"></div>
     <div class="load-bar"><i id="load-fill"></i></div>
     <div id="load-text">preparing</div>
   </div>
 </div>
+<script>
+// BX: the Blockfront X logo, drawn as SVG in code: a beveled gold X of crossed blades over a steel voxel cube, beside
+// a heavy system sans wordmark. BXLogo.svg({ word, anim, glow, id }) returns markup; BXLogo.favicon() sets the tab icon.
+window.BXLogo = (function () {
+  let n = 0;
+  const blade = (ang, L, w, c) => {
+    const ca = Math.cos(ang), sa = Math.sin(ang), P = (a, b) => [(a * ca - b * sa).toFixed(2), (a * sa + b * ca).toFixed(2)].join(',');
+    return [P(-L, 0), P(-L + c, -w), P(L - c, -w), P(L, 0), P(L - c, w), P(-L + c, w)].join(' ');
+  };
+  const ridge = (ang, L) => { const ca = Math.cos(ang), sa = Math.sin(ang); return `M${(-L * ca).toFixed(2)},${(-L * sa).toFixed(2)} L${(L * ca).toFixed(2)},${(L * sa).toFixed(2)}`; };
+  // the emblem, centred on 0,0, radius about 50
+  function emblem(id, o) {
+    const hx = (k, r) => { const a = Math.PI / 6 + k * Math.PI / 3; return [(Math.cos(a) * r).toFixed(2), (Math.sin(a) * r).toFixed(2)]; };
+    const R = 42, v = [0, 1, 2, 3, 4, 5].map((k) => hx(k, R));
+    // cube faces: top (v3 v4 v5 + centre), left (v1 v2 v3 + c), right (v5 v0 v1 + c)
+    const face = (a, b, c) => `M0,0 L${v[a].join(',')} L${v[b].join(',')} L${v[c].join(',')} Z`;
+    const A = Math.PI / 4, L = 50, W = 10.5, C = 11;
+    const a = o.anim ? ` class="bxlogo-anim"` : '';
+    return `
+      <g${a}>
+        ${o.glow ? `<g class="bxlogo-glow" filter="url(#${id}gl)" opacity="0.7"><polygon points="${blade(A, L, W, C)}" fill="#f0b955"/><polygon points="${blade(-A, L, W, C)}" fill="#f0b955"/></g>` : ''}
+        <g class="bxlogo-cube">
+          <path d="${face(3, 4, 5)}" fill="url(#${id}ct)"/>
+          <path d="${face(1, 2, 3)}" fill="url(#${id}cl)"/>
+          <path d="${face(5, 0, 1)}" fill="url(#${id}cr)"/>
+          <path d="M${v.map((p) => p.join(',')).join(' L')} Z M0,0 L${v[1].join(',')} M0,0 L${v[3].join(',')} M0,0 L${v[5].join(',')}" fill="none" stroke="#e7c27a" stroke-opacity="0.55" stroke-width="1.6" stroke-linejoin="round"/>
+        </g>
+        <g class="bxlogo-x">
+          <polygon points="${blade(A, L, W, C)}" fill="url(#${id}g1)" stroke="#120d06" stroke-width="2.6" stroke-linejoin="round"/>
+          <path d="${ridge(A, L - 7)}" stroke="#fff3c9" stroke-opacity="0.75" stroke-width="1.6" stroke-linecap="round"/>
+          <polygon points="${blade(-A, L, W, C)}" fill="url(#${id}g2)" stroke="#120d06" stroke-width="2.6" stroke-linejoin="round"/>
+          <path d="${ridge(-A, L - 7)}" stroke="#fff3c9" stroke-opacity="0.85" stroke-width="1.6" stroke-linecap="round"/>
+          <circle r="4.2" fill="#2a1c0b" stroke="#ffe7a8" stroke-width="1.3"/>
+          ${o.anim ? `<rect class="bxlogo-shine" x="-70" y="-60" width="26" height="120" fill="url(#${id}sh)" mask="url(#${id}mk)" transform="rotate(20)"/>` : ''}
+        </g>
+      </g>`;
+  }
+  function defs(id) {
+    return `<defs>
+      <linearGradient id="${id}g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff0c2"/><stop offset=".35" stop-color="#e8b862"/><stop offset=".7" stop-color="#b07a32"/><stop offset="1" stop-color="#6e4718"/></linearGradient>
+      <linearGradient id="${id}g2" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6d8"/><stop offset=".3" stop-color="#f0c675"/><stop offset=".72" stop-color="#bd8638"/><stop offset="1" stop-color="#7a501c"/></linearGradient>
+      <linearGradient id="${id}ct" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#55616c"/><stop offset="1" stop-color="#333c44"/></linearGradient>
+      <linearGradient id="${id}cl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#20262c"/><stop offset="1" stop-color="#14191e"/></linearGradient>
+      <linearGradient id="${id}cr" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a444d"/><stop offset="1" stop-color="#262d34"/></linearGradient>
+      <linearGradient id="${id}wm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#e3e8ec"/><stop offset=".56" stop-color="#c3ccd3"/><stop offset="1" stop-color="#8f9ba4"/></linearGradient>
+      <linearGradient id="${id}rl" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#d9b778" stop-opacity="0"/><stop offset=".12" stop-color="#d9b778"/><stop offset="1" stop-color="#f3dfb0"/></linearGradient>
+      <linearGradient id="${id}sh" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".85"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+      <mask id="${id}mk"><polygon points="${blade(Math.PI / 4, 50, 10.5, 11)}" fill="#fff"/><polygon points="${blade(-Math.PI / 4, 50, 10.5, 11)}" fill="#fff"/></mask>
+      <filter id="${id}gl" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
+    </defs>`;
+  }
+  function svg(o = {}) {
+    const id = 'bxl' + (n++) + '_';
+    if (!o.word) return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-54 -54 108 108" class="bxlogo ${o.cls || ''}" role="img" aria-label="Blockfront X">${defs(id)}${emblem(id, o)}</svg>`;
+    // wordmark: BLOCKFRONT in a heavy system sans, fitted to an exact width, then the emblem as the X
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 150" class="bxlogo ${o.cls || ''}" role="img" aria-label="Blockfront X">${defs(id)}
+      <g class="bxlogo-word">
+        <text x="2" y="110" textLength="596" lengthAdjust="spacingAndGlyphs" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-weight="800" font-size="94" fill="url(#${id}wm)" stroke="#0a0e12" stroke-width="3" paint-order="stroke" stroke-linejoin="round">BLOCKFRONT</text>
+        <rect x="4" y="126" width="592" height="3" rx="1.5" fill="url(#${id}rl)"/>
+      </g>
+      <g transform="translate(700 72) scale(1.5)">${emblem(id, o)}</g>
+    </svg>`;
+  }
+  function favicon() {
+    try {
+      const s = svg({ glow: false });
+      let link = document.querySelector('link[rel="icon"]');
+      if (!link) { link = document.createElement('link'); link.rel = 'icon'; document.head.appendChild(link); }
+      link.type = 'image/svg+xml';
+      link.href = 'data:image/svg+xml,' + encodeURIComponent(s);
+    } catch (e) { /* no icon */ }
+  }
+  return { svg, favicon };
+})();
+BXLogo.favicon();
+document.getElementById('load-logo').innerHTML = BXLogo.svg({ word: true, anim: true, glow: true });
+</script>
 <script id="shared-src" type="text/js-shared">
 // ---------------------------------------------------------------- noise & hashing
 function ihash(x, y = 0, z = 0, s = 0) {
@@ -317,6 +409,7 @@ const LAYER_DEFS = [
   ['container_blue', 1, 3, 0.03, 0.35, 0, 0.0], ['container_green', 1, 3, 0.03, 0.35, 0, 0.0], ['roof_tile', 1, 3, 0.05, 0.45, 0, 0.6],
   ['palm_bark', 1, 3, 0.06, 0.7, 0, 0.6],
   ['steel_mat', 2, 3, 0.05, 0.25, 0, 0.1], ['red_granite', 3, 2, 0.05, 0.55, 0, 0.2], ['scorched', 2, 2, 0.04, 0.2, 0, 0.8], ['verdigris', 2, 3, 0.03, 0.4, 0, 0.1], // BX: areas
+  ['lacquer', 1, 3, 0.012, 0.5, 0, 0.1], ['glazed_tile', 1, 3, 0.07, 0.35, 0, 0.05], ['jade_tile', 1, 3, 0.07, 0.35, 0, 0.05], ['shoji', 1, 3, 0.015, 0.4, 0, 0.6], // BX: The Far East
   ['leaf_oak', 1, 3, 0, 0, 1, 0.2], ['leaf_birch', 1, 3, 0, 0, 1, 0.2], ['leaf_pine', 1, 3, 0, 0, 1, 0.2],
   ['leaf_blossom', 1, 3, 0, 0, 1, 0.2], ['leaf_willow', 1, 3, 0, 0, 1, 0.2],
   ['plant_grass', 1, 3, 0, 0, 1, 0.2], ['plant_fern', 1, 3, 0, 0, 1, 0.2], ['flower_red', 1, 3, 0, 0, 1, 0.2],
@@ -325,13 +418,13 @@ const LAYER_DEFS = [
   ['lily', 1, 3, 0, 0, 1, 0.0], ['mushroom_cap', 1, 3, 0, 0, 1, 0.3], ['mushroom_stem', 1, 3, 0, 0, 1, 0.5],
   ['glow_cap', 1, 3, 0, 0, 1, 0.1], ['crystal_azure', 1, 3, 0, 0, 4, 0.0], ['crystal_amber', 1, 3, 0, 0, 4, 0.0],
   ['seagrass', 1, 3, 0, 0, 1, 0.0], ['kelp', 1, 3, 0, 0, 1, 0.0], ['lava', 6, 1, 0, 0, 5, 0.0], ['charwood', 1, 3, 0, 0, 0, 0.3],
-  ['barbed_wire', 1, 3, 0, 0, 0, 0.0], ['leaf_palm', 1, 3, 0, 0, 1, 0.2], ['papyrus', 1, 3, 0, 0, 1, 0.2], // BX: cut-outs
+  ['barbed_wire', 1, 3, 0, 0, 0, 0.0], ['leaf_maple', 1, 3, 0, 0, 1, 0.2], ['leaf_palm', 1, 3, 0, 0, 1, 0.2], ['papyrus', 1, 3, 0, 0, 1, 0.2], // BX: cut-outs
 ];
 const LAYER = {};
 LAYER_DEFS.forEach((d, i) => { LAYER[d[0]] = i; });
 const LAYER_COUNT = LAYER_DEFS.length;
 const FIRST_CUTOUT_LAYER = LAYER.leaf_oak;
-if (LAYER_COUNT > 127) throw new Error('distant terrain stores layers in 7 bits'); // BX
+if (LAYER_COUNT > 255) throw new Error('distant terrain stores layers in 8 bits (signed, see lod.js push and G_LOD_VERT)'); // BX
 
 // ---------------------------------------------------------------- blocks
 const BLOCKS = [];
@@ -481,6 +574,11 @@ defBlock('scorched', 'Scorched Earth', { ...nat, tex: 'scorched', hardness: 0.8,
 plantDef('papyrus', 'Papyrus', 'papyrus');
 logDef('bamboo', 'Bamboo Cane', 'cactus_side', 'cactus_top'); // BX: Atoll groves (drawn as thin limb tubes)
 defBlock('verdigris', 'Weathered Copper', { ...era, tex: 'verdigris', hardness: 2.6, tier: 1, sound: 'metal' });
+defBlock('lacquer_wood', 'Lacquered Timber', { ...era, tex: 'lacquer', hardness: 1.4, tool: 'axe', sound: 'wood' }); // BX: The Far East
+defBlock('glazed_tile', 'Glazed Roof Tiles', { ...era, tex: 'glazed_tile', hardness: 1.2, tier: 1 });
+defBlock('jade_tile', 'Jade Roof Tiles', { ...era, tex: 'jade_tile', hardness: 1.2, tier: 1 });
+leafDef('maple_leaves', 'Maple Canopy', 'leaf_maple', 0);
+defBlock('shoji', 'Paper Screen', { ...era, tex: ['oak_planks', 'oak_planks', 'shoji'], hardness: 0.4, tool: 'axe', sound: 'wood' });
 
 const BLOCK_COUNT = BLOCKS.length;
 // fast lookup tables
@@ -525,6 +623,8 @@ const AREA_DEFS = [
     weather: 'clear', fog: { density: 0.7, color: [0.86, 0.76, 0.6] }, grade: { tint: [1.05, 1.0, 0.9], sat: 1.04, contrast: 1.04 }, mood: 'ancient' },
   { id: 'frostspire', name: 'Frostspire', era: 'Cold War', radius: 480, trans: 300, angle: 5.0, dist: 1700,
     weather: 'snow', fog: { density: 1.4, color: [0.78, 0.84, 0.92] }, grade: { tint: [0.97, 1.0, 1.05], sat: 0.88, contrast: 1.02 }, mood: 'cold' },
+  { id: 'fareast', name: 'The Far East', era: 'Ancient and Modern', radius: 740, trans: 260, angle: 5.58, dist: 3250,
+    weather: 'clear', fog: { density: 1.15, color: [0.74, 0.79, 0.85] }, grade: { tint: [1.0, 1.0, 1.02], sat: 1.04, contrast: 1.03 }, mood: 'urban' },
   { id: 'moon', name: 'Selene Base, the Moon', era: 'Future', radius: 900, trans: 0, angle: 0, dist: 0, world: 'moon',
     weather: 'none', fog: { density: 0, color: [0, 0, 0] }, grade: { tint: [1, 1, 1.02], sat: 0.9, contrast: 1.1 }, mood: 'space', gravity: 0.17 },
 ];
@@ -1784,6 +1884,7 @@ Object.assign(WorldGen.prototype, {
       case 'dynasty':
         P.cont = toward(P.cont, 0.2, w); P.temp = toward(P.temp, 0.52, w); P.hum = toward(P.hum, -0.5, w);
         break;
+      case 'fareast': this.fxPre(P, u, v, w); break; // sp_fareast.js
       case 'frostspire':
         P.cont = toward(P.cont, 0.32, w); P.temp = toward(P.temp, -0.72, w); P.hum = toward(P.hum, 0.05, w);
         break;
@@ -1794,6 +1895,7 @@ Object.assign(WorldGen.prototype, {
   areaMM(P, mm) {
     const id = P.a.id, w = P.w;
     if (id === 'frostspire') return lerp(mm, Math.max(mm, 0.78 + 0.22 * sstep(-200, 100, P.u)), w);
+    if (id === 'fareast') return lerp(mm * (1 - w), Math.max(mm, 0.46 + 0.2 * sstep(-420, -620, P.u)), w * sstep(-80, -300, P.u)); // the mountain half
     return mm * (1 - w);
   },
   // landform pass: final height and flags for the column (o.h is the natural height)
@@ -1884,6 +1986,7 @@ Object.assign(WorldGen.prototype, {
       case 'atoll': h = this.atShape(x, z, o, u, v, w, h); break; // sp_atoll.js
       case 'dynasty': h = this.dyShape(x, z, o, u, v, w, h); break; // sp_dynasty.js
       case 'frostspire': h = this.fsShape(x, z, o, u, v, w, h); break; // sp_frostspire.js
+      case 'fareast': h = this.fxShape(x, z, o, u, v, w, h); break; // sp_fareast.js
     }
     o.h = h;
     o.area = a.id; o.aw = w; o.au = u; o.av = v;
@@ -1969,6 +2072,7 @@ Object.assign(WorldGen.prototype, {
         return n2 > 0.55 && n1 > 0.3 ? [B.pebbles === undefined ? B.sand : B.sand, B.pale_sandstone, 2] : [B.sand, B.sandstone, 5];
       }
       case 'atoll': return this.atSurface(x, y, z, c, slope, talus, n1, n2); // sp_atoll.js
+      case 'fareast': return this.fxSurface(x, y, z, c, slope, talus, n1, n2); // sp_fareast.js
       case 'harbor': {
         if (y < SEA - 1) return n1 > 0.3 ? [B.mud, B.gravel, 2] : [B.gravel, B.gravel, 3];
         if (c.urban > 0.5) return n2 > 0.3 ? [B.asphalt, B.concrete, 2] : [B.concrete, B.dirt, 2];
@@ -1989,6 +2093,7 @@ Object.assign(WorldGen.prototype, {
     switch (c.area) {
       case 'ironcoast': mix(g, [104, 128, 58], w * 0.7); mix(f, [80, 104, 46], w * 0.7); break;
       case 'atoll': mix(g, [96, 140, 54], w * 0.8); mix(f, [70, 124, 44], w * 0.8); break;
+      case 'fareast': mix(g, [92, 138, 58], w * 0.75); mix(f, [66, 118, 48], w * 0.75); break;
       case 'dynasty': mix(g, [96, 136, 46], w * c.flood); mix(f, [84, 122, 40], w * c.flood); break;
     }
   },
@@ -1997,6 +2102,7 @@ Object.assign(WorldGen.prototype, {
     if (c.aw < 0.35) return undefined;
     switch (c.area) {
       case 'atoll': return this.atTree(c, r, r2, clearing, tx, tz); // sp_atoll.js
+      case 'fareast': return this.fxTree(c, r, r2, clearing, tx, tz); // sp_fareast.js
       case 'dynasty': {
         if (c.flood > 0.3 && c.h > SEA + 0.8) return r < 0.035 + c.flood * 0.03 ? 'datepalm' : null;
         if (c.desert > 0.5) return r < 0.004 ? 'datepalm' : null;
@@ -2054,6 +2160,25 @@ Object.assign(WorldGen.prototype, {
       return true;
     }
     return false;
+  },
+});
+
+// ---------------------------------------------------------------- BX: world map tiles (top-down colour and height, n x n samples)
+Object.assign(WorldGen.prototype, {
+  mapTile(x0, z0, step, n, colors) {
+    const rgb = new Uint8Array(n * n * 3), hs = new Float32Array(n * n), o = {}, s = {};
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = Math.floor(x0 + (i + 0.5) * step), z = Math.floor(z0 + (j + 0.5) * step), k = j * n + i;
+      const c = this.column(x, z, o);
+      let h = c.h, col;
+      const st = this.structTop(x, z);
+      const wl = c.wl > SEA ? c.wl : SEA;
+      if (st && st.h > h) { h = st.h; const q = colors[st.layer] || [140, 140, 140]; col = [q[0], q[1], q[2]]; }
+      else if (h < wl && !this.isMoon) { const d = clamp((wl - h) / 18, 0, 1); col = [lerp(58, 14, d), lerp(112, 46, d), lerp(128, 86, d)]; h = wl; }
+      else col = lodSurface(this, x, z, Math.floor(h), c, 0.3, colors, s).col;
+      rgb[k * 3] = col[0]; rgb[k * 3 + 1] = col[1]; rgb[k * 3 + 2] = col[2]; hs[k] = h;
+    }
+    return { rgb, h: hs };
   },
 });
 
@@ -5612,6 +5737,814 @@ Object.assign(WorldGen.prototype, {
   };
 }
 
+// ---------------------------------------------------------------- BX: The Far East (terrain, plants and set pieces)
+// Local frame (u away from the Heartlands, v across). The Jade River runs along v at u ~ 46 and splits the area:
+// west of it (toward the Heartlands) steep green mountains with a long rampart on their ridge, watchtowers and a
+// great gate on the pass road, the old town of Kiyoshan in a valley (curved tile roofs, a five tier pagoda, a
+// castle keep on a stone base, a temple behind a line of lacquered gates, a garden pond with lanterns), rice
+// terraces on the southern hills, junks at a timber harbor and a long stone bridge to the far bank. East of it the
+// modern city of Lumen Bay on a flat plate to the sea: glass towers to the height limit, the Sky Lantern tower,
+// an elevated expressway and a rail viaduct, a scramble crossing, a neon alley quarter, a ferry harbor, and a
+// runway on reclaimed land along the south shore. Neon signs are models drawn on the main thread (48f_fareast.js)
+// from fxSigns(). All names are invented. Everything is a pure function of (seed, position).
+const FX = {
+  CITY_H: SEA + 4, TOWN_H: SEA + 8,
+  TOWN: [-300, -64, -262, 176],                 // the old town plate (u0, u1, v0, v1)
+  CASTLE: { u: -244, v: -206, r: 30, top: SEA + 22 },
+  PAGODA: { u: -176, v: 112 },
+  TEMPLE: { u0: -214, u1: -140, v0: 84, v1: 150 },
+  GARDEN: { u: -112, v: 34, r: 15 },
+  BRIDGE: { v: 206, half: 5 },
+  GATE: { v: -40 },                             // the great gate on the pass road
+  RUNWAY: { u0: 110, u1: 530, v: -470, half: 15 },
+  TOWER: { u: 334, v: 232 },                     // the Sky Lantern tower
+  CROSS: { u: 292, v: 0 },                       // the scramble crossing
+  HWY: { u: 228, half: 6, y: SEA + 18 },         // elevated expressway along v
+  RAIL: { v: 128, half: 4, y: SEA + 27, u0: -34 }, // rail viaduct along u
+  ALLEY: [430, 560, -300, -120],                 // the neon alley quarter (u0, u1, v0, v1)
+  PIERS: [-200, -104, 0, 96],
+  GRID: 64, ROAD: 7,
+};
+// the river and the shore
+function fxRiverU(v) { return 46 + Math.sin(v / 170) * 26 + Math.sin(v / 61 + 1) * 6; }
+function fxCoastU(v) { return 574 + Math.sin(v / 130) * 14; }
+// the rampart's line along the ridge and the ridge crest height under it
+function fxWallU(v) { return -400 + Math.sin(v / 150) * 55 + Math.sin(v / 47 + 2) * 12; }
+function fxCrest(v) {
+  const pass = Math.exp(-(((v - FX.GATE.v) / 70) ** 2));
+  return SEA + 64 + Math.sin(v / 90) * 14 + Math.sin(v / 33 + 1) * 5 - pass * 36;
+}
+AREA_SPAWN.fareast = [-92, -36];
+AREA_LOOK.fareast = [334, 232];
+
+Object.assign(WorldGen.prototype, {
+  // ------------------------------------------------------------ climate and landform
+  fxPre(P, u, v, w) {
+    const coast = fxCoastU(v), land = sstep(coast + 60, coast - 20, u) * 0.18 + sstep(coast - 20, coast + 60, u) * -0.42;
+    P.cont = lerp(P.cont, land, w); P.temp = lerp(P.temp, 0.16, w); P.hum = lerp(P.hum, 0.34, w);
+  },
+  fxShape(x, z, o, u, v, w, h) {
+    const ru = fxRiverU(v), du = u - ru, coast = fxCoastU(v);
+    let urban = 0, village = 0, river = 0, wl = 0;
+    const R = FX.RUNWAY;
+    // the city plate between the river and the sea, the runway on reclaimed land along its south shore
+    const city = sstep(ru + 34, ru + 40, u) * sstep(coast + 2, coast - 4, u) * sstep(712, 680, Math.hypot(u, v));
+    const rwy = sstep(40, 0, rectDist(u, v, R.u0 - 30, R.u1 + 40, R.v - 40, R.v + 40));
+    if (city > 0 || rwy > 0) { const k = Math.max(city, rwy * sstep(ru + 30, ru + 40, u)); h = lerp(h, FX.CITY_H, k * w); urban = Math.max(urban, k); village = k > 0.3 ? 1 : 0; }
+    // the sea: a dredged harbor along the city's front, deeper water beyond
+    if (u > coast - 4) h = lerp(h, Math.max(SEA - 24, SEA - 9 - (u - coast) * 0.08), sstep(coast - 4, coast + 2, u) * w);
+    // the ancient side: valley floor by the river, mountains behind, the ridge carrying the rampart
+    if (u < ru + 34) {
+      const bank = SEA + 3 + Math.max(0, -du - 34) * 0.06 + this.sD.n2(x / 37, z / 37) * 0.8;
+      h = lerp(h, Math.min(h, bank + Math.max(0, -du - 90) * 0.35), w * sstep(-260, -120, du));
+      // the ridge: a crest under the rampart that the natural mountains rise into
+      const d = u - fxWallU(v), crest = fxCrest(v);
+      const ridge = crest - Math.max(0, Math.abs(d) - 4) * (Math.abs(d) < 40 ? 0.55 : 0.9) + this.sD.fbm2(x / 29, z / 29, 3) * 3 * sstep(5, 20, Math.abs(d));
+      if (Math.abs(d) < 140) {
+        if (Math.abs(d) < 6) h = lerp(h, crest, w);
+        else h = lerp(h, Math.max(h, ridge), w * sstep(140, 60, Math.abs(d)));
+      }
+      // the pass road through the gate: a cut down to the gate's floor
+      const pv = Math.abs(v - FX.GATE.v);
+      if (pv < 52 && u < ru - 30) { const road = fxCrest(FX.GATE.v) - Math.abs(u - fxWallU(FX.GATE.v)) * 0.08; h = lerp(h, Math.min(h, Math.max(road, FX.TOWN_H) + Math.max(0, pv - 14) * 0.6), w * sstep(52, 30, pv)); }
+      // the old town plate and the castle hill
+      const tp = sstep(40, 0, rectDist(u, v, FX.TOWN[0], FX.TOWN[1], FX.TOWN[2], FX.TOWN[3]));
+      if (tp > 0) { h = lerp(h, FX.TOWN_H + this.sD.n2(x / 41, z / 41) * 0.3 * (1 - tp), tp * w); if (tp > 0.6) { urban = Math.max(urban, 0.6); village = 1; } }
+      const C = FX.CASTLE, cd = Math.hypot(u - C.u, v - C.v);
+      if (cd < C.r + 40) { const hill = cd < C.r ? C.top : C.top - (cd - C.r) * 0.38; h = lerp(h, Math.max(h * (cd < C.r ? 0 : 1), hill), w * sstep(C.r + 40, C.r + 6, cd)); if (cd < C.r) { urban = 1; village = 1; } }
+      // the garden pond
+      const gd = Math.hypot(u - FX.GARDEN.u, v - FX.GARDEN.v) + this.sD.n2(x / 9, z / 9) * 2;
+      if (gd < FX.GARDEN.r) { h = FX.TOWN_H - 2 - (1 - gd / FX.GARDEN.r) * 1.2; wl = FX.TOWN_H - 1; }
+      // rice terraces on the southern hills, stepped two metres at a time, each paddy holding water
+      const pz = Math.max(sstep(-270, -310, v) * sstep(-430, -405, v), sstep(-520, -545, v) * sstep(-690, -660, v)) * sstep(-380, -340, u) * sstep(-20, -50, du);
+      if (pz > 0.5 && h > SEA + 5 && h < SEA + 44) {
+        // the paddies follow the natural hillside: each two metre band is a level field, its downhill lip a bund
+        const L = Math.floor(h / 2) * 2, f = h - L;
+        if (f < 0.45) h = L + 0.2; else { h = L - 0.6; wl = L; }
+        o.paddy = 1;
+      }
+    }
+    // the river: a broad navigable channel
+    const ch = sstep(36, 28, Math.abs(du)) * w * sstep(coast + 10, coast - 30, u);
+    if (ch > 0) { h = lerp(h, SEA - 6, ch); river = ch; }
+    // the runway's west approach stays below the glide slope across the river and the foothills
+    if (u < R.u0 - 30 && Math.abs(v - R.v) < 60) { const d = R.u0 - u, glide = FX.CITY_H - 1 + d * 0.06; if (h > glide) h = lerp(h, glide, sstep(60, 30, Math.abs(v - R.v)) * sstep(340, 260, d) * w); }
+    o.urban = urban; o.village = Math.max(o.village, village); o.river = river; o.lake = 0; o.swamp = 0; o.wl = wl;
+    o.fxCity = city > 0.5 ? 1 : 0;
+    return h;
+  },
+  fxSurface(x, y, z, c, slope, talus, n1, n2) {
+    if (c.paddy && c.wl) return [B.mud, B.clay, 2];
+    if (c.paddy) return [B.grass, B.dirt, 2];
+    if (c.wl && y < c.wl) return [B.gravel, B.clay, 2];
+    if (y < SEA - 1) return c.river > 0.3 ? (n1 > 0.2 ? [B.gravel, B.clay, 2] : [B.clay, B.clay, 2]) : [B.sand, B.sand, 3];
+    if (c.urban > 0.5 && c.fxCity) return [B.concrete, B.concrete, 2];
+    if (c.urban > 0.5) return n2 > 0.2 ? [B.gravel, B.dirt, 2] : [B.grass, B.dirt, 2];
+    if (slope >= 1.6) return n2 > 0.45 && slope < 2.4 ? [B.moss_block, B.stone, 1] : [this.strata(x, y, z, c), 0, 0];
+    if (y <= SEA + 1) return [B.sand, B.sand, 3];
+    return null;
+  },
+  // ------------------------------------------------------------ plants
+  fxTree(c, r, r2, clearing) {
+    if (c.urban > 0.3 || c.paddy || c.wl || c.river > 0.2) return null;
+    if (c.au > fxRiverU(c.av) + 30) return null;
+    if (this.fxNoTree(c.au, c.av)) return null;
+    // groves by kind: cherries on the lower slopes, maples and bamboo in the valleys, pines on the heights
+    const zone = this.sF.n2(c.au / 90 + 7, c.av / 90 - 3);
+    if (c.h > SEA + 52) return r < 0.32 ? 'pine' : null;
+    if (r >= (clearing < -0.3 ? 0.06 : 0.5)) return null;
+    if (zone > 0.45) return r2 < 0.45 ? 'bamboo' : r2 < 0.75 ? 'maple' : 'oak';
+    if (zone > 0.05) return r2 < 0.55 ? 'blossom' : 'maple';
+    if (zone > -0.3) return r2 < 0.5 ? 'maple' : r2 < 0.8 ? 'oak' : 'pine';
+    return r2 < 0.7 ? 'pine' : 'birch';
+  },
+  fxNoTree(u, v) {
+    if (Math.abs(u - fxWallU(v)) < 9) return true;
+    const C = FX.CASTLE; if (Math.hypot(u - C.u, v - C.v) < C.r + 4) return true;
+    if (Math.abs(v - FX.GATE.v) < 16 && u < fxRiverU(v) - 30) return true;
+    if (Math.abs(v - FX.RUNWAY.v) < 40 && u < FX.RUNWAY.u0) return true;
+    return false;
+  },
+  // a maple: a short trunk with spreading limbs and red crowns (the blossom kind is ASHLAR's own cherry)
+  fxGrow(t, r, put, blob, trunk) {
+    if (t.kind !== 'maple') return false;
+    const { x, y, z } = t;
+    const H = 4 + Math.floor(r() * 3);
+    trunk(H, B.oak_log);
+    const nb = 3 + Math.floor(r() * 2);
+    for (let b = 0; b < nb; b++) {
+      const a = (b / nb) * 6.283 + r() * 0.9, len = 2 + Math.floor(r() * 2);
+      let px = x, py = y + H - 1, pz = z;
+      for (let s = 1; s <= len; s++) {
+        const bx = Math.round(x + Math.cos(a) * s), bz = Math.round(z + Math.sin(a) * s), by = py + 1;
+        const p = (clamp(px - bx, -1, 1) + 1) + 3 * (clamp(pz - bz, -1, 1) + 1) + 9 * (py < by ? 1 : 0);
+        put(bx, by, bz, B.oak_log | ((clamp(2 - s, 0, 3) | 8 | ((p & 15) << 4) | (((p >> 4) & 1) << 2)) << 8));
+        px = bx; py = by; pz = bz;
+      }
+      blob(px, py + 0.6, pz, 2.4 + r() * 0.6, 1.5, B.maple_leaves, 0.15);
+    }
+    blob(x, y + H + 1.4, z, 2.8, 1.8, B.maple_leaves, 0.14);
+    return true;
+  },
+  decor_fareast(c, ground, r, r2, patch) {
+    if (c.urban > 0.3) return null;
+    if (ground === B.grass || ground === B.forest_floor || ground === B.moss_block) {
+      if (r < (patch > 0.2 ? 0.26 : 0.1)) return [B.fern];
+      if (r < 0.36) return [B.tall_grass];
+      if (r < 0.4) return [B.bush];
+      if (r < 0.43) return [r2 < 0.5 ? B.flower_white : r2 < 0.8 ? B.flower_red : B.flower_blue];
+      return null;
+    }
+    return undefined;
+  },
+  // ------------------------------------------------------------ helpers
+  fxG(u, v) { const [x, z] = areaToWorld(AREA.fareast, u, v); return Math.floor(this.col(Math.round(x), Math.round(z)).h); },
+  // a hipped roof with a concave sweep and upturned corners: (du, dv) from the centre, (HU, HV) the eave half sizes
+  fxRoof(du, dv, HU, HV, y0, set, mat, rise, ridgeMat) {
+    const au = Math.abs(du), av = Math.abs(dv);
+    if (au > HU || av > HV) return false;
+    const K = Math.min(HU, HV), k = Math.min(HU - au, HV - av);
+    const yk = (q) => y0 + Math.round(rise * Math.pow(q / K, 1.5) * K * 0.62);
+    let y = yk(k);
+    const corner = au > HU - 2 && av > HV - 2;
+    if (k === 0 && corner) y += 1;
+    const below = k > 0 ? yk(k - 1) + 1 : y;
+    for (let yy = Math.min(below, y); yy <= y; yy++) set(yy, mat);
+    if (k === K && ridgeMat) set(y + 1, ridgeMat);
+    return true;
+  },
+  // an original gate of two lacquered posts and two cross beams, the top beam upswept at its ends; along v
+  fxGateCol(du, dv, g, set) {
+    if (Math.abs(du) > 1) return false;
+    if (Math.abs(dv) === 4 && du === 0) { for (let y = g + 1; y <= g + 7; y++) set(y, B.lacquer_wood); set(g, B.stone_bricks); return true; }
+    if (Math.abs(dv) <= 4 && du === 0) set(g + 6, B.lacquer_wood);
+    if (Math.abs(dv) <= 6 && du === 0) { set(g + 8, B.lacquer_wood); set(g + 9, B.glazed_tile); if (Math.abs(dv) === 6) set(g + 10, B.glazed_tile); return true; }
+    return Math.abs(dv) <= 4;
+  },
+});
+
+// ---------------------------------------------------------------- the column writer
+Object.assign(WorldGen.prototype, {
+  fxColumn(a, u, v, x, z, set, get, c) {
+    if (u * u + v * v > 720 * 720) return;
+    const ru = fxRiverU(v), g = Math.floor(c.h);
+    if (Math.abs(v - FX.BRIDGE.v) <= FX.BRIDGE.half + 1 && Math.abs(u - ru) < 52 && this.fxBridge(u, v, ru, set, g)) return;
+    if (Math.abs(v - FX.RAIL.v) <= FX.RAIL.half + 1 && u >= FX.RAIL.u0 - 1 && u < fxCoastU(v) - 6 && this.fxRail(u, v, set, g)) return;
+    if (u > ru + 30) { this.fxCityColumn(u, v, x, z, set, get, c, g, ru); return; }
+    this.fxOldColumn(u, v, x, z, set, get, c, g, ru);
+  },
+  // ------------------------------------------------------------ the old side
+  fxOldColumn(u, v, x, z, set, get, c, g, ru) {
+    if (this.fxWall(u, v, set, c, g)) return;
+    const T = FX.TOWN;
+    if (u > T[0] - 50 && u < T[1] + 8 && v > T[2] - 50 && v < T[3] + 8) {
+      if (this.fxCastle(u, v, set, g)) return;
+      if (this.fxTemple(u, v, set, g)) return;
+      if (this.fxGarden(u, v, set, c, g)) return;
+      if (u > T[0] && u < T[1] && v > T[2] && v < T[3] && this.fxTown(u, v, set, g)) return;
+    }
+    if (u > ru - 46 && this.fxRiverside(u, v, ru, set, g)) return;
+  },
+  // the rampart: a stone body on the ridge, a cobbled walk between parapets, watchtowers, the great gate
+  fxWall(u, v, set, c, g) {
+    const d = u - fxWallU(v);
+    if (Math.abs(d) > 11) return false;
+    const crest = Math.floor(fxCrest(v)), T = crest + 7;
+    const gv = v - FX.GATE.v;
+    // the great gate: a stone gatehouse over an arched passage, a two tier hall on top
+    if (Math.abs(gv) <= 11 && Math.abs(d) <= 9) {
+      const G0 = Math.floor(fxCrest(FX.GATE.v)), GT = G0 + 10;
+      for (let y = Math.min(g, G0) - 2; y <= GT; y++) set(y, y === GT ? B.cobble : B.stone_bricks);
+      if (Math.abs(gv) <= 3) { for (let y = G0 + 1; y <= G0 + 6 + (Math.abs(gv) <= 2 ? 1 : 0); y++) set(y, 0); set(G0, B.cobble); if (Math.abs(gv) === 3 && Math.abs(d) === 9) set(G0 + 5, B.lamp); }
+      if (Math.abs(d) === 9 && (gv & 1) === 0 && Math.abs(gv) > 3) set(GT + 1, B.stone_bricks);
+      // the hall on the gate
+      if (Math.abs(d) <= 6 && Math.abs(gv) <= 8) {
+        const e = Math.abs(d) === 5 || Math.abs(gv) === 7;
+        if (Math.abs(d) <= 5 && Math.abs(gv) <= 7) for (let y = GT + 1; y <= GT + 5; y++) set(y, e ? ((Math.abs(d) === 5 && Math.abs(gv) === 7) || (Math.abs(gv) % 3 === 1) ? B.lacquer_wood : (y >= GT + 3 ? B.shoji : B.plaster)) : 0);
+        for (let y = GT + 6; y <= GT + 7; y++) if (Math.abs(d) <= 5 && Math.abs(gv) <= 7) set(y, 0);
+      }
+      if (this.fxRoof(d, gv, 8, 10, GT + 6, set, B.jade_tile, 0.9, B.gold_leaf)) return true;
+      return true;
+    }
+    // watchtowers every hundred metres
+    const k = Math.round((v - 30) / 100), tv = v - (k * 100 + 30);
+    if (Math.abs(tv) <= 5 && Math.abs(d) <= 5) {
+      const tc = Math.floor(fxCrest(k * 100 + 30)), TT = tc + 15, e = Math.abs(tv) === 5 || Math.abs(d) === 5;
+      for (let y = Math.min(g, tc) - 2; y <= tc + 7; y++) set(y, B.stone_bricks);
+      for (let y = tc + 8; y <= TT; y++) {
+        let id = e ? B.stone_bricks : 0;
+        if (e && y >= tc + 8 && y <= tc + 10 && ((Math.abs(d) <= 1 && Math.abs(tv) === 5) )) id = 0; // the walk passes through
+        if (e && y >= tc + 11 && y <= tc + 12 && ((Math.abs(tv) === 5 && Math.abs(d) === 3) || (Math.abs(d) === 5 && Math.abs(tv) === 3))) id = 0; // arrow windows
+        set(y, id);
+      }
+      set(tc + 7, B.cobble); set(TT, B.stone_bricks);
+      if (e && ((tv + d) & 1) === 0) set(TT + 1, B.stone_bricks);
+      if (!e && tv === 0 && d === 0) set(tc + 10, B.lamp);
+      if (k % 2 === 0) { if (this.fxRoof(d, tv, 3, 3, TT + 3, set, B.glazed_tile, 0.8, B.lacquer_wood) && Math.abs(d) <= 2 && Math.abs(tv) <= 2 && (Math.abs(d) === 2 && Math.abs(tv) === 2)) { set(TT + 1, B.lacquer_wood); set(TT + 2, B.lacquer_wood); } }
+      return true;
+    }
+    if (Math.abs(d) > 3) return false;
+    for (let y = Math.min(g, crest) - 2; y < T; y++) set(y, B.stone_bricks);
+    set(T, Math.abs(d) <= 2 ? B.cobble : B.stone_bricks);
+    for (let y = T + 1; y <= T + 4; y++) set(y, 0);
+    if (Math.abs(d) === 3) { set(T + 1, B.stone_bricks); if (d < 0 && (v & 1) === 0) set(T + 2, B.stone_bricks); }
+    return true;
+  },
+  // the old town: lanes of houses with curved tiled roofs, plastered walls between lacquered posts, paper windows
+  fxTown(u, v, set, g) {
+    const H = FX.TOWN_H;
+    // the main street from the gate road to the river harbor, and the station street to the rail
+    if (Math.abs(v - FX.GATE.v) <= 4 || Math.abs(u - (-150)) <= 3) { set(H, ((u + v) & 3) === 0 ? B.gravel : B.cobble); for (let y = H + 1; y <= H + 6; y++) set(y, 0); if (Math.abs(v - FX.GATE.v) === 4 && ((u % 12) + 12) % 12 === 0) { set(H + 1, B.stone_bricks); set(H + 2, B.lamp); } return true; }
+    const cu = Math.floor((u - FX.TOWN[0]) / 22), cv = Math.floor((v - FX.TOWN[2]) / 18);
+    const pu = u - FX.TOWN[0] - cu * 22, pv = v - FX.TOWN[2] - cv * 18;
+    if (pu < 3 || pv < 3) { set(H, B.gravel); return true; }
+    const r = mulberry32(ihash(cu, cv, 0xfe, this.seed));
+    if (r() < 0.2) { if (((pu * 7 + pv * 3) % 11) === 0) set(H + 1, B.bush); else if (((pu * 5 + pv) % 17) === 0) { set(H + 1, B.stone_bricks); set(H + 2, B.lamp); } return true; }
+    const hu = 3 + Math.floor(r() * 2), hv = 3 + Math.floor(r() * 2), HU = 22 - hu - 2, HV = 18 - hv - 1;
+    const two = r() < 0.35, jade = r() < 0.18, rise = 0.55 + r() * 0.35;
+    const u0 = 3 + hu - 1, u1 = 3 + HU, v0 = 3 + hv - 1, v1 = 3 + HV - 1;
+    const mu = (u0 + u1) / 2, mv = (v0 + v1) / 2, du = pu - mu, dv = pv - mv;
+    const ex = (u1 - u0) / 2, ev = (v1 - v0) / 2;
+    if (Math.abs(du) > ex + 2.5 || Math.abs(dv) > ev + 2.5) return true;
+    const inW = Math.abs(du) <= ex && Math.abs(dv) <= ev, edge = inW && (Math.abs(du) > ex - 1 || Math.abs(dv) > ev - 1);
+    const corner = Math.abs(du) > ex - 1 && Math.abs(dv) > ev - 1;
+    const wallTop = H + (two ? 8 : 4);
+    if (inW) {
+      set(H, B.oak_planks);
+      for (let y = H + 1; y <= wallTop; y++) {
+        let id = 0;
+        if (edge) {
+          const post = corner || (Math.round(Math.abs(du) + Math.abs(dv)) % 4 === 0);
+          id = post ? B.lacquer_wood : (y === H + 1 ? B.stone_bricks : (y - H) % 4 === 2 || (y - H) % 4 === 3 ? B.shoji : B.plaster);
+          if (!post && y <= H + 3 && Math.abs(dv) > ev - 1 && Math.abs(du) < 1 && dv < 0) id = 0; // the door on the lane
+        } else if (two && y === H + 4) id = B.oak_planks;
+        set(y, id);
+      }
+      if (!edge && Math.abs(du) < 1 && Math.abs(dv) < 1) set(H + 3, B.lamp);
+    }
+    // a skirt roof between storeys, then the main roof
+    if (two && !inW && Math.abs(du) <= ex + 1.5 && Math.abs(dv) <= ev + 1.5) set(H + 5, B.glazed_tile);
+    this.fxRoof(Math.round(du), Math.round(dv), Math.floor(ex + 2), Math.floor(ev + 2), wallTop + 1, set, jade ? B.jade_tile : B.glazed_tile, rise, jade ? B.gold_leaf : null);
+    return true;
+  },
+  // the castle: a battered stone base, a keep of three diminishing storeys under sweeping roofs, a low outer wall
+  fxCastle(u, v, set, g) {
+    const C = FX.CASTLE, du = u - C.u, dv = v - C.v, r = Math.hypot(du, dv);
+    if (r > C.r + 1) return false;
+    const H = C.top;
+    set(H, B.gravel);
+    if (r > C.r - 2.5) { for (let y = H - 3; y <= H + 3; y++) set(y, B.stone_bricks); if ((Math.round(Math.atan2(dv, du) * 30) & 1) === 0) set(H + 4, B.stone_bricks); if (Math.abs(dv) <= 2 && du > 0) for (let y = H + 1; y <= H + 3; y++) set(y, 0); return true; }
+    const au = Math.abs(du), av = Math.abs(dv);
+    // stone base: 13 by 11 at its foot, leaning in one block every three
+    const base = 10;
+    for (let y = H + 1; y <= H + base; y++) { const ins = Math.floor((y - H - 1) / 3); if (au <= 13 - ins && av <= 11 - ins) set(y, B.stone_bricks); }
+    const B0 = H + base;
+    const tiers = [[10, 8, 6], [7, 6, 5], [5, 4, 4]];
+    let y0 = B0;
+    for (let t = 0; t < tiers.length; t++) {
+      const [tu, tv, th] = tiers[t];
+      if (au <= tu && av <= tv) {
+        const e = au === tu || av === tv;
+        for (let y = y0 + 1; y <= y0 + th; y++) set(y, e ? ((au === tu && av === tv) || ((au + av) % 4 === 0) ? B.lacquer_wood : (y === y0 + th - 1 ? B.shoji : B.plaster)) : (y === y0 + 1 ? B.oak_planks : 0));
+        if (!e && au <= 1 && av <= 1 && t === 0) set(y0 + 2, B.lamp);
+      }
+      const last = t === tiers.length - 1;
+      if (last) this.fxRoof(du, dv, tu + 2, tv + 2, y0 + th + 1, set, B.glazed_tile, 0.85, B.gold_leaf);
+      else if ((au <= tu + 2 && av <= tv + 2) && !(au <= tiers[t + 1][0] && av <= tiers[t + 1][1])) { const k = Math.min(tu + 2 - au, tv + 2 - av); set(y0 + th + 1 + Math.min(2, Math.floor(k * 0.6)) + (k === 0 && au > tu && av > tv ? 1 : 0), B.glazed_tile); }
+      y0 += th + 2;
+    }
+    // stair up the base on the gate side
+    if (dv === 0 && du >= 11 && du <= 24) { const y = H + Math.max(0, Math.min(base, 24 - du)); set(y, B.stone_bricks); }
+    return true;
+  },
+  // the temple: a plastered precinct, a hall under a jade roof, the five tier pagoda, gates down the approach
+  fxTemple(u, v, set, g) {
+    const T = FX.TEMPLE, P = FX.PAGODA, H = FX.TOWN_H;
+    // the approach: lacquered gates along the path from the river road to the precinct gate
+    if (u > T.u1 && u < T.u1 + 46 && Math.abs(v - P.v) <= 6) {
+      if (Math.abs(v - P.v) <= 2) set(H, B.stone_bricks);
+      const k = Math.round((u - T.u1 - 6) / 9);
+      if (k >= 0 && k < 5 && this.fxGateCol(u - (T.u1 + 6 + k * 9), v - P.v, H, set)) return true;
+      if (Math.abs(v - P.v) === 4 && (u & 3) === 0) { set(H + 1, B.stone_bricks); set(H + 2, B.lamp); }
+      return Math.abs(v - P.v) <= 2;
+    }
+    if (u < T.u0 || u > T.u1 || v < T.v0 || v > T.v1) return false;
+    set(H, (((u >> 1) + (v >> 1)) & 1) ? B.gravel : B.pale_sandstone);
+    for (let y = H + 1; y <= H + 40; y++) set(y, 0);
+    const e = u === T.u0 || u === T.u1 || v === T.v0 || v === T.v1;
+    if (e) { const gate = u === T.u1 && Math.abs(v - P.v) <= 2; for (let y = H + 1; y <= H + 4; y++) set(y, gate ? 0 : B.plaster); if (!gate) set(H + 5, B.glazed_tile); return true; }
+    // the pagoda: five storeys, each smaller, each under its own upswept eaves, a gilded spire on top
+    const du = u - P.u, dv = v - P.v, au = Math.abs(du), av = Math.abs(dv);
+    if (au <= 9 && av <= 9) {
+      set(H, B.stone_bricks); set(H + 1, au <= 7 && av <= 7 ? B.stone_bricks : 0);
+      let y0 = H + 1;
+      for (let t = 0; t < 5; t++) {
+        const s = 5 - Math.floor(t * 0.75), th = t === 0 ? 5 : 4;
+        if (au <= s && av <= s) { const ed = au === s || av === s; for (let y = y0 + 1; y <= y0 + th; y++) set(y, ed ? ((au === s && av === s) || au === 0 || av === 0 ? B.lacquer_wood : B.shoji) : 0); }
+        const E = s + 3;
+        if (au <= E && av <= E && !(au <= s && av <= s && t < 4)) { const k = Math.min(E - au, E - av); set(y0 + th + 1 + (k >= 2 ? 1 : 0) + (k === 0 && au > E - 2 && av > E - 2 ? 1 : 0), B.glazed_tile); if (k >= 2) set(y0 + th + 1, B.lacquer_wood); }
+        if (t === 4 && au <= s && av <= s) set(y0 + th + 1, B.glazed_tile);
+        y0 += th + 2;
+      }
+      if (au === 0 && av === 0) { for (let y = y0; y <= y0 + 7; y++) set(y, y % 2 ? B.gold_leaf : B.iron_block); set(y0 + 8, B.gold_leaf); }
+      return true;
+    }
+    // the main hall on a stone platform at the back of the precinct
+    const hu = u - (-200), hv = v - 117;
+    if (Math.abs(hu) <= 12 && Math.abs(hv) <= 17) {
+      set(H + 1, B.stone_bricks);
+      if (Math.abs(hu) <= 8 && Math.abs(hv) <= 13) {
+        const ed = Math.abs(hu) === 8 || Math.abs(hv) === 13;
+        for (let y = H + 2; y <= H + 9; y++) set(y, ed ? ((Math.abs(hv) % 4 === 1) || Math.abs(hu) === 8 && Math.abs(hv) === 13 ? B.lacquer_wood : (hu === 8 && Math.abs(hv) <= 3 && y <= H + 6 ? 0 : y >= H + 7 ? B.shoji : B.plaster)) : 0);
+        if (!ed && Math.abs(hu) <= 1 && Math.abs(hv) <= 1) { set(H + 2, B.gold_leaf); set(H + 3, B.gold_leaf); }
+        if (!ed && Math.abs(hu) === 5 && (hv & 3) === 0) set(H + 2, B.lamp);
+      }
+      this.fxRoof(hu, hv, 12, 17, H + 10, set, B.jade_tile, 0.8, B.gold_leaf);
+      return true;
+    }
+    if (((u & 7) === 2) && ((v & 7) === 5)) { set(H + 1, B.stone_bricks); set(H + 2, B.lamp); }
+    return true;
+  },
+  // the garden: a pond (shaped in the terrain), stone lanterns round it, an arched lacquered bridge over it
+  fxGarden(u, v, set, c, g) {
+    const G = FX.GARDEN, du = u - G.u, dv = v - G.v, r = Math.hypot(du, dv);
+    if (r > G.r + 6) return false;
+    for (let k = 0; k < 7; k++) {
+      const a = k * 0.8976 + 0.3, lu = Math.round(G.u + Math.cos(a) * (G.r + 3)), lv = Math.round(G.v + Math.sin(a) * (G.r + 3));
+      if (u === lu && v === lv) { set(g + 1, B.stone_bricks); set(g + 2, B.cobble); set(g + 3, B.lamp); set(g + 4, B.stone_slab); return true; }
+    }
+    if (Math.abs(dv) <= 1 && Math.abs(du) <= G.r + 2) {
+      const y = FX.TOWN_H + Math.round(2.6 * Math.cos((du / (G.r + 2)) * 1.4));
+      set(y, B.lacquer_wood); if (Math.abs(dv) === 1) set(y + 1, B.lacquer_wood);
+      return true;
+    }
+    return false;
+  },
+  // the riverside: a timber harbor below the town with junks at its jetties
+  fxRiverside(u, v, ru, set, g) {
+    const du = u - ru;
+    if (v > -160 && v < 20) {
+      if (du >= -40 && du <= -33) { for (let y = SEA - 3; y <= SEA + 2; y++) set(y, du === -33 ? B.oak_log : B.oak_planks); for (let y = SEA + 3; y <= SEA + 6; y++) set(y, 0); if (du === -33 && ((v % 8) + 8) % 8 === 0) set(SEA + 3, B.oak_log); return true; }
+      for (const jv of [-140, -96, -52, -8]) {
+        if (Math.abs(v - jv) <= 1 && du > -33 && du <= -16) { set(SEA + 2, B.oak_planks); if (Math.abs(v - jv) === 1 && ((u % 4) + 4) % 4 === 0) for (let y = SEA - 5; y <= SEA + 1; y++) set(y, B.oak_log); return true; }
+        if (this.fxJunk(u - (ru - 22), v - (jv + 13), set)) return true;
+      }
+    }
+    return false;
+  },
+  // a junk: a broad hull with a high stern, three masts with battened sails set across the hull
+  fxJunk(a, b, set) {
+    if (Math.abs(a) > 6 || Math.abs(b) > 13) return false;
+    const L = 12, prof = 3.4 * Math.sqrt(Math.max(0, 1 - (b / (L + 0.6)) ** 2)) + (b < -6 ? 0.6 : 0);
+    let hit = false;
+    if (Math.abs(a) <= prof + 0.3 && Math.abs(b) <= L) {
+      const rim = Math.abs(a) > prof - 0.8, deck = SEA + 1 + (b < -7 ? 2 : b > 9 ? 1 : 0);
+      for (let y = SEA - 2; y < deck; y++) set(y, B.oak_planks);
+      set(deck, rim ? B.lacquer_wood : B.oak_planks); if (rim) set(deck + 1, B.lacquer_wood);
+      if (b <= -10 && Math.abs(a) <= 2) { set(deck + 1, B.lacquer_wood); set(deck + 2, B.glazed_tile); }
+      hit = true;
+    }
+    for (const [mb, mh, sw] of [[-4, 13, 4], [3, 15, 5], [9, 10, 3]]) {
+      if (a === 0 && b === mb) { for (let y = SEA + 2; y <= SEA + mh; y++) set(y, B.oak_log); hit = true; }
+      if (b === mb + 1 && Math.abs(a) <= sw) { for (let y = SEA + 5; y <= SEA + mh - 1; y++) set(y, (y - SEA) % 2 === 0 ? B.oak_planks : B.terracotta); hit = true; }
+    }
+    return hit;
+  },
+  // the long stone bridge from the old town to the city: arches on piers, a balustrade, lanterns
+  fxBridge(u, v, ru, set, g) {
+    const dv = v - FX.BRIDGE.v, du = u - ru, D = SEA + 8;
+    const yDeck = Math.max(FX.CITY_H, Math.round(D - Math.max(0, du - 34) * 0.25));
+    const ad = Math.abs(dv);
+    const span = ((du + 64) % 16 + 16) % 16, pier = span < 3;
+    const arch = Math.round(SEA + 1 + 4.5 * Math.sin(Math.min(1, (span - 3) / 13) * Math.PI));
+    if (Math.abs(du) <= 36) {
+      if (pier) for (let y = SEA - 6; y < yDeck; y++) set(y, B.stone_bricks);
+      else { for (let y = Math.max(arch, SEA - 6); y < yDeck; y++) set(y, B.stone_bricks); }
+    } else for (let y = Math.max(g, SEA - 2); y < yDeck; y++) set(y, B.stone_bricks);
+    set(yDeck, ad < FX.BRIDGE.half ? B.cobble : B.stone_bricks);
+    for (let y = yDeck + 1; y <= yDeck + 4; y++) set(y, 0);
+    if (ad >= FX.BRIDGE.half) { set(yDeck + 1, B.stone_bricks); if (pier && span === 1) { set(yDeck + 2, B.stone_bricks); set(yDeck + 3, B.lamp); } }
+    return true;
+  },
+});
+
+// ---------------------------------------------------------------- Lumen Bay, the modern city
+Object.assign(WorldGen.prototype, {
+  // a city lot between the streets: none, a park, the tower plaza, the alley quarter, or one or two buildings
+  fxLot(i, j) {
+    const key = 'fx' + i + ',' + j;
+    let L = this.structCache.get(key);
+    if (L) return L;
+    const u0 = 100 + 64 * i + 8, u1 = 100 + 64 * (i + 1) - 8, v0 = 64 * j + 8, v1 = 64 * (j + 1) - 8;
+    L = { i, j, u0, u1, v0, v1, kind: 'none', b: [], trees: [] };
+    const A = FX.ALLEY, T = FX.TOWER;
+    const ok = u0 > Math.max(fxRiverU(v0), fxRiverU(v1), fxRiverU((v0 + v1) / 2)) + 42 && u1 < Math.min(fxCoastU(v0), fxCoastU(v1)) - 14 && Math.hypot(Math.max(Math.abs(u0), Math.abs(u1)), Math.max(Math.abs(v0), Math.abs(v1))) < 700 && Math.abs((v0 + v1) / 2 - FX.RUNWAY.v) > 70;
+    if (!ok) { this.structCache.set(key, L); return L; }
+    const r = mulberry32(ihash(i, j, 0xfa, this.seed));
+    if (T.u > u0 && T.u < u1 && T.v > v0 && T.v < v1) L.kind = 'tower';
+    else if (u1 > A[0] && u0 < A[1] && v1 > A[2] && v0 < A[3]) L.kind = 'alley';
+    else if (r() < 0.07) { L.kind = 'park'; for (let k = 0; k < 9; k++) L.trees.push([u0 + 4 + Math.floor(r() * (u1 - u0 - 8)), v0 + 4 + Math.floor(r() * (v1 - v0 - 8)), r() < 0.6 ? 'blossom' : 'maple']); }
+    else {
+      L.kind = 'bld';
+      const uc = (u0 + u1) / 2, vc = (v0 + v1) / 2, core = sstep(430, 70, Math.hypot(uc - 330, vc - 110));
+      const mk = (bu0, bu1, bv0, bv1) => {
+        const q = r();
+        let floors = Math.round(lerp(4, 12, r()) + core * lerp(8, 38, Math.pow(q, 0.6)));
+        floors = Math.min(floors, Math.floor((246 - FX.CITY_H) / 4));
+        const top = FX.CITY_H + floors * 4, w = Math.min(bu1 - bu0, bv1 - bv0);
+        const tiers = [{ k: 0, top }];
+        if (floors > 16 && w > 24 && r() < 0.7) { tiers[0].top = FX.CITY_H + Math.round(floors * (0.5 + r() * 0.2)) * 4; tiers.push({ k: 3 + Math.floor(r() * 3), top }); if (floors > 30 && w > 30 && r() < 0.6) { tiers[1].top = tiers[0].top + Math.round((top - tiers[0].top) * 0.55 / 4) * 4; tiers.push({ k: tiers[1].k + 3, top }); } }
+        const sr = r(), style = core > 0.45 ? (sr < 0.55 ? 'glass' : sr < 0.8 ? 'band' : 'grid') : (sr < 0.25 ? 'glass' : sr < 0.6 ? 'band' : 'grid');
+        const cr = r(), crown = floors > 24 ? (cr < 0.28 ? 'spire' : cr < 0.5 ? 'heli' : cr < 0.72 ? 'jade' : 'box') : (cr < 0.4 ? 'box' : cr < 0.55 ? 'jade' : 'flat');
+        const b = { u0: bu0, u1: bu1, v0: bv0, v1: bv1, tiers, style, crown, top, lit: ihash(i, j, 0xfb, this.seed) };
+        L.b.push(b);
+      };
+      const inset = 2 + Math.floor(r() * 4);
+      if (core < 0.5 && r() < 0.5) { const mid = Math.round((u0 + u1) / 2); mk(u0 + inset, mid - 2, v0 + inset, v1 - inset); mk(mid + 2, u1 - inset, v0 + inset, v1 - inset); }
+      else mk(u0 + inset, u1 - inset, v0 + inset, v1 - inset);
+    }
+    this.structCache.set(key, L);
+    return L;
+  },
+  fxCityColumn(u, v, x, z, set, get, c, g, ru) {
+    const H = FX.CITY_H, coast = fxCoastU(v);
+    if (u > coast - 9) { this.fxHarbor(u, v, coast, set, g); return; }
+    if (u < ru + 42) { if (u >= ru + 34) { for (let y = SEA - 6; y <= H; y++) set(y, B.concrete); for (let y = H + 1; y <= H + 4; y++) set(y, 0); if (u <= ru + 35 && (v & 1) === 0) set(H + 1, B.iron_block); if (u >= ru + 40 && ((v % 24) + 24) % 24 === 0) { for (let y = H + 1; y <= H + 5; y++) set(y, B.steel_beam); set(H + 6, B.lamp); } } return; }
+    const R = FX.RUNWAY;
+    if (Math.abs(v - R.v) <= 44) { this.fxRunway(u, v, set, g); return; }
+    if (Math.abs(u - FX.HWY.u) <= FX.HWY.half && v > R.v + 44) this.fxHighway(u, v, set);
+    if (Math.hypot(u, v) > 686) { set(H, B.grass); return; }
+    // streets every 64 m both ways, the main ones wider
+    const ku = Math.round((u - 100) / 64), ou = u - (100 + 64 * ku), kv = Math.round(v / 64), ov = v - 64 * kv;
+    const rdU = Math.abs(ou) <= 7, rdV = Math.abs(ov) <= 7;
+    if (rdU || rdV) { this.fxStreet(u, v, ou, ov, rdU, rdV, ku, kv, set); return; }
+    const L = this.fxLot(Math.floor((u - 100) / 64), Math.floor(v / 64));
+    set(H, B.concrete);
+    if (L.kind === 'tower') { this.fxSkyTower(u, v, set); return; }
+    if (L.kind === 'alley') { this.fxAlley(u, v, set); return; }
+    if (L.kind === 'park') { set(H, ((u + v) % 7) === 0 ? B.gravel : B.grass); return; }
+    for (const b of L.b) if (u >= b.u0 && u <= b.u1 && v >= b.v0 && v <= b.v1) { this.fxBuilding(b, u, v, set); return; }
+  },
+  fxStreet(u, v, ou, ov, rdU, rdV, ku, kv, set) {
+    const H = FX.CITY_H, C = FX.CROSS;
+    const junction = rdU && rdV;
+    let id = B.asphalt;
+    const o = rdU && !rdV ? ou : ov, along = rdU && !rdV ? v : u;
+    if (!junction && Math.abs(o) >= 6) id = B.concrete;                                   // sidewalks
+    else if (!junction && Math.abs(o) < 0.6 && ((along >> 2) & 1) === 0) id = B.paint;     // centre line
+    if (!junction) { const other = rdU ? ov : ou; if (Math.abs(other) >= 8 && Math.abs(other) <= 11 && Math.abs(o) < 6 && (o & 1) === 0) id = B.paint; }
+    if (junction) {
+      // the scramble crossing: zebra on all four sides and both diagonals
+      const scramble = 100 + 64 * ku === C.u && 64 * kv === C.v;
+      if (scramble && (Math.abs(Math.abs(ou) - Math.abs(ov)) <= 0) && ((ou + 7) & 1) === 0) id = B.paint;
+    }
+    set(H, id);
+    for (let y = H + 1; y <= H + 6; y++) set(y, 0);
+    // street lamps along the kerbs
+    if (!junction && Math.abs(o) === 7 && ((along % 24) + 24) % 24 === 12) { for (let y = H + 1; y <= H + 6; y++) set(y, B.steel_beam); set(H + 7, B.lamp); }
+  },
+  // a tower: tiers of facade with hollow floors behind, a glazed lobby, a crown
+  fxBuilding(b, u, v, set) {
+    const H = FX.CITY_H;
+    let prev = H;
+    for (let t = 0; t < b.tiers.length; t++) {
+      const T = b.tiers[t], u0 = b.u0 + T.k, u1 = b.u1 - T.k, v0 = b.v0 + T.k, v1 = b.v1 - T.k;
+      if (u < u0 || u > u1 || v < v0 || v > v1) break;
+      const eu = u === u0 || u === u1, ev = v === v0 || v === v1, edge = eu || ev, corner = eu && ev;
+      const p = eu ? v - v0 : u - u0;
+      for (let y = prev + 1; y < T.top; y++) {
+        if (!edge) { set(y, 0); continue; }
+        const fy = y - H;
+        let id;
+        if (t === 0 && fy <= 4) id = corner ? B.steel_beam : (fy <= 3 && Math.abs(p - (eu ? (v1 - v0) / 2 : (u1 - u0) / 2)) <= 1.5 ? 0 : B.glass_curtain);
+        else if (corner) id = b.style === 'glass' ? B.steel_beam : B.concrete;
+        else {
+          const lit = rand01(Math.floor(fy / 4), b.lit & 1023, 77, this.seed) < 0.55;
+          if (b.style === 'glass') id = fy % 8 === 0 ? B.steel_beam : (lit && fy % 4 === 2 && (p & 3) !== 0 ? B.lit_window : B.glass_curtain);
+          else if (b.style === 'band') id = fy % 4 === 0 ? B.concrete : (lit ? B.lit_window : B.glass_curtain);
+          else id = (p % 3 === 0 || fy % 4 === 0) ? B.concrete : (lit ? B.lit_window : B.glass_curtain);
+        }
+        set(y, id);
+      }
+      set(T.top, B.concrete);
+      if (edge && t === b.tiers.length - 1) set(T.top + 1, B.concrete);
+      prev = T.top;
+      if (t === b.tiers.length - 1) this.fxCrown(b, u, v, u0, u1, v0, v1, set);
+    }
+    set(H, B.concrete);
+  },
+  fxCrown(b, u, v, u0, u1, v0, v1, set) {
+    const top = b.top, cu = (u0 + u1) / 2, cv = (v0 + v1) / 2, du = u - cu, dv = v - cv;
+    if (b.crown === 'spire') { if (Math.abs(du) < 1 && Math.abs(dv) < 1) { const hgt = Math.min(20, 252 - top); for (let y = top + 1; y < top + hgt; y++) set(y, B.steel_beam); set(top + hgt, B.lamp); } else if (Math.abs(du) <= 3 && Math.abs(dv) <= 3 && top + 4 < 250) for (let y = top + 1; y <= top + 4; y++) set(y, Math.abs(du) === 3 || Math.abs(dv) === 3 ? B.glass_curtain : 0); }
+    else if (b.crown === 'heli') { const r = Math.hypot(du, dv); if (Math.abs(r - 6) < 0.6 || (Math.abs(du) <= 2 && (Math.abs(dv) === 0 || (Math.abs(du) === 2 && Math.abs(dv) <= 3)))) set(top, B.paint); if (Math.abs(r - 8) < 0.5 && ((Math.round(Math.atan2(dv, du) * 4) & 1) === 0)) set(top + 1, B.lamp); }
+    else if (b.crown === 'jade') { const HU = Math.floor((u1 - u0) / 2) + 1, HV = Math.floor((v1 - v0) / 2) + 1; if (top + Math.min(HU, HV) * 0.5 < 250) this.fxRoof(Math.round(du), Math.round(dv), HU, HV, top + 1, set, B.jade_tile, 0.55, B.gold_leaf); }
+    else if (b.crown === 'box') { if (u >= u1 - 9 && u <= u1 - 2 && v >= v1 - 8 && v <= v1 - 2 && top + 3 < 250) for (let y = top + 1; y <= top + 3; y++) set(y, B.concrete); if (u >= u0 + 3 && u <= u0 + 5 && v >= v0 + 3 && v <= v0 + 5 && top + 4 < 250) for (let y = top + 1; y <= top + 4; y++) set(y, B.iron_block); }
+  },
+  // the Sky Lantern: a tapering lattice tower with two glazed observation decks and a mast to the sky
+  fxSkyTower(u, v, set) {
+    const T = FX.TOWER, du = u - T.u, dv = v - T.v, H = FX.CITY_H, TOP = 244;
+    const m = Math.max(Math.abs(du), Math.abs(dv));
+    if (m > 16) return;
+    set(H, ((du + dv) & 3) === 0 ? B.pale_sandstone : B.stone_bricks);
+    if (m > 12) return;
+    for (let y = H + 1; y <= TOP; y++) {
+      const t = (y - H) / (TOP - H), hs = 11 - 8.5 * Math.pow(t, 0.75);
+      let id = 0;
+      const deck1 = y >= H + 98 && y <= H + 105, deck2 = y >= H + 146 && y <= H + 151;
+      if (deck1 || deck2) { const R = hs + 2.5; if (m <= R) id = (y === H + 98 || y === H + 146) ? B.hull_panel : m > R - 1 ? (y === H + 105 || y === H + 151 ? B.hull_panel : B.glass_curtain) : 0; }
+      else if (Math.abs(m - hs) < 0.55) {
+        const corner = Math.abs(Math.abs(du) - Math.abs(dv)) < 1.1;
+        id = corner || ((y + Math.round(Math.abs(du) + Math.abs(dv))) % 6 === 0) || (y - H) % 12 === 0 ? B.steel_beam : 0;
+      }
+      if (m <= 1) id = (deck1 || deck2) ? B.hull_panel : B.hull_panel;
+      if (id) set(y, id);
+    }
+    if (du === 0 && dv === 0) { for (let y = TOP + 1; y <= 253; y++) set(y, B.steel_beam); set(254, B.lamp); }
+  },
+  // the neon alley quarter: small buildings on 16 m plots with narrow lanes, shopfronts under awnings
+  fxAlley(u, v, set) {
+    const A = FX.ALLEY, H = FX.CITY_H, cu = Math.floor((u - A[0]) / 16), cv = Math.floor((v - A[2]) / 14), pu = u - A[0] - cu * 16, pv = v - A[2] - cv * 14;
+    if (pu < 4 || pv < 3) { set(H, ((u ^ v) & 3) === 0 ? B.cobble : B.asphalt); for (let y = H + 1; y <= H + 5; y++) set(y, 0); return; }
+    const r = mulberry32(ihash(cu, cv, 0xfc, this.seed));
+    const floors = 2 + Math.floor(r() * 5), top = H + floors * 4, mat = [B.plaster, B.brick, B.concrete, B.clay_bricks][Math.floor(r() * 4)], aw = r() < 0.5 ? B.lacquer_wood : B.container_red;
+    const e = pu === 4 || pu === 15 || pv === 3 || pv === 13, front = pu === 4;
+    for (let y = H + 1; y < top; y++) {
+      let id = e ? mat : 0;
+      if (e && (y - H) % 4 === 2 && ((pu + pv) % 3) === 1) id = rand01(cu * 7 + y, cv, 79, this.seed) < 0.6 ? B.lit_window : B.shoji;
+      if (front && y <= H + 3) id = (y === H + 3 ? B.lit_window : 0);
+      if (!e && y === H + 4) id = B.oak_planks;
+      set(y, id);
+    }
+    set(top, mat);
+    if (front) set(H + 4, aw);
+    if (pu === 6 && pv === 5 && floors > 2) { set(top + 1, B.iron_block); set(top + 2, B.iron_block); }
+  },
+  fxHighway(u, v, set) {
+    const Y = FX.HWY.y, du = u - FX.HWY.u;
+    if (((v % 32) + 32) % 32 < 2 && Math.abs(du) <= 1) for (let y = FX.CITY_H + 1; y < Y - 1; y++) set(y, B.concrete);
+    set(Y - 1, B.concrete);
+    set(Y, Math.abs(du) === 6 ? B.concrete : Math.abs(du) < 0.6 && ((v >> 2) & 1) === 0 ? B.paint : (Math.abs(du) === 3 && ((v >> 3) & 1) ? B.paint : B.asphalt));
+    if (Math.abs(du) === 6) { set(Y + 1, B.concrete); if (((v % 40) + 40) % 40 === 0) { for (let y = Y + 2; y <= Y + 6; y++) set(y, B.steel_beam); set(Y + 7, B.lamp); } }
+    for (let y = Y + 2; y <= Y + 4; y++) if (Math.abs(du) < 6) set(y, 0);
+  },
+  // the rail viaduct from the old town's station over the river into the city, a train standing on it
+  fxRail(u, v, set, g) {
+    const R = FX.RAIL, dv = v - R.v, Y = R.y;
+    if (((u % 32) + 32) % 32 < 2 && Math.abs(dv) <= 2 && Math.abs(u - FX.HWY.u) > 8) for (let y = Math.max(g - 1, SEA - 8); y < Y; y++) set(y, B.concrete);
+    set(Y, B.concrete);
+    if (Math.abs(dv) === 4 || Math.abs(dv) === 5) { set(Y, B.concrete); set(Y + 1, B.concrete); if (Math.abs(dv) === 5) return true; }
+    if (Math.abs(dv) === 2 || Math.abs(dv) === 1) set(Y + 1, (dv === -2 || dv === 1) ? B.iron_block : 0);
+    for (let y = Y + 2; y <= Y + 6; y++) set(y, 0);
+    // the station at the old town end: a platform roof on lacquered posts, a buffer, a ladder down
+    if (u <= R.u0 + 30) {
+      if (u <= R.u0 + 1) { set(Y + 1, B.concrete); set(Y + 2, B.concrete); }
+      if ((Math.abs(dv) === 4) && ((u - R.u0) % 8 === 0)) for (let y = Y + 1; y <= Y + 5; y++) set(y, B.lacquer_wood);
+      set(Y + 6, Math.abs(dv) <= 3 ? B.glazed_tile : B.glazed_tile);
+    }
+    // a high speed train: white cars with a window band and a blue stripe, a long rounded nose
+    const tu = u - 400, ta = Math.abs(dv + 2);
+    if (tu >= 0 && tu <= 74 && ta <= 1.5) {
+      const nose = tu > 66 ? (tu - 66) / 8 : 0, gap = (tu % 25) === 0 && tu > 0 && tu < 74;
+      if (!gap) for (let y = Y + 2; y <= Y + 4; y++) { if (y === Y + 4 && nose > 0.4) continue; if (ta > 1 - nose && nose > 0.6) continue; set(y, y === Y + 3 ? (nose > 0 ? B.glass_curtain : B.glass) : y === Y + 2 ? B.container_blue : B.hull_panel); }
+    }
+    return true;
+  },
+  fxRunway(u, v, set, g) {
+    const R = FX.RUNWAY, H = FX.CITY_H, dv = v - R.v;
+    for (let y = H + 1; y <= H + 10; y++) set(y, 0);
+    if (u >= R.u0 && u <= R.u1 && Math.abs(dv) <= R.half) {
+      const rw = dv + R.half;
+      let id = B.concrete;
+      if (Math.abs(dv) < 0.6 && ((u >> 2) & 1) === 0 && u > R.u0 + 14 && u < R.u1 - 14) id = B.paint;
+      if ((u < R.u0 + 9 || u > R.u1 - 9) && rw % 3 === 1 && rw > 1 && rw < 29) id = B.paint;
+      if ((rw === 1 || rw === 29) && u > R.u0 + 9 && u < R.u1 - 9) id = B.paint;
+      set(H, id); set(H - 1, B.concrete);
+      if (Math.abs(dv) === R.half && ((u % 16) + 16) % 16 === 0) set(H + 1, B.lamp);
+      return;
+    }
+    // taxiway and apron on the city side
+    if (dv >= 22 && dv <= 28 && u >= R.u0 && u <= R.u1) { set(H, Math.abs(dv - 25) < 0.6 && (u & 3) < 2 ? B.paint : B.asphalt); return; }
+    if (dv > 28 && dv <= 44 && u >= R.u0 && u <= R.u0 + 90) {
+      set(H, B.concrete);
+      // a hangar and the control tower
+      const hu = u - (R.u0 + 30);
+      if (Math.abs(hu) <= 11 && dv >= 31) for (let y = H + 1; y <= H + 10; y++) { const dd = Math.hypot(hu, (y - H) * 1.1); if ((dd >= 9.6 && dd < 10.8) || (dv === 44 && dd < 10.8)) set(y, B.corrugated); }
+      if (u >= R.u0 + 70 && u <= R.u0 + 74 && dv >= 36 && dv <= 40) { const e = u === R.u0 + 70 || u === R.u0 + 74 || dv === 36 || dv === 40; for (let y = H + 1; y <= H + 16; y++) set(y, y >= H + 13 ? (e ? B.glass_curtain : 0) : e ? B.concrete : 0); set(H + 17, B.concrete); set(H + 18, e ? 0 : B.lamp); }
+      return;
+    }
+    set(H, Math.abs(dv) < 22 ? B.grass : B.concrete);
+  },
+  // the harbor front: a promenade, piers, a ferry terminal under a green copper wave, ferries moored
+  fxHarbor(u, v, coast, set, g) {
+    const H = FX.CITY_H;
+    if (u <= coast - 1) {
+      for (let y = SEA - 9; y <= H; y++) set(y, B.concrete);
+      for (let y = H + 1; y <= H + 10; y++) set(y, 0);
+      if (u > coast - 2 && (v & 1) === 0) set(H + 1, B.iron_block);
+      if (u < coast - 7 && ((v % 20) + 20) % 20 === 0) { for (let y = H + 1; y <= H + 5; y++) set(y, B.steel_beam); set(H + 6, B.lamp); }
+      return;
+    }
+    for (const pv of FX.PIERS) {
+      const dv = v - pv;
+      if (Math.abs(dv) <= 5 && u < coast + 70) {
+        set(H - 1, B.concrete);
+        if (Math.abs(dv) === 5 && ((u % 8) + 8) % 8 === 0) for (let y = SEA - 10; y < H - 1; y++) set(y, B.concrete);
+        if (Math.abs(dv) === 5) set(H, B.iron_block);
+        for (let y = H; y <= H + 6; y++) if (Math.abs(dv) < 5) set(y, 0);
+        if (Math.abs(dv) === 5 && Math.round(u - coast) === 69) { for (let y = H; y <= H + 4; y++) set(y, B.steel_beam); set(H + 5, B.lamp); }
+        return;
+      }
+      if (pv !== 0 && this.fxFerry(u - (coast + 32), v - (pv + 13), set)) return;
+    }
+  },
+  fxFerry(a, b, set) {
+    if (Math.abs(a) > 22 || Math.abs(b) > 6) return false;
+    let hw = 5; if (a > 12) hw = 5 * Math.sqrt(Math.max(0, 1 - ((a - 12) / 10) ** 2));
+    if (Math.abs(b) > hw + 0.3) return false;
+    const e = Math.abs(b) > hw - 1;
+    for (let y = SEA - 3; y <= SEA + 2; y++) set(y, y <= SEA ? B.iron_block : B.hull_panel);
+    if (a >= -18 && a <= 12 && Math.abs(b) <= 4) for (let y = SEA + 3; y <= SEA + 6; y++) set(y, (Math.abs(b) === 4 || a === -18 || a === 12) ? (y === SEA + 4 || y === SEA + 5 ? B.glass_curtain : B.hull_panel) : (y === SEA + 6 ? B.hull_panel : 0));
+    else if (e) set(SEA + 3, B.hull_panel);
+    if (a >= -12 && a <= 6 && Math.abs(b) <= 3) for (let y = SEA + 7; y <= SEA + 9; y++) set(y, (Math.abs(b) === 3 || a === -12 || a === 6) ? (y === SEA + 8 ? B.glass_curtain : B.hull_panel) : (y === SEA + 9 ? B.hull_panel : 0));
+    if (a >= -10 && a <= -7 && Math.abs(b) <= 1) for (let y = SEA + 10; y <= SEA + 13; y++) set(y, y === SEA + 13 ? B.iron_block : B.container_red);
+    return true;
+  },
+  // ------------------------------------------------------------ stamping, skylines
+  stamp_fareast(a, blocks, x0, z0, cols) {
+    this._stampColumns(a, blocks, x0, z0, cols, (u, v, x, z, set, get, c) => this.fxColumn(a, u, v, x, z, set, get, c));
+    // park trees and the garden's maples and cherries
+    const L = { u: 0, v: 0 };
+    areaLocal(a, x0 + 8, z0 + 8, L);
+    if (L.u > 100) {
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        const lot = this.fxLot(Math.floor((L.u - 100) / 64) + di, Math.floor(L.v / 64) + dj);
+        for (const [tu, tv, kind] of lot.trees) { const [x, z] = areaToWorld(a, tu, tv); this._growAt(blocks, x0, z0, x, FX.CITY_H, z, kind, ihash(tu, tv, 3, this.seed)); }
+      }
+    } else if (Math.hypot(L.u - FX.GARDEN.u, L.v - FX.GARDEN.v) < 60) {
+      for (let k = 0; k < 8; k++) {
+        const an = k * 0.785 + 0.2, tu = Math.round(FX.GARDEN.u + Math.cos(an) * (FX.GARDEN.r + 9)), tv = Math.round(FX.GARDEN.v + Math.sin(an) * (FX.GARDEN.r + 9));
+        const [x, z] = areaToWorld(a, tu, tv); this._growAt(blocks, x0, z0, x, FX.TOWN_H, z, k % 2 ? 'maple' : 'blossom', ihash(tu, tv, 4, this.seed));
+      }
+    }
+  },
+  top_fareast(a, u, v) {
+    if (u * u + v * v > 720 * 720) return null;
+    const ru = fxRiverU(v);
+    if (u > ru + 42 && u < fxCoastU(v) - 9 && Math.abs(v - FX.RUNWAY.v) > 44) {
+      const T = FX.TOWER;
+      if (Math.abs(u - T.u) <= 10 && Math.abs(v - T.v) <= 10) return { h: Math.abs(u - T.u) <= 3 && Math.abs(v - T.v) <= 3 ? 250 : FX.CITY_H + 100, layer: LAYER.steel_beam };
+      const ku = Math.round((u - 100) / 64), kv = Math.round(v / 64);
+      if (Math.abs(u - (100 + 64 * ku)) <= 7 || Math.abs(v - 64 * kv) <= 7) return null;
+      const L = this.fxLot(Math.floor((u - 100) / 64), Math.floor(v / 64));
+      for (const b of L.b) if (u >= b.u0 && u <= b.u1 && v >= b.v0 && v <= b.v1) {
+        let top = b.tiers[0].top;
+        for (const t of b.tiers) if (u >= b.u0 + t.k && u <= b.u1 - t.k && v >= b.v0 + t.k && v <= b.v1 - t.k) top = t.top;
+        return { h: top + 1, layer: b.style === 'glass' ? LAYER.glass_curtain : LAYER.lit_window, facade: true };
+      }
+      if (L.kind === 'alley') return { h: FX.CITY_H + 12, layer: LAYER.plaster };
+      return null;
+    }
+    const P = FX.PAGODA;
+    if (Math.abs(u - P.u) <= 8 && Math.abs(v - P.v) <= 8) return { h: FX.TOWN_H + 36, layer: LAYER.glazed_tile };
+    const C = FX.CASTLE;
+    if (Math.abs(u - C.u) <= 12 && Math.abs(v - C.v) <= 10) return { h: C.top + 28, layer: LAYER.plaster };
+    const d = u - fxWallU(v);
+    if (Math.abs(d) <= 3) return { h: Math.floor(fxCrest(v)) + 8, layer: LAYER.stone_bricks };
+    return null;
+  },
+});
+// the Far East's maples grow through the shared tree hook
+{
+  const grow0 = WorldGen.prototype.growAreaTree;
+  WorldGen.prototype.growAreaTree = function (t, r, put, blob, trunk) { if (this.fxGrow(t, r, put, blob, trunk)) return true; return grow0.call(this, t, r, put, blob, trunk); };
+}
+
+// ---------------------------------------------------------------- neon: sign placements for the main thread (48f_fareast.js)
+// Each sign: { p: [x, y, z] centre on the facade, n: [x, z] outward normal, t: [x, z] along the facade, w, h, kind, col, seed }
+// kind 'v' vertical banner, 'board' a rooftop board, 'screen' a giant facade screen, 'small' a shop sign.
+Object.assign(WorldGen.prototype, {
+  fxSignsLot(i, j) {
+    const L = this.fxLot(i, j), a = AREA.fareast, out = [];
+    if (!a || L.kind === 'none' || L.kind === 'park' || L.kind === 'tower') return out;
+    const r = mulberry32(ihash(i, j, 0xfd, this.seed)), H = FX.CITY_H;
+    const W = (u, v) => areaToWorld(a, u, v), D = (nu, nv) => [nu * a.dirX - nv * a.dirZ, nu * a.dirZ + nv * a.dirX];
+    const faces = (b) => [[b.u1 + 0.5, (b.v0 + b.v1) / 2, 1, 0, b.v1 - b.v0], [b.u0 - 0.5, (b.v0 + b.v1) / 2, -1, 0, b.v1 - b.v0], [(b.u0 + b.u1) / 2, b.v1 + 0.5, 0, 1, b.u1 - b.u0], [(b.u0 + b.u1) / 2, b.v0 - 0.5, 0, -1, b.u1 - b.u0]];
+    const push = (u, y, v, nu, nv, w, h, kind) => { const [x, z] = W(u, v), n = D(nu, nv), t = D(-nv, nu); out.push({ p: [x, y, z], n, t, w, h, kind, col: Math.floor(r() * 8), seed: Math.floor(r() * 1e9) }); };
+    const C = FX.CROSS;
+    if (L.kind === 'alley') {
+      const A = FX.ALLEY;
+      for (let cu = 0; cu < 9; cu++) for (let cv = 0; cv < 13; cv++) {
+        const u0 = A[0] + cu * 16 + 4, v0 = A[2] + cv * 14 + 3;
+        if (u0 < L.u0 - 8 || u0 >= L.u1 + 8 || v0 < L.v0 - 8 || v0 >= L.v1 + 8 || u0 > A[1] - 4 || v0 > A[3] - 3) continue;
+        const fl = 2 + Math.floor(mulberry32(ihash(cu, cv, 0xfc, this.seed))() * 5);
+        push(u0 - 0.6, H + 5.2, v0 + 5 + r() * 2, -1, 0, 3 + r() * 2, 1.2, 'small');
+        if (fl >= 3 && r() < 0.8) push(u0 - 1.1, H + 7 + fl * 1.2, v0 + 2 + r() * 6, -1, 0, 1.4, 4 + fl * 1.6, 'v');
+      }
+      return out;
+    }
+    for (const b of L.b) {
+      const fs = faces(b);
+      // giant screens on the faces looking onto the scramble crossing
+      for (const [fu, fv, nu, nv, len] of fs) {
+        const nearX = Math.hypot(fu + nu * 12 - C.u, fv + nv * 12 - C.v) < 60;
+        if (nearX && len > 16) { push(fu + nu * 0.6, H + 14 + r() * 6, fv + nv * 0.6, nu, nv, Math.min(len - 6, 24), 13, 'screen'); if (b.top > H + 60) push(fu + nu * 0.6, H + 34 + r() * 10, fv + nv * 0.6, nu, nv, Math.min(len - 10, 16), 9, 'screen'); }
+      }
+      // vertical banners down the corners of the street faces
+      const nb = b.top > H + 40 ? 3 + Math.floor(r() * 3) : 2 + Math.floor(r() * 2);
+      for (let k = 0; k < nb; k++) {
+        const [fu, fv, nu, nv, len] = fs[Math.floor(r() * 4)], off = (r() - 0.5) * (len - 6);
+        push(fu + (nv ? off : 0) + nu * 0.8, H + 8 + r() * 10, fv + (nu ? off : 0) + nv * 0.8, nu, nv, 2.2, 10 + r() * 14, 'v');
+      }
+      // a rooftop board on mid-rise buildings
+      if (b.top < H + 140 && r() < 0.8) { const [fu, fv, nu, nv, len] = fs[Math.floor(r() * 4)]; push(fu - nu * 3, b.top + 4.5, fv - nv * 3, nu, nv, Math.min(len - 6, 18), 6, 'board'); }
+      // shop signs along the ground floor
+      for (const [fu, fv, nu, nv, len] of fs) for (let q = 0; q < 2; q++) if (r() < 0.75) push(fu + (nv ? (r() - 0.5) * (len - 8) : 0) + nu * 0.3, H + 5.5, fv + (nu ? (r() - 0.5) * (len - 8) : 0) + nv * 0.3, nu, nv, 4 + r() * 4, 1.4, 'small');
+    }
+    return out;
+  },
+  // the lots (i, j) whose centres lie within R of a world point, with their signs
+  fxSignLots(x, z, R) {
+    const a = AREA.fareast; if (!a) return [];
+    buildAreas(this.seed);
+    const L = { u: 0, v: 0 }; areaLocal(a, x, z, L);
+    const out = [], n = Math.ceil(R / 64) + 1, i0 = Math.floor((L.u - 100) / 64), j0 = Math.floor(L.v / 64);
+    for (let dj = -n; dj <= n; dj++) for (let di = -n; di <= n; di++) {
+      const i = i0 + di, j = j0 + dj, cu = 100 + 64 * i + 32, cv = 64 * j + 32;
+      if (Math.hypot(cu - L.u, cv - L.v) > R || i < 0 || i > 8) continue;
+      out.push({ key: i + ',' + j, i, j });
+    }
+    return out;
+  },
+  // which half of the Far East a point is in: 'Ancient' west of the river, 'Modern' east of it
+  fxHalf(x, z) { const a = AREA.fareast; if (!a) return 'Modern'; buildAreas(this.seed); const L = { u: 0, v: 0 }; areaLocal(a, x, z, L); return L.u < fxRiverU(L.v) ? 'Ancient' : 'Modern'; },
+});
+
+// ---------------------------------------------------------------- battles and boats
+{
+  const gu = Math.round(fxWallU(FX.GATE.v)), gv = FX.GATE.v, C = FX.CASTLE, P = FX.PAGODA, X = FX.CROSS, R = FX.RUNWAY;
+  const hu = Math.round(fxCoastU(-50)) - 5;
+  AREA_STREET_Y.fareast = SEA; // site heights below are above sea level
+  AREA_BATTLE.fareast = [
+    { name: 'The Great Gate', c: [gu, gv], bases: [[gu - 72, gv], [gu + 72, gv]], pts: [['A', gu - 40, gv + 6], ['B', gu - 14, gv - 4], ['C', gu, gv], ['D', gu + 16, gv + 4], ['E', gu + 42, gv - 4]] },
+    { name: 'Castle Hill', c: [C.u, C.v + 10], bases: [[C.u + 6, C.v + 92], [C.u + 70, C.v - 40]], pts: [['A', C.u + 12, C.v + 60], ['B', C.u + 30, C.v + 24], ['C', C.u, C.v], ['D', C.u + 36, C.v - 6], ['E', C.u + 56, C.v - 26]] },
+    { name: 'The Pagoda Temple', c: [P.u + 20, P.v], bases: [[P.u + 84, P.v + 8], [P.u - 10, P.v - 60]], pts: [['A', P.u + 58, P.v + 10], ['B', P.u + 40, P.v], ['C', P.u + 12, P.v + 14], ['D', P.u - 4, P.v - 18], ['E', P.u + 10, P.v - 44]] },
+    { name: 'The Neon Crossing', c: [X.u, X.v], bases: [[X.u - 64, X.v], [X.u + 64, X.v]], pts: [['A', X.u - 40, X.v], ['B', X.u - 14, X.v - 18], ['C', X.u, X.v], ['D', X.u + 14, X.v + 18], ['E', X.u + 40, X.v]] },
+    { name: 'The Harbor Front', c: [hu - 20, -50], bases: [[hu - 6, -150], [hu - 6, 50]], pts: [['A', hu - 4, -120], ['B', hu + 40, -104, 4], ['C', hu - 30, -2], ['D', hu + 40, 0, 4], ['E', hu - 4, 30]] }, // B and D stand on pier decks
+    { name: 'The Airport', c: [320, R.v], bases: [[150, R.v + 30], [490, R.v + 30]], pts: [['A', 200, R.v + 30], ['B', 260, R.v], ['C', 320, R.v + 25], ['D', 380, R.v], ['E', 440, R.v + 30]] },
+  ];
+}
+// anchorages for drivable boats: ferries and patrol boats in the bay, boats on the river
+{
+  const f0 = WorldGen.prototype.areaFleetAnchors;
+  WorldGen.prototype.areaFleetAnchors = function (id) {
+    if (id !== 'fareast') return f0 ? f0.call(this, id) : [];
+    buildAreas(this.seed);
+    const a = AREA.fareast;
+    const L = [['destroyer', 660, -260, 0, 1], ['transport', 640, 120, 0, -1], ['boat', fxCoastU(-150) + 30, -150, 1, 0], ['boat', fxCoastU(50) + 30, 50, 1, 0], ['boat', fxRiverU(-300), -300, 0, 1], ['boat', fxRiverU(420), 420, 0, -1], ['landingcraft', fxRiverU(-200), -200, 0, 1]];
+    return L.map(([kind, u, v, hu, hv]) => { const [x, z] = areaToWorld(a, u, v), hx = hu * a.dirX - hv * a.dirZ, hz = hu * a.dirZ + hv * a.dirX; return { kind, x, z, y: SEA, yaw: Math.atan2(-hx, -hz), dir: [hx, hz], depth: kind === 'boat' || kind === 'landingcraft' ? 5 : 10 }; });
+  };
+}
+
 // ---------------------------------------------------------------- BX: Heartlands gateways (set pieces near the home spawn)
 // An airfield (a 200 by 26 m runway between mown grass shoulders, cleared approaches 250 m out at both ends, a
 // corrugated hangar, a windsock, a control hut), a launch site (a concrete pad,
@@ -7129,7 +8062,7 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
   const water = new VB(256);
   let minY = 1e9, maxY = -1e9;
   const push = (p, n, c, kind, layer, u, v) => {
-    pos.push(p[0], p[1], p[2]); nrm.push(n[0] * 127, n[1] * 127, n[2] * 127, layer); col.push(clamp(c[0], 0, 255), clamp(c[1], 0, 255), clamp(c[2], 0, 255), kind); uv.push(u * 255, v * 255);
+    pos.push(p[0], p[1], p[2]); nrm.push(n[0] * 127, n[1] * 127, n[2] * 127, layer > 127 ? layer - 255 : layer); // BX: 8 bit layers, decoded in G_LOD_VERT col.push(clamp(c[0], 0, 255), clamp(c[1], 0, 255), clamp(c[2], 0, 255), kind); uv.push(u * 255, v * 255);
     if (p[1] < minY) minY = p[1]; if (p[1] > maxY) maxY = p[1];
   };
   const quadL = (p, ns, cs, kind, layer) => { for (let q = 0; q < 4; q++) push(p[q], ns[q] || ns[0], cs[q] || cs[0], kind, layer, q === 1 || q === 2 ? 1 : 0, q > 1 ? 1 : 0); };
@@ -7301,6 +8234,9 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
       else if (t.kind === 'cypress') { H = 7.2; W = 7.6; VH = 4.0; layer = LAYER.leaf_willow; }
       else if (t.kind === 'jungle') { H = 10; W = 7; VH = 4.2; } // BX
       else if (t.kind === 'bigjungle') { H = 15; W = 9.5; VH = 5.5; }
+      else if (t.kind === 'maple') { H = 7; W = 7.5; VH = 4; layer = LAYER.leaf_maple; tn = null; } // BX: The Far East
+      else if (t.kind === 'rain') { H = 11; W = 9; VH = 3.6; }
+      else if (t.kind === 'bamboo') { H = 9; W = 4; VH = 6; layer = LAYER.leaf_willow; }
       H += (r() - 0.5) * 1.6;
       const cc = tc(layer, tn);
       const n = fine ? 7 : 3;
@@ -8344,6 +9280,7 @@ function paintLayer(name, m, s) {
     }
     case 'leaf_oak': txLeafCluster(m, s, { twigs: 7, count: 150, len: [0.1, 0.17], wid: 0.34, lobes: 3.5, colors: [[128, 134, 118], [140, 146, 112], [116, 126, 110], [150, 142, 104]] }); return [2.2, 0.9];
     case 'leaf_birch': txLeafCluster(m, s, { twigs: 8, count: 190, len: [0.075, 0.12], wid: 0.38, serrate: 0.14, point: 0.72, colors: [[146, 152, 106], [158, 160, 100], [132, 144, 108], [170, 156, 90]] }); return [2.0, 0.8];
+    case 'leaf_maple': txLeafCluster(m, s, { twigs: 7, count: 120, len: [0.09, 0.15], wid: 0.5, lobes: 5, serrate: 0.12, point: 0.6, colors: [[196, 52, 30], [214, 84, 34], [178, 38, 32], [226, 128, 44]] }); return [2.2, 0.9]; // BX: The Far East
     case 'leaf_blossom': {
       txLeafCluster(m, s, { twigs: 7, count: 52, len: [0.07, 0.12], wid: 0.34, mask: 0, colors: [[112, 134, 62], [136, 142, 66]] });
       const r = mulberry32(s + 9);
@@ -9191,6 +10128,41 @@ function paintLayerBX(name, m, s) {
       txCracks(m, s + 11, 3, 0.012, 0.12, 0.3, 0.2);
       return [2.8, 1.5];
     }
+    case 'lacquer': {
+      // vermilion lacquer over timber: a deep glossy red, the grain just showing through, worn darker at the edges
+      m.each((u, v, i) => {
+        const grain = pnoise(u * 3, v * 40, 3, 40, s) * 0.5 + pnoise(u * 7, v * 90, 7, 90, s + 1) * 0.25, big = pfbm(u, v, 3, 3, 4, s + 2);
+        const edge = sstep(0.06, 0.0, Math.min(u, 1 - u, v, 1 - v));
+        m.col(i, [208, 50, 30], 0.94 + grain * 0.08 + big * 0.06);
+        m.mix(i, [96, 24, 18], edge * 0.5 + sstep(0.35, 0.7, big) * 0.12);
+        m.h[i] = 0.55 + grain * 0.02 - edge * 0.06; m.ro[i] = 0.26 + edge * 0.25 + big * 0.05; m.me[i] = 0;
+      });
+      return [1.2, 0.8];
+    }
+    case 'glazed_tile': case 'jade_tile': {
+      // rows of half round glazed tiles: four ridges a block, three courses, shadowed laps, glossy glaze with drips
+      const base = name === 'jade_tile' ? [52, 116, 92] : [58, 64, 76];
+      m.each((u, v, i) => {
+        const fu = (u * 4) % 1, cu = Math.floor(u * 4), fv = (v * 3 + (cu & 1) * 0.5) % 1, cv = Math.floor(v * 3 + (cu & 1) * 0.5);
+        const ridge = Math.sin(fu * Math.PI), lap = sstep(0.12, 0.0, fv), fine = pnoise(u * 90, v * 90, 90, 90, s);
+        const id = ihash(cu, cv, s), tone = 0.9 + idr(id, 1) * 0.16 + pfbm(u, v, 4, 4, 3, s + 1) * 0.08;
+        m.col(i, base, tone * (0.62 + ridge * 0.45) * (1 - lap * 0.45));
+        m.h[i] = 0.3 + ridge * 0.5 - lap * 0.18 + fine * 0.01;
+        m.ro[i] = 0.24 + (1 - ridge) * 0.3 + lap * 0.2; m.me[i] = 0;
+      });
+      return [2.2, 1.2];
+    }
+    case 'shoji': {
+      // paper screen in a light timber lattice: warm translucent panes that glow faintly from the room behind
+      m.each((u, v, i) => {
+        const gu = (u * 3) % 1, gv = (v * 4) % 1, bar = Math.min(gu, 1 - gu) < 0.045 || Math.min(gv, 1 - gv) < 0.035 || Math.min(u, 1 - u) < 0.06 || Math.min(v, 1 - v) < 0.06;
+        const fib = pnoise(u * 60, v * 60, 60, 60, s) * 0.5 + pnoise(u * 200, v * 30, 200, 30, s + 1) * 0.3;
+        if (bar) { m.col(i, [150, 112, 74], 0.92 + fib * 0.1); m.h[i] = 0.75; m.ro[i] = 0.55; m.em[i] = 0; }
+        else { m.col(i, [236, 228, 208], 0.96 + fib * 0.05); m.h[i] = 0.5; m.ro[i] = 0.85; m.em[i] = 0.1 + fib * 0.02; }
+        m.me[i] = 0;
+      });
+      return [1.0, 0.6];
+    }
     case 'verdigris': {
       // copper skin weathered to a pale blue green: riveted sheets, streaks where the rain runs, darker crevices
       m.each((u, v, i) => {
@@ -9289,6 +10261,9 @@ function workerMain(self) {
         for (let j = m.row0; j < m.row1; j++) for (let i = 0; i < m.n; i++) a[(j - m.row0) * m.n + i] = GEN.column(Math.floor(m.x0 + (i + 0.5) * m.step), Math.floor(m.z0 + (j + 0.5) * m.step), o).h;
         result = { data: a };
         transfer = [a.buffer];
+      } else if (m.type === 'map') {
+        result = GEN.mapTile(m.x0, m.z0, m.step, m.n, m.colors); // BX: world map tiles
+        transfer = [result.rgb.buffer, result.h.buffer];
       } else if (m.type === 'tex') {
         result = generateLayer(m.index, m.size);
         transfer = [result.albedo.buffer, result.normal.buffer, result.extra.buffer];
@@ -10123,7 +11098,7 @@ flat out int vLayer;
 uniform float uFarShift;
 void main(){
   vec4 wp = modelMatrix * vec4(position, 1.0);
-  vWorld = wp.xyz; vNormal = aNrm.xyz; vCol = aCol; vUv = aUv; vLayer = int(aNrm.w * 127.0 + 0.5);
+  vWorld = wp.xyz; vNormal = aNrm.xyz; vCol = aCol; vUv = aUv; int L = int(floor(aNrm.w * 127.0 + 0.5)); vLayer = L < 0 ? L + 255 : L; // BX: layers above 127 are stored as layer - 255
   wp.y += uFarShift;
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
@@ -14336,6 +15311,14 @@ const AREA_BLURBS = {
   atoll: { era: '1943', blurb: 'A jungle island with a volcano and a waterfall, landing beaches, a fortified airfield and harbor, a lagoon village, and warships off shore.' },
   dynasty: { era: 'Ancient', blurb: 'A walled city on a great river: palace, market and docks, an avenue of lions to the rising pyramid, temples, oases and a granite quarry.' },
   frostspire: { era: 'Cold War', blurb: 'A snowbound pass and its village, a great dam, an upland airstrip, a ski run, a frozen lake, a radar summit and a castle on the peak.' },
+  // the Far East's era follows the river: ancient kits west of it, modern ones in the city (Weapons.currentEra reads this)
+  fareast: {
+    get era() {
+      try { const p = Game.player, g = Game.world && Game.world.gen; if (p && g && g.fxHalf && Game.state !== 'title') return window.Areas && Areas.current() === 'fareast' ? g.fxHalf(p.pos.x, p.pos.z) : 'Modern'; } catch (e) { /* menus */ }
+      return 'Ancient and Modern';
+    },
+    blurb: 'Misty mountains under a great rampart, an old town of curved roofs, a pagoda and a castle; across the river the neon towers of Lumen Bay.',
+  },
   moon: { era: 'Future', blurb: 'Selene Base under a black sky: domes, landing pads, a helium mine, and the Earth overhead.' },
 };
 
@@ -14617,6 +15600,112 @@ const Areas = {
   },
 };
 BX.register(Areas);
+
+// ─── 48f_fareast.js ───
+// ================================================================ BX: The Far East at run time: neon signs over Lumen Bay
+/*
+  Neon (window.Neon)
+    Signs are lit models, not blocks: vertical banners of invented glyphs, rooftop boards, giant screens round the
+    scramble crossing, shop signs, and the alley quarter's tangle of small signs. Placements come from the shared
+    generator (WorldGen.fxSignsLot), so every client sees the same signs. Lots within Neon.R of the camera are built
+    once, cached, and merged into one mesh (one draw call); the glow rises after dusk.
+    Neon.rebuild()   force a rebuild of the merged mesh
+*/
+const NEON_COLS = [[1.0, 0.18, 0.55], [0.1, 0.85, 1.0], [1.0, 0.62, 0.12], [0.95, 0.12, 0.1], [0.3, 1.0, 0.45], [0.35, 0.4, 1.0], [0.98, 0.95, 0.85], [0.78, 0.3, 1.0]];
+const Neon = {
+  name: 'neon', order: 22, R: 230,
+  _cache: new Map(), _keys: '', _mesh: null, _mat: null, _t: 0,
+  init() { window.Neon = this; if (window.__ashlar) window.__ashlar.Neon = this; },
+  rebuild() { this._keys = ''; },
+  // one sign into a builder: a dark backing panel and emissive strokes on its face
+  _sign(mb, s) {
+    const col = NEON_COLS[s.col], r = mulberry32(s.seed);
+    const t = [s.t[0], 0, s.t[1]], n = [s.n[0], 0, s.n[1]], up = [0, 1, 0];
+    const at = (a, b, c) => [s.p[0] + t[0] * a + n[0] * c, s.p[1] + b, s.p[2] + t[2] * a + n[2] * c];
+    const back = { color: [0.05, 0.05, 0.06], rough: 0.5 };
+    mb.box(at(0, 0, 0.15), [s.w / 2, s.h / 2, 0.15], back, [t, up, n]);
+    const lit = (o) => ({ color: o || col, emissive: 6, rough: 0.3 });
+    const face = (a0, b0, a1, b1, o) => mb.quad([at(a0, b0, 0.32), at(a1, b0, 0.32), at(a1, b1, 0.32), at(a0, b1, 0.32)], [[0, 0], [1, 0], [1, 1], [0, 1]], lit(o), [n, n, n, n]);
+    // an outline tube of light round the panel
+    const e = 0.09, hw = s.w / 2, hh = s.h / 2;
+    face(-hw, hh - e, hw, hh); face(-hw, -hh, hw, -hh + e); face(-hw, -hh, -hw + e, hh); face(hw - e, -hh, hw, hh);
+    // glyphs: invented characters built from strokes on a three by three grid
+    const glyphs = (cx, cy, size) => {
+      const g = size / 3, strokes = 2 + Math.floor(r() * 3);
+      for (let k = 0; k < strokes; k++) {
+        const horiz = r() < 0.55, i = Math.floor(r() * 3), j0 = Math.floor(r() * 2), j1 = j0 + 1 + Math.floor(r() * (2 - j0));
+        if (horiz) face(cx - size / 2 + j0 * g, cy - size / 2 + i * g + g * 0.38, cx - size / 2 + j1 * g + g * 0.2, cy - size / 2 + i * g + g * 0.62);
+        else face(cx - size / 2 + i * g + g * 0.38, cy - size / 2 + j0 * g, cx - size / 2 + i * g + g * 0.62, cy - size / 2 + j1 * g + g * 0.2);
+      }
+    };
+    if (s.kind === 'v' || s.kind === 'small') {
+      const vert = s.kind === 'v', size = (vert ? s.w : s.h) * 0.62, n2 = Math.max(1, Math.floor((vert ? s.h : s.w) / (size * 1.25)));
+      for (let k = 0; k < n2; k++) { const o = (k - (n2 - 1) / 2) * size * 1.25; if (vert) glyphs(0, o, size); else glyphs(o, 0, size); }
+    } else if (s.kind === 'board') {
+      // a two tone board with a line of glyphs, on two legs
+      const c2 = NEON_COLS[(s.col + 3) % 8];
+      face(-hw + 0.3, -hh + 0.3, hw - 0.3, -hh + 1.4, c2);
+      const size = s.h * 0.45, n2 = Math.floor((s.w - 1) / (size * 1.2));
+      for (let k = 0; k < n2; k++) glyphs((k - (n2 - 1) / 2) * size * 1.2, hh * 0.25, size);
+      for (const a of [-hw * 0.6, hw * 0.6]) mb.box(at(a, -hh - 2.2, 0.1), [0.12, 2.2, 0.12], { color: [0.2, 0.2, 0.22], metal: 0.8, rough: 0.4 }, [t, up, n]);
+    } else if (s.kind === 'screen') {
+      // a giant LED screen showing a bold colour field in soft bands
+      const cols = 8, rows = 5, c2 = NEON_COLS[(s.col + 2) % 8];
+      for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+        const k = (Math.sin(i * 0.7 + s.seed % 7) + Math.cos(j * 0.9 + (s.seed % 5))) * 0.25 + 0.5;
+        const c = [lerp(col[0], c2[0], k), lerp(col[1], c2[1], k), lerp(col[2], c2[2], k)];
+        const a0 = -hw + 0.4 + i * (s.w - 0.8) / cols, b0 = -hh + 0.4 + j * (s.h - 0.8) / rows;
+        face(a0, b0, a0 + (s.w - 0.8) / cols - 0.05, b0 + (s.h - 0.8) / rows - 0.05, c);
+      }
+    }
+  },
+  _lot(gen, i, j) {
+    const key = i + ',' + j;
+    let c = this._cache.get(key);
+    if (c) return c;
+    const mb = new ModelBuilder();
+    for (const s of gen.fxSignsLot(i, j)) this._sign(mb, s);
+    c = { pos: mb.pos, nrm: mb.nrm, uv: mb.uv, mat: mb.mat, tint: mb.tint, idx: mb.idx, n: mb.n };
+    this._cache.set(key, c);
+    if (this._cache.size > 160) this._cache.delete(this._cache.keys().next().value);
+    return c;
+  },
+  update(dt) {
+    const w = Game.world;
+    const here = w && w.gen && w.gen.fxSignLots && window.Areas && !Areas.isMoon && Areas.current() === 'fareast';
+    if (!here) { if (this._mesh) this._mesh.visible = false; return; }
+    const p = Game.player ? Game.player.pos : null; if (!p) return;
+    if (!this._mat) this._mat = makeModelMaterial();
+    // the glow rises after dusk
+    const sy = U.uSunDir ? U.uSunDir.value.y : 0.5;
+    this._mat.uniforms.uEmisBoost.value = lerp(0.6, 3.2, sstep(0.18, -0.08, sy));
+    this._t -= dt;
+    if (this._t > 0 && this._mesh) { this._mesh.visible = true; return; }
+    this._t = 0.5;
+    const lots = w.gen.fxSignLots(p.x, p.z, this.R), keys = lots.map((l) => l.key).join(';');
+    if (keys === this._keys) { if (this._mesh) this._mesh.visible = true; return; }
+    this._keys = keys;
+    const parts = lots.map((l) => this._lot(w.gen, l.i, l.j)).filter((c) => c.n);
+    let nv = 0, ni = 0; for (const c of parts) { nv += c.n; ni += c.idx.length; }
+    if (this._mesh) { Pipeline.scenes.gbuf.remove(this._mesh); this._mesh.geometry.dispose(); this._mesh = null; }
+    if (!nv) return;
+    const pos = new Float32Array(nv * 3), nrm = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), mat = new Float32Array(nv * 4), tint = new Float32Array(nv * 4), idx = new Uint32Array(ni);
+    let ov = 0, oi = 0;
+    for (const c of parts) {
+      pos.set(c.pos, ov * 3); nrm.set(c.nrm, ov * 3); uv.set(c.uv, ov * 2); mat.set(c.mat, ov * 4); tint.set(c.tint, ov * 4);
+      for (let k = 0; k < c.idx.length; k++) idx[oi + k] = c.idx[k] + ov;
+      ov += c.n; oi += c.idx.length;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setAttribute('aMat', new THREE.BufferAttribute(mat, 4)); g.setAttribute('aTint', new THREE.BufferAttribute(tint, 4)); g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.computeBoundingSphere();
+    this._mesh = new THREE.Mesh(g, this._mat); this._mesh.frustumCulled = true;
+    Pipeline.scenes.gbuf.add(this._mesh);
+    this.tris = ni / 3;
+  },
+};
+BX.register(Neon);
 
 // ─── 48g_gateways.js ───
 // ================================================================ BX: Heartlands gateways at run time
@@ -23022,6 +24111,8 @@ const Weapons = {
     return inv.add(key, 1) === 0;
   },
   refill(key) { const d = key ? WEAPONS[key] : this.held(); if (!d) return; const a = this.ammoOf(d.key); a.reserve = d.reserve; if (d.kind === 'throw' || d.kind === 'c4') a.mag = 1; },
+  // player versus player in online creative: off only if the room says so (NET.room.pvp === false) or the pvp cheat turned it off
+  pvpCreative() { const r = window.NET && NET.room; if (r && r.pvp === false) return false; return !(BX.cheats && BX.cheats.flags && BX.cheats.flags.nopvp); },
   shake(a) { this.shakeAmt = Math.min(1.6, Math.max(this.shakeAmt, a)); },
 
   init() {
@@ -23043,6 +24134,13 @@ const Weapons = {
       const W = Weapons;
       if (W.blocking && source && source.pos && Game.player) { const p = Game.player, dx = source.pos.x - p.pos.x, dz = source.pos.z - p.pos.z, l = Math.hypot(dx, dz) || 1; const f = (-Math.sin(p.yaw) * dx - Math.cos(p.yaw) * dz) / l; if (f > 0.3 && kind !== 'blast') { n *= 0.15; Audio.ready && Audio.material('wood', 0.9); } }
       if (window.Shop && Shop.armor > 0 && kind !== 'fall') n *= 0.75;
+      // creative online: other players' shots count when the host allows player versus player (on by default);
+      // creative alone stays safe, including from your own grenades
+      const P = Game.player;
+      if (P && P.mode === 'creative' && source && source.remote && Weapons.pvpCreative()) {
+        P.mode = 'survival';
+        try { return base.call(this, n, source, kind, info); } finally { P.mode = 'creative'; }
+      }
       return base.call(this, n, source, kind, info);
     };
     addEventListener('keydown', (e) => { if (e.code === 'KeyR' && Game.state === 'playing' && !BX.input.claimed) this.reloadLatch = true; });
@@ -23169,6 +24267,7 @@ const Weapons = {
     this.equipT = Math.min(1, this.equipT + dt / 0.38);
     if (!d || !p || p.dead || (window.VEH && VEH.seated) || Game.state !== 'playing') { this.trigLatch = false; this.reloadLatch = false; this.rpress = false; st.draw = 0; if (st.cookT >= 0 && p && p.dead) st.cookT = -1; return; }
     const a = this.ammoOf(key), inf = BX.cheatFlag('ammo');
+    if (p.mode === 'creative' && a.reserve < d.reserve) a.reserve = d.reserve; // creative: endless reserve, magazines still empty and reload
     const trig = p.mouse.left || this.trigLatch, press = this.trigLatch || (p.mouse.left && !this.trigPrev);
     const ready = this.equipT >= 1;
     // reloading
@@ -23314,6 +24413,10 @@ const Weapons = {
     const skinny = GK.handStyle(style, 1).skin;
     const armMat = skinny ? this.skinMat : this.gunMat;
     vm = { key, d, info, group, body: mk(info.body, this.gunMat), mag: mk(info.mag, this.gunMat), bolt: mk(info.bolt, this.gunMat), extra: mk(info.extra, this.gunMat) };
+    if (d.kind === 'gun') {
+      const ads = this._adsLine(vm);
+      if (ads.post) { const pm = new ModelBuilder(), q = ads.post; pm.box([q.x, (q.y0 + q.y1) / 2, q.z], [0.0019, (q.y1 - q.y0) / 2, 0.0025], GK.M.blued); vm.post = mk(pm, this.gunMat); }
+    }
     // right hand on the grip
     const rh = info.rh, rmb = new ModelBuilder(), lmb = new ModelBuilder();
     if (info.bow) {
@@ -23337,6 +24440,34 @@ const Weapons = {
     this.root.add(group);
     this.vms.set(key, vm);
     return vm;
+  },
+  // the line of sight for a view model. Iron sights: the line runs a few millimetres over the rear sight, so the
+  // rear sight sits low in the picture and the front post rises to the screen centre (a post is added where the
+  // model's own front sight is too low). Apertures and reflex sights (parts above the line at the rear sight): the
+  // line goes through them as authored. Then it is raised over anything else that would sit in the middle of the view.
+  _adsLine(vm) {
+    if (vm.ads) return vm.ads;
+    const info = vm.info, eyeZ = info.adsDist + 0.16 + info.sightZ, sx = info.sightX || 0;
+    const parts = [info.body, info.mag, info.bolt, info.extra].filter((p) => p && p.n && p !== (info.shield ? info.extra : null));
+    const each = (f) => { for (const part of parts) { const P = part.pos; for (let i = 0; i < part.n; i++) f(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); } };
+    let y = info.sightY, aperture = false;
+    each((px, py, pz) => { if (Math.abs(px - sx) < 0.03 && pz < info.sightZ + 0.03 && pz > info.sightZ - 0.07 && py > info.sightY + 0.003 && py < info.sightY + 0.045) aperture = true; });
+    const iron = !aperture && !info.scope && !info.bow;
+    if (iron) y += 0.004;
+    const line0 = y;
+    each((px, py, pz) => {
+      if (pz > info.sightZ - 0.02) return;
+      const d = eyeZ - pz;
+      if (d < 0.1 || Math.abs(px - sx) / d > 0.02) return;
+      if (py > y - 0.0015) y = py + 0.0015;
+    });
+    // the front sight: the highest point on the sight line in the front third of the gun
+    let fy = -1, fz = 0; const front = info.muzzle[2] * 0.62;
+    each((px, py, pz) => { if (pz < front && Math.abs(px - sx) < 0.006 && py > fy) { fy = py; fz = pz; } });
+    let post = null;
+    if (iron && fy > y - 0.07 && fy < y - 0.001) post = { x: sx, z: fz, y0: fy - 0.004, y1: y - 0.0005 };
+    vm.ads = { y, z: eyeZ, raised: +(y - line0).toFixed(4), iron, post };
+    return vm.ads;
   },
   // BX hook: called by ASHLAR's Viewmodel.update every frame; true hides ASHLAR's own hand
   viewmodel(player, dt) {
@@ -23362,9 +24493,15 @@ const Weapons = {
     if (melee) { hx = 0.2; hy = -0.24; hz = -0.4; rx = info.rh.axisZ ? 0.05 : 0.55; ry = info.rh.axisZ ? 0.12 : -0.15; rz = info.rh.axisZ ? 0 : -0.25; }
     if (thrown) { hx = 0.16; hy = -0.17; hz = -0.32; rx = 0.2; }
     if (info.bow) { hx = -0.07; hy = -0.06; hz = -0.62; rz = 0.3; ry = 0.1; }
-    const ax = 0, ay = -info.sightY, az = -info.adsDist - 0.16 - info.sightZ;
+    // aim down sights: the sight line goes through the screen centre and the pose has no tilt, so the sights sit
+    // exactly where the shot goes; nothing of the model may rise above that line in front of the rear sight
+    rx *= 1 - ae; ry *= 1 - ae; rz *= info.bow ? 1 - ae * 0.6 : 1 - ae;
+    const ads = this._adsLine(vm);
+    let ax = -(info.sightX || 0), ay = -ads.y, az = -ads.z;
+    // weapons fired from the hip even when aiming (rotary gun, mortar): pull in a little and zoom, never cover the centre
+    if (d.mortar || d.model === 'minigun') { ax = hx * 0.8; ay = hy - 0.03; az = hz + 0.02; }
     let x = lerp(hx, ax, ae), y = lerp(hy, ay, ae), z = lerp(hz, az, ae);
-    if (info.bow) { x = lerp(hx, -0.05, ae); y = lerp(hy, -0.03, ae); z = lerp(hz, -0.58, ae); }
+    if (info.bow) { x = lerp(hx, -0.085, ae); y = lerp(hy, -0.03, ae); z = lerp(hz, -0.58, ae); }
     x += this._sx * (1 - ae * 0.7) + Math.cos(ph) * 0.012 * bob + Math.sin(t * 1.1) * 0.002 * (1 - ae);
     y += this._sy * (1 - ae * 0.7) - Math.abs(Math.sin(ph)) * 0.012 * bob + Math.sin(t * 1.7) * 0.003 * (1 - ae) - player.landOff * -0.08;
     // sprint carry
@@ -24319,6 +25456,14 @@ const GK = {
       feather: { color: [0.86, 0.84, 0.78], metal: 0, rough: 0.9 },
       redFeather: { color: [0.62, 0.16, 0.1], metal: 0, rough: 0.9 },
     };
+    // handling wear and grime so nothing reads as flat plastic: a soft blotchy variation in the finish, faces that
+    // look up catch a little polish, faces underneath sit darker
+    const wear = (o, k) => {
+      const c = o.color;
+      o.colorFn = (p, n) => { const v = rand01(Math.floor(p[0] * 28 + 500), Math.floor(p[1] * 28 + 500), Math.floor(p[2] * 28 + 500), 7) - 0.5, up = Math.max(0, n[1]) * k; return [c[0] * (1 + v * 0.1 + up), c[1] * (1 + v * 0.1 + up), c[2] * (1 + v * 0.09 + up)]; };
+      o.aoFn = (p, n) => 1 - Math.max(0, -n[1]) * 0.22;
+    };
+    for (const key of ['blued', 'worn', 'dark', 'walnut', 'beech', 'ash', 'polymer', 'tan', 'olive', 'olivePaint', 'bronze', 'leather', 'darkLeather', 'hullDark']) wear(this._M[key], key === 'polymer' || key === 'dark' ? 0.05 : 0.08);
     return this._M;
   },
   glow(c, e = 6) { return { color: c, emissive: e, rough: 0.3, metal: 0 }; },
@@ -24502,26 +25647,34 @@ const GK = {
       this.box(P.bolt, 0.022, 0.05, -0.02, 0.005, 0.006, 0.012, M.steel);
       return { muzzle: [0, 0.045, -0.48], sightY: 0.085, sightZ: 0.12, eject: [0.025, 0.06, -0.05], rh: { p: [0, -0.03, 0.04], tilt: 0.45 }, lh: { p: [0, -0.07, -0.135], under: true }, len: 0.9, adsDist: 0.2 };
     },
-    // WW2 light machine gun: heavy barrel with a carry handle, bipod and a top mounted pan magazine
+    // WW2 light machine gun: finned heavy barrel with a carry handle, bipod, curved top box magazine; the sights sit
+    // on the left of the magazine (drum rear sight on the receiver, blade on a bracket off the barrel)
     lmg(P, M) {
       const b = P.body;
-      this.rbox(b, -0.2, 0.12, 0.01, 0.078, 0.046, M.olivePaint);
+      this.rbox(b, -0.2, 0.12, 0.01, 0.074, 0.046, M.olivePaint);
+      this.rbox(b, -0.19, -0.05, 0.068, 0.08, 0.04, M.blued, 0, 0.004);
       this.bar(b, -0.2, -0.78, 0.05, 0.016, 0.013, M.blued, 16);
-      for (let i = 0; i < 9; i++) this.ring(b, -0.24 - i * 0.036, 0.05, 0.0185, 0.006, M.dark);
+      for (let i = 0; i < 9; i++) this.ring(b, -0.24 - i * 0.036, 0.05, 0.0185, 0.004, M.dark);
+      this.bar(b, -0.73, -0.8, 0.05, 0.02, 0.017, M.dark, 14);
       this.bar(b, -0.2, -0.5, 0.025, 0.011, 0.011, M.dark, 10);
       this.prof(b, [[0.48, -0.1], [0.48, 0.03], [0.2, 0.06], [0.12, 0.05], [0.12, 0.0], [0.36, -0.03]], 0.04, M.walnut, 0, 0.006);
+      this.box(b, 0, -0.035, 0.472, 0.021, 0.066, 0.006, M.worn);
       this.grip(b, M.walnut, 0.032);
       this.trigger(b, -0.02);
-      b.tube([[0.0, 0.08, -0.12], [0, 0.11, -0.2], [0, 0.11, -0.32], [0, 0.08, -0.38]], 0.008, 8, M.blued);
+      b.tube([[0.026, 0.07, -0.26], [0.03, 0.115, -0.3], [0.03, 0.115, -0.4], [0.026, 0.07, -0.44]], 0.007, 8, M.blued);
       for (const s of [-1, 1]) b.tube([[0, 0.04, -0.66], [s * 0.06, -0.12, -0.7], [s * 0.07, -0.2, -0.72]], [0.006, 0.005, 0.005], 6, M.blued);
-      this.prof(b, [[-0.773, 0.062], [-0.753, 0.062], [-0.758, 0.092], [-0.766, 0.092]], 0.005, M.blued, 0, 0.001);
-      this.box(b, 0, 0.09, 0.08, 0.012, 0.014, 0.01, M.blued);
+      // left side sights: drum rear sight and a blade on a bracket, both on the line x = -0.04
+      b.tube([[-0.04, 0.084, 0.07], [-0.04, 0.084, 0.04]], [0.011, 0.011], 12, M.blued);
+      this.box(b, -0.022, 0.08, 0.055, 0.018, 0.005, 0.012, M.blued);
+      this.box(b, -0.04, 0.1, 0.055, 0.0045, 0.012, 0.004, M.blued);
+      this.box(b, -0.028, 0.062, -0.7, 0.014, 0.004, 0.008, M.blued);
+      this.prof(b, [[-0.712, 0.062], [-0.692, 0.062], [-0.697, 0.1], [-0.705, 0.1]], 0.004, M.blued, -0.04, 0.001);
       P.mag = new ModelBuilder();
-      P.mag.tube([[0, 0.085, -0.06], [0, 0.11, -0.06]], [0.11, 0.11], 26, M.olivePaint);
-      P.mag.tube([[0, 0.11, -0.06], [0, 0.12, -0.06]], [0.11, 0.02], 26, M.dark);
+      this.prof(P.mag, [[-0.02, 0.07], [-0.11, 0.07], [-0.15, 0.13], [-0.175, 0.2], [-0.12, 0.208], [-0.1, 0.15], [-0.045, 0.1]], 0.016, M.olivePaint, 0, 0.004);
+      this.box(P.mag, 0, 0.206, -0.147, 0.017, 0.006, 0.028, M.dark);
       P.bolt = new ModelBuilder();
       this.box(P.bolt, 0.032, 0.04, -0.06, 0.012, 0.006, 0.006, M.steel);
-      return { muzzle: [0, 0.05, -0.79], sightY: 0.1, sightZ: 0.08, eject: [0.0, -0.01, -0.04], rh: { p: [0, -0.035, 0.025], tilt: 0.3 }, lh: { p: [0, -0.01, -0.3] }, len: 1.3, adsDist: 0.22 };
+      return { muzzle: [0, 0.05, -0.81], sightX: -0.04, sightY: 0.1, sightZ: 0.07, eject: [0.0, -0.01, -0.04], rh: { p: [0, -0.035, 0.025], tilt: 0.3 }, lh: { p: [0, -0.01, -0.3] }, len: 1.3, adsDist: 0.22 };
     },
     // WW2 pistol: slide over a frame, wooden grip panels
     pistol(P, M) {
@@ -24558,7 +25711,7 @@ const GK = {
       this.rbox(b, -0.02, 0.06, 0.085, 0.098, 0.026, M.polymer);
       for (const s of [-1, 1]) this.box(b, s * 0.0135, 0.118, -0.005, 0.002, 0.02, 0.012, M.polymer);
       this.box(b, 0, 0.14, -0.005, 0.015, 0.002, 0.012, M.polymer);
-      b.box([0, 0.118, -0.01], [0.0115, 0.018, 0.0008], { color: [0.12, 0.16, 0.18], rough: 0.04, metal: 0.5 });
+      for (const s of [-1, 1]) b.box([s * 0.0105, 0.118, -0.0125], [0.0012, 0.018, 0.0008], { color: [0.12, 0.16, 0.18], rough: 0.04, metal: 0.5 });
       b.ellipsoid([0, 0.118, -0.011], [0.0012, 0.0012, 0.0012], 6, 4, this.glow([1, 0.15, 0.08], 30));
       this.rbox(b, -0.34, -0.26, -0.06, 0.02, 0.026, M.polymer);
       P.mag = new ModelBuilder();
@@ -24897,9 +26050,14 @@ const PeopleModels = {
       [0.1 * bulk, 0.107 * bulk, 0.1 * bulk, 0.11 * bulk, 0.115 * bulk, 0.105 * bulk, 0.075 * bulk], [I.pelvis, I.pelvis, I.spine, I.spine, I.chest, I.chest, I.chest], coat(I.spine), seg + 2, sq);
     L.blob(mb, [0, 0.9, 0], [0.15 * bulk * broad, 0.08, 0.1 * bulk], ancient ? cloth(P.coat, I.pelvis) : trou(I.pelvis), 2.6, su, sv);
     // shoulders
-    for (const s of [1, -1]) L.blob(mb, [s * 0.19 * broad, 1.43, 0], [0.075 * bulk, 0.068 * bulk, 0.08 * bulk], Object.assign(ancient ? cloth(P.coat, I.chest) : coat(I.chest), { bone: I.chest, bone2: s > 0 ? I.uaL : I.uaR, weight: () => 0.45 }), 2.4, su, sv);
+    // shoulders: a sloping line from the neck (trapezius) into a rounded, not padded, shoulder cap
+    for (const s of [1, -1]) {
+      const sho = Object.assign(ancient ? cloth(P.coat, I.chest) : coat(I.chest), { bone: I.chest, bone2: s > 0 ? I.uaL : I.uaR, weight: () => 0.45 });
+      L.blob(mb, [s * 0.185 * broad, 1.425, 0], [0.066 * bulk, 0.058 * bulk, 0.074 * bulk], sho, 2.1, su, sv);
+      L.blob(mb, [s * 0.1 * broad, 1.47, -0.004], [0.085 * bulk, 0.032, 0.07 * bulk], Object.assign(ancient ? cloth(P.coat, I.chest) : coat(I.chest), { bone: I.chest }), 2.2, su, sv);
+    }
     // neck and head
-    L.limb(mb, [[0, 1.46, 0.0], [0, 1.53, 0.008], [0, 1.6, 0.012]], [0.068, 0.062, 0.06], [I.chest, I.neck, I.head], moon ? suit(I.neck) : skin(I.neck), seg);
+    L.limb(mb, [[0, 1.46, 0.0], [0, 1.53, 0.008], [0, 1.6, 0.012]], [0.062, 0.055, 0.056], [I.chest, I.neck, I.head], moon ? suit(I.neck) : skin(I.neck), seg);
     if (modern) L.ring(mb, [0, 1.495, 0.0], 0.072, 0.03, cloth(P.coat.map((v) => v * 0.85), I.neck));
     this.head(mb, era, team, variant, r, { skin, hair, cloth, leath, metal, P, su, sv, skinC, hairC, lod });
     // ---- arms: shoulder, elbow, wrist with blended joints; mittened hands
@@ -24966,17 +26124,25 @@ const PeopleModels = {
     L.blob(mb, [0, 1.612, 0.028], [jawW, 0.058, 0.08], skin(I.head), 2.4, su, sv);
     // ears
     for (const s of [1, -1]) L.blob(mb, [s * 0.098, 1.665, -0.005], [0.012, 0.026, 0.02], skin(I.head), 2.2, 8, 6);
-    // eyes, brows, nose, mouth: simple shapes, readable at a distance, kept small so they never stare
-    const eyeY = 1.682, eyeZ = 0.1;
-    if (C.lod) { for (const s of [1, -1]) mb.ellipsoid([s * 0.037, eyeY, eyeZ + 0.002], [0.014, 0.009, 0.005], 6, 4, { color: [0.15, 0.12, 0.1], rough: 0.3, metal: 0, bone: I.head }); }
+    // eyes, brows, nose, mouth: the eyes sit deep under a brow ridge with lids over them, so they read as a face at a
+    // distance and never stare like a doll's; the whites are toned down to the grey of a shaded eye
+    const eyeY = 1.682, eyeZ = 0.097, shade = (k) => Object.assign(skin(I.head), { color: C.skinC.map((v, i) => v * k * (i === 0 ? 1.02 : 1)) });
+    L.blob(mb, [0, eyeY + 0.017, 0.088], [0.078, 0.014, 0.02], skin(I.head), 2.2, 12, 6);
+    if (C.lod) { for (const s of [1, -1]) mb.ellipsoid([s * 0.036, eyeY, eyeZ + 0.002], [0.013, 0.007, 0.005], 6, 4, { color: [0.16, 0.12, 0.1], rough: 0.4, metal: 0, bone: I.head }); }
     else for (const s of [1, -1]) {
-      mb.ellipsoid([s * 0.037, eyeY, eyeZ], [0.016, 0.01, 0.006], 10, 6, { color: [0.86, 0.84, 0.8], rough: 0.3, metal: 0, bone: I.head });
-      mb.ellipsoid([s * 0.035, eyeY - 0.001, eyeZ + 0.004], [0.0075, 0.0085, 0.004], 8, 6, { color: [0.12 + r() * 0.15, 0.09 + r() * 0.1, 0.06], rough: 0.15, metal: 0, bone: I.head });
-      mb.box([s * 0.038, eyeY + 0.021, eyeZ + 0.004], [0.021, 0.0045, 0.006], hair(I.head), [[1, 0, 0], [0, Math.cos(s * 0.15), Math.sin(s * 0.15)], [0, -Math.sin(s * 0.15), Math.cos(s * 0.15)]]);
-      L.blob(mb, [s * 0.05, 1.645, 0.09], [0.022, 0.016, 0.012], Object.assign(skin(I.head), { color: C.skinC.map((v, i) => v * (i === 0 ? 1.0 : 0.94)) }), 2, 8, 6);
+      mb.ellipsoid([s * 0.036, eyeY + 0.001, eyeZ - 0.003], [0.019, 0.012, 0.007], 10, 6, shade(0.8));
+      mb.ellipsoid([s * 0.036, eyeY, eyeZ], [0.0135, 0.0072, 0.005], 10, 6, { color: [0.64, 0.6, 0.55], rough: 0.25, metal: 0, bone: I.head });
+      mb.ellipsoid([s * 0.035, eyeY - 0.0005, eyeZ + 0.0032], [0.006, 0.0065, 0.003], 8, 6, { color: [0.09 + r() * 0.12, 0.07 + r() * 0.08, 0.05], rough: 0.12, metal: 0, bone: I.head });
+      mb.ellipsoid([s * 0.036, eyeY + 0.0075, eyeZ + 0.0015], [0.0155, 0.0036, 0.0065], 10, 6, shade(0.9));
+      mb.ellipsoid([s * 0.036, eyeY - 0.0075, eyeZ + 0.0005], [0.014, 0.0028, 0.0055], 8, 4, shade(0.86));
+      mb.box([s * 0.037, eyeY + 0.0195, eyeZ + 0.007], [0.019, 0.0034, 0.005], hair(I.head), [[1, 0, 0], [0, Math.cos(s * 0.12), Math.sin(s * 0.12)], [0, -Math.sin(s * 0.12), Math.cos(s * 0.12)]]);
+      L.blob(mb, [s * 0.05, 1.654, 0.078], [0.022, 0.012, 0.012], shade(0.98), 2, 8, 6);
     }
-    mb.tube([[0, 1.687, 0.103], [0, 1.657, 0.116 * nose], [0, 1.647, 0.112 * nose]], [0.008, 0.012, 0.011], C.lod ? 5 : 8, skin(I.head));
-    mb.box([0, 1.613, 0.104], [0.021, 0.0035, 0.004], { color: C.skinC.map((v) => v * 0.62), rough: 0.6, metal: 0, bone: I.head });
+    mb.tube([[0, 1.69, 0.1], [0, 1.658, 0.115 * nose], [0, 1.646, 0.111 * nose]], [0.007, 0.011, 0.0105], C.lod ? 5 : 8, skin(I.head));
+    L.blob(mb, [0, 1.648, 0.104 * nose], [0.017, 0.0085, 0.01], skin(I.head), 2, 8, 4);
+    mb.box([0, 1.6155, 0.102], [0.0145, 0.0024, 0.004], { color: C.skinC.map((v) => v * 0.62), rough: 0.6, metal: 0, bone: I.head });
+    L.blob(mb, [0, 1.609, 0.099], [0.017, 0.0045, 0.006], shade(0.84), 2, 8, 4);
+    L.blob(mb, [0, 1.588, 0.088], [0.026, 0.017, 0.016], skin(I.head), 2.2, 8, 6);
     const fh = (variant + team) % 4;
     if (fh === 1) mb.box([0, 1.627, 0.106], [0.026, 0.006, 0.006], hair(I.head));
     if (fh === 2) L.blob(mb, [0, 1.585, 0.06], [0.07, 0.035, 0.05], hair(I.head), 2.2, 10, 6);
@@ -25504,10 +26670,11 @@ Object.assign(GK.models, {
     this.trigger(b, -0.03);
     for (const s of [-1, 1]) b.tube([[0, 0.02, -0.58], [s * 0.07, -0.16, -0.6]], [0.008, 0.006], 6, M.dark);
     this.box(b, 0, 0.1, -0.05, 0.01, 0.016, 0.03, M.dark); this.box(b, 0, 0.115, -0.05, 0.004, 0.006, 0.003, M.dark);
+    this.box(b, 0, 0.08, -0.6, 0.008, 0.006, 0.01, M.dark); this.prof(b, [[-0.608, 0.084], [-0.592, 0.084], [-0.596, 0.118], [-0.604, 0.118]], 0.004, M.dark, 0, 0.001); // BX: front post for the sight line
     P.mag = new ModelBuilder();
     this.rbox(P.mag, -0.12, -0.0, -0.15, -0.0, 0.06, M.olivePaint, -0.07, 0.006);
     for (let i = 0; i < 6; i++) P.mag.tube([[-0.04, -0.01 + i * 0.012, -0.06], [-0.016, 0.02 + i * 0.01, -0.06]], 0.006, 6, M.brass);
-    return { muzzle: [0, 0.045, -0.8], sightY: 0.12, sightZ: 0.0, eject: [0.03, 0.04, -0.04], rh: { p: [0, -0.035, 0.03], tilt: 0.32 }, lh: { p: [-0.0, 0.11, -0.02], top: true }, len: 1.3, adsDist: 0.26 };
+    return { muzzle: [0, 0.045, -0.8], sightY: 0.12, sightZ: 0.0, eject: [0.03, 0.04, -0.04], rh: { p: [0, -0.035, 0.03], tilt: 0.32 }, lh: { p: [0, -0.005, -0.3] }, len: 1.3, adsDist: 0.26 };
   },
   // WW2 side by side shotgun: two barrels, rib, walnut stock
   dbarrel(P, M) {
@@ -27891,8 +29058,42 @@ const CheatRegistry = (() => {
   CheatRegistry.add('bots', 'Spawn AI soldiers: bots <n> [team 1|2]', (args) => { const n = clamp(parseInt(args[0], 10) || 4, 1, 32), team = args[1] === '1' ? 1 : 2; Battle.addBots(n, team); return 'Spawned ' + n + ' soldiers for ' + BX.teams[team].name; });
   CheatRegistry.add('battle', 'Start a battle here: battle [conquest|tdm] [per side]', (args) => { const m = args[0] === 'tdm' ? 'tdm' : 'conquest'; const per = parseInt(args[1], 10) || undefined; return Battle.start(m, { perTeam: per }) ? 'Battle started: ' + m : 'Could not start a battle'; });
   CheatRegistry.add('endbattle', 'Leave the current battle', () => { Battle.stop(); return 'Battle ended'; });
+  CheatRegistry.add('pvp', 'Player versus player in online creative: pvp on | off', (args) => { const f = BX.cheats.flags; f.nopvp = args[0] === 'off' ? true : args[0] === 'on' ? false : !f.nopvp; return 'Creative player versus player ' + (f.nopvp ? 'off' : 'on'); });
   CheatRegistry.add('difficulty', 'AI difficulty: easy, normal, hard, veteran', (args) => { if (AI_DIFF[args[0]]) Soldiers.difficulty = args[0]; return 'AI difficulty ' + Soldiers.difficulty; });
 }
+
+// ─── 65b_moonsafe.js ───
+// ================================================================ the Moon has no dangerous creatures
+/*
+  Nothing hostile lives on the Moon. ASHLAR's night spawner is already off there (48_areas.js); this module covers
+  the rest without touching their files: Horde waves on the Moon send enemy soldiers in place of creatures, and
+  any hostile creature that turns up on the Moon without a typed cheat (rift, creature) is removed at once. The
+  typed cheats still work on the Moon because the player asked for them: they mark their creatures as wanted.
+*/
+const MoonSafe = {
+  name: 'moonsafe', order: 63,
+  init() {
+    window.MoonSafe = this;
+    const isMoon = () => typeof Areas !== 'undefined' && !!Areas.isMoon;
+    this.isMoon = isMoon;
+    if (typeof HordeMode !== 'undefined' && HordeMode._spawnOne) {
+      const one = HordeMode._spawnOne;
+      HordeMode._spawnOne = function (q) { if (q && q.kind === 'creature' && isMoon()) q = Object.assign({}, q, { kind: 'soldier' }); return one.call(this, q); };
+    }
+    // creatures made while a cheat command runs count as asked for
+    if (typeof Cheats !== 'undefined' && Cheats.run) { const run = Cheats.run; Cheats.run = function (...a) { MoonSafe.typed = true; try { return run.apply(this, a); } finally { MoonSafe.typed = false; } }; }
+    const sp = Creatures.spawn;
+    Creatures.spawn = function (...a) { const c = sp.apply(this, a); if (MoonSafe.typed && c) c.wanted = true; return c; };
+  },
+  fixed() {
+    if (!this.isMoon || !this.isMoon() || !Creatures.list.length) return;
+    for (let i = Creatures.list.length - 1; i >= 0; i--) {
+      const c = Creatures.list[i];
+      if (c.spec.hostile && !c.wanted && !c.rift) { c.dispose(); Creatures.list.splice(i, 1); }
+    }
+  },
+};
+BX.register(MoonSafe);
 
 // ─── 66_cheats.js ───
 // ================================================================ cheat console: god mode, vehicles, weapons, teleport, time, a command line
@@ -29522,6 +30723,8 @@ const UI = {
       .bx-title, .bx-title * , .bx-new, .bx-new * { font-family: ${F}; }
       .bx-title .wordmark { font-family: ${F}; font-weight: 300; letter-spacing: .08em; font-size: clamp(48px, 5.6vw, 76px); padding-left: 0; text-shadow: 0 2px 30px #0009; }
       .bx-title .wordmark b { font-weight: 600; color: var(--gold-hi); letter-spacing: .02em; }
+      .bx-title.title-panel { width: min(500px, 88vw); }
+      .bx-title .bx-logo { width: 100%; margin: 0 0 8px -4px; filter: drop-shadow(0 4px 22px rgba(0,0,0,.55)); }
       .bx-title .tagline { font-size: 15px; letter-spacing: .04em; text-transform: none; color: #e2e6e2; margin: 6px 0 36px; line-height: 1.5; }
       .bx-title .btn, .bx-new .btn { font-family: ${F}; font-size: 16px; letter-spacing: .01em; padding: 13px 20px; }
       .bx-title .btn small { display: block; font-size: 12.5px; opacity: .75; margin-top: 2px; }
@@ -29556,7 +30759,9 @@ const UI = {
     this.screen = 'title'; this.clearLayer(); this.setHUD(false);
     this.layer.classList.add('title');
     const panel = el('div', 'title-panel bx-title', this.layer);
-    const wm = el('div', 'wordmark', panel); wm.append('Blockfront '); el('b', null, wm, 'X');
+    const wm = el('div', 'bx-logo', panel); // BX: the Blockfront X logo
+    if (window.BXLogo) wm.innerHTML = BXLogo.svg({ word: true, glow: true, anim: !this._logoShown }); else { wm.className = 'wordmark'; wm.textContent = 'Blockfront X'; }
+    this._logoShown = true;
     wm.style.marginBottom = '36px';
     const menu = el('div', 'menu', panel);
     const save = game.peekSave();
@@ -29578,9 +30783,9 @@ const UI = {
     const st = this._newGame || (this._newGame = { area: 'heartlands', match: 'sandbox', mode: 'survival', seed: '' });
     el('h3', null, p, 'Area');
     const cards = el('div', 'bx-cards', p);
-    const swatch = { heartlands: '#7fae5a', harbor: '#7f9bb4', ironcoast: '#9a9174', atoll: '#4fb3a8', dynasty: '#d9b06a', frostspire: '#cfdde8', moon: '#9a9a9e' };
-    const order = ['heartlands', 'harbor', 'ironcoast', 'atoll', 'dynasty', 'frostspire', 'moon'];
-    const names = { heartlands: 'The Heartlands', harbor: 'Harbor City', ironcoast: 'Iron Coast, 1944', atoll: 'The Atoll', dynasty: 'The Sun Dynasty', frostspire: 'Frostspire', moon: 'Selene Base, the Moon' };
+    const swatch = { heartlands: '#7fae5a', harbor: '#7f9bb4', ironcoast: '#9a9174', atoll: '#4fb3a8', dynasty: '#d9b06a', frostspire: '#cfdde8', fareast: '#c8455a', moon: '#9a9a9e' };
+    const order = ['heartlands', 'harbor', 'ironcoast', 'atoll', 'dynasty', 'frostspire', 'fareast', 'moon'];
+    const names = { heartlands: 'The Heartlands', harbor: 'Harbor City', ironcoast: 'Iron Coast, 1944', atoll: 'The Atoll', dynasty: 'The Sun Dynasty', frostspire: 'Frostspire', fareast: 'The Far East', moon: 'Selene Base, the Moon' };
     const cardEls = [];
     for (const id of order) {
       const info = typeof AREA_BLURBS !== 'undefined' ? AREA_BLURBS[id] : { era: '', blurb: '' };
@@ -29633,7 +30838,7 @@ const UI = {
     const p = el('div', 'panel wide', this.layer);
     el('h2', null, p, 'Controls');
     const g = el('div', 'keys', p);
-    for (const [k, d] of [['W A S D', 'move'], ['Mouse', 'look'], ['Space', 'jump · swim up · climb'], ['Shift / double-tap W', 'sprint'], ['C or left Ctrl', 'crouch (will not walk off ledges) · descend'], ['F or double Space', 'toggle flight (creative)'], ['Left mouse', 'mine · attack · fire'], ['Right mouse', 'place · use · eat · aim'], ['Middle mouse', 'pick block (creative)'], ['1 to 9 / wheel', 'hotbar: weapons and blocks'], ['R', 'reload'], ['E', 'inventory and crafting · enter or leave a vehicle'], ['H', 'vehicle menu (creative or cheats) · vehicle hints'], ['V', 'vehicle camera'], ['B', 'quartermaster shop'], ['Tab (hold)', 'scoreboard in battles'], ['`', 'cheat console'], ['Q', 'drop one item'], ['F3', 'debug overlay'], ['F1', 'hide HUD'], ['J', 'cycle weather'], ['T (hold)', 'fast-forward time (creative)'], ['Esc', 'pause']]) { el('kbd', null, g, k); el('span', null, g, d); }
+    for (const [k, d] of [['W A S D', 'move'], ['Mouse', 'look'], ['Space', 'jump · swim up · climb'], ['Shift / double-tap W', 'sprint'], ['C or left Ctrl', 'crouch (will not walk off ledges) · descend'], ['F or double Space', 'toggle flight (creative)'], ['Left mouse', 'mine · attack · fire'], ['Right mouse', 'place · use · eat · aim'], ['Middle mouse', 'pick block (creative)'], ['1 to 9 / wheel', 'hotbar: weapons and blocks'], ['R', 'reload'], ['E', 'inventory and crafting · enter or leave a vehicle'], ['H', 'vehicle menu (creative or cheats) · vehicle hints'], ['V', 'vehicle camera'], ['B', 'quartermaster shop'], [',', 'minimap on or off'], ['K', 'world map (travel from it in creative or with cheats)'], ['Tab (hold)', 'scoreboard in battles'], ['`', 'cheat console'], ['Q', 'drop one item'], ['F3', 'debug overlay'], ['F1', 'hide HUD'], ['J', 'cycle weather'], ['T (hold)', 'fast-forward time (creative)'], ['Esc', 'pause']]) { el('kbd', null, g, k); el('span', null, g, d); }
     this.button(p, 'Back', back, 'primary');
   },
   showSettings(game, back) {
@@ -29655,9 +30860,11 @@ const UI = {
     addRange('Day length', 5, 60, 1, Settings.dayLength, (v) => v + ' min', (v) => { Settings.dayLength = v; });
     const bob = document.createElement('input'); bob.type = 'checkbox'; bob.checked = Settings.bob; row('Head bob', bob);
     const dyn = document.createElement('input'); dyn.type = 'checkbox'; dyn.checked = Settings.dynRes !== false; row('Dynamic resolution (holds 60 fps)', dyn); // BX
+    const mm = document.createElement('input'); mm.type = 'checkbox'; mm.checked = typeof MapPrefs === 'undefined' || MapPrefs.on; row('Minimap (Comma)', mm); // BX map
+    const mmr = document.createElement('input'); mmr.type = 'checkbox'; mmr.checked = typeof MapPrefs === 'undefined' || MapPrefs.rotate; row('Minimap turns with you (off: north up)', mmr); // BX map
     this.button(p, 'Apply and return', async () => {
       const changed = preset.value !== Settings.preset || rd !== Settings.renderDist || shadows.value !== Settings.shadows;
-      Settings.preset = preset.value; Settings.renderDist = rd; Settings.shadows = shadows.value; Settings.bob = bob.checked; Settings.dynRes = dyn.checked; Settings.save();
+      Settings.preset = preset.value; Settings.renderDist = rd; Settings.shadows = shadows.value; Settings.bob = bob.checked; Settings.dynRes = dyn.checked; Settings.save(); if (window.Minimap) { Minimap.setOn(mm.checked); Minimap.setRotate(mmr.checked); }
       if (changed) await game.applyGraphics();
       back();
     }, 'primary');
@@ -29910,6 +31117,404 @@ const UI = {
     this.refresh();
   },
 };
+
+// ─── 71_minimap.js ───
+// ================================================================ BX: minimap and world map
+/*
+  Minimap (window.Minimap): a small rounded map in the top right corner.
+    Comma toggles it. Settings: Minimap (on/off), Minimap rotates with you (north up when off).
+    It is drawn from the loaded chunks: each chunk is coloured once into a 16 by 16 canvas from its top blocks (and
+    redrawn when the chunk is remeshed), then the visible chunks are composed into the map four times a second.
+    Markers: the player, squadmates and allies, enemies a soldier could spot (close and in the line of sight),
+    other online players with names, control points in team colours, vehicles, the area name and a compass.
+  WorldMap (window.WorldMap): K opens a full screen map of the continent (or the Moon). Mouse wheel zooms, drag pans.
+    Tiles are made by the worker pool from the generator (colour and height), cached by level, drawn coarse first.
+    Shows the areas with names, the player, online players, battle points. In creative or when cheats are allowed,
+    click an area name to travel there (Areas.travel), or double click the map to teleport (Cheats.teleport).
+*/
+const MAP_PREFS_KEY = 'bx.minimap';
+const MapPrefs = { on: true, rotate: true };
+try { Object.assign(MapPrefs, JSON.parse(localStorage.getItem(MAP_PREFS_KEY) || '{}')); } catch (e) { /* storage unavailable */ }
+function saveMapPrefs() { try { localStorage.setItem(MAP_PREFS_KEY, JSON.stringify(MapPrefs)); } catch (e) { /* ignore */ } }
+const MAP_FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+const MAP_TEAM = { 0: '#e8e4d8', 1: '#7fb2e6', 2: '#e69a6a' };
+
+// block top colours (sRGB 0..255), one entry per block id, built once from the baked material averages
+const MapColors = {
+  table: null,
+  build() {
+    const t = this.table = new Uint8Array(256 * 3);
+    for (const b of BLOCKS) {
+      const lay = b.layers[0], a = Materials.avg && Materials.avg[lay];
+      let c = a ? [a[0], a[1], a[2]] : [128, 128, 128];
+      if (b.tint === 1) c = [c[0] * 0.62, c[1] * 0.86, c[2] * 0.48];
+      else if (b.tint === 2 || b.kind === 'leaves') c = [c[0] * 0.55, c[1] * 0.75, c[2] * 0.45];
+      if (b.id === B.water) c = [42, 92, 112];
+      if (b.id === B.lava) c = [230, 110, 30];
+      t[b.id * 3] = Math.min(255, c[0]); t[b.id * 3 + 1] = Math.min(255, c[1]); t[b.id * 3 + 2] = Math.min(255, c[2]);
+    }
+  },
+};
+
+const Minimap = {
+  name: 'minimap', order: 85,
+  size: 196, range: 118, t: 0, cache: new Map(), queue: [], world: null, img: null, imgData: null,
+  init() {
+    window.Minimap = this; window.WorldMap = WorldMap; window.MapPrefs = MapPrefs;
+    const wrap = this.el = BX.hud.panel('bx-minimap');
+    wrap.style.cssText = `position:absolute;right:14px;top:14px;width:${this.size}px;pointer-events:none;font-family:${MAP_FONT};color:#eef0ec;`;
+    const frame = this.frame = document.createElement('div');
+    frame.style.cssText = `position:relative;width:${this.size}px;height:${this.size}px;border-radius:18px;overflow:hidden;background:rgba(10,14,18,.55);border:1px solid rgba(255,255,255,.14);box-shadow:0 6px 24px rgba(0,0,0,.35);backdrop-filter:blur(6px);`;
+    wrap.appendChild(frame);
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.dpr = dpr;
+    this.cv = document.createElement('canvas'); this.cv.width = this.cv.height = Math.round(this.size * dpr);
+    this.cv.style.cssText = `width:${this.size}px;height:${this.size}px;display:block;`;
+    frame.appendChild(this.cv);
+    this.ctx = this.cv.getContext('2d');
+    this.label = document.createElement('div');
+    this.label.style.cssText = 'margin-top:6px;text-align:center;font-size:13px;font-weight:500;letter-spacing:.02em;text-shadow:0 1px 3px rgba(0,0,0,.8);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+    wrap.appendChild(this.label);
+    this.imgData = new ImageData(16, 16);
+    addEventListener('keydown', (e) => {
+      if (e.repeat || !Game.player || (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA'))) return;
+      if (e.code === 'Comma' && Game.state === 'playing') { this.setOn(!MapPrefs.on); UI.toast(MapPrefs.on ? 'Minimap on (Comma)' : 'Minimap off (Comma)', 1.6); }
+      else if (e.code === 'KeyK' && (Game.state === 'playing' || (Game.state === 'screen' && UI.screen === 'worldmap'))) { if (UI.screen === 'worldmap') WorldMap.close(); else WorldMap.open(); e.preventDefault(); }
+    });
+    this._layout();
+  },
+  setOn(v) { MapPrefs.on = !!v; saveMapPrefs(); this._layout(); },
+  setRotate(v) { MapPrefs.rotate = !!v; saveMapPrefs(); },
+  // keep the kill feed and other right side panels clear of the map
+  _layout() {
+    const vis = MapPrefs.on;
+    this.el.style.display = vis ? 'block' : 'none';
+    const k = BX.hud.kills; if (k) k.style.top = vis ? (this.size + 48) + 'px' : '';
+    const gw = document.querySelector('.bxgw'); if (gw) gw.style.top = vis ? (this.size + 140) + 'px' : '';
+  },
+  update(dt) {
+    const G = Game, p = G.player;
+    const show = MapPrefs.on && p && G.world && (G.state === 'playing' || G.state === 'dead' || G.state === 'screen') && !G.hideHud && UI.screen !== 'worldmap';
+    this.el.style.display = show ? 'block' : 'none';
+    if (!show) return;
+    // touch: sit under the touch chips, and a tap on the map opens the world map
+    const touch = !!(window.Touch && Touch.active);
+    if (touch !== this._touch) {
+      this._touch = touch;
+      this.el.style.top = touch ? 'calc(3.2vmin + 6.5vmin)' : '14px';
+      this.frame.style.pointerEvents = touch ? 'auto' : 'none';
+      if (touch && !this._tapBound) { this._tapBound = true; this.frame.addEventListener('click', () => { if (this._touch && Game.state === 'playing') WorldMap.open(); }); }
+    }
+    if (!MapColors.table) MapColors.build();
+    if (this.world !== G.world) { this.world = G.world; this.cache.clear(); }
+    // four times a second: colour a few new or changed chunks (nearest first), then compose the map
+    this.t -= dt;
+    if (this.t > 0) return;
+    this.t = 0.25;
+    this._bake(8);
+    this._draw();
+  },
+  _bake(budget) {
+    const w = this.world, p = Game.player, ccx = Math.floor(p.pos.x) >> 4, ccz = Math.floor(p.pos.z) >> 4, R = Math.ceil(this.range / 16) + 1;
+    let done = 0;
+    for (let r = 0; r <= R && done < budget; r++) for (let dz = -r; dz <= r && done < budget; dz++) for (let dx = -r; dx <= r && done < budget; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+      const c = w.chunk(ccx + dx, ccz + dz);
+      if (!c || !c.meshed || !c.heightmap) continue;
+      let e = this.cache.get(c.key);
+      if (e && e.ver === c.version) continue;
+      if (!e) { const cv = document.createElement('canvas'); cv.width = cv.height = 16; e = { cv, ctx: cv.getContext('2d'), ver: -1, cx: c.cx, cz: c.cz }; this.cache.set(c.key, e); }
+      this._paintChunk(c, e); done++;
+    }
+    // forget far chunks
+    if (this.cache.size > 1400) for (const [k, e] of this.cache) if (Math.abs(e.cx - ccx) > R + 6 || Math.abs(e.cz - ccz) > R + 6) this.cache.delete(k);
+  },
+  _paintChunk(c, e) {
+    const d = this.imgData.data, hm = c.heightmap, T = MapColors.table, bl = c.blocks;
+    for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) {
+      const i = z * 16 + x, top = hm[i], y = Math.max(1, Math.floor(top - 0.01));
+      const id = bl ? bl[bidx(x, y, z)] & 255 : 0;
+      const hW = x > 0 ? hm[i - 1] : top, hN = z > 0 ? hm[i - 16] : top;
+      let sh = 1 + ((top - hW) + (top - hN)) * 0.07 + (top - SEA - 20) * 0.0025;
+      if (id === B.water) sh = 1;
+      sh = sh < 0.6 ? 0.6 : sh > 1.35 ? 1.35 : sh;
+      const o = i * 4;
+      d[o] = T[id * 3] * sh; d[o + 1] = T[id * 3 + 1] * sh; d[o + 2] = T[id * 3 + 2] * sh; d[o + 3] = 255;
+    }
+    e.ctx.putImageData(this.imgData, 0, 0);
+    e.ver = c.version;
+  },
+  // world (x, z) to map pixels; cached rotation
+  _xf(x, z, out) {
+    const dx = x - this.px, dz = z - this.pz;
+    out[0] = this.cxp + (dx * this.ca - dz * this.sa) * this.k; out[1] = this.cyp + (dx * this.sa + dz * this.ca) * this.k;
+    return out;
+  },
+  _draw() {
+    const ctx = this.ctx, S = this.cv.width, dpr = this.dpr, p = Game.player;
+    const k = (S / 2) / this.range;
+    this.k = k; this.px = p.pos.x; this.pz = p.pos.z; this.cxp = S / 2; this.cyp = S / 2;
+    // rotating: the view direction points up. Facing (-sin yaw, -cos yaw) must map to screen (0, -1)
+    // heading from the camera, so it is right on foot, in a vehicle and in third person
+    const cd = this._cd || (this._cd = V3());
+    Pipeline.camera.getWorldDirection(cd);
+    const yaw = this.yaw = (cd.x * cd.x + cd.z * cd.z > 1e-6) ? Math.atan2(-cd.x, -cd.z) : p.yaw;
+    const rot = MapPrefs.rotate ? yaw : 0;
+    this.ca = Math.cos(rot); this.sa = Math.sin(rot);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#121820'; ctx.fillRect(0, 0, S, S);
+    ctx.imageSmoothingEnabled = false;
+    ctx.setTransform(this.ca * k, this.sa * k, -this.sa * k, this.ca * k, S / 2 - (this.px * this.ca - this.pz * this.sa) * k, S / 2 - (this.px * this.sa + this.pz * this.ca) * k);
+    // beyond the loaded chunks: the generator's own map tiles (2 m a pixel), made by the workers once and cached
+    if (WorldMap.world !== Game.world) { WorldMap.world = Game.world; WorldMap.tiles.clear(); }
+    const span = WorldMap.N * 2, ext = this.range * 1.42;
+    for (let tz = Math.floor((p.pos.z - ext) / span); tz <= Math.floor((p.pos.z + ext) / span); tz++) for (let tx = Math.floor((p.pos.x - ext) / span); tx <= Math.floor((p.pos.x + ext) / span); tx++) {
+      const t = WorldMap._tile(2, tx, tz, true, 600); // after chunk building
+      if (t && t.ready) ctx.drawImage(t.cv, tx * span, tz * span, span + 1, span + 1);
+    }
+    const ccx = Math.floor(p.pos.x) >> 4, ccz = Math.floor(p.pos.z) >> 4, R = Math.ceil(this.range * 1.42 / 16);
+    for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) {
+      const e = this.cache.get(chunkKey(ccx + dx, ccz + dz));
+      if (e && e.ver >= 0) ctx.drawImage(e.cv, (ccx + dx) * 16, (ccz + dz) * 16, 16.05, 16.05);
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    this._markers(ctx, S, dpr);
+    // area name
+    const info = window.Areas ? Areas.at(p.pos.x, p.pos.z) : null;
+    const name = info ? (Areas.isMoon ? 'Selene Base' : info.name) : '';
+    if (this.label.textContent !== name) this.label.textContent = name;
+  },
+  _markers(ctx, S, dpr) {
+    const p = Game.player, q = this._q || (this._q = [0, 0]), R2 = (S / 2 - 6 * dpr) ** 2, me = 1;
+    const dot = (x, z, col, r, ring, clampEdge) => {
+      this._xf(x, z, q);
+      let dx = q[0] - S / 2, dy = q[1] - S / 2;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > R2) { if (!clampEdge) return false; const f = Math.sqrt(R2 / d2); dx *= f; dy *= f; }
+      ctx.beginPath(); ctx.arc(S / 2 + dx, S / 2 + dy, r * dpr, 0, 6.2832); ctx.fillStyle = col; ctx.fill();
+      if (ring) { ctx.lineWidth = 1.5 * dpr; ctx.strokeStyle = ring; ctx.stroke(); }
+      q[0] = S / 2 + dx; q[1] = S / 2 + dy;
+      return true;
+    };
+    // control points
+    const Bt = window.Battle;
+    if (Bt && Bt.active) {
+      ctx.font = `600 ${11 * dpr}px ${MAP_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (const pt of Bt.points) {
+        if (pt.hidden) continue;
+        if (dot(pt.pos.x, pt.pos.z, 'rgba(12,16,20,.75)', 8, MAP_TEAM[pt.owner] || '#fff', true)) { ctx.fillStyle = MAP_TEAM[pt.owner] || '#fff'; ctx.fillText(pt.name, q[0], q[1] + 0.5 * dpr); }
+      }
+    }
+    // vehicles
+    if (window.VEH) for (const v of VEH.list) {
+      if (!v.pos || (v.dead)) continue;
+      this._xf(v.pos.x, v.pos.z, q);
+      const dx = q[0] - S / 2, dy = q[1] - S / 2;
+      if (dx * dx + dy * dy > R2) continue;
+      ctx.fillStyle = v.team ? MAP_TEAM[v.team] : 'rgba(230,226,214,.85)'; ctx.fillRect(q[0] - 3 * dpr, q[1] - 3 * dpr, 6 * dpr, 6 * dpr);
+      ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = dpr; ctx.strokeRect(q[0] - 3 * dpr, q[1] - 3 * dpr, 6 * dpr, 6 * dpr);
+    }
+    // soldiers: allies always, enemies when a soldier could spot them
+    if (window.Soldiers) {
+      const eye = this._eye || (this._eye = V3()), dir = this._dir || (this._dir = V3());
+      eye.copy(p.pos); eye.y += 1.6;
+      let rays = 6;
+      for (const s of Soldiers.list) {
+        if (s.dead || s.civilian) continue;
+        if (s.team === me) { dot(s.pos.x, s.pos.z, MAP_TEAM[1], 3, 'rgba(0,0,0,.5)', false); continue; }
+        if (!s.team) continue;
+        const dx = s.pos.x - p.pos.x, dz = s.pos.z - p.pos.z, d = Math.hypot(dx, dz);
+        if (d > 70) continue;
+        if (s._mmSeen === undefined || (s._mmT = (s._mmT || 0) - 1) <= 0) {
+          if (rays-- <= 0) { if (!s._mmSeen) continue; }
+          else {
+            dir.set(s.pos.x, s.pos.y + 1.5, s.pos.z).sub(eye); const L = dir.length(); dir.multiplyScalar(1 / L);
+            s._mmSeen = d < 12 || !Game.world.raycast(eye, dir, L - 0.5); s._mmT = 3;
+          }
+        }
+        if (s._mmSeen) dot(s.pos.x, s.pos.z, MAP_TEAM[2], 3, 'rgba(0,0,0,.5)', false);
+      }
+    }
+    // other online players, with their names
+    if (window.Remotes && Remotes.map.size) {
+      ctx.font = `500 ${10 * dpr}px ${MAP_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+      for (const r of Remotes.map.values()) {
+        if (!r.seen) continue;
+        if (dot(r.pos.x, r.pos.z, MAP_TEAM[r.team] || '#f3dfb0', 3.5, '#0b0f13', true)) { ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillText(r.name || 'player', q[0] + dpr, q[1] - 4 * dpr + dpr); ctx.fillStyle = '#f4efe4'; ctx.fillText(r.name || 'player', q[0], q[1] - 4 * dpr); }
+      }
+    }
+    // the player: an arrow pointing where the camera looks
+    ctx.save(); ctx.translate(S / 2, S / 2); ctx.rotate(MapPrefs.rotate ? 0 : -this.yaw);
+    ctx.beginPath(); ctx.moveTo(0, -8 * dpr); ctx.lineTo(5.5 * dpr, 6 * dpr); ctx.lineTo(0, 3 * dpr); ctx.lineTo(-5.5 * dpr, 6 * dpr); ctx.closePath();
+    ctx.fillStyle = '#f3dfb0'; ctx.fill(); ctx.lineWidth = 1.5 * dpr; ctx.strokeStyle = '#0b0f13'; ctx.stroke();
+    ctx.restore();
+    // compass letters on the rim
+    ctx.font = `700 ${11 * dpr}px ${MAP_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const rr = S / 2 - 11 * dpr;
+    for (let ci = 0; ci < 4; ci++) {
+      const l = 'NESW'[ci], ang = ci * Math.PI / 2;
+      // north is world -z: rotate the world direction by the map rotation
+      const wx = Math.sin(ang), wz = -Math.cos(ang);
+      const sx = wx * this.ca - wz * this.sa, sy = wx * this.sa + wz * this.ca;
+      const x = S / 2 + sx * rr, y = S / 2 + sy * rr;
+      ctx.fillStyle = 'rgba(8,10,14,.55)'; ctx.beginPath(); ctx.arc(x, y, 8 * dpr, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = l === 'N' ? '#f3dfb0' : '#dfe4e6'; ctx.fillText(l, x, y + 0.5 * dpr);
+    }
+  },
+};
+
+// ---------------------------------------------------------------- the full screen world map
+const WorldMap = {
+  tiles: new Map(), inflight: 0, N: 128, zoom: 0.12, cx: 0, cz: 0, drag: null, el: null, raf: 0, world: null,
+  open() {
+    const G = Game; if (!G.world || !G.player) return;
+    if (this.world !== G.world) { this.world = G.world; this.tiles.clear(); }
+    UI.clearLayer(); UI.screen = 'worldmap'; G.state = 'screen'; G.releaseMouse(); G.player.keys.clear();
+    UI.layer.classList.add('dim');
+    const root = this.el = el('div', null, UI.layer);
+    root.style.cssText = `position:absolute;inset:3vh 3vw;border-radius:18px;overflow:hidden;background:#0d1217;border:1px solid rgba(255,255,255,.12);box-shadow:0 24px 70px rgba(0,0,0,.6);font-family:${MAP_FONT};color:#eef0ec;pointer-events:auto;`;
+    this.cv = el('canvas', null, root); this.cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;cursor:grab;';
+    const head = el('div', null, root);
+    head.style.cssText = 'position:absolute;left:0;top:0;right:0;padding:14px 130px 26px 18px;display:flex;align-items:baseline;gap:16px;pointer-events:none;text-shadow:0 1px 3px #000c;z-index:2;background:linear-gradient(rgba(10,14,18,.82),rgba(10,14,18,0));';
+    el('div', null, head, Areas.isMoon ? 'The Moon' : 'The continent').style.cssText = 'font-size:22px;font-weight:500;';
+    this.hint = el('div', null, head, 'Wheel to zoom, drag to pan, K or Esc to close');
+    this.hint.style.cssText = 'font-size:13.5px;color:#c4ccd0;';
+    this.travel = el('div', null, root);
+    this.travel.style.cssText = 'position:absolute;inset:0;pointer-events:none;';
+    const p = G.player.pos; this.cx = p.x; this.cz = p.z;
+    this.zoom = this.zoom || 0.12;
+    const cv = this.cv;
+    cv.addEventListener('wheel', (e) => { e.preventDefault(); const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top; const before = this._toWorld(mx, my); this.zoom = clamp(this.zoom * Math.exp(-e.deltaY * 0.0015), 0.02, 6); const after = this._toWorld(mx, my); this.cx += before[0] - after[0]; this.cz += before[1] - after[1]; }, { passive: false });
+    cv.addEventListener('mousedown', (e) => { this.drag = [e.clientX, e.clientY, this.cx, this.cz]; cv.style.cursor = 'grabbing'; });
+    this._up = () => { this.drag = null; if (this.cv) this.cv.style.cursor = 'grab'; };
+    this._move = (e) => { if (!this.drag) return; this.cx = this.drag[2] - (e.clientX - this.drag[0]) / this.zoom; this.cz = this.drag[3] - (e.clientY - this.drag[1]) / this.zoom; };
+    addEventListener('mouseup', this._up); addEventListener('mousemove', this._move);
+    cv.addEventListener('dblclick', (e) => {
+      if (!this._canTravel() || !window.Cheats || !Cheats.teleport) return;
+      const r = cv.getBoundingClientRect(), w = this._toWorld(e.clientX - r.left, e.clientY - r.top);
+      this.close(); Cheats.teleport(Math.round(w[0]), Math.round(w[1]));
+    });
+    // touch: one finger pans, two fingers zoom
+    cv.addEventListener('touchstart', (e) => { const t = e.touches; if (t.length === 1) this.drag = [t[0].clientX, t[0].clientY, this.cx, this.cz]; else if (t.length === 2) this.pinch = [Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY), this.zoom]; }, { passive: true });
+    cv.addEventListener('touchmove', (e) => { const t = e.touches; e.preventDefault(); if (t.length === 1 && this.drag) this._move(t[0]); else if (t.length === 2 && this.pinch) this.zoom = clamp(this.pinch[1] * Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) / this.pinch[0], 0.02, 6); }, { passive: false });
+    cv.addEventListener('touchend', () => { this.drag = null; this.pinch = null; });
+    const close = el('button', 'btn', root, 'Close'); close.style.cssText = 'position:absolute;right:16px;top:12px;z-index:3;font-family:' + MAP_FONT + ';font-size:14px;padding:8px 16px;';
+    close.addEventListener('click', () => this.close());
+    this._buildLabels();
+    const loop = () => { if (UI.screen !== 'worldmap' || !this.cv) { this._cleanup(); return; } this._draw(); this.raf = requestAnimationFrame(loop); };
+    this.raf = requestAnimationFrame(loop);
+  },
+  // Escape and E go through Game.closeScreen; K and the buttons come here
+  close() {
+    this._cleanup();
+    if (UI.screen === 'worldmap' && Game.state === 'screen') Game.closeScreen();
+  },
+  _cleanup() {
+    cancelAnimationFrame(this.raf);
+    if (this._up) { removeEventListener('mouseup', this._up); removeEventListener('mousemove', this._move); this._up = null; }
+    this.el = null; this.cv = null; this.drag = null;
+  },
+  _canTravel() { const p = Game.player; return !!p && (p.mode === 'creative' || !!(window.Cheats && Cheats.allowed && Cheats.allowed())); },
+  _toWorld(mx, my) { const W = this.cv.clientWidth, H = this.cv.clientHeight; return [this.cx + (mx - W / 2) / this.zoom, this.cz + (my - H / 2) / this.zoom]; },
+  _buildLabels() {
+    this.labels = [];
+    const can = this._canTravel();
+    const list = Areas.isMoon ? [{ id: 'moon', name: 'Selene Base', x: 0, z: 0, era: 'Future' }] : Areas.list().filter((a) => !a.world);
+    for (const a of list) {
+      const d = el('div', null, this.travel);
+      d.style.cssText = 'position:absolute;transform:translate(-50%,-50%);text-align:center;white-space:nowrap;text-shadow:0 1px 4px #000,0 0 12px #000a;pointer-events:auto;';
+      el('div', null, d, a.name).style.cssText = 'font-size:16px;font-weight:600;';
+      el('div', null, d, (AREA_BLURBS[a.id] || {}).era || a.era || '').style.cssText = 'font-size:11.5px;letter-spacing:.16em;text-transform:uppercase;color:#d9b778;';
+      if (can) {
+        const b = el('button', 'btn', d, Areas.isMoon ? 'Back to Earth' : 'Travel'); b.style.cssText = `margin-top:6px;font-family:${MAP_FONT};font-size:13px;padding:5px 12px;`;
+        b.addEventListener('click', (e) => { e.stopPropagation(); this.close(); Areas.travel(Areas.isMoon ? 'heartlands' : a.id); });
+      }
+      this.labels.push({ d, x: a.x, z: a.z });
+    }
+    if (!Areas.isMoon && can) {
+      const d = el('button', 'btn', this.travel, 'Travel to the Moon'); d.style.cssText = `position:absolute;right:16px;bottom:16px;font-family:${MAP_FONT};font-size:14px;padding:9px 16px;pointer-events:auto;`;
+      d.addEventListener('click', () => { this.close(); Areas.travel('moon'); });
+    }
+  },
+  _level() {
+    // world metres per tile sample, so a sample covers about one to two screen pixels
+    let step = 1;
+    while (step < 64 && step * this.zoom < 1.2) step *= 2;
+    return step;
+  },
+  _tile(step, tx, tz, request, prio = 160) {
+    const key = step + ':' + tx + ':' + tz;
+    let t = this.tiles.get(key);
+    if (t || !request || this.inflight >= 3) return t;
+    t = { ready: false }; this.tiles.set(key, t); this.inflight++;
+    const N = this.N, x0 = tx * N * step, z0 = tz * N * step;
+    Game.world.pool.run({ type: 'map', x0, z0, step, n: N, colors: Materials.avg }, prio).then((r) => {
+      this.inflight--;
+      const cv = document.createElement('canvas'); cv.width = cv.height = N;
+      const ctx = cv.getContext('2d'), img = ctx.createImageData(N, N), d = img.data, hs = r.h;
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+        const k = j * N + i, h = hs[k], hW = i > 0 ? hs[k - 1] : h, hN = j > 0 ? hs[k - N] : h;
+        const sh = clamp(1 + ((h - hW) + (h - hN)) * 0.09 / Math.sqrt(step), 0.55, 1.4);
+        d[k * 4] = r.rgb[k * 3] * sh; d[k * 4 + 1] = r.rgb[k * 3 + 1] * sh; d[k * 4 + 2] = r.rgb[k * 3 + 2] * sh; d[k * 4 + 3] = 255;
+      }
+      ctx.putImageData(img, 0, 0);
+      t.cv = cv; t.ready = true;
+      if (this.tiles.size > 600) { let n = 0; for (const [k] of this.tiles) { if (n++ > 150) break; this.tiles.delete(k); } }
+    }).catch(() => { this.inflight--; this.tiles.delete(key); });
+    return t;
+  },
+  _draw() {
+    const cv = this.cv; if (!cv) return;
+    const W = cv.clientWidth, H = cv.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    const ctx = cv.getContext('2d'), z = this.zoom * dpr;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#0d1217'; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.imageSmoothingEnabled = this.zoom < 1;
+    ctx.setTransform(z, 0, 0, z, cv.width / 2 - this.cx * z, cv.height / 2 - this.cz * z);
+    const x0 = this.cx - W / 2 / this.zoom, x1 = this.cx + W / 2 / this.zoom, z0 = this.cz - H / 2 / this.zoom, z1 = this.cz + H / 2 / this.zoom;
+    const want = this._level(), N = this.N;
+    // coarse levels first, then the wanted one on top
+    for (let step = Math.min(64, want * 8); step >= want; step /= 2) {
+      const span = N * step;
+      for (let tz = Math.floor(z0 / span); tz <= Math.floor(z1 / span); tz++) for (let tx = Math.floor(x0 / span); tx <= Math.floor(x1 / span); tx++) {
+        const t = this._tile(step, tx, tz, step === want || step === Math.min(64, want * 8));
+        if (t && t.ready) ctx.drawImage(t.cv, tx * span, tz * span, span + step * 0.5, span + step * 0.5);
+      }
+    }
+    // close up, the loaded chunks show what is really built there
+    if (this.zoom > 0.7) for (const e of Minimap.cache.values()) if (e.ver >= 0) ctx.drawImage(e.cv, e.cx * 16, e.cz * 16, 16.05, 16.05);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const sx = (x) => (x - this.cx) * z + cv.width / 2, sy = (y) => (y - this.cz) * z + cv.height / 2;
+    // battle points and online players
+    const Bt = window.Battle;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    if (Bt && Bt.active) for (const pt of Bt.points) {
+      if (pt.hidden) continue;
+      ctx.beginPath(); ctx.arc(sx(pt.pos.x), sy(pt.pos.z), 10 * dpr, 0, 6.2832); ctx.fillStyle = 'rgba(12,16,20,.8)'; ctx.fill(); ctx.lineWidth = 2 * dpr; ctx.strokeStyle = MAP_TEAM[pt.owner] || '#fff'; ctx.stroke();
+      ctx.font = `700 ${12 * dpr}px ${MAP_FONT}`; ctx.fillStyle = MAP_TEAM[pt.owner] || '#fff'; ctx.fillText(pt.name, sx(pt.pos.x), sy(pt.pos.z) + dpr);
+    }
+    if (window.Remotes) for (const r of Remotes.map.values()) {
+      if (!r.seen) continue;
+      const x = sx(r.pos.x), y = sy(r.pos.z);
+      ctx.beginPath(); ctx.arc(x, y, 5 * dpr, 0, 6.2832); ctx.fillStyle = MAP_TEAM[r.team] || '#f3dfb0'; ctx.fill(); ctx.strokeStyle = '#0b0f13'; ctx.lineWidth = 1.5 * dpr; ctx.stroke();
+      ctx.font = `500 ${12 * dpr}px ${MAP_FONT}`; ctx.fillStyle = '#f4efe4'; ctx.fillText(r.name || 'player', x, y - 13 * dpr);
+    }
+    // the player
+    const p = Game.player;
+    if (p) {
+      ctx.save(); ctx.translate(sx(p.pos.x), sy(p.pos.z)); ctx.rotate(-p.yaw);
+      ctx.beginPath(); ctx.moveTo(0, -11 * dpr); ctx.lineTo(7.5 * dpr, 8 * dpr); ctx.lineTo(0, 4 * dpr); ctx.lineTo(-7.5 * dpr, 8 * dpr); ctx.closePath();
+      ctx.fillStyle = '#f3dfb0'; ctx.fill(); ctx.strokeStyle = '#0b0f13'; ctx.lineWidth = 2 * dpr; ctx.stroke(); ctx.restore();
+    }
+    // area labels follow the map
+    for (const L of this.labels) { L.d.style.left = (sx(L.x) / dpr) + 'px'; L.d.style.top = (sy(L.z) / dpr) + 'px'; L.d.style.display = this.zoom > 0.6 ? 'none' : 'block'; }
+    // scale bar
+    const m = [10, 25, 50, 100, 250, 500, 1000, 2500].find((v) => v * this.zoom > 70) || 2500;
+    ctx.fillStyle = '#e8e4d8'; ctx.fillRect(18 * dpr, cv.height - 26 * dpr, m * z, 3 * dpr);
+    ctx.font = `500 ${12 * dpr}px ${MAP_FONT}`; ctx.textAlign = 'left'; ctx.fillText(m >= 1000 ? (m / 1000) + ' km' : m + ' m', 18 * dpr, cv.height - 38 * dpr);
+  },
+};
+BX.register(Minimap);
 
 // ─── 75_net_transport.js ───
 // ================================================================ networking 1/3: transports, links, rooms, host election
