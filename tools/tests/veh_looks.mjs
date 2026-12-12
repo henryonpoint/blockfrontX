@@ -13,6 +13,15 @@ export default async ({ page, url, ready, run, shot, logs }) => {
       BX.edit.batch('pad', () => { for (let x = bx - 26; x <= bx + 26; x++) for (let z = bz - 26; z <= bz + 26; z++) { w.setBlock(x, top + 1, z, B.stone); for (let k = 2; k < 16; k++) w.setBlock(x, top + k, z, 0); } });
       P.pos.set(bx + 0.5, top + 2.1, bz + 0.5); P.vel.set(0, 0, 0); }
     return 1`);
+  if (process.env.WATER) {
+    // boats: stand on the shore next to deep water first (found with the world generator)
+    await run(`const g = G.world.gen, P = G.player; let best = null;
+      for (let r = 0; r < 900 && !best; r += 16) for (let i = 0; i < Math.max(8, r / 5); i++) { const a = i / Math.max(8, r / 5) * 6.283, x = P.pos.x + Math.sin(a) * r, z = P.pos.z + Math.cos(a) * r;
+        const h = g.column(x, z, {}).h; if (h < 73 || h > 79) continue;
+        for (const [dx, dz] of [[40, 0], [-40, 0], [0, 40], [0, -40]]) { let deep = true; for (let k = 1; k <= 3; k++) if (g.column(x + dx * k, z + dz * k, {}).h > 64) { deep = false; break; } if (deep) { best = [x, z, h, dx, dz]; break; } } if (best) break; }
+      if (best) { P.pos.set(best[0], best[2] + 2, best[1]); P.yaw = Math.atan2(-best[3], -best[4]); } return best;`);
+    await page.waitForFunction(() => { const G = window.__ashlar.Game, p = G.player; for (const [dx, dz] of [[90, 0], [-90, 0], [0, 90], [0, -90]]) if (!G.world.isLoaded(Math.floor(p.pos.x) + dx, Math.floor(p.pos.z) + dz)) return false; return G.world.missing < 6; }, null, { timeout: 240000 }).catch(() => console.log('shore chunks slow'));
+  }
   const types = (process.env.TYPES || 'jeep').split(',');
   for (const t of types) {
     const r = await run(`for (const o of [...VEH.list]) VEH.remove(o); const P = G.player; P.flying = false;

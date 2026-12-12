@@ -36,7 +36,7 @@ export default async ({ page, url, ready, run, check, logs }) => {
     for (let i=0;i<400;i++){ G.world.update(p.pos.x,p.pos.z,6,0,0); G.world.applyPending(80); await wait(30); let ok=true; for(let z=-88;z<=88;z+=16) for (let x=-21;x<=51;x+=12) if(!G.world.isLoaded(P.bx+x,P.bz+z)) ok=false; if (ok) return i; } return -1`);
   const types = (process.env.TYPES || '').split(',').filter(Boolean);
   // big warships need open sea, not the pad's pool: tools/tests/navy.mjs covers them
-  const all = await run(`return Object.keys(VEH.types).filter((k) => !(VEH.types[k].naval && VEH.types[k].hull && VEH.types[k].hull.len > 20))`);
+  const all = await run(`return Object.keys(VEH.types).filter((k) => { const d = VEH.types[k]; if (d.naval) VEH.model(k); return !(d.naval && d.hull && d.hull.len > 20); })`);
   for (const t of types.length ? types : all) {
     await home();
     const r = await run(`
