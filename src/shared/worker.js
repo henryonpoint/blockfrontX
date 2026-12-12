@@ -30,6 +30,9 @@ function workerMain(self) {
         for (let j = m.row0; j < m.row1; j++) for (let i = 0; i < m.n; i++) a[(j - m.row0) * m.n + i] = GEN.column(Math.floor(m.x0 + (i + 0.5) * m.step), Math.floor(m.z0 + (j + 0.5) * m.step), o).h;
         result = { data: a };
         transfer = [a.buffer];
+      } else if (m.type === 'map') {
+        result = GEN.mapTile(m.x0, m.z0, m.step, m.n, m.colors); // BX: world map tiles
+        transfer = [result.rgb.buffer, result.h.buffer];
       } else if (m.type === 'tex') {
         result = generateLayer(m.index, m.size);
         transfer = [result.albedo.buffer, result.normal.buffer, result.extra.buffer];

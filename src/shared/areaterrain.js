@@ -342,3 +342,22 @@ Object.assign(WorldGen.prototype, {
     return false;
   },
 });
+
+// ---------------------------------------------------------------- BX: world map tiles (top-down colour and height, n x n samples)
+Object.assign(WorldGen.prototype, {
+  mapTile(x0, z0, step, n, colors) {
+    const rgb = new Uint8Array(n * n * 3), hs = new Float32Array(n * n), o = {}, s = {};
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = Math.floor(x0 + (i + 0.5) * step), z = Math.floor(z0 + (j + 0.5) * step), k = j * n + i;
+      const c = this.column(x, z, o);
+      let h = c.h, col;
+      const st = this.structTop(x, z);
+      const wl = c.wl > SEA ? c.wl : SEA;
+      if (st && st.h > h) { h = st.h; const q = colors[st.layer] || [140, 140, 140]; col = [q[0], q[1], q[2]]; }
+      else if (h < wl && !this.isMoon) { const d = clamp((wl - h) / 18, 0, 1); col = [lerp(58, 14, d), lerp(112, 46, d), lerp(128, 86, d)]; h = wl; }
+      else col = lodSurface(this, x, z, Math.floor(h), c, 0.3, colors, s).col;
+      rgb[k * 3] = col[0]; rgb[k * 3 + 1] = col[1]; rgb[k * 3 + 2] = col[2]; hs[k] = h;
+    }
+    return { rgb, h: hs };
+  },
+});
