@@ -235,7 +235,8 @@ function paintLayerBX(name, m, s) {
       bxRivets(m, pts, 0.014, [96, 96, 90]);
       return [3.0, 1.2];
     }
-    case 'glass_curtain': {
+    case 'glass_curtain': case 'glass_gold': case 'glass_teal': case 'glass_silver': {
+      const gc = name === 'glass_gold' ? [104, 82, 46] : name === 'glass_teal' ? [40, 92, 88] : name === 'glass_silver' ? [118, 128, 136] : [44, 62, 72];
       // one tinted, coated glass panel per block between slim aluminium mullions; faint roller wave in the glass
       m.each((u, v, i) => {
         const mul = Math.min(u, 1 - u), tr = Math.min(v, 1 - v);
@@ -245,7 +246,7 @@ function paintLayerBX(name, m, s) {
           m.col(i, [118, 122, 126], 0.95 + pnoise(u * 90, v * 90, 90, 90, s + 2) * 0.05); m.me[i] = 0.9; m.ro[i] = 0.34;
           m.h[i] = 0.78 - (mul < 0.028 ? sstep(0.0, 0.028, mul) : sstep(0.0, 0.018, tr)) * 0.08;
         } else {
-          m.col(i, [44, 62, 72], 0.94 + tint * 0.12);
+          m.col(i, gc, 0.94 + tint * 0.12);
           m.me[i] = 0.55; m.ro[i] = 0.035 + sstep(0.3, 0.7, pfbm(u, v, 6, 6, 3, s + 3)) * 0.04;
           m.h[i] = 0.55 + wave;
           // spandrel shadow band at the floor line
@@ -550,9 +551,29 @@ function paintLayerBX(name, m, s) {
       });
       return [1.2, 0.8];
     }
-    case 'glazed_tile': case 'jade_tile': {
+    case 'red_wall': {
+      // palace wall plaster: a deep matte vermilion, sun faded in patches, hairline cracks and a darker damp foot
+      m.each((u, v, i) => {
+        const big = pfbm(u, v, 3, 3, 4, s), fine = pnoise(u * 80, v * 80, 80, 80, s + 1);
+        m.col(i, [168, 48, 34], 0.92 + big * 0.14 + fine * 0.04);
+        m.mix(i, [196, 92, 70], sstep(0.25, 0.7, pfbm(u, v, 5, 5, 3, s + 2)) * 0.25);
+        m.h[i] = 0.5 + big * 0.04 + fine * 0.01; m.ro[i] = 0.86; m.me[i] = 0;
+      });
+      txCracks(m, s + 3, 3, 0.006, 0.06, 0.25, 0.3);
+      return [1.4, 0.7];
+    }
+    case 'led_band': {
+      // a dark facade panel crossed by bright LED strips that glow at night
+      m.each((u, v, i) => {
+        const strip = Math.abs(((v * 4) % 1) - 0.5) < 0.06, dot = Math.abs(((u * 16) % 1) - 0.5) < 0.32;
+        if (strip) { m.col(i, dot ? [140, 236, 255] : [60, 120, 140]); m.em[i] = dot ? 0.95 : 0.3; m.h[i] = 0.62; m.ro[i] = 0.2; m.me[i] = 0; }
+        else { m.col(i, [26, 30, 36], 0.95 + pnoise(u * 60, v * 60, 60, 60, s) * 0.05); m.em[i] = 0; m.h[i] = 0.5; m.ro[i] = 0.3; m.me[i] = 0.7; }
+      });
+      return [1.0, 0.6];
+    }
+    case 'glazed_tile': case 'jade_tile': case 'imperial_tile': {
       // rows of half round glazed tiles: four ridges a block, three courses, shadowed laps, glossy glaze with drips
-      const base = name === 'jade_tile' ? [52, 116, 92] : [58, 64, 76];
+      const base = name === 'jade_tile' ? [52, 116, 92] : name === 'imperial_tile' ? [214, 158, 36] : [58, 64, 76];
       m.each((u, v, i) => {
         const fu = (u * 4) % 1, cu = Math.floor(u * 4), fv = (v * 3 + (cu & 1) * 0.5) % 1, cv = Math.floor(v * 3 + (cu & 1) * 0.5);
         const ridge = Math.sin(fu * Math.PI), lap = sstep(0.12, 0.0, fv), fine = pnoise(u * 90, v * 90, 90, 90, s);

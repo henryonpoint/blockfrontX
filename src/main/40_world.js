@@ -266,6 +266,7 @@ class World {
       this._requestMesh(c, nb, c.urgent ? -100 + r.d : 100 + r.d + behind);
     }
     this.missing = missing;
+    this._ldx = dirx; this._ldz = dirz; // BX: far rings ahead of the view load first
     this._updateLOD(px, pz, viewDist);
     this._updateFar(px, pz);
   }
@@ -645,7 +646,10 @@ class World {
       const list = [];
       for (let dz = -L.k; dz <= L.k; dz++) for (let dx = -L.k; dx <= L.k; dx++) {
         if (li === 1 && dx * dx + dz * dz > (L.k + 0.6) ** 2) continue;
-        list.push([dx * dx + dz * dz, tx + dx, tz + dz]);
+        // tiles behind the view direction count as farther, so fast flight fills the rings ahead first
+        const d = Math.hypot(dx, dz), dot = d > 0 ? (dx * (this._ldx || 0) + dz * (this._ldz || 0)) / d : 1;
+        const e = d * (1 + 0.7 * Math.max(0, -dot));
+        list.push([e * e, tx + dx, tz + dz]);
       }
       list.sort((a, b) => a[0] - b[0]);
       for (const [d2, ax, az] of list) {

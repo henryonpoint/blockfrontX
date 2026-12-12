@@ -37,6 +37,7 @@ const LAYER_DEFS = [
   ['palm_bark', 1, 3, 0.06, 0.7, 0, 0.6],
   ['steel_mat', 2, 3, 0.05, 0.25, 0, 0.1], ['red_granite', 3, 2, 0.05, 0.55, 0, 0.2], ['scorched', 2, 2, 0.04, 0.2, 0, 0.8], ['verdigris', 2, 3, 0.03, 0.4, 0, 0.1], // BX: areas
   ['lacquer', 1, 3, 0.012, 0.5, 0, 0.1], ['glazed_tile', 1, 3, 0.07, 0.35, 0, 0.05], ['jade_tile', 1, 3, 0.07, 0.35, 0, 0.05], ['shoji', 1, 3, 0.015, 0.4, 0, 0.6], // BX: The Far East
+  ['imperial_tile', 1, 3, 0.07, 0.35, 0, 0.05], ['red_wall', 3, 1, 0.025, 0.4, 0, 0.6], ['glass_gold', 1, 3, 0.004, 0.08, 0, 0.0], ['glass_teal', 1, 3, 0.004, 0.08, 0, 0.0], ['glass_silver', 1, 3, 0.004, 0.08, 0, 0.0], ['led_band', 1, 3, 0.01, 0.2, 0, 0.0], // BX: Lumen Bay
   ['leaf_oak', 1, 3, 0, 0, 1, 0.2], ['leaf_birch', 1, 3, 0, 0, 1, 0.2], ['leaf_pine', 1, 3, 0, 0, 1, 0.2],
   ['leaf_blossom', 1, 3, 0, 0, 1, 0.2], ['leaf_willow', 1, 3, 0, 0, 1, 0.2],
   ['plant_grass', 1, 3, 0, 0, 1, 0.2], ['plant_fern', 1, 3, 0, 0, 1, 0.2], ['flower_red', 1, 3, 0, 0, 1, 0.2],
@@ -205,6 +206,12 @@ defBlock('lacquer_wood', 'Lacquered Timber', { ...era, tex: 'lacquer', hardness:
 defBlock('glazed_tile', 'Glazed Roof Tiles', { ...era, tex: 'glazed_tile', hardness: 1.2, tier: 1 });
 defBlock('jade_tile', 'Jade Roof Tiles', { ...era, tex: 'jade_tile', hardness: 1.2, tier: 1 });
 leafDef('maple_leaves', 'Maple Canopy', 'leaf_maple', 0);
+defBlock('imperial_tile', 'Imperial Roof Tiles', { ...era, tex: 'imperial_tile', hardness: 1.2, tier: 1 }); // BX: Lumen Bay
+defBlock('red_wall', 'Palace Wall', { ...era, tex: 'red_wall', hardness: 1.4, tier: 1 });
+defBlock('glass_gold', 'Bronze Curtain Glass', { ...era, tex: 'glass_gold', hardness: 0.6, tool: null, sound: 'glass', pane: true });
+defBlock('glass_teal', 'Teal Curtain Glass', { ...era, tex: 'glass_teal', hardness: 0.6, tool: null, sound: 'glass', pane: true });
+defBlock('glass_silver', 'Silver Curtain Glass', { ...era, tex: 'glass_silver', hardness: 0.6, tool: null, sound: 'glass', pane: true });
+defBlock('led_band', 'LED Facade', { ...era, tex: 'led_band', hardness: 0.8, tool: null, sound: 'glass' });
 defBlock('shoji', 'Paper Screen', { ...era, tex: ['oak_planks', 'oak_planks', 'shoji'], hardness: 0.4, tool: 'axe', sound: 'wood' });
 
 const BLOCK_COUNT = BLOCKS.length;
