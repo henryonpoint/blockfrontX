@@ -5800,7 +5800,6 @@ Object.assign(WorldGen.prototype, {
     const below = k > 0 ? yk(k - 1) + 1 : y;
     for (let yy = Math.min(below, y); yy <= y; yy++) set(yy, mat);
     if (k === K && ridgeMat) set(y + 1, ridgeMat);
-    if (HU !== HV && k === K && (au === HU - K || av === HV - K) && ridgeMat) set(y + 2, ridgeMat);
     return true;
   },
   // an original gate of two lacquered posts and two cross beams, the top beam upswept at its ends; along v
@@ -5889,9 +5888,9 @@ Object.assign(WorldGen.prototype, {
     const pu = u - FX.TOWN[0] - cu * 22, pv = v - FX.TOWN[2] - cv * 18;
     if (pu < 3 || pv < 3) { set(H, B.gravel); return true; }
     const r = mulberry32(ihash(cu, cv, 0xfe, this.seed));
-    if (r() < 0.12) { if (((pu * 7 + pv * 3) % 11) === 0) set(H + 1, B.bush); return true; }
+    if (r() < 0.2) { if (((pu * 7 + pv * 3) % 11) === 0) set(H + 1, B.bush); else if (((pu * 5 + pv) % 17) === 0) { set(H + 1, B.stone_bricks); set(H + 2, B.lamp); } return true; }
     const hu = 3 + Math.floor(r() * 2), hv = 3 + Math.floor(r() * 2), HU = 22 - hu - 2, HV = 18 - hv - 1;
-    const two = r() < 0.35, jade = r() < 0.18;
+    const two = r() < 0.35, jade = r() < 0.18, rise = 0.55 + r() * 0.35;
     const u0 = 3 + hu - 1, u1 = 3 + HU, v0 = 3 + hv - 1, v1 = 3 + HV - 1;
     const mu = (u0 + u1) / 2, mv = (v0 + v1) / 2, du = pu - mu, dv = pv - mv;
     const ex = (u1 - u0) / 2, ev = (v1 - v0) / 2;
@@ -5914,7 +5913,7 @@ Object.assign(WorldGen.prototype, {
     }
     // a skirt roof between storeys, then the main roof
     if (two && !inW && Math.abs(du) <= ex + 1.5 && Math.abs(dv) <= ev + 1.5) set(H + 5, B.glazed_tile);
-    this.fxRoof(Math.round(du), Math.round(dv), Math.floor(ex + 2), Math.floor(ev + 2), wallTop + 1, set, jade ? B.jade_tile : B.glazed_tile, 0.75, jade ? B.gold_leaf : B.glazed_tile);
+    this.fxRoof(Math.round(du), Math.round(dv), Math.floor(ex + 2), Math.floor(ev + 2), wallTop + 1, set, jade ? B.jade_tile : B.glazed_tile, rise, jade ? B.gold_leaf : null);
     return true;
   },
   // the castle: a battered stone base, a keep of three diminishing storeys under sweeping roofs, a low outer wall
