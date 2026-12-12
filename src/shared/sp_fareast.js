@@ -687,7 +687,7 @@ Object.assign(WorldGen.prototype, {
 Object.assign(WorldGen.prototype, {
   fxSignsLot(i, j) {
     const L = this.fxLot(i, j), a = AREA.fareast, out = [];
-    if (!a || L.kind === 'none' || L.kind === 'park' || (L.kind === 'landmark' && L.lm !== 'shrine')) return out;
+    if (!a || L.kind === 'none' || L.kind === 'sky' || L.kind === 'park' || (L.kind === 'landmark' && L.lm !== 'shrine')) return out;
     const r = mulberry32(ihash(i, j, 0xfd, this.seed)), H = FX.CITY_H;
     const W = (u, v) => areaToWorld(a, u, v), D = (nu, nv) => [nu * a.dirX - nv * a.dirZ, nu * a.dirZ + nv * a.dirX];
     const faces = (b) => [[b.u1 + 0.5, (b.v0 + b.v1) / 2, 1, 0, b.v1 - b.v0], [b.u0 - 0.5, (b.v0 + b.v1) / 2, -1, 0, b.v1 - b.v0], [(b.u0 + b.u1) / 2, b.v1 + 0.5, 0, 1, b.u1 - b.u0], [(b.u0 + b.u1) / 2, b.v0 - 0.5, 0, -1, b.u1 - b.u0]];
@@ -818,7 +818,7 @@ Object.assign(WorldGen.prototype, {
     const isLot = (p) => p.u > u0 - 8 && p.u < u1 + 8 && p.v > v0 - 8 && p.v < v1 + 8;
     let lm = null;
     for (const k in FXL) if (isLot(FXL[k])) lm = k;
-    if (T.u > u0 && T.u < u1 && T.v > v0 && T.v < v1) L.kind = 'tower';
+    if (T.u > u0 && T.u < u1 && T.v > v0 && T.v < v1) L.kind = 'sky'; // BX: the supertall's own lot (was 'tower', which also emptied every ordinary tower lot)
     else if (u1 > A[0] && u0 < A[1] && v1 > A[2] && v0 < A[3]) L.kind = 'alley';
     else if (lm) { L.kind = 'landmark'; L.lm = lm; this.fxLandmarkLot(L, lm, r); }
     else {
@@ -1081,7 +1081,7 @@ Object.assign(WorldGen.prototype, {
   fxLotColumn(L, u, v, set) {
     const H = FX.CITY_H;
     set(H, L.plaza ? (((u ^ v) & 3) === 0 ? B.pale_sandstone : B.stone_bricks) : B.concrete);
-    if (L.kind === 'tower') { this.fxSkyTower(u, v, set); return; }
+    if (L.kind === 'sky') { this.fxSkyTower(u, v, set); return; }
     if (L.kind === 'alley') { this.fxAlley(u, v, set); return; }
     if (L.kind === 'park') { set(H, ((u + v) % 9) === 0 ? B.gravel : B.grass); return; }
     if (L.plaza) {

@@ -669,7 +669,7 @@ class World {
       const H = new Float32Array(n * n), C = new Uint8Array(n * n * 3);
       for (const [ti, tj, r] of parts) for (let j = 0; j < T; j++) for (let i = 0; i < T; i++) {
         const src = j * T + i, dst = (tj * T + j) * n + ti * T + i;
-        H[dst] = r.h[src]; C[dst * 3] = r.rgb[src * 3]; C[dst * 3 + 1] = r.rgb[src * 3 + 1]; C[dst * 3 + 2] = r.rgb[src * 3 + 2];
+        H[dst] = r.g ? r.g[src] : r.h[src]; // BX: ground only, no buildings C[dst * 3] = r.rgb[src * 3]; C[dst * 3 + 1] = r.rgb[src * 3 + 1]; C[dst * 3 + 2] = r.rgb[src * 3 + 2];
       }
       this._buildBackdrop(x0, z0, step, n, H, C);
       this.bdCenter = [cx, cz];
