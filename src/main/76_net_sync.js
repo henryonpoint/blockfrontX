@@ -165,6 +165,19 @@ const NetSync = {
     this._wasDead = p.dead;
     if (this.isHost) this.hostTick(); else this.clientTick();
   },
+  // what a player holds and is doing, for remote bodies: the held item as an index into the item table (0 none) and
+  // action bits: 1 reloading, 2 swinging (melee or mining), 4 winding up a throw, 8 drawing a bow, 16 just threw
+  itemKeys() { return this._ik || (this._ik = Object.keys(ITEMS)); },
+  itemCode(key) { if (!key) return 0; const m = this._icode || (this._icode = new Map(this.itemKeys().map((k, i) => [k, i + 1]))); return m.get(key) || 0; },
+  itemKey(code) { return code ? this.itemKeys()[code - 1] || null : null; },
+  heldCode(p) { const s = p && p.held; return s && !p.dead ? this.itemCode(s.k) : 0; },
+  actBits(p) {
+    const W = window.Weapons, st = W && W.st, d = W && W.held ? W.held() : null;
+    let a = 0;
+    if (st && d) { if (st.reloadT >= 0) a |= 1; if (st.swingT >= 0) a |= 2; if (st.cookT >= 0) a |= 4; if (st.draw > 0) a |= 8; if (d.kind === 'throw' && W.equipT < 0.5) a |= 16; }
+    else if (p && p.mouse && p.mouse.left && !p.dead) a |= 2;
+    return a;
+  },
   writeState(w, nid, p, seatNid) {
     // flags: 1 ground, 2 crouch, 4 sprint, 8 flying, 16 dead, 32 aim, 64 fire, 128 swim
     const fl = (p.onGround ? 1 : 0) | (p.crouching ? 2 : 0) | (p.sprinting ? 4 : 0) | (p.flying ? 8 : 0) | (p.dead ? 16 : 0) | (p.mouse.right ? 32 : 0) | (p.mouse.left ? 64 : 0) | (p.inWater ? 128 : 0);
@@ -177,6 +190,7 @@ const NetSync = {
     w.u16(((p.yaw % 6.2831853) + 6.2831853) % 6.2831853 / 6.2831853 * 65535); w.u8(Math.round(clamp(p.pitch / 1.56, -1, 1) * 127) + 128);
     w.u8(clamp(Math.round(p.vel.x * 4), -127, 127) + 128); w.u8(clamp(Math.round(p.vel.y * 4), -127, 127) + 128); w.u8(clamp(Math.round(p.vel.z * 4), -127, 127) + 128);
     w.u8(clamp(Math.round(p.health * 10), 0, 255));
+    w.u16(this.heldCode(p)); w.u8(this.actBits(p));
     NET.send(w.b[0], w.b.subarray(1, w.n), { to: 'host', reliable: false });
     this.stats.pstTx++;
     if (this.outLocal.length) this.flushLocalEdits();
@@ -241,25 +255,25 @@ const NetSync = {
       const cnt = w.n; w.u8(0); let n = 0;
       // players: me (the host) and every remote except the receiver
       const q = this._q || (this._q = new Int32Array(12));
-      const add = (nid, fl, x, y, z, yaw, pitch, vx, vy, vz, hp) => {
+      const add = (nid, fl, x, y, z, yaw, pitch, vx, vy, vz, hp, item, act) => {
         q[0] = fl; q[1] = Math.round(x * 16); q[2] = Math.round(y * 16); q[3] = Math.round(z * 16); q[4] = Math.round(((yaw % 6.2831853) + 6.2831853) % 6.2831853 / 6.2831853 * 65535); q[5] = Math.round(clamp(pitch / 1.56, -1, 1) * 127);
-        q[6] = clamp(Math.round(vx * 4), -127, 127); q[7] = clamp(Math.round(vy * 4), -127, 127); q[8] = clamp(Math.round(vz * 4), -127, 127); q[9] = clamp(Math.round(hp * 10), 0, 255);
+        q[6] = clamp(Math.round(vx * 4), -127, 127); q[7] = clamp(Math.round(vy * 4), -127, 127); q[8] = clamp(Math.round(vz * 4), -127, 127); q[9] = clamp(Math.round(hp * 10), 0, 255); q[10] = item | 0; q[11] = act | 0;
         let last = cs.last.get(nid);
         if (!last) cs.last.set(nid, last = new Int32Array(12));
-        let same = !keyframe; if (same) for (let i = 0; i < 10; i++) if (last[i] !== q[i]) { same = false; break; }
+        let same = !keyframe; if (same) for (let i = 0; i < 12; i++) if (last[i] !== q[i]) { same = false; break; }
         if (same) return;
         if (w.n > 1150) return;
         last.set(q);
-        w.uv(nid).u8(fl).u8(q[9]).sv(q[1]).sv(q[2]).sv(q[3]).u16(q[4]).u8(q[5] + 128).u8(q[6] + 128).u8(q[7] + 128).u8(q[8] + 128); n++;
+        w.uv(nid).u8(fl).u8(q[9]).sv(q[1]).sv(q[2]).sv(q[3]).u16(q[4]).u8(q[5] + 128).u8(q[6] + 128).u8(q[7] + 128).u8(q[8] + 128).u16(q[10]).u8(q[11]); n++;
       };
       if (peer.netId !== this.nid) {
         const fl = (p.onGround ? 1 : 0) | (p.crouching ? 2 : 0) | (p.sprinting ? 4 : 0) | (p.flying ? 8 : 0) | (p.dead ? 16 : 0) | (p.mouse.right ? 32 : 0) | (p.mouse.left ? 64 : 0) | (p.inWater ? 128 : 0);
-        add(this.nid, fl, p.pos.x, p.pos.y, p.pos.z, p.yaw, p.pitch, p.vel.x, p.vel.y, p.vel.z, p.health);
+        add(this.nid, fl, p.pos.x, p.pos.y, p.pos.z, p.yaw, p.pitch, p.vel.x, p.vel.y, p.vel.z, p.health, this.heldCode(p), this.actBits(p));
       }
       for (const r of Remotes.map.values()) {
         if (r.nid === peer.netId || !r.seen || !r.st) continue;
         const s = r.st;
-        add(r.nid, s.fl, s.x, s.y, s.z, s.yaw, s.pitch, s.vx, s.vy, s.vz, s.hp);
+        add(r.nid, s.fl, s.x, s.y, s.z, s.yaw, s.pitch, s.vx, s.vy, s.vz, s.hp, s.item, s.act);
       }
       w.b[cnt] = n;
       // vehicles
@@ -298,7 +312,7 @@ const NetSync = {
     const peer = NET.peers.get(from); if (!peer) return;
     const rp = this.ensureRemote(peer); if (!rp) return;
     const fl = r.u8(), x = r.f32(), y = r.f32(), z = r.f32(), yaw = r.u16() / 65535 * 6.2831853, pitch = (r.u8() - 128) / 127 * 1.56;
-    const vx = (r.u8() - 128) / 4, vy = (r.u8() - 128) / 4, vz = (r.u8() - 128) / 4, hp = r.u8() / 10;
+    const vx = (r.u8() - 128) / 4, vy = (r.u8() - 128) / 4, vz = (r.u8() - 128) / 4, hp = r.u8() / 10, item = r.u16(), act = r.u8();
     const st = rp.st || (rp.st = { fl: 0, x: x, y: y, z: z, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0, hp: 20, t: performance.now(), gx: x, gy: y, gz: z });
     // light validation: nobody walks 70 m in a second without a vehicle, flight or cheats
     const now = performance.now(), dt = Math.max(0.02, (now - st.t) / 1000);
@@ -312,8 +326,8 @@ const NetSync = {
       }
     }
     st.valid = true;
-    st.fl = fl; st.x = x; st.y = y; st.z = z; st.yaw = yaw; st.pitch = pitch; st.vx = vx; st.vy = vy; st.vz = vz; st.hp = hp; st.t = now;
-    rp.push(now / 1000, x, y, z, yaw, pitch, vx, vy, vz, fl, hp);
+    st.fl = fl; st.x = x; st.y = y; st.z = z; st.yaw = yaw; st.pitch = pitch; st.vx = vx; st.vy = vy; st.vz = vz; st.hp = hp; st.t = now; st.item = item; st.act = act;
+    rp.push(now / 1000, x, y, z, yaw, pitch, vx, vy, vz, fl, hp, item, act);
   },
   onSNAP(from, r) {
     if (this.isHost || !this.inMatch) return;
@@ -322,11 +336,11 @@ const NetSync = {
     const np = r.u8();
     for (let i = 0; i < np; i++) {
       const nid = r.uv(), fl = r.u8(), hp = r.u8() / 10, x = r.sv() / 16, y = r.sv() / 16, z = r.sv() / 16, yaw = r.u16() / 65535 * 6.2831853, pitch = (r.u8() - 128) / 127 * 1.56;
-      const vx = (r.u8() - 128) / 4, vy = (r.u8() - 128) / 4, vz = (r.u8() - 128) / 4;
+      const vx = (r.u8() - 128) / 4, vy = (r.u8() - 128) / 4, vz = (r.u8() - 128) / 4, item = r.u16(), act = r.u8();
       if (nid === this.nid) continue;
       let rp = Remotes.get(nid);
       if (!rp) { const peer = this.peerByNid(nid); if (!peer) continue; rp = this.ensureRemote(peer); }
-      rp.push(now, x, y, z, yaw, pitch, vx, vy, vz, fl, hp);
+      rp.push(now, x, y, z, yaw, pitch, vx, vy, vz, fl, hp, item, act);
     }
     const nv = r.u8();
     for (let i = 0; i < nv; i++) {

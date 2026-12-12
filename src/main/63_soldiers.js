@@ -236,7 +236,7 @@ class Soldier {
     st.throwT = this.throwT >= 0 ? clamp(this.throwT / 0.6, 0, 1) : -1; st.swing = this.swingT >= 0 ? clamp(this.swingT / 0.5, 0, 1) : -1;
     st.draw = d.kind === 'bow' ? 1 : 0; st.hit = clamp(this.hitT / 0.22, 0, 1);
     st.dead = this.dead ? this.deadT : -1; st.fallDir = this.fallDir || 0;
-    st.grips = this.civilian ? null : PeopleModels.grips(this.weaponKey);
+    st.grips = this.civilian ? null : PeopleModels.grips(this.weaponKey); st.turn = this._turn || 0;
     this.puppet.update(st, dt, this.mat.uniforms.uBones.value);
   }
 }
@@ -339,7 +339,7 @@ const SoldierBatch = {
       const era = s.bodyEra || s.era, team = s.team, v = s.variant || 0, lod = s.lod || 0;
       if (s.mesh.visible) { const pi = this._part('body|' + era + '|' + team + '|' + lod + (lod ? '' : '|' + v), v, () => PeopleModels.body(era, team, v, lod)), g = this._pg; g.rows[g.n] = row; g.parts[g.n] = pi; g.n++; }
       if (s.shadow.visible) { const pi = this._part('body|' + era + '|' + team + '|1', v, () => PeopleModels.body(era, team, v, 1)), g = this._pg; g.srows[g.sn] = row; g.sparts[g.sn] = pi; g.sn++; }
-      if (s.gunKey && WEAPONS[s.gunKey] && !s.civilian) {
+      if (s.gunKey && (WEAPONS[s.gunKey] || s.gunKey.startsWith('item:')) && !s.civilian) {
         const k = s.gunKey, pi = this._part('gun', k, () => PeopleModels.gun(k)), g = this._pg;
         if (s.mesh.visible) { g.rows[g.n] = row; g.parts[g.n] = pi; g.n++; }
         if (s.shadow.visible) { g.srows[g.sn] = row; g.sparts[g.sn] = pi; g.sn++; }
@@ -410,28 +410,79 @@ const Soldiers = {
     f.mesh = new THREE.Object3D(); f.shadow = new THREE.Object3D();
     return f;
   },
+  // remote players: the same figures, posed from the network state. They hold exactly what the other player holds
+  // (weapon, tool, block or bare hands), and reload, swing, throw, draw a bow, fire with a muzzle flash, crouch,
+  // sprint, jump, swim and die as that player does. Walking speed and direction come from the smoothed movement.
   createRemote(o = {}) {
     const era = Weapons.currentEra(), nid = o.nid || 0;
     const f = this._makeFigure(o.team, era, nid % 4, 100000 + nid);
+    f.remotePlayer = true; f.net = { item: null, act: 0, draw: 0, swim: false, cook: false };
+    f.animate = Soldiers._figureAnimate; f.muzzle = Soldiers._figureMuzzle;
     this.figures.push(f);
     const S = this;
     return {
       figure: f,
       setPose(P) {
-        const now = performance.now() / 1000;
-        if (f._lp) { const dtp = Math.max(1e-3, now - f._lt); const k = 1 - Math.exp(-dtp * 10); f.vel.x = lerp(f.vel.x, (P.x - f._lp.x) / dtp, k); f.vel.z = lerp(f.vel.z, (P.z - f._lp.z) / dtp, k); } else f._lp = V3();
-        f._lp.set(P.x, P.y, P.z); f._lt = now;
-        if (Math.hypot(f.vel.x, f.vel.z) > 12) f.vel.set(0, 0, 0);
-        f.pos.set(P.x, P.y, P.z); f.yaw = P.yaw + Math.PI; f.pitch = P.pitch || 0; f.speedNow = P.speed || 0;
-        f.crouching = !!P.crouch; f.aiming = !!P.aiming; if (P.firing) f.fireT = 0.06; f.hitT = (P.hit || 0) * 0.22; f.onGround = !P.air;
+        const dt = clamp(P.dt || 1 / 60, 1e-3, 0.1);
+        // velocity from the interpolated path (what the eye sees), blended with the sent velocity, so the stride
+        // matches the ground covered and nothing slides
+        if (f._lp) {
+          const mx = (P.x - f._lp.x) / dt, mz = (P.z - f._lp.z) / dt, ok = Math.hypot(mx, mz) < 14;
+          const tx = ok ? lerp(mx, P.vx || 0, 0.35) : P.vx || 0, tz = ok ? lerp(mz, P.vz || 0, 0.35) : P.vz || 0, k = 1 - Math.exp(-dt * 9);
+          f.vel.x = lerp(f.vel.x, tx, k); f.vel.z = lerp(f.vel.z, tz, k);
+        } else f._lp = V3();
+        f._lp.set(P.x, P.y, P.z);
+        f.pos.set(P.x, P.y, P.z); f.yaw = P.yaw + Math.PI; f.pitch = P.pitch || 0; f.speedNow = Math.hypot(f.vel.x, f.vel.z) + 0.2;
+        f.crouching = !!P.crouch; f.hitT = (P.hit || 0) * 0.22; f.onGround = !P.air; f.net.swim = !!P.swim;
+        // what is in the hands
+        const it = P.item ? ITEMS[P.item] : null;
+        const wk = it && it.type === 'weapon' && WEAPONS[it.weapon] ? it.weapon : null;
+        const gk = wk || (it ? 'item:' + it.key : null);
+        if (gk !== f.gunKey) { f.gunKey = gk; f.weaponKey = wk; f.weapon = wk ? WEAPONS[wk] : null; f.reloadT = -1; f.swingT = -1; f.throwT = -1; }
+        // actions: timers start on the rising edge of each bit and run on here
+        const act = P.act | 0, was = f.net.act, d = f.weapon;
+        if (act & 1) { if (!(was & 1)) f.reloadT = 0; else f.reloadT = Math.min(f.reloadT + dt, (d ? d.reload : 1) * 0.97); } else f.reloadT = -1;
+        if (act & 2) { if (f.swingT < 0) f.swingT = 0; } if (f.swingT >= 0) { f.swingT += dt; if (f.swingT > 0.5) f.swingT = act & 2 ? 0 : -1; }
+        if (act & 4) { f.throwT = Math.min(0.4, Math.max(0, f.throwT) + dt); f.net.cook = true; }
+        else if (f.net.cook || (act & 16 && !(was & 16))) { f.net.cook = false; f.throwT = Math.max(f.throwT, 0.45); }
+        if (!(act & 4) && f.throwT >= 0.45) { f.throwT += dt; if (f.throwT > 0.6) f.throwT = -1; }
+        f.net.draw = lerp(f.net.draw, act & 8 ? 1 : 0, 1 - Math.exp(-dt * 8));
+        f.net.act = act;
+        f.aiming = !!P.aiming || (act & 8) !== 0;
+        if (P.shot && !f._shot && d && d.kind !== 'melee') { f.fireT = 0.07; if (f.mesh.visible && f._posed) S.flash(f.muzzle(), d); }
+        f._shot = !!P.shot;
         const dead = (P.dead || 0) > 0;
-        if (dead && !f.dead) { f.dead = true; f.fallDir = Math.PI; f.shattered = false; } else if (!dead && f.dead) { f.dead = false; f.shattered = false; }
+        if (dead && !f.dead) { f.dead = true; f.fallDir = Math.PI; f.shattered = false; } else if (!dead && f.dead) { f.dead = false; f.shattered = false; f._posed = false; }
         f.deadT = P.dead || 0;
         if (f.dead && f.deadT > 1.15 && !f.shattered) f.shatter();
       },
       setVisible(v) { f.shown = !!v; },
       dispose() { const i = S.figures.indexOf(f); if (i >= 0) S.figures.splice(i, 1); },
     };
+  },
+  // where a remote figure's muzzle really is: the gun bone of the posed puppet
+  _figureMuzzle(out = V3()) {
+    const d = this.weapon; if (!d) return out.set(this.pos.x, this.pos.y + 1.3, this.pos.z);
+    const m = GK.build(d.model).muzzle, pu = this.puppet;
+    out.set(-m[0], m[1], -m[2]).applyQuaternion(pu.gunQ).add(pu.gunP);
+    const c = Math.cos(this.bodyYaw), sn = Math.sin(this.bodyYaw);
+    return out.set(this.pos.x + c * out.x + sn * out.z, this.pos.y + out.y, this.pos.z - sn * out.x + c * out.z);
+  },
+  // the animation state of a remote figure (it has no brain and no physics of its own)
+  _figureAnimate(dt) {
+    const st = this.st, d = this.weapon, c = Math.cos(this.bodyYaw), sn = Math.sin(this.bodyYaw), N = this.net;
+    st.vx = c * this.vel.x - sn * this.vel.z; st.vz = sn * this.vel.x + c * this.vel.z;
+    st.speed = Math.hypot(this.vel.x, this.vel.z);
+    st.crouch = this.crouching; st.aim = this.aiming || this.fireT > 0 ? 1 : 0; st.pitch = this.pitch;
+    st.onGround = this.onGround; st.seated = !!this.seated; st.inWater = N.swim;
+    st.fire = this.fireT > 0 ? 1 : 0;
+    st.reload = this.reloadT >= 0 && d ? clamp(this.reloadT / d.reload, 0, 1) : -1;
+    st.throwT = this.throwT >= 0 ? clamp(this.throwT / 0.6, 0, 1) : -1; st.swing = this.swingT >= 0 ? clamp(this.swingT / 0.5, 0, 1) : -1;
+    st.draw = d && d.kind === 'bow' ? Math.max(N.draw, 0.2) : 0; st.hit = clamp(this.hitT / 0.22, 0, 1);
+    st.dead = this.dead ? this.deadT : -1; st.fallDir = this.fallDir || 0;
+    st.grips = this.gunKey ? PeopleModels.grips(this.gunKey) : null;
+    st.turn = this._turn || 0;
+    this.puppet.update(st, dt, this.mat.uniforms.uBones.value);
   },
   // vehicle crews: people in the seated pose replace the vehicles' simple crew figures in every exposed seat
   crewMap: new Map(), _crewTick: 0,
@@ -443,9 +494,12 @@ const Soldiers = {
       for (let i = 0; i < v.seats.length; i++) {
         const c = v.crew[i], seat = v.seats[i];
         if (!c || !seat.figure || (!c.g.visible && !c.sh.visible)) continue;
+        const occ = typeof seat.occupant === 'string' && seat.occupant.startsWith('net:') && window.Remotes ? Remotes.get(+seat.occupant.slice(4)) : null;
+        const team = occ ? occ.team : v.team, variant = occ ? occ.nid % 4 : (v.id + i) % 4;
         const key = v.id * 64 + i;
         let f = this.crewMap.get(key);
-        if (!f) { f = this._makeFigure(v.team, era, (v.id + i) % 4, 200000 + key); f.seated = true; f.worldQ = new THREE.Quaternion(); f.weaponKey = f.gunKey = null; f.civilian = false; this.crewMap.set(key, f); }
+        if (f && (f.team !== team || f.variant !== variant)) { this.crewMap.delete(key); f = null; }
+        if (!f) { f = this._makeFigure(team, era, variant, 200000 + key); f.seated = true; f.worldQ = new THREE.Quaternion(); f.weaponKey = f.gunKey = null; f.civilian = false; this.crewMap.set(key, f); }
         f.seen = tick; f.shown = true; f.shadowOnly = !c.g.visible;
         c.g.visible = false; c.sh.visible = false;
         c.g.updateWorldMatrix(true, false);
@@ -477,7 +531,7 @@ const Soldiers = {
       s.mesh.visible = onScreen && !s.shadowOnly; s.shadow.visible = vis && d < 48;
       if (!onScreen && !s.shadow.visible) continue;
       // smooth facing
-      let dy = s.yaw - s.bodyYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); s.bodyYaw += dy * (1 - Math.exp(-dt * 10));
+      let dy = s.yaw - s.bodyYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); const turn = dy * (1 - Math.exp(-dt * 10)); s.bodyYaw += turn; s._turn = lerp(s._turn || 0, turn / Math.max(dt, 1e-3), 1 - Math.exp(-dt * 8));
       // animation level of detail: full rate near, half and quarter further out, a frozen pose very far; dying always runs
       s.lod = d > 32 ? 1 : 0;
       const every = s.dead ? 1 : !onScreen ? 4 : d > 110 ? 0 : d > 60 ? 4 : d > 28 ? 2 : 1;

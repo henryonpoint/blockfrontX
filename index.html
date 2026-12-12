@@ -27107,7 +27107,8 @@ const PeopleModels = {
     const moon = era === 'moon', ancient = era === 'ancient', modern = era === 'modern', ww2 = era === 'ww2', civ = era === 'civ';
     if (civ) { const C = [[0.72, 0.62, 0.48], [0.42, 0.5, 0.62], [0.62, 0.34, 0.3], [0.86, 0.84, 0.78]], T = [[0.26, 0.28, 0.36], [0.4, 0.34, 0.26], [0.22, 0.22, 0.24], [0.46, 0.42, 0.34]]; P.coat = C[variant % 4]; P.trousers = T[(variant + 1) % 4]; }
     // individual looks: skin, hair, build
-    const skinC = this.SKIN[(variant * 5 + team * 3) % this.SKIN.length], hairC = this.HAIR[(variant * 3 + team) % this.HAIR.length];
+    // the skin texture is already a warm skin tone, so the tint takes its warmth back out (else faces turn orange)
+    const skinC = this.SKIN[(variant * 5 + team * 3) % this.SKIN.length].map((v, i) => v * [0.92, 1.06, 1.2][i]), hairC = this.HAIR[(variant * 3 + team) % this.HAIR.length];
     const bulk = moon ? 1.28 : modern ? 1.05 : 1, broad = 0.96 + r() * 0.1;
     const cloth = (c, bone, x) => Object.assign({ layer: LAYER.cloth, color: c, rough: 0.95, metal: 0, uvScale: 2.4, bone }, x);
     const leath = (c, bone, x) => Object.assign({ layer: LAYER.leather, color: c, rough: 0.68, metal: 0, uvScale: 3.2, bone }, x);
@@ -27136,7 +27137,7 @@ const PeopleModels = {
         const bootC = moon ? [0.35, 0.37, 0.4] : modern ? [0.48, 0.4, 0.28] : civ ? [0.24, 0.17, 0.11] : [0.2, 0.14, 0.1];
         const bm = moon ? { layer: LAYER.hull_panel, color: bootC, rough: 0.5, metal: 0.2, uvScale: 3 } : { layer: LAYER.leather, color: bootC, rough: 0.6, metal: 0, uvScale: 3 };
         L.limb(mb, [[x, 0.06, 0], [x, 0.16, 0], [x, 0.26, -0.004]], [0.06 * bulk, 0.058 * bulk, 0.06 * bulk], [ft, sh, sh], Object.assign({ bone: ft }, bm), seg);
-        L.blob(mb, [x, 0.05, 0.05], [0.058 * bulk, 0.05, 0.125 * (moon ? 1.1 : 1)], Object.assign({ bone: ft }, bm), 3.2, su, sv);
+        L.blob(mb, [x, 0.05, 0.05], [0.058 * bulk, 0.05, 0.125 * (moon ? 1.1 : 1)], Object.assign({ bone: ft }, bm), 2.7, su, sv);
         L.blob(mb, [x, 0.012, 0.05], [0.062 * bulk, 0.013, 0.13 * (moon ? 1.1 : 1)], { color: [0.08, 0.07, 0.06], rough: 0.9, metal: 0, bone: ft }, 4, su, 4);
         if (ww2) L.ring(mb, [x, 0.27, 0], 0.064, 0.035, cloth([0.5, 0.46, 0.36], sh));
         if (modern) L.blob(mb, [x, 0.5, 0.07], [0.06, 0.06, 0.03], leath([0.16, 0.16, 0.17], sh), 3, su, sv);
@@ -27221,28 +27222,34 @@ const PeopleModels = {
     }
     // skull and jaw: a rounded block, a touch wider at the cheeks
     const jawW = 0.082 + r() * 0.012, nose = 0.95 + r() * 0.12;
-    L.blob(mb, [0, 1.675, 0.005], [0.098, 0.112, 0.106], skin(I.head), 2.5, su, sv);
-    L.blob(mb, [0, 1.612, 0.028], [jawW, 0.058, 0.08], skin(I.head), 2.4, su, sv);
+    L.blob(mb, [0, 1.675, 0.005], [0.097, 0.112, 0.106], skin(I.head), 2.25, su, sv);
+    L.blob(mb, [0, 1.614, 0.03], [jawW, 0.056, 0.078], skin(I.head), 2.2, su, sv);
     // ears
     for (const s of [1, -1]) L.blob(mb, [s * 0.098, 1.665, -0.005], [0.012, 0.026, 0.02], skin(I.head), 2.2, 8, 6);
     // eyes, brows, nose, mouth: the eyes sit deep under a brow ridge with lids over them, so they read as a face at a
     // distance and never stare like a doll's; the whites are toned down to the grey of a shaded eye
-    const eyeY = 1.682, eyeZ = 0.097, shade = (k) => Object.assign(skin(I.head), { color: C.skinC.map((v, i) => v * k * (i === 0 ? 1.02 : 1)) });
-    L.blob(mb, [0, eyeY + 0.017, 0.088], [0.078, 0.014, 0.02], skin(I.head), 2.2, 12, 6);
-    if (C.lod) { for (const s of [1, -1]) mb.ellipsoid([s * 0.036, eyeY, eyeZ + 0.002], [0.013, 0.007, 0.005], 6, 4, { color: [0.16, 0.12, 0.1], rough: 0.4, metal: 0, bone: I.head }); }
+    const eyeY = 1.682, eyeZ = 0.097, shade = (k, w = 1) => Object.assign(skin(I.head), { color: C.skinC.map((v, i) => v * k * (i === 0 ? w : 1)) });
+    const iris = [[0.2, 0.13, 0.07], [0.12, 0.2, 0.28], [0.16, 0.18, 0.1], [0.08, 0.06, 0.05]][(variant + team) % 4];
+    L.blob(mb, [0, eyeY + 0.018, 0.088], [0.076, 0.013, 0.019], skin(I.head), 2.2, 12, 6);
+    if (C.lod) { for (const s of [1, -1]) { mb.ellipsoid([s * 0.036, eyeY, eyeZ + 0.001], [0.013, 0.0075, 0.005], 6, 4, { color: [0.78, 0.76, 0.72], rough: 0.3, metal: 0, bone: I.head }); mb.ellipsoid([s * 0.035, eyeY - 0.0005, eyeZ + 0.0045], [0.0065, 0.0068, 0.002], 6, 4, { color: iris, rough: 0.2, metal: 0, bone: I.head }); } }
     else for (const s of [1, -1]) {
-      mb.ellipsoid([s * 0.036, eyeY + 0.001, eyeZ - 0.003], [0.019, 0.012, 0.007], 10, 6, shade(0.8));
-      mb.ellipsoid([s * 0.036, eyeY, eyeZ], [0.0135, 0.0072, 0.005], 10, 6, { color: [0.64, 0.6, 0.55], rough: 0.25, metal: 0, bone: I.head });
-      mb.ellipsoid([s * 0.035, eyeY - 0.0005, eyeZ + 0.0032], [0.006, 0.0065, 0.003], 8, 6, { color: [0.09 + r() * 0.12, 0.07 + r() * 0.08, 0.05], rough: 0.12, metal: 0, bone: I.head });
-      mb.ellipsoid([s * 0.036, eyeY + 0.0075, eyeZ + 0.0015], [0.0155, 0.0036, 0.0065], 10, 6, shade(0.9));
-      mb.ellipsoid([s * 0.036, eyeY - 0.0075, eyeZ + 0.0005], [0.014, 0.0028, 0.0055], 8, 4, shade(0.86));
-      mb.box([s * 0.037, eyeY + 0.0195, eyeZ + 0.007], [0.019, 0.0034, 0.005], hair(I.head), [[1, 0, 0], [0, Math.cos(s * 0.12), Math.sin(s * 0.12)], [0, -Math.sin(s * 0.12), Math.cos(s * 0.12)]]);
-      L.blob(mb, [s * 0.05, 1.654, 0.078], [0.022, 0.012, 0.012], shade(0.98), 2, 8, 6);
+      // socket shading, the white, iris and pupil, a thin upper lid with lashes, a soft lower lid
+      mb.ellipsoid([s * 0.036, eyeY + 0.001, eyeZ - 0.003], [0.019, 0.012, 0.007], 10, 6, shade(0.86));
+      mb.ellipsoid([s * 0.036, eyeY, eyeZ], [0.0145, 0.0085, 0.005], 12, 8, { color: [0.86, 0.84, 0.8], rough: 0.25, metal: 0, bone: I.head });
+      mb.ellipsoid([s * 0.035, eyeY - 0.0004, eyeZ + 0.0036], [0.0066, 0.0072, 0.0025], 10, 6, { color: iris, rough: 0.12, metal: 0, bone: I.head });
+      mb.ellipsoid([s * 0.035, eyeY - 0.0004, eyeZ + 0.0053], [0.0029, 0.0031, 0.001], 8, 4, { color: [0.02, 0.02, 0.02], rough: 0.05, metal: 0, bone: I.head });
+      mb.ellipsoid([s * 0.036, eyeY + 0.0082, eyeZ + 0.0012], [0.0158, 0.0032, 0.0062], 10, 6, shade(0.82, 0.98));
+      mb.box([s * 0.036, eyeY + 0.0058, eyeZ + 0.0052], [0.0128, 0.0009, 0.0012], { color: C.hairC.map((v) => v * 0.6), rough: 0.8, metal: 0, bone: I.head });
+      mb.ellipsoid([s * 0.036, eyeY - 0.0088, eyeZ + 0.0004], [0.0135, 0.0022, 0.0052], 8, 4, shade(0.93));
+      mb.box([s * 0.037, eyeY + 0.0205, eyeZ + 0.007], [0.019, 0.0036, 0.005], hair(I.head), [[1, 0, 0], [0, Math.cos(s * 0.12), Math.sin(s * 0.12)], [0, -Math.sin(s * 0.12), Math.cos(s * 0.12)]]);
+      // cheekbone, a little warmer
+      L.blob(mb, [s * 0.05, 1.656, 0.077], [0.022, 0.012, 0.012], shade(1.0, 1.04), 2, 8, 6);
     }
     mb.tube([[0, 1.69, 0.1], [0, 1.658, 0.115 * nose], [0, 1.646, 0.111 * nose]], [0.007, 0.011, 0.0105], C.lod ? 5 : 8, skin(I.head));
     L.blob(mb, [0, 1.648, 0.104 * nose], [0.017, 0.0085, 0.01], skin(I.head), 2, 8, 4);
-    mb.box([0, 1.6155, 0.102], [0.0145, 0.0024, 0.004], { color: C.skinC.map((v) => v * 0.62), rough: 0.6, metal: 0, bone: I.head });
-    L.blob(mb, [0, 1.609, 0.099], [0.017, 0.0045, 0.006], shade(0.84), 2, 8, 4);
+    mb.box([0, 1.6155, 0.102], [0.0145, 0.0024, 0.004], shade(0.5, 1.1));
+    L.blob(mb, [0, 1.6085, 0.099], [0.0165, 0.0048, 0.0062], shade(0.86, 1.08), 2, 8, 4);
+    L.blob(mb, [0, 1.622, 0.1005], [0.0165, 0.0035, 0.005], shade(0.9, 1.05), 2, 8, 4);
     L.blob(mb, [0, 1.588, 0.088], [0.026, 0.017, 0.016], skin(I.head), 2.2, 8, 6);
     const fh = (variant + team) % 4;
     if (fh === 1) mb.box([0, 1.627, 0.106], [0.026, 0.006, 0.006], hair(I.head));
@@ -27256,14 +27263,14 @@ const PeopleModels = {
       // Larkspur: a round brimmed bowl; Cinder: a deeper flared shell (both invented shapes)
       mb.ellipsoid([0, 1.725, 0.0], [0.142, deep ? 0.12 : 0.1, 0.152], su + 4, sv, { layer: LAYER.iron, colorFn: chip, rough: 0.55, metal: 0.3, uvScale: 3, bone: I.head }, (d) => (d[1] < -0.02 ? 0.25 : 1));
       if (deep) mb.tube([[0, 1.64, -0.01], [0, 1.69, -0.01]], [0.168, 0.142], su + 4, { layer: LAYER.iron, colorFn: chip, rough: 0.55, metal: 0.3, uvScale: 3, bone: I.head });
-      else mb.tube([[0, 1.715, 0.0], [0, 1.728, 0.0]], [0.19, 0.17], su + 4, { layer: LAYER.iron, colorFn: chip, rough: 0.55, metal: 0.3, uvScale: 3, bone: I.head }, 0.95);
+      else mb.tube([[0, 1.712, 0.0], [0, 1.73, 0.0]], [0.175, 0.15], su + 4, { layer: LAYER.iron, colorFn: chip, rough: 0.55, metal: 0.3, uvScale: 3, bone: I.head }, 0.95);
       L.ring(mb, [0, deep ? 1.72 : 1.745, 0], deep ? 0.146 : 0.142, 0.014, cloth(P.band, I.head, { emissive: 0.06 }), 1.05, su + 4);
       for (const s of [1, -1]) mb.box([s * 0.096, 1.6, 0.03], [0.004, 0.08, 0.008], leath([0.3, 0.22, 0.14], I.head));
       if (!C.lod) SoldierModels.insignia(mb, team, [0, 1.76, 0.15], I.head, 0, 0.5);
     } else if (era === 'modern') {
       mb.ellipsoid([0, 1.72, -0.005], [0.138, 0.11, 0.15], su + 4, sv, { layer: LAYER.leather, color: P.helmet, rough: 0.7, metal: 0, uvScale: 4, bone: I.head }, (d) => (d[1] < -0.15 ? 0.35 : 1));
       for (const s of [1, -1]) mb.box([s * 0.135, 1.7, 0.0], [0.012, 0.016, 0.055], metal([0.2, 0.2, 0.2], I.head));
-      mb.box([0, 1.775, 0.13], [0.03, 0.022, 0.018], metal([0.18, 0.18, 0.19], I.head));
+      L.blob(mb, [0, 1.772, 0.128], [0.022, 0.016, 0.012], metal([0.2, 0.2, 0.21], I.head), 3, 8, 6);
       L.blob(mb, [0, 1.715, 0.125], [0.1, 0.022, 0.02], { color: [0.08, 0.1, 0.12], rough: 0.06, metal: 0.6, bone: I.head }, 3, 10, 6);
       L.ring(mb, [0, 1.745, -0.005], 0.14, 0.013, cloth(P.band, I.head, { emissive: 0.06 }), 1.06, su + 4);
       for (const s of [1, -1]) mb.box([s * 0.1, 1.6, 0.04], [0.004, 0.07, 0.008], leath([0.15, 0.15, 0.15], I.head));
@@ -27319,7 +27326,17 @@ const PeopleModels = {
     let g = this.gunCache.get(key);
     if (g) return g;
     const d = WEAPONS[key], mb = new ModelBuilder();
-    if (d) {
+    if (!d && key && key.startsWith('item:')) {
+      // a held block, tool or item in the right hand: blocks small and square, tools pointing forward and up
+      const it = ITEMS[key.slice(5)], src = new ModelBuilder();
+      if (it) {
+        let m;
+        if (it.type === 'block') { blockModel(src, it.block, 0.24); m = gkMatrix(0, 0.05, 0.1, 0, 0, 0); }
+        else if (it.type === 'tool') { toolModel(src, it.tool, it.tierDef); const a = 1.15; m = gkMatrix(0, 0.18 * Math.cos(a), 0.18 * Math.sin(a), a, 0, 0); }
+        else { itemModel(src, it.key); m = gkMatrix(0, 0.04, 0.08, 0, 0, 0, 0.26); }
+        if (src.n) mbAppend(mb, src, m, PB.gun);
+      }
+    } else if (d) {
       const gk = GK.build(d.model), m = this.gunMatrix(d, gk);
       for (const part of [gk.body, gk.mag, gk.bolt, gk.extra]) if (part && part.n && !(part === gk.extra && gk.shield)) mbAppend(mb, part, m, PB.gun);
       // the buckler rides on the left forearm
@@ -27335,6 +27352,7 @@ const PeopleModels = {
     const d = WEAPONS[key], gk = d ? GK.build(d.model) : null;
     const flip = (p) => V3(-p[0], p[1], -p[2]);
     let hold = 'rifle';
+    if (!d && key && key.startsWith('item:')) { G = { hold: 'item', rh: V3(), lh: null, sightY: 0.05, len: 0.3, heavy: false, tool: !!(ITEMS[key.slice(5)] && ITEMS[key.slice(5)].type === 'tool') }; this.gripCache.set(key, G); return G; }
     if (!d) hold = 'none';
     else if (gk.bow) hold = 'bow';
     else if (d.kind === 'melee') hold = gk.rh.axisZ ? 'spear' : 'melee';
@@ -27389,6 +27407,9 @@ class Puppet {
     // stride: one cycle is two steps; the phase follows distance so feet do not slide
     const stride = lerp(1.15, 2.1, this.run) * (1 - this.crouch * 0.3);
     if (sp > 0.05) this.phase = (this.phase + sp * dt / stride) % 1;
+    // turning on the spot: small steps in place while the hips come round
+    this.turnW = lerp(this.turnW || 0, clamp((Math.abs(st.turn || 0) - 0.5) / 2, 0, 1) * (1 - this.move) * (st.seated ? 0 : 1), k(6));
+    if (sp <= 0.05 && this.turnW > 0.02) this.phase = (this.phase + dt * 1.7 * this.turnW) % 1;
     const W = Math.min(1, this.move);
     // ---- pelvis and spine
     const two = Math.PI * 2, ph = this.phase * two;
@@ -27406,7 +27427,10 @@ class Puppet {
     qEuler(lq[PB.chest], fwdLean * 0.25 - pitch * 0.36 * (0.3 + aim * 0.7) - breath * 0.02, -0.12 * aim, 0);
     const headComp = -(fwdLean * 1.0) + pitch * 0.74 * (0.3 + aim * 0.7);
     qEuler(lq[PB.neck], -pitch * 0.2 - headComp * 0.45, 0.06 * aim, 0);
-    qEuler(lq[PB.head], -pitch * 0.25 - headComp * 0.55 + this.flinch * 0.2, 0.08 * aim, 0.1 * aim);
+    // idle: the head drifts and looks about now and then; turning leads with the head and chest
+    const look = (1 - W) * (1 - aim) * (Math.sin(this.t * 0.23 + this.seed) * 0.22 + Math.sin(this.t * 0.61 + this.seed * 2) * 0.08);
+    const lead = clamp((st.turn || 0) * 0.08, -0.25, 0.25);
+    qEuler(lq[PB.head], -pitch * 0.25 - headComp * 0.55 + this.flinch * 0.2, 0.08 * aim + look + lead, 0.1 * aim);
     // swimming lays the body out and seated folds the hips
     if (this.swim > 0.01) { _pq[0].copy(lq[PB.pelvis]); qEuler(_pq[1], 1.25 * this.swim, 0, 0); lq[PB.pelvis].copy(_pq[0]).slerp(_pq[1], this.swim); lt[PB.pelvis].y -= this.swim * 0.6; }
     if (this.seat > 0.01) lt[PB.pelvis].y -= this.seat * 0.42;
@@ -27477,7 +27501,8 @@ class Puppet {
       else { const s = (u - stance) / (1 - stance); along = (-0.5 + s) * stance * stride; up = Math.sin(s * Math.PI) * lift; toe = -Math.sin(s * Math.PI) * 0.35 + (s > 0.8 ? -0.2 : 0); }
       const tgt = _pv[4];
       const idle = side ? this.idleR : this.idleL;
-      tgt.set(sx * wide + this.dirX * along * W + idle.x * 0 , 0.095 + up * W, this.dirZ * along * W + idle.z * (1 - W));
+      const Wt = Math.max(W, this.turnW * 0.7);
+      tgt.set(sx * wide + this.dirX * along * W + idle.x * 0 , 0.095 + up * Wt, this.dirZ * along * W + idle.z * (1 - W) + along * this.turnW * 0.08);
       tgt.x += (1 - W) * (idle.x - sx * wide) + shift * 0.02 * (1 - W);
       // feet tuck in the air, kick when swimming, rest forward when seated
       if (this.air > 0.01) tgt.lerp(_pv[5].set(sx * 0.12, 0.42 - side * 0.1, side ? -0.05 : 0.12), this.air * 0.8);
@@ -27507,6 +27532,10 @@ class Puppet {
       P.set(0.08 + aim * 0.06, -0.08 + aim * 0.2, 0.3 + aim * 0.2); qEuler(q, -pitch * 0.3 * aim, -0.1, 0.25 + low * 0.5);
     } else if (G.hold === 'throw') {
       P.set(-0.18, -0.2, 0.2); qEuler(q, 0.4, 0.2, 0);
+    } else if (G.hold === 'item') {
+      // a block or tool held out in front; swinging chops it down (mining, placing, hitting)
+      P.set(-0.17, -0.25 + Math.sin(ph * 2) * 0.008 * W, 0.3); qEuler(q, G.tool ? 0.15 : 0.05, 0.12, 0);
+      if (st.swing >= 0) { const a = Math.sin(st.swing * Math.PI); P.y += a * 0.12 - 0.02; P.z += a * 0.08; qEuler(_pq[3], -a * (G.tool ? 1.5 : 0.7) + (1 - a) * 0, 0, 0); q.multiply(_pq[3]); }
     } else if (G.hold === 'pistol') {
       const pA = _pv[5].set(-0.03, 0.22 - G.sightY, 0.46), pL = _pv[6].set(-0.12, -0.18, 0.3);
       P.lerpVectors(pL, pA, aim);
@@ -28578,7 +28607,7 @@ class Soldier {
     st.throwT = this.throwT >= 0 ? clamp(this.throwT / 0.6, 0, 1) : -1; st.swing = this.swingT >= 0 ? clamp(this.swingT / 0.5, 0, 1) : -1;
     st.draw = d.kind === 'bow' ? 1 : 0; st.hit = clamp(this.hitT / 0.22, 0, 1);
     st.dead = this.dead ? this.deadT : -1; st.fallDir = this.fallDir || 0;
-    st.grips = this.civilian ? null : PeopleModels.grips(this.weaponKey);
+    st.grips = this.civilian ? null : PeopleModels.grips(this.weaponKey); st.turn = this._turn || 0;
     this.puppet.update(st, dt, this.mat.uniforms.uBones.value);
   }
 }
@@ -28681,7 +28710,7 @@ const SoldierBatch = {
       const era = s.bodyEra || s.era, team = s.team, v = s.variant || 0, lod = s.lod || 0;
       if (s.mesh.visible) { const pi = this._part('body|' + era + '|' + team + '|' + lod + (lod ? '' : '|' + v), v, () => PeopleModels.body(era, team, v, lod)), g = this._pg; g.rows[g.n] = row; g.parts[g.n] = pi; g.n++; }
       if (s.shadow.visible) { const pi = this._part('body|' + era + '|' + team + '|1', v, () => PeopleModels.body(era, team, v, 1)), g = this._pg; g.srows[g.sn] = row; g.sparts[g.sn] = pi; g.sn++; }
-      if (s.gunKey && WEAPONS[s.gunKey] && !s.civilian) {
+      if (s.gunKey && (WEAPONS[s.gunKey] || s.gunKey.startsWith('item:')) && !s.civilian) {
         const k = s.gunKey, pi = this._part('gun', k, () => PeopleModels.gun(k)), g = this._pg;
         if (s.mesh.visible) { g.rows[g.n] = row; g.parts[g.n] = pi; g.n++; }
         if (s.shadow.visible) { g.srows[g.sn] = row; g.sparts[g.sn] = pi; g.sn++; }
@@ -28752,28 +28781,79 @@ const Soldiers = {
     f.mesh = new THREE.Object3D(); f.shadow = new THREE.Object3D();
     return f;
   },
+  // remote players: the same figures, posed from the network state. They hold exactly what the other player holds
+  // (weapon, tool, block or bare hands), and reload, swing, throw, draw a bow, fire with a muzzle flash, crouch,
+  // sprint, jump, swim and die as that player does. Walking speed and direction come from the smoothed movement.
   createRemote(o = {}) {
     const era = Weapons.currentEra(), nid = o.nid || 0;
     const f = this._makeFigure(o.team, era, nid % 4, 100000 + nid);
+    f.remotePlayer = true; f.net = { item: null, act: 0, draw: 0, swim: false, cook: false };
+    f.animate = Soldiers._figureAnimate; f.muzzle = Soldiers._figureMuzzle;
     this.figures.push(f);
     const S = this;
     return {
       figure: f,
       setPose(P) {
-        const now = performance.now() / 1000;
-        if (f._lp) { const dtp = Math.max(1e-3, now - f._lt); const k = 1 - Math.exp(-dtp * 10); f.vel.x = lerp(f.vel.x, (P.x - f._lp.x) / dtp, k); f.vel.z = lerp(f.vel.z, (P.z - f._lp.z) / dtp, k); } else f._lp = V3();
-        f._lp.set(P.x, P.y, P.z); f._lt = now;
-        if (Math.hypot(f.vel.x, f.vel.z) > 12) f.vel.set(0, 0, 0);
-        f.pos.set(P.x, P.y, P.z); f.yaw = P.yaw + Math.PI; f.pitch = P.pitch || 0; f.speedNow = P.speed || 0;
-        f.crouching = !!P.crouch; f.aiming = !!P.aiming; if (P.firing) f.fireT = 0.06; f.hitT = (P.hit || 0) * 0.22; f.onGround = !P.air;
+        const dt = clamp(P.dt || 1 / 60, 1e-3, 0.1);
+        // velocity from the interpolated path (what the eye sees), blended with the sent velocity, so the stride
+        // matches the ground covered and nothing slides
+        if (f._lp) {
+          const mx = (P.x - f._lp.x) / dt, mz = (P.z - f._lp.z) / dt, ok = Math.hypot(mx, mz) < 14;
+          const tx = ok ? lerp(mx, P.vx || 0, 0.35) : P.vx || 0, tz = ok ? lerp(mz, P.vz || 0, 0.35) : P.vz || 0, k = 1 - Math.exp(-dt * 9);
+          f.vel.x = lerp(f.vel.x, tx, k); f.vel.z = lerp(f.vel.z, tz, k);
+        } else f._lp = V3();
+        f._lp.set(P.x, P.y, P.z);
+        f.pos.set(P.x, P.y, P.z); f.yaw = P.yaw + Math.PI; f.pitch = P.pitch || 0; f.speedNow = Math.hypot(f.vel.x, f.vel.z) + 0.2;
+        f.crouching = !!P.crouch; f.hitT = (P.hit || 0) * 0.22; f.onGround = !P.air; f.net.swim = !!P.swim;
+        // what is in the hands
+        const it = P.item ? ITEMS[P.item] : null;
+        const wk = it && it.type === 'weapon' && WEAPONS[it.weapon] ? it.weapon : null;
+        const gk = wk || (it ? 'item:' + it.key : null);
+        if (gk !== f.gunKey) { f.gunKey = gk; f.weaponKey = wk; f.weapon = wk ? WEAPONS[wk] : null; f.reloadT = -1; f.swingT = -1; f.throwT = -1; }
+        // actions: timers start on the rising edge of each bit and run on here
+        const act = P.act | 0, was = f.net.act, d = f.weapon;
+        if (act & 1) { if (!(was & 1)) f.reloadT = 0; else f.reloadT = Math.min(f.reloadT + dt, (d ? d.reload : 1) * 0.97); } else f.reloadT = -1;
+        if (act & 2) { if (f.swingT < 0) f.swingT = 0; } if (f.swingT >= 0) { f.swingT += dt; if (f.swingT > 0.5) f.swingT = act & 2 ? 0 : -1; }
+        if (act & 4) { f.throwT = Math.min(0.4, Math.max(0, f.throwT) + dt); f.net.cook = true; }
+        else if (f.net.cook || (act & 16 && !(was & 16))) { f.net.cook = false; f.throwT = Math.max(f.throwT, 0.45); }
+        if (!(act & 4) && f.throwT >= 0.45) { f.throwT += dt; if (f.throwT > 0.6) f.throwT = -1; }
+        f.net.draw = lerp(f.net.draw, act & 8 ? 1 : 0, 1 - Math.exp(-dt * 8));
+        f.net.act = act;
+        f.aiming = !!P.aiming || (act & 8) !== 0;
+        if (P.shot && !f._shot && d && d.kind !== 'melee') { f.fireT = 0.07; if (f.mesh.visible && f._posed) S.flash(f.muzzle(), d); }
+        f._shot = !!P.shot;
         const dead = (P.dead || 0) > 0;
-        if (dead && !f.dead) { f.dead = true; f.fallDir = Math.PI; f.shattered = false; } else if (!dead && f.dead) { f.dead = false; f.shattered = false; }
+        if (dead && !f.dead) { f.dead = true; f.fallDir = Math.PI; f.shattered = false; } else if (!dead && f.dead) { f.dead = false; f.shattered = false; f._posed = false; }
         f.deadT = P.dead || 0;
         if (f.dead && f.deadT > 1.15 && !f.shattered) f.shatter();
       },
       setVisible(v) { f.shown = !!v; },
       dispose() { const i = S.figures.indexOf(f); if (i >= 0) S.figures.splice(i, 1); },
     };
+  },
+  // where a remote figure's muzzle really is: the gun bone of the posed puppet
+  _figureMuzzle(out = V3()) {
+    const d = this.weapon; if (!d) return out.set(this.pos.x, this.pos.y + 1.3, this.pos.z);
+    const m = GK.build(d.model).muzzle, pu = this.puppet;
+    out.set(-m[0], m[1], -m[2]).applyQuaternion(pu.gunQ).add(pu.gunP);
+    const c = Math.cos(this.bodyYaw), sn = Math.sin(this.bodyYaw);
+    return out.set(this.pos.x + c * out.x + sn * out.z, this.pos.y + out.y, this.pos.z - sn * out.x + c * out.z);
+  },
+  // the animation state of a remote figure (it has no brain and no physics of its own)
+  _figureAnimate(dt) {
+    const st = this.st, d = this.weapon, c = Math.cos(this.bodyYaw), sn = Math.sin(this.bodyYaw), N = this.net;
+    st.vx = c * this.vel.x - sn * this.vel.z; st.vz = sn * this.vel.x + c * this.vel.z;
+    st.speed = Math.hypot(this.vel.x, this.vel.z);
+    st.crouch = this.crouching; st.aim = this.aiming || this.fireT > 0 ? 1 : 0; st.pitch = this.pitch;
+    st.onGround = this.onGround; st.seated = !!this.seated; st.inWater = N.swim;
+    st.fire = this.fireT > 0 ? 1 : 0;
+    st.reload = this.reloadT >= 0 && d ? clamp(this.reloadT / d.reload, 0, 1) : -1;
+    st.throwT = this.throwT >= 0 ? clamp(this.throwT / 0.6, 0, 1) : -1; st.swing = this.swingT >= 0 ? clamp(this.swingT / 0.5, 0, 1) : -1;
+    st.draw = d && d.kind === 'bow' ? Math.max(N.draw, 0.2) : 0; st.hit = clamp(this.hitT / 0.22, 0, 1);
+    st.dead = this.dead ? this.deadT : -1; st.fallDir = this.fallDir || 0;
+    st.grips = this.gunKey ? PeopleModels.grips(this.gunKey) : null;
+    st.turn = this._turn || 0;
+    this.puppet.update(st, dt, this.mat.uniforms.uBones.value);
   },
   // vehicle crews: people in the seated pose replace the vehicles' simple crew figures in every exposed seat
   crewMap: new Map(), _crewTick: 0,
@@ -28785,9 +28865,12 @@ const Soldiers = {
       for (let i = 0; i < v.seats.length; i++) {
         const c = v.crew[i], seat = v.seats[i];
         if (!c || !seat.figure || (!c.g.visible && !c.sh.visible)) continue;
+        const occ = typeof seat.occupant === 'string' && seat.occupant.startsWith('net:') && window.Remotes ? Remotes.get(+seat.occupant.slice(4)) : null;
+        const team = occ ? occ.team : v.team, variant = occ ? occ.nid % 4 : (v.id + i) % 4;
         const key = v.id * 64 + i;
         let f = this.crewMap.get(key);
-        if (!f) { f = this._makeFigure(v.team, era, (v.id + i) % 4, 200000 + key); f.seated = true; f.worldQ = new THREE.Quaternion(); f.weaponKey = f.gunKey = null; f.civilian = false; this.crewMap.set(key, f); }
+        if (f && (f.team !== team || f.variant !== variant)) { this.crewMap.delete(key); f = null; }
+        if (!f) { f = this._makeFigure(team, era, variant, 200000 + key); f.seated = true; f.worldQ = new THREE.Quaternion(); f.weaponKey = f.gunKey = null; f.civilian = false; this.crewMap.set(key, f); }
         f.seen = tick; f.shown = true; f.shadowOnly = !c.g.visible;
         c.g.visible = false; c.sh.visible = false;
         c.g.updateWorldMatrix(true, false);
@@ -28819,7 +28902,7 @@ const Soldiers = {
       s.mesh.visible = onScreen && !s.shadowOnly; s.shadow.visible = vis && d < 48;
       if (!onScreen && !s.shadow.visible) continue;
       // smooth facing
-      let dy = s.yaw - s.bodyYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); s.bodyYaw += dy * (1 - Math.exp(-dt * 10));
+      let dy = s.yaw - s.bodyYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); const turn = dy * (1 - Math.exp(-dt * 10)); s.bodyYaw += turn; s._turn = lerp(s._turn || 0, turn / Math.max(dt, 1e-3), 1 - Math.exp(-dt * 8));
       // animation level of detail: full rate near, half and quarter further out, a frozen pose very far; dying always runs
       s.lod = d > 32 ? 1 : 0;
       const every = s.dead ? 1 : !onScreen ? 4 : d > 110 ? 0 : d > 60 ? 4 : d > 28 ? 2 : 1;
@@ -33511,7 +33594,7 @@ class Avatar {
 }
 
 // ---------------------------------------------------------------- one remote player: interpolation buffer, avatar, damageable proxy, tag
-const RP_N = 10, RP_F = 11;   // buffer slots, floats per slot: t x y z yaw pitch vx vy vz flags health
+const RP_N = 10, RP_F = 13;   // buffer slots, floats per slot: t x y z yaw pitch vx vy vz flags health item act
 const RP_DELAY = 0.11;        // seconds of interpolation delay
 class RemotePlayer {
   constructor(id, nid, name, team) {
@@ -33519,7 +33602,7 @@ class RemotePlayer {
     this.buf = new Float32Array(RP_N * RP_F); this.count = 0; this.head = 0; this.t0 = 0;
     this.pos = V3(); this.vel = V3(); this.yaw = 0; this.pitch = 0; this.flags = 0; this.health = 20; this.seen = false;
     this.alive = true; this.deadT = 0; this.hitT = 0; this.avatar = null; this.avatarTeam = -1; this.speed = 0; this.lastPos = V3(); this.shown = true;
-    this.tag = null; this.seatNid = 0; this.fireT = 0;
+    this.tag = null; this.seatNid = 0; this.fireT = 0; this.item = 0; this.act = 0;
     const me = this;
     this.damageable = BX.registerDamageable({
       kind: 'player', remote: true, nid, team, name, radius: 0.32, height: 1.8,
@@ -33529,9 +33612,9 @@ class RemotePlayer {
     });
   }
   // a state arrived at local time t (seconds)
-  push(t, x, y, z, yaw, pitch, vx, vy, vz, flags, health) {
+  push(t, x, y, z, yaw, pitch, vx, vy, vz, flags, health, item = 0, act = 0) {
     const b = this.buf, i = this.head * RP_F;
-    b[i] = t; b[i + 1] = x; b[i + 2] = y; b[i + 3] = z; b[i + 4] = yaw; b[i + 5] = pitch; b[i + 6] = vx; b[i + 7] = vy; b[i + 8] = vz; b[i + 9] = flags; b[i + 10] = health;
+    b[i + 11] = item; b[i + 12] = act; b[i] = t; b[i + 1] = x; b[i + 2] = y; b[i + 3] = z; b[i + 4] = yaw; b[i + 5] = pitch; b[i + 6] = vx; b[i + 7] = vy; b[i + 8] = vz; b[i + 9] = flags; b[i + 10] = health;
     this.head = (this.head + 1) % RP_N; if (this.count < RP_N) this.count++;
     if (!this.seen) { this.seen = true; this.pos.set(x, y, z); }
   }
@@ -33550,14 +33633,14 @@ class RemotePlayer {
     if (c < 0 || a === c) {    // after the newest: extrapolate a little with the velocity
       const dt = Math.min(0.15, Math.max(0, t - b[a]));
       this.pos.set(b[a + 1] + b[a + 6] * dt, b[a + 2] + b[a + 7] * dt, b[a + 3] + b[a + 8] * dt);
-      this.yaw = b[a + 4]; this.pitch = b[a + 5]; this.vel.set(b[a + 6], b[a + 7], b[a + 8]); this.flags = b[a + 9] | 0; this.health = b[a + 10];
+      this.yaw = b[a + 4]; this.pitch = b[a + 5]; this.vel.set(b[a + 6], b[a + 7], b[a + 8]); this.flags = b[a + 9] | 0; this.health = b[a + 10]; this.item = b[a + 11]; this.act = b[a + 12];
       return;
     }
     const span = b[c] - b[a], f = span > 1e-4 ? clamp((t - b[a]) / span, 0, 1) : 1;
     this.pos.set(lerp(b[a + 1], b[c + 1], f), lerp(b[a + 2], b[c + 2], f), lerp(b[a + 3], b[c + 3], f));
     let dy = b[c + 4] - b[a + 4]; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
     this.yaw = b[a + 4] + dy * f; this.pitch = lerp(b[a + 5], b[c + 5], f);
-    this.vel.set(b[c + 6], b[c + 7], b[c + 8]); this.flags = b[c + 9] | 0; this.health = b[c + 10];
+    this.vel.set(b[c + 6], b[c + 7], b[c + 8]); this.flags = b[c + 9] | 0; this.health = b[c + 10]; this.item = b[c + 11]; this.act = b[c + 12];
   }
   dispose() {
     BX.unregisterDamageable(this.damageable);
@@ -33594,7 +33677,7 @@ const Remotes = {
       const wasAlive = r.alive; r.alive = !(fl & 16);
       if (wasAlive && !r.alive) { r.deadT = 0.001; Entities.burst(world, V3(r.pos.x, r.pos.y + 1, r.pos.z), B.gravel, 14, 1.2); }
       if (!r.alive) r.deadT += dt; else r.deadT = 0;
-      r.hitT = Math.max(0, r.hitT - dt);
+      r.hitT = Math.max(0, r.hitT - dt); r.fireT = Math.max(0, r.fireT - dt);
       r.seatNid = 0; // set by NetSync from the seat table
       if (NetSync.seatOf) r.seatNid = NetSync.seatOf(r.nid);
       const dx = r.pos.x - cam.position.x, dz = r.pos.z - cam.position.z, d2 = dx * dx + dz * dz;
@@ -33609,7 +33692,9 @@ const Remotes = {
         }
         const sp = Math.hypot(r.vel.x, r.vel.z);
         const P = this._pose || (this._pose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, speed: 0, crouch: false, aiming: false, firing: false, dead: 0, hit: 0, air: false });
-        P.x = r.pos.x; P.y = r.pos.y; P.z = r.pos.z; P.yaw = r.yaw; P.pitch = r.pitch; P.speed = sp; P.crouch = !!(fl & 2); P.aiming = !!(fl & 32); P.firing = !!(fl & 64); P.dead = r.deadT; P.hit = clamp(r.hitT / 0.25, 0, 1); P.air = !(fl & 1) && !(fl & 8) && !(fl & 128);
+        P.vx = r.vel.x; P.vy = r.vel.y; P.vz = r.vel.z; P.sprint = !!(fl & 4); P.swim = !!(fl & 128); P.fly = !!(fl & 8); P.trigger = !!(fl & 64);
+        P.item = NetSync.itemKey ? NetSync.itemKey(r.item | 0) : null; P.act = r.act | 0; P.shot = r.fireT > 0; P.dt = dt;
+        P.x = r.pos.x; P.y = r.pos.y; P.z = r.pos.z; P.yaw = r.yaw; P.pitch = r.pitch; P.speed = sp; P.crouch = !!(fl & 2); P.aiming = !!(fl & 32); P.firing = r.fireT > 0; P.dead = r.deadT; P.hit = clamp(r.hitT / 0.25, 0, 1); P.air = !(fl & 1) && !(fl & 8) && !(fl & 128);
         r.avatar.setVisible(true);
         if (r.custom) r.avatar.setPose(P); else r.avatar.setPose(P, dt, world);
       } else if (r.avatar) r.avatar.setVisible(false);
@@ -33860,6 +33945,19 @@ const NetSync = {
     this._wasDead = p.dead;
     if (this.isHost) this.hostTick(); else this.clientTick();
   },
+  // what a player holds and is doing, for remote bodies: the held item as an index into the item table (0 none) and
+  // action bits: 1 reloading, 2 swinging (melee or mining), 4 winding up a throw, 8 drawing a bow, 16 just threw
+  itemKeys() { return this._ik || (this._ik = Object.keys(ITEMS)); },
+  itemCode(key) { if (!key) return 0; const m = this._icode || (this._icode = new Map(this.itemKeys().map((k, i) => [k, i + 1]))); return m.get(key) || 0; },
+  itemKey(code) { return code ? this.itemKeys()[code - 1] || null : null; },
+  heldCode(p) { const s = p && p.held; return s && !p.dead ? this.itemCode(s.k) : 0; },
+  actBits(p) {
+    const W = window.Weapons, st = W && W.st, d = W && W.held ? W.held() : null;
+    let a = 0;
+    if (st && d) { if (st.reloadT >= 0) a |= 1; if (st.swingT >= 0) a |= 2; if (st.cookT >= 0) a |= 4; if (st.draw > 0) a |= 8; if (d.kind === 'throw' && W.equipT < 0.5) a |= 16; }
+    else if (p && p.mouse && p.mouse.left && !p.dead) a |= 2;
+    return a;
+  },
   writeState(w, nid, p, seatNid) {
     // flags: 1 ground, 2 crouch, 4 sprint, 8 flying, 16 dead, 32 aim, 64 fire, 128 swim
     const fl = (p.onGround ? 1 : 0) | (p.crouching ? 2 : 0) | (p.sprinting ? 4 : 0) | (p.flying ? 8 : 0) | (p.dead ? 16 : 0) | (p.mouse.right ? 32 : 0) | (p.mouse.left ? 64 : 0) | (p.inWater ? 128 : 0);
@@ -33872,6 +33970,7 @@ const NetSync = {
     w.u16(((p.yaw % 6.2831853) + 6.2831853) % 6.2831853 / 6.2831853 * 65535); w.u8(Math.round(clamp(p.pitch / 1.56, -1, 1) * 127) + 128);
     w.u8(clamp(Math.round(p.vel.x * 4), -127, 127) + 128); w.u8(clamp(Math.round(p.vel.y * 4), -127, 127) + 128); w.u8(clamp(Math.round(p.vel.z * 4), -127, 127) + 128);
     w.u8(clamp(Math.round(p.health * 10), 0, 255));
+    w.u16(this.heldCode(p)); w.u8(this.actBits(p));
     NET.send(w.b[0], w.b.subarray(1, w.n), { to: 'host', reliable: false });
     this.stats.pstTx++;
     if (this.outLocal.length) this.flushLocalEdits();
@@ -33936,25 +34035,25 @@ const NetSync = {
       const cnt = w.n; w.u8(0); let n = 0;
       // players: me (the host) and every remote except the receiver
       const q = this._q || (this._q = new Int32Array(12));
-      const add = (nid, fl, x, y, z, yaw, pitch, vx, vy, vz, hp) => {
+      const add = (nid, fl, x, y, z, yaw, pitch, vx, vy, vz, hp, item, act) => {
         q[0] = fl; q[1] = Math.round(x * 16); q[2] = Math.round(y * 16); q[3] = Math.round(z * 16); q[4] = Math.round(((yaw % 6.2831853) + 6.2831853) % 6.2831853 / 6.2831853 * 65535); q[5] = Math.round(clamp(pitch / 1.56, -1, 1) * 127);
-        q[6] = clamp(Math.round(vx * 4), -127, 127); q[7] = clamp(Math.round(vy * 4), -127, 127); q[8] = clamp(Math.round(vz * 4), -127, 127); q[9] = clamp(Math.round(hp * 10), 0, 255);
+        q[6] = clamp(Math.round(vx * 4), -127, 127); q[7] = clamp(Math.round(vy * 4), -127, 127); q[8] = clamp(Math.round(vz * 4), -127, 127); q[9] = clamp(Math.round(hp * 10), 0, 255); q[10] = item | 0; q[11] = act | 0;
         let last = cs.last.get(nid);
         if (!last) cs.last.set(nid, last = new Int32Array(12));
-        let same = !keyframe; if (same) for (let i = 0; i < 10; i++) if (last[i] !== q[i]) { same = false; break; }
+        let same = !keyframe; if (same) for (let i = 0; i < 12; i++) if (last[i] !== q[i]) { same = false; break; }
         if (same) return;
         if (w.n > 1150) return;
         last.set(q);
-        w.uv(nid).u8(fl).u8(q[9]).sv(q[1]).sv(q[2]).sv(q[3]).u16(q[4]).u8(q[5] + 128).u8(q[6] + 128).u8(q[7] + 128).u8(q[8] + 128); n++;
+        w.uv(nid).u8(fl).u8(q[9]).sv(q[1]).sv(q[2]).sv(q[3]).u16(q[4]).u8(q[5] + 128).u8(q[6] + 128).u8(q[7] + 128).u8(q[8] + 128).u16(q[10]).u8(q[11]); n++;
       };
       if (peer.netId !== this.nid) {
         const fl = (p.onGround ? 1 : 0) | (p.crouching ? 2 : 0) | (p.sprinting ? 4 : 0) | (p.flying ? 8 : 0) | (p.dead ? 16 : 0) | (p.mouse.right ? 32 : 0) | (p.mouse.left ? 64 : 0) | (p.inWater ? 128 : 0);
-        add(this.nid, fl, p.pos.x, p.pos.y, p.pos.z, p.yaw, p.pitch, p.vel.x, p.vel.y, p.vel.z, p.health);
+        add(this.nid, fl, p.pos.x, p.pos.y, p.pos.z, p.yaw, p.pitch, p.vel.x, p.vel.y, p.vel.z, p.health, this.heldCode(p), this.actBits(p));
       }
       for (const r of Remotes.map.values()) {
         if (r.nid === peer.netId || !r.seen || !r.st) continue;
         const s = r.st;
-        add(r.nid, s.fl, s.x, s.y, s.z, s.yaw, s.pitch, s.vx, s.vy, s.vz, s.hp);
+        add(r.nid, s.fl, s.x, s.y, s.z, s.yaw, s.pitch, s.vx, s.vy, s.vz, s.hp, s.item, s.act);
       }
       w.b[cnt] = n;
       // vehicles
@@ -33993,7 +34092,7 @@ const NetSync = {
     const peer = NET.peers.get(from); if (!peer) return;
     const rp = this.ensureRemote(peer); if (!rp) return;
     const fl = r.u8(), x = r.f32(), y = r.f32(), z = r.f32(), yaw = r.u16() / 65535 * 6.2831853, pitch = (r.u8() - 128) / 127 * 1.56;
-    const vx = (r.u8() - 128) / 4, vy = (r.u8() - 128) / 4, vz = (r.u8() - 128) / 4, hp = r.u8() / 10;
+    const vx = (r.u8() - 128) / 4, vy = (r.u8() - 128) / 4, vz = (r.u8() - 128) / 4, hp = r.u8() / 10, item = r.u16(), act = r.u8();
     const st = rp.st || (rp.st = { fl: 0, x: x, y: y, z: z, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0, hp: 20, t: performance.now(), gx: x, gy: y, gz: z });
     // light validation: nobody walks 70 m in a second without a vehicle, flight or cheats
     const now = performance.now(), dt = Math.max(0.02, (now - st.t) / 1000);
@@ -34007,8 +34106,8 @@ const NetSync = {
       }
     }
     st.valid = true;
-    st.fl = fl; st.x = x; st.y = y; st.z = z; st.yaw = yaw; st.pitch = pitch; st.vx = vx; st.vy = vy; st.vz = vz; st.hp = hp; st.t = now;
-    rp.push(now / 1000, x, y, z, yaw, pitch, vx, vy, vz, fl, hp);
+    st.fl = fl; st.x = x; st.y = y; st.z = z; st.yaw = yaw; st.pitch = pitch; st.vx = vx; st.vy = vy; st.vz = vz; st.hp = hp; st.t = now; st.item = item; st.act = act;
+    rp.push(now / 1000, x, y, z, yaw, pitch, vx, vy, vz, fl, hp, item, act);
   },
   onSNAP(from, r) {
     if (this.isHost || !this.inMatch) return;
@@ -34017,11 +34116,11 @@ const NetSync = {
     const np = r.u8();
     for (let i = 0; i < np; i++) {
       const nid = r.uv(), fl = r.u8(), hp = r.u8() / 10, x = r.sv() / 16, y = r.sv() / 16, z = r.sv() / 16, yaw = r.u16() / 65535 * 6.2831853, pitch = (r.u8() - 128) / 127 * 1.56;
-      const vx = (r.u8() - 128) / 4, vy = (r.u8() - 128) / 4, vz = (r.u8() - 128) / 4;
+      const vx = (r.u8() - 128) / 4, vy = (r.u8() - 128) / 4, vz = (r.u8() - 128) / 4, item = r.u16(), act = r.u8();
       if (nid === this.nid) continue;
       let rp = Remotes.get(nid);
       if (!rp) { const peer = this.peerByNid(nid); if (!peer) continue; rp = this.ensureRemote(peer); }
-      rp.push(now, x, y, z, yaw, pitch, vx, vy, vz, fl, hp);
+      rp.push(now, x, y, z, yaw, pitch, vx, vy, vz, fl, hp, item, act);
     }
     const nv = r.u8();
     for (let i = 0; i < nv; i++) {
