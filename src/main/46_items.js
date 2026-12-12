@@ -49,6 +49,8 @@ shaped(['C', 'S'], { C: 'coal', S: 'stick' }, 'torch', 4);
 shaped(['CCC', 'C C', 'CCC'], { C: 'cobble' }, 'furnace');
 shaped(['PPP', 'P P', 'PPP'], { P: 'planks' }, 'chest');
 shaped(['WWW', 'PPP'], { W: 'wool', P: 'planks' }, 'bed'); // BX: any planks
+for (const [k, m] of Object.entries(STAIR_FROM)) shaped(['M  ', 'MM ', 'MMM'], { M: m }, k, 4); // BX: stairs
+shaped(['PPP', 'PPP'], { P: 'planks' }, 'trapdoor', 2);
 shaped(['PP', 'PP', 'PP'], { P: 'planks' }, 'door');
 shaped(['S S', 'SSS', 'S S'], { S: 'stick' }, 'ladder', 3);
 for (const t of TIERS) for (const [k, d] of Object.entries(TOOL_KINDS)) shaped(d.pattern, { M: t.mat, S: 'stick' }, t.key + '_' + k);
@@ -192,6 +194,8 @@ function blockModel(mb, id, size = 1, tintRGB = null) {
     return { layer: kind === KIND.model && id === B.furnace && f === 4 ? LAYER.furnace_front : layer, color: useTint ? k(tint) : [1, 1, 1], fit: true, emissive: id === B.lamp ? 3 : id === B.ember_ore ? 2 : id === B.azurite_ore ? 1.8 : 0 };
   };
   if (kind === KIND.slab) { mb.box([0, -h / 2, 0], [h, h / 2, h], {}, undefined, faceOpts); return; }
+  if (kind === KIND.stairs) { mb.box([0, -h / 2, 0], [h, h / 2, h], {}, undefined, faceOpts); mb.box([0, h / 2, -h / 2], [h, h / 2, h / 2], {}, undefined, faceOpts); return; } // BX
+  if (kind === KIND.trapdoor) { mb.box([0, -h * 0.82, 0], [h, h * 0.18, h], {}, undefined, faceOpts); for (const x of [-0.55, 0.55]) mb.box([x * h, -h * 0.62, h * 0.3], [h * 0.1, h * 0.03, h * 0.6], { layer: LAYER.iron }); return; }
   if (id === B.bed) { // BX
     mb.box([0, -h * 0.6, 0], [h * 0.56, h * 0.1, h], { layer: LAYER.oak_planks }); mb.box([0, -h * 0.34, 0], [h * 0.5, h * 0.17, h * 0.98], { layer: LAYER.wool });
     mb.box([0, -h * 0.31, -h * 0.2], [h * 0.53, h * 0.16, h * 0.8], { layer: LAYER.wool_red }); mb.box([0, -h * 0.1, h * 0.68], [h * 0.36, h * 0.08, h * 0.2], { layer: LAYER.wool });

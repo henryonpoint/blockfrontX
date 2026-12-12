@@ -23,6 +23,15 @@ function collisionBoxes(id, meta) {
     case KIND.slab: return [[0, 0, 0, 1, 0.5, 1]];
     case KIND.chest: return [[0.06, 0, 0.06, 0.94, 0.875, 0.94]];
     case KIND.door: return [doorBox(meta)];
+    case KIND.stairs: { // BX
+      const d = BED_DIR[meta & 3], up = (meta & 4) !== 0;
+      return [up ? [0, 0.5, 0, 1, 1, 1] : [0, 0, 0, 1, 0.5, 1], [d[0] > 0 ? 0.5 : 0, up ? 0 : 0.5, d[1] > 0 ? 0.5 : 0, d[0] < 0 ? 0.5 : 1, up ? 0.5 : 1, d[1] < 0 ? 0.5 : 1]];
+    }
+    case KIND.trapdoor: { // BX
+      const d = BED_DIR[meta & 3], t = 0.1875;
+      if (!(meta & 4)) return (meta & 8) ? [[0, 1 - t, 0, 1, 1, 1]] : [[0, 0, 0, 1, t, 1]];
+      return [[d[0] > 0 ? 1 - t : 0, 0, d[1] > 0 ? 1 - t : 0, d[0] < 0 ? t : 1, 1, d[1] < 0 ? t : 1]];
+    }
     default: return id === B.cactus ? [[0.06, 0, 0.06, 0.94, 1, 0.94]] : id === B.bed ? [[0, 0, 0, 1, 0.56, 1]] : FULL_BOX;
   }
 }

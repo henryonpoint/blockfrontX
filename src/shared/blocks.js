@@ -219,12 +219,24 @@ defBlock('shoji', 'Paper Screen', { ...era, tex: ['oak_planks', 'oak_planks', 's
 defBlock('wool', 'Wool', { tex: 'wool', hardness: 0.6, tool: null, sound: 'cloth', group: 'building' });
 defBlock('bed', 'Bed', { kind: 'model', tex: ['wool_red', 'oak_planks', 'oak_planks'], hardness: 0.5, tool: 'axe', sound: 'cloth', use: 'bed', group: 'functional' });
 const BED_DIR = [[0, 1], [-1, 0], [0, -1], [1, 0]];
+// BX: stairs (meta & 3: the side the tall step is on, as BED_DIR; meta & 4: upside down) and trapdoors (meta & 3:
+// hinge side, meta & 4: open, meta & 8: hung in the top half of the block)
+const stairsOf = (key, name, tex, o) => defBlock(key, name, Object.assign({ kind: 'stairs', tex, group: 'building', light: 0 }, o));
+stairsOf('oak_stairs', 'Oak Stairs', 'oak_planks', { hardness: 1.2, tool: 'axe', sound: 'wood' });
+stairsOf('birch_stairs', 'Birch Stairs', 'birch_planks', { hardness: 1.2, tool: 'axe', sound: 'wood' });
+stairsOf('pine_stairs', 'Pine Stairs', 'pine_planks', { hardness: 1.2, tool: 'axe', sound: 'wood' });
+stairsOf('cobble_stairs', 'Fieldstone Stairs', 'cobble', { hardness: 1.9, tier: 1 });
+stairsOf('stone_brick_stairs', 'Ashlar Stairs', 'stone_bricks', { hardness: 2.0, tier: 1 });
+stairsOf('brick_stairs', 'Brick Stairs', 'clay_bricks', { hardness: 1.8, tier: 1 });
+stairsOf('sandstone_stairs', 'Sandstone Stairs', 'sandstone', { hardness: 1.2, tier: 1 });
+defBlock('trapdoor', 'Plank Trapdoor', { kind: 'trapdoor', tex: 'pine_planks', hardness: 1.0, tool: 'axe', sound: 'wood', use: 'trapdoor', group: 'functional', light: 0 });
+const STAIR_FROM = { oak_stairs: 'oak_planks', birch_stairs: 'birch_planks', pine_stairs: 'pine_planks', cobble_stairs: 'cobble', stone_brick_stairs: 'stone_bricks', brick_stairs: 'clay_bricks', sandstone_stairs: 'sandstone' };
 
 const BLOCK_COUNT = BLOCKS.length;
 // fast lookup tables
 const T_OPAQUE = new Uint8Array(256), T_SOLID = new Uint8Array(256), T_LIGHT = new Uint8Array(256);
 const T_EMIT_R = new Uint8Array(256), T_EMIT_G = new Uint8Array(256), T_EMIT_B = new Uint8Array(256);
-const KIND = { air: 0, cube: 1, leaves: 2, cross: 3, water: 4, lava: 5, model: 6, torch: 7, glass: 8, slab: 9, door: 10, chest: 11, ladder: 12, crystal: 13, campfire: 14 };
+const KIND = { air: 0, cube: 1, leaves: 2, cross: 3, water: 4, lava: 5, model: 6, torch: 7, glass: 8, slab: 9, door: 10, chest: 11, ladder: 12, crystal: 13, campfire: 14, stairs: 15, trapdoor: 16 };
 const T_KIND = new Uint8Array(256);
 const T_AXIS = new Uint8Array(256);
 for (const b of BLOCKS) if (b.axis) T_AXIS[b.id] = 1;

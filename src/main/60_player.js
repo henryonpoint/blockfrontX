@@ -288,6 +288,7 @@ class Player {
     const use = BLOCKS[hit.id].use, pos = hit.x + ',' + hit.y + ',' + hit.z;
     if (use === 'craft') UI.openCrafting(3);
     else if (use === 'furnace') UI.openFurnace(pos);
+    else if (use === 'trapdoor') { game.world.setBlock(hit.x, hit.y, hit.z, hit.id | ((hit.meta ^ 4) << 8), { noPhysics: true }); Audio.play('door', 0.7); Viewmodel.swing(); }
     else if (use === 'bed') { if (window.Beds) Beds.use(hit); }
     else if (use === 'chest') { UI.openChest(pos); Entities.openChests.add(pos); Audio.play('chest', 0.8); }
     else if (use === 'door') {
@@ -324,6 +325,11 @@ class Player {
       if (!T_SOLID[below] || (above !== 0 && !BLOCKS[above].replaceable)) return false;
       meta = toPlayer;
     } else if (id === B.chest || id === B.furnace || id === B.crafting_table) meta = toPlayer;
+    else if (T_KIND[id] === KIND.stairs || id === B.trapdoor) { // BX: the tall step away from you; upper half when placed high
+      const look = Math.abs(dir.x) > Math.abs(dir.z) ? (dir.x > 0 ? 3 : 1) : (dir.z > 0 ? 0 : 2);
+      const high = ny === -1 || (ny === 0 && hit.py !== undefined && hit.py - Math.floor(hit.py) > 0.5);
+      meta = id === B.trapdoor ? ((look + 2) & 3) | (high ? 8 : 0) : look | (high ? 4 : 0);
+    }
     else if (id === B.bed) { // BX: the head goes one block further along the look direction, and needs room and floor
       meta = Math.abs(dir.x) > Math.abs(dir.z) ? (dir.x > 0 ? 3 : 1) : (dir.z > 0 ? 0 : 2);
       const hx = x + BED_DIR[meta][0], hz = z + BED_DIR[meta][1], hc = world.getId(hx, y, hz);

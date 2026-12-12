@@ -668,6 +668,27 @@ function meshChunk(gen, cx, cz, nb, opts) {
       continue;
     }
 
+    if (kind === 15 || kind === 16) { // BX: stairs and trapdoors
+      const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1], d = BED_DIR[meta & 3], L = BLOCKS[id].layers;
+      if (kind === 15) {
+        const up = (meta & 4) !== 0;
+        box(opaque, [x + 0.5, y + (up ? 0.75 : 0.25), z + 0.5], X, Y, Z, 0.5, 0.25, 0.5, L[2], 0, li, 232, 1, L[0]);
+        box(opaque, [x + 0.5 + d[0] * 0.25, y + (up ? 0.25 : 0.75), z + 0.5 + d[1] * 0.25], X, Y, Z, d[0] ? 0.25 : 0.5, 0.25, d[1] ? 0.25 : 0.5, L[2], 0, li, 248, 1, L[0]);
+      } else {
+        const open = (meta & 4) !== 0, top = (meta & 8) !== 0, T = 0.09375;
+        if (!open) {
+          const cy = y + (top ? 1 - T : T);
+          box(opaque, [x + 0.5, cy, z + 0.5], X, Y, Z, 0.5, T, 0.5, L[2], 0, li, 240, 1, L[0]);
+          for (const s of [-0.28, 0.28]) box(opaque, [x + 0.5 + d[0] * 0.2 + d[1] * s, cy + T + 0.012, z + 0.5 + d[1] * 0.2 + d[0] * s], X, Y, Z, d[0] ? 0.26 : 0.05, 0.012, d[1] ? 0.26 : 0.05, LAYER.iron, 0, li, 230);
+        } else {
+          const ox = x + 0.5 + d[0] * (0.5 - T), oz = z + 0.5 + d[1] * (0.5 - T);
+          box(opaque, [ox, y + 0.5, oz], X, Y, Z, d[0] ? T : 0.5, 0.5, d[1] ? T : 0.5, L[2], 0, li, 240, 1, L[0]);
+          for (const s of [-0.28, 0.28]) box(opaque, [ox - d[0] * (T + 0.012) + d[1] * s, y + (top ? 0.7 : 0.3), oz - d[1] * (T + 0.012) + d[0] * s], X, Y, Z, d[0] ? 0.012 : 0.05, 0.26, d[1] ? 0.012 : 0.05, LAYER.iron, 0, li, 230);
+        }
+      }
+      continue;
+    }
+
     if (kind === 6) {
       const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1];
       if (id === B.crafting_table) {

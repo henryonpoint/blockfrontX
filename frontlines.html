@@ -601,12 +601,24 @@ defBlock('shoji', 'Paper Screen', { ...era, tex: ['oak_planks', 'oak_planks', 's
 defBlock('wool', 'Wool', { tex: 'wool', hardness: 0.6, tool: null, sound: 'cloth', group: 'building' });
 defBlock('bed', 'Bed', { kind: 'model', tex: ['wool_red', 'oak_planks', 'oak_planks'], hardness: 0.5, tool: 'axe', sound: 'cloth', use: 'bed', group: 'functional' });
 const BED_DIR = [[0, 1], [-1, 0], [0, -1], [1, 0]];
+// BX: stairs (meta & 3: the side the tall step is on, as BED_DIR; meta & 4: upside down) and trapdoors (meta & 3:
+// hinge side, meta & 4: open, meta & 8: hung in the top half of the block)
+const stairsOf = (key, name, tex, o) => defBlock(key, name, Object.assign({ kind: 'stairs', tex, group: 'building', light: 0 }, o));
+stairsOf('oak_stairs', 'Oak Stairs', 'oak_planks', { hardness: 1.2, tool: 'axe', sound: 'wood' });
+stairsOf('birch_stairs', 'Birch Stairs', 'birch_planks', { hardness: 1.2, tool: 'axe', sound: 'wood' });
+stairsOf('pine_stairs', 'Pine Stairs', 'pine_planks', { hardness: 1.2, tool: 'axe', sound: 'wood' });
+stairsOf('cobble_stairs', 'Fieldstone Stairs', 'cobble', { hardness: 1.9, tier: 1 });
+stairsOf('stone_brick_stairs', 'Ashlar Stairs', 'stone_bricks', { hardness: 2.0, tier: 1 });
+stairsOf('brick_stairs', 'Brick Stairs', 'clay_bricks', { hardness: 1.8, tier: 1 });
+stairsOf('sandstone_stairs', 'Sandstone Stairs', 'sandstone', { hardness: 1.2, tier: 1 });
+defBlock('trapdoor', 'Plank Trapdoor', { kind: 'trapdoor', tex: 'pine_planks', hardness: 1.0, tool: 'axe', sound: 'wood', use: 'trapdoor', group: 'functional', light: 0 });
+const STAIR_FROM = { oak_stairs: 'oak_planks', birch_stairs: 'birch_planks', pine_stairs: 'pine_planks', cobble_stairs: 'cobble', stone_brick_stairs: 'stone_bricks', brick_stairs: 'clay_bricks', sandstone_stairs: 'sandstone' };
 
 const BLOCK_COUNT = BLOCKS.length;
 // fast lookup tables
 const T_OPAQUE = new Uint8Array(256), T_SOLID = new Uint8Array(256), T_LIGHT = new Uint8Array(256);
 const T_EMIT_R = new Uint8Array(256), T_EMIT_G = new Uint8Array(256), T_EMIT_B = new Uint8Array(256);
-const KIND = { air: 0, cube: 1, leaves: 2, cross: 3, water: 4, lava: 5, model: 6, torch: 7, glass: 8, slab: 9, door: 10, chest: 11, ladder: 12, crystal: 13, campfire: 14 };
+const KIND = { air: 0, cube: 1, leaves: 2, cross: 3, water: 4, lava: 5, model: 6, torch: 7, glass: 8, slab: 9, door: 10, chest: 11, ladder: 12, crystal: 13, campfire: 14, stairs: 15, trapdoor: 16 };
 const T_KIND = new Uint8Array(256);
 const T_AXIS = new Uint8Array(256);
 for (const b of BLOCKS) if (b.axis) T_AXIS[b.id] = 1;
@@ -8635,6 +8647,27 @@ function meshChunk(gen, cx, cz, nb, opts) {
       continue;
     }
 
+    if (kind === 15 || kind === 16) { // BX: stairs and trapdoors
+      const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1], d = BED_DIR[meta & 3], L = BLOCKS[id].layers;
+      if (kind === 15) {
+        const up = (meta & 4) !== 0;
+        box(opaque, [x + 0.5, y + (up ? 0.75 : 0.25), z + 0.5], X, Y, Z, 0.5, 0.25, 0.5, L[2], 0, li, 232, 1, L[0]);
+        box(opaque, [x + 0.5 + d[0] * 0.25, y + (up ? 0.25 : 0.75), z + 0.5 + d[1] * 0.25], X, Y, Z, d[0] ? 0.25 : 0.5, 0.25, d[1] ? 0.25 : 0.5, L[2], 0, li, 248, 1, L[0]);
+      } else {
+        const open = (meta & 4) !== 0, top = (meta & 8) !== 0, T = 0.09375;
+        if (!open) {
+          const cy = y + (top ? 1 - T : T);
+          box(opaque, [x + 0.5, cy, z + 0.5], X, Y, Z, 0.5, T, 0.5, L[2], 0, li, 240, 1, L[0]);
+          for (const s of [-0.28, 0.28]) box(opaque, [x + 0.5 + d[0] * 0.2 + d[1] * s, cy + T + 0.012, z + 0.5 + d[1] * 0.2 + d[0] * s], X, Y, Z, d[0] ? 0.26 : 0.05, 0.012, d[1] ? 0.26 : 0.05, LAYER.iron, 0, li, 230);
+        } else {
+          const ox = x + 0.5 + d[0] * (0.5 - T), oz = z + 0.5 + d[1] * (0.5 - T);
+          box(opaque, [ox, y + 0.5, oz], X, Y, Z, d[0] ? T : 0.5, 0.5, d[1] ? T : 0.5, L[2], 0, li, 240, 1, L[0]);
+          for (const s of [-0.28, 0.28]) box(opaque, [ox - d[0] * (T + 0.012) + d[1] * s, y + (top ? 0.7 : 0.3), oz - d[1] * (T + 0.012) + d[0] * s], X, Y, Z, d[0] ? 0.012 : 0.05, 0.26, d[1] ? 0.012 : 0.05, LAYER.iron, 0, li, 230);
+        }
+      }
+      continue;
+    }
+
     if (kind === 6) {
       const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1];
       if (id === B.crafting_table) {
@@ -11233,8 +11266,8 @@ import * as THREE from 'three';
 // ─── 00_core.js ───
 // ================================================================ core
 const SHARED_SRC = document.getElementById('shared-src').textContent;
-const Shared = new Function(SHARED_SRC + '\nreturn {ihash,rand01,mulberry32,clamp,lerp,sstep,smooth01,Simplex,WorldGen,B,BLOCKS,BLOCK_COUNT,T_OPAQUE,T_SOLID,T_LIGHT,T_KIND,T_AXIS,KIND,LAYER,LAYER_DEFS,LAYER_COUNT,FIRST_CUTOUT_LAYER,CHUNK,WORLD_H,SEA,bidx,BIOME,BIOME_NAMES,FLAG,FACES,BED_DIR};')();
-const { ihash, rand01, mulberry32, clamp, lerp, sstep, smooth01, Simplex, WorldGen, B, BLOCKS, BLOCK_COUNT, T_OPAQUE, T_SOLID, T_LIGHT, T_KIND, KIND, LAYER, LAYER_DEFS, LAYER_COUNT, FIRST_CUTOUT_LAYER, CHUNK, WORLD_H, SEA, bidx, BIOME, BIOME_NAMES, FLAG, FACES, BED_DIR } = Shared;
+const Shared = new Function(SHARED_SRC + '\nreturn {ihash,rand01,mulberry32,clamp,lerp,sstep,smooth01,Simplex,WorldGen,B,BLOCKS,BLOCK_COUNT,T_OPAQUE,T_SOLID,T_LIGHT,T_KIND,T_AXIS,KIND,LAYER,LAYER_DEFS,LAYER_COUNT,FIRST_CUTOUT_LAYER,CHUNK,WORLD_H,SEA,bidx,BIOME,BIOME_NAMES,FLAG,FACES,BED_DIR,STAIR_FROM};')();
+const { ihash, rand01, mulberry32, clamp, lerp, sstep, smooth01, Simplex, WorldGen, B, BLOCKS, BLOCK_COUNT, T_OPAQUE, T_SOLID, T_LIGHT, T_KIND, KIND, LAYER, LAYER_DEFS, LAYER_COUNT, FIRST_CUTOUT_LAYER, CHUNK, WORLD_H, SEA, bidx, BIOME, BIOME_NAMES, FLAG, FACES, BED_DIR, STAIR_FROM } = Shared;
 
 const QS = new URLSearchParams(location.search);
 const DEMO = QS.get('demo') === '1';
@@ -14335,6 +14368,15 @@ function collisionBoxes(id, meta) {
     case KIND.slab: return [[0, 0, 0, 1, 0.5, 1]];
     case KIND.chest: return [[0.06, 0, 0.06, 0.94, 0.875, 0.94]];
     case KIND.door: return [doorBox(meta)];
+    case KIND.stairs: { // BX
+      const d = BED_DIR[meta & 3], up = (meta & 4) !== 0;
+      return [up ? [0, 0.5, 0, 1, 1, 1] : [0, 0, 0, 1, 0.5, 1], [d[0] > 0 ? 0.5 : 0, up ? 0 : 0.5, d[1] > 0 ? 0.5 : 0, d[0] < 0 ? 0.5 : 1, up ? 0.5 : 1, d[1] < 0 ? 0.5 : 1]];
+    }
+    case KIND.trapdoor: { // BX
+      const d = BED_DIR[meta & 3], t = 0.1875;
+      if (!(meta & 4)) return (meta & 8) ? [[0, 1 - t, 0, 1, 1, 1]] : [[0, 0, 0, 1, t, 1]];
+      return [[d[0] > 0 ? 1 - t : 0, 0, d[1] > 0 ? 1 - t : 0, d[0] < 0 ? t : 1, 1, d[1] < 0 ? t : 1]];
+    }
     default: return id === B.cactus ? [[0.06, 0, 0.06, 0.94, 1, 0.94]] : id === B.bed ? [[0, 0, 0, 1, 0.56, 1]] : FULL_BOX;
   }
 }
@@ -16093,6 +16135,8 @@ shaped(['C', 'S'], { C: 'coal', S: 'stick' }, 'torch', 4);
 shaped(['CCC', 'C C', 'CCC'], { C: 'cobble' }, 'furnace');
 shaped(['PPP', 'P P', 'PPP'], { P: 'planks' }, 'chest');
 shaped(['WWW', 'PPP'], { W: 'wool', P: 'planks' }, 'bed'); // BX: any planks
+for (const [k, m] of Object.entries(STAIR_FROM)) shaped(['M  ', 'MM ', 'MMM'], { M: m }, k, 4); // BX: stairs
+shaped(['PPP', 'PPP'], { P: 'planks' }, 'trapdoor', 2);
 shaped(['PP', 'PP', 'PP'], { P: 'planks' }, 'door');
 shaped(['S S', 'SSS', 'S S'], { S: 'stick' }, 'ladder', 3);
 for (const t of TIERS) for (const [k, d] of Object.entries(TOOL_KINDS)) shaped(d.pattern, { M: t.mat, S: 'stick' }, t.key + '_' + k);
@@ -16236,6 +16280,8 @@ function blockModel(mb, id, size = 1, tintRGB = null) {
     return { layer: kind === KIND.model && id === B.furnace && f === 4 ? LAYER.furnace_front : layer, color: useTint ? k(tint) : [1, 1, 1], fit: true, emissive: id === B.lamp ? 3 : id === B.ember_ore ? 2 : id === B.azurite_ore ? 1.8 : 0 };
   };
   if (kind === KIND.slab) { mb.box([0, -h / 2, 0], [h, h / 2, h], {}, undefined, faceOpts); return; }
+  if (kind === KIND.stairs) { mb.box([0, -h / 2, 0], [h, h / 2, h], {}, undefined, faceOpts); mb.box([0, h / 2, -h / 2], [h, h / 2, h / 2], {}, undefined, faceOpts); return; } // BX
+  if (kind === KIND.trapdoor) { mb.box([0, -h * 0.82, 0], [h, h * 0.18, h], {}, undefined, faceOpts); for (const x of [-0.55, 0.55]) mb.box([x * h, -h * 0.62, h * 0.3], [h * 0.1, h * 0.03, h * 0.6], { layer: LAYER.iron }); return; }
   if (id === B.bed) { // BX
     mb.box([0, -h * 0.6, 0], [h * 0.56, h * 0.1, h], { layer: LAYER.oak_planks }); mb.box([0, -h * 0.34, 0], [h * 0.5, h * 0.17, h * 0.98], { layer: LAYER.wool });
     mb.box([0, -h * 0.31, -h * 0.2], [h * 0.53, h * 0.16, h * 0.8], { layer: LAYER.wool_red }); mb.box([0, -h * 0.1, h * 0.68], [h * 0.36, h * 0.08, h * 0.2], { layer: LAYER.wool });
@@ -25211,6 +25257,7 @@ class Player {
     const use = BLOCKS[hit.id].use, pos = hit.x + ',' + hit.y + ',' + hit.z;
     if (use === 'craft') UI.openCrafting(3);
     else if (use === 'furnace') UI.openFurnace(pos);
+    else if (use === 'trapdoor') { game.world.setBlock(hit.x, hit.y, hit.z, hit.id | ((hit.meta ^ 4) << 8), { noPhysics: true }); Audio.play('door', 0.7); Viewmodel.swing(); }
     else if (use === 'bed') { if (window.Beds) Beds.use(hit); }
     else if (use === 'chest') { UI.openChest(pos); Entities.openChests.add(pos); Audio.play('chest', 0.8); }
     else if (use === 'door') {
@@ -25247,6 +25294,11 @@ class Player {
       if (!T_SOLID[below] || (above !== 0 && !BLOCKS[above].replaceable)) return false;
       meta = toPlayer;
     } else if (id === B.chest || id === B.furnace || id === B.crafting_table) meta = toPlayer;
+    else if (T_KIND[id] === KIND.stairs || id === B.trapdoor) { // BX: the tall step away from you; upper half when placed high
+      const look = Math.abs(dir.x) > Math.abs(dir.z) ? (dir.x > 0 ? 3 : 1) : (dir.z > 0 ? 0 : 2);
+      const high = ny === -1 || (ny === 0 && hit.py !== undefined && hit.py - Math.floor(hit.py) > 0.5);
+      meta = id === B.trapdoor ? ((look + 2) & 3) | (high ? 8 : 0) : look | (high ? 4 : 0);
+    }
     else if (id === B.bed) { // BX: the head goes one block further along the look direction, and needs room and floor
       meta = Math.abs(dir.x) > Math.abs(dir.z) ? (dir.x > 0 ? 3 : 1) : (dir.z > 0 ? 0 : 2);
       const hx = x + BED_DIR[meta][0], hz = z + BED_DIR[meta][1], hc = world.getId(hx, y, hz);
