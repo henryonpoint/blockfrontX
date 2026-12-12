@@ -302,7 +302,8 @@ VModels.halftrack = () => {
   for (let i = -4; i <= 4; i++) vb.box([i * 0.15, H + 0.45, -2.97], [0.04, 0.28, 0.012], { color: [0.05, 0.05, 0.05], detail: true });
   vb.tube([[-0.95, H + 0.15, -3.05], [0.95, H + 0.15, -3.05]], 0.08, 8, { kind: VK.steel, color: [0.25, 0.25, 0.24] });   // bumper roller
   for (const s of [-1, 1]) {
-    vb.box([s * 0.95, H + 0.55, -2.0], [0.22, 0.04, 0.6], { kind: VK.paint, py: 0.4 });       // mudguards
+    fenderArc(vb, s * 0.92, 0.45, -2.0, 0.56, 0.17, 0.2, 2.75, { kind: VK.paint, py: 0.4 }, 0.03);   // curved mudguards
+    vb.box([s * 0.9, H + 0.42, -1.05], [0.15, 0.02, 0.55], { kind: VK.steel, color: [0.22, 0.22, 0.2] });   // running board
     vb.lathe([[0.1, 0], [0.11, 0.03], [0.001, 0.05]], 12, { kind: VK.lamp, color: [1, 0.95, 0.85], emissive: 14 }, [s * 0.55, H + 0.9, -2.9], [0, Math.PI, 0]);
   }
   // the open body with sloped armour sides
