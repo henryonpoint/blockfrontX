@@ -14,7 +14,8 @@ export default async ({ page, url, run, check }) => {
     await sleep(4000);
     if (process.env.SHOT && i % 2 === 1) {
       await run(`window.__flyOn = false; window.__noRender = false; G.player.pitch = G.player.camPitch = -0.18;
-        for (const e of document.body.querySelectorAll('*')) if (!e.querySelector('canvas') && e.tagName !== 'CANVAS' && !e.closest('canvas')) e.style.visibility = 'hidden'; return 1`); await sleep(2500);
+        for (const e of document.body.querySelectorAll('*')) if (!e.querySelector('canvas') && e.tagName !== 'CANVAS' && !e.closest('canvas')) e.style.visibility = 'hidden';
+        for (const c of document.querySelectorAll('canvas')) if (c !== A.renderer.domElement) { c.style.visibility = 'hidden'; let p = c.parentElement; while (p && p !== document.body && !p.contains(A.renderer.domElement)) { p.style.visibility = 'hidden'; p = p.parentElement; } } return 1`); await sleep(2500);
       await page.screenshot({ path: 'shots/' + process.env.SHOT + '_' + i + '.png', timeout: 240000 });
       await run(`window.__flyOn = true; window.__noRender = true; return 1`);
     }
