@@ -91,7 +91,7 @@ const HordeMode = {
     const p = Game.player;
     if (first) {
       for (let i = 0; i < 9; i++) p.inventory.slots[i] = null;
-      const lo = (LOADOUTS[this.era] || LOADOUTS.ww2).assault.slice();
+      const lo = window.Battle && Battle.customLoadouts()[(this.era || 'ww2') + '/assault'] ? Battle.customLoadouts()[(this.era || 'ww2') + '/assault'].slice() : (LOADOUTS[this.era] || LOADOUTS.ww2).assault.slice(); // BX: your Assault loadout
       const extra = { ww2: 'hadley', modern: 'buzzsaw', ancient: 'longbow', moon: 'corona' }[this.era];
       if (extra && WEAPONS[extra] && !lo.includes(extra)) lo.splice(1, 0, extra);
       lo.slice(0, 4).forEach((k, i) => Weapons.give(k, i));

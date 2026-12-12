@@ -51,6 +51,12 @@ const Cheats = {
 .bxc input[type=text] { width: 100%; padding: 10px 12px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, .16); background: rgba(6, 9, 12, .8); color: #eef0ec; font: 500 14.5px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; outline: none; user-select: text; -webkit-user-select: text; }
 .bxc input[type=text]:focus { border-color: #d9b778; }
 .bxc input[type=range] { width: 150px; }
+.bxc-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 14px 0 4px; padding: 8px 0 10px; border-bottom: 1px solid rgba(255, 255, 255, .1); position: sticky; top: -18px; background: rgba(14, 18, 22, .96); z-index: 1; }
+.bxc button.bxc-tab { background: transparent; border-color: transparent; color: #b8c2c8; padding: 6px 12px; border-radius: 16px; }
+.bxc button.bxc-tab.on { background: rgba(217, 183, 120, .18); border-color: rgba(217, 183, 120, .55); color: #f3dfb0; }
+.bxc-page { min-height: 220px; }
+.bxc input.bxc-search { margin: 10px 0 2px; }
+.bxc-note { font-size: 12.5px; color: #9aa6aa; margin-top: 10px; }
 .bxc-out { margin-top: 7px; min-height: 20px; color: #9fe0b0; font-size: 13px; white-space: pre-wrap; }
 .bxc-warn { margin-top: 8px; color: #ffb4a8; font-size: 13px; }
 .bxc-tag { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); padding: 3px 11px; border-radius: 999px; background: rgba(14, 18, 22, .6); border: 1px solid rgba(217, 183, 120, .5); color: #f3dfb0; font-size: 12px; letter-spacing: .06em; display: none; }
@@ -216,6 +222,50 @@ const Cheats = {
     this.say('A ' + SPECIES[type].name + ' appears');
   },
 
+  // ---------------------------------------------------------------- BX: any block, any tree
+  blockList() {
+    const sort = (k) => /stairs|trapdoor|door|bed|chest|furnace|crafting|ladder|lamp|torch|lantern|campfire/.test(k) ? 'Useful and furniture'
+      : /log|planks|leaves|wood|bamboo|thatch|shoji/.test(k) ? 'Wood and leaves'
+        : /ore|ingot|coal|iron|gold|copper|crystal|skyglass/.test(k) ? 'Ores and metal'
+          : /glass|led|neon|light/.test(k) ? 'Glass and light'
+            : /grass|dirt|sand(?!stone)|gravel|clay(?!_brick)|mud|snow|ice|moss|flower|bush|berr|fern|reed|cactus|water|lava|peat|podzol|kelp|coral|mushroom|fungus|lily|papyrus|soil|turf|shrub|brush|petal|bell|spire|mote|scorched|pebble/.test(k) ? 'Nature'
+              : /lane|road|marking|office|cargo|container|corrugated|copper|palace|rubble/.test(k) ? 'City and industry'
+              : /slate|claystone|scree|obsidian/.test(k) ? 'Stone, brick and building'
+              : /stone|cobble|brick|concrete|marble|tile|plaster|asphalt|slab|steel|panel|basalt|granite|rock|regolith|sandbag/.test(k) ? 'Stone, brick and building'
+                : /wool|cloth|carpet/.test(k) ? 'Wool and cloth' : 'Other';
+    return BLOCKS.filter((d) => d && d.id && ITEMS[d.key] && !d.hidden && !/_branch|_limb/.test(d.key)).map((d) => ({ id: d.key, name: d.name || d.key, group: sort(d.key) }));
+  },
+  giveBlock(key, n = 64) {
+    if (!this.need()) return;
+    const q = String(key).toLowerCase(), l = this.blockList();
+    const hit = l.find((b) => b.id === q) || l.find((b) => b.name.toLowerCase() === q) || l.find((b) => b.name.toLowerCase().startsWith(q)) || l.find((b) => b.name.toLowerCase().includes(q) || b.id.includes(q));
+    if (!hit) { this.say('No block called ' + key, true); return; }
+    const p = Game.player, left = p.inventory.add(hit.id, n);
+    if (left) Entities.spawnDrop(hit.id, left, p.pos.clone().add(V3(0, 1, 0)));
+    p.inventory.version++;
+    this.emit('block', hit.id); this.say(n + ' ' + hit.name);
+  },
+  TREES: [['oak', 'Oak'], ['bigoak', 'Great oak'], ['birch', 'Birch'], ['blossom', 'Blossom'], ['pine', 'Pine'], ['cypress', 'Cypress'], ['palm', 'Palm'], ['datepalm', 'Date palm'], ['jungle', 'Jungle tree'], ['bigjungle', 'Giant jungle tree'], ['cactus', 'Cactus'], ['fallen', 'Fallen log'], ['boulder', 'Boulder']],
+  // grows a tree the way the world does (same shapes), a few steps in front of you, as ordinary shared block edits
+  plantTree(kind) {
+    if (!this.need()) return;
+    const T = this.TREES.find((t) => t[0] === kind || t[1].toLowerCase().startsWith(String(kind).toLowerCase()));
+    if (!T || Areas.isMoon) { this.say(Areas.isMoon ? 'Nothing grows on the Moon' : 'Trees: ' + this.TREES.map((t) => t[0]).join(', '), true); return; }
+    const p = Game.player, w = Game.world, g = w.gen, d = p.lookDir(); d.y = 0; if (d.lengthSq() < 1e-4) d.set(0, 0, -1); d.normalize();
+    const big = /big/.test(T[0]), x = Math.floor(p.pos.x + d.x * (big ? 10 : 6)), z = Math.floor(p.pos.z + d.z * (big ? 10 : 6));
+    const y = w.surfaceY(x, z);
+    const t = { x, y, z, kind: T[0], seed: (Math.random() * 1e9) >>> 0, c: g.col(x, z) };
+    const edits = [];
+    for (let cz = Math.floor((z - 20) / 16); cz <= Math.floor((z + 20) / 16); cz++) for (let cx = Math.floor((x - 20) / 16); cx <= Math.floor((x + 20) / 16); cx++) {
+      const blocks = new Uint16Array(16 * 16 * WORLD_H);
+      g.growTree(blocks, cx * 16, cz * 16, t);
+      for (let i = 0; i < blocks.length; i++) if (blocks[i]) { const lx = i & 15, lz = (i >> 4) & 15, yy = i >> 8; edits.push([cx * 16 + lx, yy, cz * 16 + lz, blocks[i]]); }
+    }
+    if (!edits.length) { this.say('No room for that here', true); return; }
+    BX.edit.batch('cheat', () => { for (const [ex, ey, ez, id] of edits) { const cur = w.getId(ex, ey, ez); if (cur === 0 || T_KIND[cur] === KIND.cross || T_KIND[cur] === KIND.leaves || T_KIND[id & 255] !== KIND.leaves) BX.edit.set(ex, ey, ez, id, 'cheat'); } });
+    this.emit('tree', T[0]); this.say((/^[aeiou]/i.test(T[1]) ? 'An ' : 'A ') + T[1].toLowerCase() + ' grows');
+  },
+
   // ---------------------------------------------------------------- command line
   cmds: null,
   buildCmds() {
@@ -240,6 +290,9 @@ const Cheats = {
     add('spawn', 'spawn <vehicle>: drop it next to you', (a) => { me.dropVehicle((a[0] || '').toLowerCase()); return ''; });
     add('vehicles', 'list vehicles', () => me.vehicleTypes().map((v) => v.id).join(', '));
     add('creature', 'creature <type>: spawn one', (a) => { me.spawnCreature((a[0] || '').toLowerCase()); return ''; });
+    add('block', 'block <name> [count]: any building block', (a) => { const n = /^\d+$/.test(a[a.length - 1] || '') ? Math.min(640, +a.pop()) : 64; me.giveBlock(a.join(' '), n); return ''; });
+    add('blocks', 'list blocks', () => me.blockList().map((b) => b.id).join(', '));
+    add('tree', 'tree <kind>: grow one in front of you', (a) => { me.plantTree((a[0] || 'oak').toLowerCase()); return ''; });
     add('tp', 'tp <x> <z>, tp <player>, or tp <area>', (a) => {
       if (a.length >= 2 && !isNaN(+a[0]) && !isNaN(+a[1])) { me.teleport(+a[0], +a[1], a[2] !== undefined ? +a[2] : undefined); return ''; }
       const ar = me.areas().find((q) => q.id === (a[0] || '').toLowerCase() || q.name.toLowerCase().startsWith((a[0] || '').toLowerCase()));
@@ -282,14 +335,16 @@ const Cheats = {
     this.tag.style.pointerEvents = 'none';
   },
   mk(tag, cls, parent, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; if (parent) parent.appendChild(e); return e; },
+  // BX: a tabbed panel that always opens on the first tab, at the top. Long lists (weapons, blocks) have a search box.
+  TABS: [['player', 'Player'], ['weapons', 'Weapons'], ['vehicles', 'Vehicles'], ['blocks', 'Blocks'], ['nature', 'Animals and trees'], ['world', 'Time and weather'], ['travel', 'Travel'], ['commands', 'Commands']],
   render() {
     const box = this.box, mk = this.mk;
     box.textContent = '';
     this.togs = [];
     const ok = this.allowed(), net = this.net(), host = net && NetSync.isHost;
     const head = mk('div', 'bxc-head', box);
-    mk('h2', null, head, 'Console');
-    mk('div', 'sub', head, net ? (ok ? 'Cheats are on in this online game.' : 'Online: cheats are off unless the host turns them on.') : 'Cheats and tools, any time. Press ` to close.');
+    mk('h2', null, head, 'Cheats');
+    mk('div', 'sub', head, net ? (ok ? 'Cheats are on in this online game.' : 'Online: cheats are off unless the host turns them on.') : 'Press ` or Esc to close.');
     const cl = mk('button', 'close', head, 'Close'); cl.onclick = () => this.close();
     const btn = (parent, label, fn, opt = {}) => {
       const b = mk('button', opt.cls || '', parent, label);
@@ -298,72 +353,127 @@ const Cheats = {
       if (opt.get) this.togs.push([b, opt.get]);
       return b;
     };
-    if (host) { const r = mk('div', 'bxc-row', box); r.style.marginTop = '10px'; btn(r, NetSync.cheatsAllowed ? 'Cheats allowed for everyone' : 'Allow cheats for everyone', () => { NetSync.setCheatsAllowed(!NetSync.cheatsAllowed); this.refresh(); }, { get: () => NetSync.cheatsAllowed }); }
-    mk('h3', null, box, 'Cheats');
-    let r = mk('div', 'bxc-row', box);
+    if (host) { const r = mk('div', 'bxc-row', box); r.style.marginTop = '10px'; btn(r, NetSync.cheatsAllowed ? 'Cheats allowed for everyone' : 'Allow cheats for everyone', () => { NetSync.setCheatsAllowed(!NetSync.cheatsAllowed); this.render(); }, { get: () => NetSync.cheatsAllowed }); }
+    const tabs = mk('div', 'bxc-tabs', box), page = mk('div', 'bxc-page', box);
+    this.els.out = mk('div', 'bxc-out', box);
+    const show = (id) => {
+      this.tab = id; page.textContent = ''; this.els.inp = null;
+      this.togs = this.togs.filter(([b]) => document.contains(b));
+      for (const t of tabs.children) t.classList.toggle('on', t.dataset.t === id);
+      this['_tab_' + id](page, btn, mk, ok, net);
+      box.scrollTop = 0; this.refresh();
+    };
+    for (const [id, name] of this.TABS) { const t = mk('button', 'bxc-tab', tabs, name); t.dataset.t = id; t.onclick = () => show(id); }
+    show(this.TABS[0][0]);
+  },
+  // a search box that filters the buttons of a list
+  _search(page, mk, placeholder, fill) {
+    const inp = mk('input', 'bxc-search', page); inp.type = 'text'; inp.placeholder = placeholder; inp.autocomplete = 'off'; inp.spellcheck = false;
+    const list = mk('div', null, page);
+    const go = () => { list.textContent = ''; fill(list, inp.value.trim().toLowerCase()); this.refresh(); };
+    inp.addEventListener('input', go); go();
+  },
+  _tab_player(page, btn, mk, ok, net) {
+    mk('h3', null, page, 'You');
+    let r = mk('div', 'bxc-row', page);
     btn(r, 'God mode', () => this.setFlag('god'), { dis: !ok, get: () => this.flags.god });
     btn(r, 'Endless ammo', () => this.setFlag('ammo'), { dis: !ok, get: () => this.flags.ammo });
     btn(r, 'Endless money', () => this.setFlag('money'), { dis: !ok, get: () => this.flags.money });
     btn(r, 'Heal', () => this.heal(), { dis: !ok });
-    mk('h3', null, box, 'Movement');
-    r = mk('div', 'bxc-row', box);
+    mk('h3', null, page, 'Movement');
+    r = mk('div', 'bxc-row', page);
     btn(r, 'Fly (Space up, C down)', () => this.setFlag('fly'), { dis: !ok, get: () => this.flags.fly });
     btn(r, 'Super speed', () => this.setMod('speed', this.mods.speed > 1 ? 1 : 3), { dis: !ok, get: () => this.mods.speed > 1 });
     btn(r, 'Big jump', () => this.setMod('jump', this.mods.jump > 1 ? 1 : 2.6), { dis: !ok, get: () => this.mods.jump > 1 });
     btn(r, 'Low gravity', () => this.setMod('gravity', this.mods.gravity < 1 ? 1 : 0.28), { dis: !ok, get: () => this.mods.gravity < 1 });
     btn(r, 'Slow motion', () => this.setSlow(this.slow < 1 ? 1 : 0.35), { dis: !ok || net, get: () => this.slow < 1 });
-    const ws = this.weaponList(), reg = this.registry();
-    // the weapons of the era you are in (the whole roster is too long for buttons; give <name> reaches any of them)
-    const era = window.Weapons && Weapons.currentEra ? Weapons.currentEra() : null, W = window.WEAPONS || {};
-    const wsEra = era ? ws.filter((w) => W[w.id] && W[w.id].era === era) : ws;
-    if (wsEra.length) { mk('h3', null, box, 'Weapons of this era  (type give <name> for any other)'); r = mk('div', 'bxc-row', box); for (const w of wsEra) btn(r, w.name, () => this.give(w.id), { dis: !ok }); }
-    if (reg && reg.list && reg.list.size) {
-      mk('h3', null, box, 'More commands'); r = mk('div', 'bxc-row', box);
-      for (const [n, c] of reg.list) { const b = btn(r, n, () => this.run(n), { dis: !ok }); b.title = c.desc || ''; }
-    }
-    const vs = this.vehicleTypes();
-    if (vs.length) {
-      mk('h3', null, box, 'Drop a vehicle next to you');
-      const groups = [['Ground', ['wheeled', 'tracked']], ['Air', ['plane', 'heli']], ['Sea', ['boat']], ['Space', ['rocket', 'lander']]];
-      for (const [gn, kinds] of groups) {
-        const l = vs.filter((v) => kinds.includes(v.phys)); if (!l.length) continue;
-        r = mk('div', 'bxc-row', box); r.style.marginBottom = '5px';
-        const lb = mk('label', null, r, gn); lb.style.width = '58px';
-        for (const v of l) btn(r, v.name, () => this.dropVehicle(v.id), { dis: !ok });
+  },
+  _tab_weapons(page, btn, mk, ok) {
+    const W = window.WEAPONS || {}, here = window.Weapons && Weapons.currentEra ? Weapons.currentEra() : 'ww2';
+    const label = { ancient: 'Ancient', ww2: 'World War era', modern: 'Modern', moon: 'Moon' };
+    const eras = [here, ...['ancient', 'ww2', 'modern', 'moon'].filter((e) => e !== here)];
+    const ws = this.weaponList();
+    this._search(page, mk, 'Search weapons', (list, q) => {
+      for (const e of eras) {
+        const l = ws.filter((w) => W[w.id] && W[w.id].era === e && (!q || w.name.toLowerCase().includes(q)));
+        if (!l.length) continue;
+        mk('h3', null, list, (label[e] || e) + (e === here ? ' (this area)' : ''));
+        const r = mk('div', 'bxc-row', list);
+        for (const w of l) btn(r, w.name, () => this.give(w.id), { dis: !ok });
       }
-      const other = vs.filter((v) => !groups.some((g) => g[1].includes(v.phys)));
-      if (other.length) { r = mk('div', 'bxc-row', box); for (const v of other) btn(r, v.name, () => this.dropVehicle(v.id), { dis: !ok }); }
+    });
+  },
+  _tab_vehicles(page, btn, mk, ok) {
+    const vs = this.vehicleTypes();
+    const groups = [['Ground', ['wheeled', 'tracked']], ['Air', ['plane', 'heli']], ['Sea', ['boat']], ['Space', ['rocket', 'lander']]];
+    for (const [gn, kinds] of groups) {
+      const l = vs.filter((v) => kinds.includes(v.phys)); if (!l.length) continue;
+      mk('h3', null, page, gn); const r = mk('div', 'bxc-row', page);
+      for (const v of l) btn(r, v.name, () => this.dropVehicle(v.id), { dis: !ok });
     }
-    mk('h3', null, box, 'Teleport');
-    r = mk('div', 'bxc-row', box);
-    for (const a of this.areas()) if (a.id !== 'moon' && !a.world) btn(r, a.name, () => this.goArea(a.id), { dis: !ok }); // the Moon has its own button
+    const other = vs.filter((v) => !groups.some((g) => g[1].includes(v.phys)));
+    if (other.length) { mk('h3', null, page, 'Other'); const r = mk('div', 'bxc-row', page); for (const v of other) btn(r, v.name, () => this.dropVehicle(v.id), { dis: !ok }); }
+  },
+  _tab_blocks(page, btn, mk, ok) {
+    const bl = this.blockList(), name = {};
+    mk('div', 'bxc-note', page, 'Each click puts a stack of 64 in your inventory.');
+    this._search(page, mk, 'Search blocks', (list, q) => {
+      const l = bl.filter((b) => !q || b.name.toLowerCase().includes(q) || b.id.includes(q));
+      const groups = [...new Set(l.map((b) => b.group))];
+      for (const g of groups) {
+        mk('h3', null, list, name[g] || (g[0].toUpperCase() + g.slice(1)));
+        const r = mk('div', 'bxc-row', list);
+        for (const b of l.filter((q2) => q2.group === g)) btn(r, b.name, () => this.giveBlock(b.id, 64), { dis: !ok });
+      }
+    });
+  },
+  _tab_nature(page, btn, mk, ok) {
+    mk('h3', null, page, 'Animals and creatures (appear in front of you)');
+    let r = mk('div', 'bxc-row', page);
+    for (const k of Object.keys(SPECIES)) btn(r, SPECIES[k].name, () => this.spawnCreature(k), { dis: !ok });
+    mk('h3', null, page, 'Trees (grow in front of you)');
+    r = mk('div', 'bxc-row', page);
+    for (const [k, n] of this.TREES) btn(r, n, () => this.plantTree(k), { dis: !ok });
+  },
+  _tab_world(page, btn, mk, ok) {
+    mk('h3', null, page, 'Time');
+    let r = mk('div', 'bxc-row', page);
+    for (const [n, h] of [['Dawn', 6], ['Noon', 12], ['Dusk', 18.5], ['Midnight', 0]]) btn(r, n, () => this.setTime(h), { dis: !ok });
+    mk('h3', null, page, 'Weather');
+    r = mk('div', 'bxc-row', page);
+    for (const k of Object.keys(WEATHER)) btn(r, k[0].toUpperCase() + k.slice(1), () => this.weather(k), { dis: !ok });
+  },
+  _tab_travel(page, btn, mk, ok) {
+    mk('h3', null, page, 'Areas');
+    let r = mk('div', 'bxc-row', page);
+    for (const a of this.areas()) if (a.id !== 'moon' && !a.world) btn(r, a.name, () => this.goArea(a.id), { dis: !ok });
     btn(r, 'The Moon', () => this.goArea('moon'), { dis: !ok || !(window.Areas && Areas.travel) });
-    const xz = mk('div', 'bxc-row', box); xz.style.marginTop = '6px';
+    mk('h3', null, page, 'A place');
+    const xz = mk('div', 'bxc-row', page);
     mk('label', null, xz, 'x');
     const ix = mk('input', null, xz); ix.type = 'text'; ix.style.width = '90px'; ix.placeholder = '0';
     mk('label', null, xz, 'z');
     const iz = mk('input', null, xz); iz.type = 'text'; iz.style.width = '90px'; iz.placeholder = '0';
     btn(xz, 'Go', () => { const x = parseFloat(ix.value), z = parseFloat(iz.value); if (isNaN(x) || isNaN(z)) this.say('Type an x and a z', true); else this.teleport(x, z); }, { dis: !ok });
     const pl = this.players();
-    if (pl.length) { r = mk('div', 'bxc-row', box); r.style.marginTop = '6px'; for (const q of pl) { btn(r, 'Go to ' + q.name, () => this.goPlayer(q), { dis: !ok }); btn(r, 'Bring ' + q.name, () => this.bringPlayer(q), { dis: !ok }); } }
-    mk('h3', null, box, 'World');
-    r = mk('div', 'bxc-row', box);
-    for (const [n, h] of [['Dawn', 6], ['Noon', 12], ['Dusk', 18.5], ['Midnight', 0]]) btn(r, n, () => this.setTime(h), { dis: !ok });
-    for (const k of Object.keys(WEATHER)) btn(r, k[0].toUpperCase() + k.slice(1), () => this.weather(k), { dis: !ok });
-    mk('h3', null, box, 'Creatures');
-    r = mk('div', 'bxc-row', box);
-    for (const k of Object.keys(SPECIES)) btn(r, SPECIES[k].name, () => this.spawnCreature(k), { dis: !ok });
-    mk('h3', null, box, 'Command line');
-    const inp = this.els.inp = mk('input', null, box); inp.type = 'text'; inp.placeholder = 'Type a command (help lists them) and press Enter'; inp.autocomplete = 'off'; inp.spellcheck = false;
+    if (pl.length) { mk('h3', null, page, 'Players'); r = mk('div', 'bxc-row', page); for (const q of pl) { btn(r, 'Go to ' + q.name, () => this.goPlayer(q), { dis: !ok }); btn(r, 'Bring ' + q.name, () => this.bringPlayer(q), { dis: !ok }); } }
+  },
+  _tab_commands(page, btn, mk, ok) {
+    const reg = this.registry();
+    if (reg && reg.list && reg.list.size) {
+      mk('h3', null, page, 'More cheats'); const r = mk('div', 'bxc-row', page);
+      for (const [n, c] of reg.list) { const b = btn(r, n, () => this.run(n), { dis: !ok }); b.title = c.desc || ''; }
+    }
+    mk('h3', null, page, 'Command line');
+    const inp = this.els.inp = mk('input', null, page); inp.type = 'text'; inp.placeholder = 'Type a command (help lists them) and press Enter'; inp.autocomplete = 'off'; inp.spellcheck = false;
     inp.style.width = '100%';
-    const hist = this.hist || (this.hist = []); let hi = 0;
+    const hist = this.hist || (this.hist = []); let hi = hist.length;
     inp.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { if (inp.value.trim()) { hist.push(inp.value); hi = hist.length; } this.run(inp.value); inp.value = ''; }
       else if (e.key === 'ArrowUp') { if (hi > 0) inp.value = hist[--hi]; e.preventDefault(); }
       else if (e.key === 'ArrowDown') { inp.value = hi < hist.length - 1 ? hist[++hi] : ''; hi = Math.min(hi, hist.length); e.preventDefault(); }
     });
-    this.els.out = mk('div', 'bxc-out', box);
-    this.refresh();
+    if (!(window.Touch && Touch.active)) setTimeout(() => inp.focus(), 0);
   },
   refresh() {
     for (const [b, get] of this.togs || []) b.classList.toggle('on', !!get());
@@ -380,7 +490,7 @@ const Cheats = {
     this.wasPlaying = Game.state === 'playing';
     if (this.wasPlaying) { Game.state = 'screen'; Game.player.keys.clear(); Game.player.mouse.left = Game.player.mouse.right = false; Game.releaseMouse(); }
     this.root.classList.add('show');
-    setTimeout(() => { if (this.els.inp && !(window.Touch && Touch.active)) this.els.inp.focus(); }, 0);
+    this.box.scrollTop = 0;
   },
   close() {
     if (!this.opened) return;

@@ -208,7 +208,22 @@ const Battle = {
     this._scoreboard(false);
   },
   // ---------------------------------------------------------------- the player's deploys
-  loadout(cls) { return (LOADOUTS[this.era] || LOADOUTS.ww2)[cls] || LOADOUTS.ww2.assault; },
+  // BX: loadouts are fully yours: every class can carry any four weapons from any era, saved on this device per era
+  // and class (Customize on the Deploy screen); Reset goes back to the class's standard kit
+  defaultLoadout(cls) { return (LOADOUTS[this.era] || LOADOUTS.ww2)[cls] || LOADOUTS.ww2.assault; },
+  customLoadouts() { if (!this._custom) { try { this._custom = JSON.parse(localStorage.getItem('bfx.loadouts') || '{}') || {}; } catch (e) { this._custom = {}; } } return this._custom; },
+  setLoadout(cls, list) { const c = this.customLoadouts(), k = (this.era || 'ww2') + '/' + cls; if (list) c[k] = list.filter((w) => WEAPONS[w]).slice(0, 4); else delete c[k]; try { localStorage.setItem('bfx.loadouts', JSON.stringify(c)); } catch (e) { /* private mode */ } },
+  loadout(cls) { const c = this.customLoadouts()[(this.era || 'ww2') + '/' + cls]; return c && c.length ? c.filter((w) => WEAPONS[w]) : this.defaultLoadout(cls); },
+  _loadoutEditor(cls, back) {
+    const cur = this.loadout(cls), eras = Object.keys(Weapons.ERAS || {}), here = this.era || 'ww2';
+    const order = [here, ...eras.filter((e) => e !== here)], label = { ancient: 'Ancient', ww2: 'World War era', modern: 'Modern', moon: 'Moon' };
+    const opts = (sel) => '<option value="">(empty)</option>' + order.map((e) => `<optgroup label="${label[e] || e}">${(Weapons.ERAS[e] || []).filter((k) => WEAPONS[k]).map((k) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${WEAPONS[k].name}</option>`).join('')}</optgroup>`).join('');
+    const slots = ['Primary', 'Secondary', 'Third', 'Fourth'].map((n, i) => `<label class="bxb-lo"><span>${n}</span><select data-i="${i}">${opts(cur[i] || '')}</select></label>`).join('');
+    const card = this._overlay(`<h1>${CLASSES[cls].name} loadout</h1><p class="sub">Pick any weapon for each slot. Saved on this device.</p><div class="bxb-los">${slots}</div><div class="row"><button data-a="reset">Reset to standard</button><button class="go" data-a="save">Done</button></div>`, (a) => {
+      if (a === 'reset') { this.setLoadout(cls, null); back(); }
+      else if (a === 'save') { const l = [...card.querySelectorAll('select')].map((s) => s.value).filter(Boolean); this.setLoadout(cls, l.length ? l : null); back(); }
+    });
+  },
   spawnOptions() { const out = [{ name: 'Base', pos: this.bases[1] }]; for (const p of this.points) if (!p.hidden && p.owner === 1 && !p.contested) out.push({ name: 'Point ' + p.name, pos: p.pos }); return out; },
   deploy(cls, spawnIdx = 0) {
     const p = Game.player; if (!p || !this.active) return false;
@@ -490,6 +505,11 @@ const Battle = {
 .bxb-cls { padding: 12px; border-radius: 12px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); cursor: pointer; font-size: 13px; line-height: 1.35; }
 .bxb-cls b { display: block; font-size: 15px; margin-bottom: 4px; }
 .bxb-cls small { display: block; color: #9fb0b0; margin-top: 6px; }
+.bxb-edit { display: inline-block; margin-top: 8px; padding: 4px 10px; border-radius: 12px; font-size: 12px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); cursor: pointer; }
+.bxb-edit:hover { background: rgba(255,255,255,.16); }
+.bxb-los { display: grid; gap: 10px; margin: 14px 0; }
+.bxb-lo { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 10px; font-size: 14px; }
+.bxb-lo select { font: 500 14px system-ui, -apple-system, "Segoe UI", sans-serif; padding: 8px 10px; border-radius: 8px; background: rgba(6,9,12,.85); color: #eef0ec; border: 1px solid rgba(255,255,255,.18); }
 .bxb-cls.on, .bxb-sp.on { border-color: #e8d9a8; background: rgba(232,217,168,.12); }
 .bxb-sps { display: flex; flex-wrap: wrap; gap: 8px; }
 .bxb-sp { padding: 8px 14px; border-radius: 10px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.12); cursor: pointer; font-size: 14px; }
@@ -576,11 +596,12 @@ const Battle = {
     Game.releaseMouse();
     const sel = { cls: this.playerCls, sp: 0 };
     const opts = this.spawnOptions();
-    const cards = Object.entries(CLASSES).map(([k, c]) => `<div class="bxb-cls ${k === sel.cls ? 'on' : ''}" data-a="cls" data-k="${k}"><b>${c.name}</b>${c.desc}<small>${this.loadout(k).map((w) => WEAPONS[w].name).join(' · ')}</small></div>`).join('');
+    const cards = Object.entries(CLASSES).map(([k, c]) => `<div class="bxb-cls ${k === sel.cls ? 'on' : ''}" data-a="cls" data-k="${k}"><b>${c.name}</b>${c.desc}<small>${this.loadout(k).map((w) => WEAPONS[w].name).join(' · ')}</small><span class="bxb-edit" data-a="edit" data-k="${k}">Customize</span></div>`).join('');
     const sps = opts.map((o, i) => `<div class="bxb-sp ${i === 0 ? 'on' : ''}" data-a="sp" data-i="${i}">${o.name}</div>`).join('');
     const T = this.teams;
     const card = this._overlay(`<h1>Deploy</h1><p class="sub">${this.match === 'conquest' ? 'Conquest' : 'Team Deathmatch'} · ${BX.teams[1].name} ${this.match === 'tdm' ? T[1].kills : T[1].tickets} · ${BX.teams[2].name} ${this.match === 'tdm' ? T[2].kills : T[2].tickets}</p><h2>Class</h2><div class="bxb-classes">${cards}</div><h2>Spawn</h2><div class="bxb-sps">${sps}</div><div class="row"><button data-a="leave">Leave battle</button><button class="go" data-a="go">Deploy</button></div>`, (a, el) => {
-      if (a === 'cls') { sel.cls = el.dataset.k; for (const c of card.querySelectorAll('.bxb-cls')) c.classList.toggle('on', c === el); }
+      if (a === 'edit') { this.playerCls = el.dataset.k; this._loadoutEditor(el.dataset.k, () => this._deployScreen()); return; }
+      if (a === 'cls') { sel.cls = el.dataset.k; this.playerCls = sel.cls; for (const c of card.querySelectorAll('.bxb-cls')) c.classList.toggle('on', c === el); }
       else if (a === 'sp') { sel.sp = +el.dataset.i; for (const c of card.querySelectorAll('.bxb-sp')) c.classList.toggle('on', c === el); }
       else if (a === 'go') this.deploy(sel.cls, sel.sp);
       else if (a === 'leave') { const p = Game.player; this.stop(); if (p && p.dead) { p.respawn(); Game.begin(); } }
