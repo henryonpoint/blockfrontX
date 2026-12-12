@@ -166,7 +166,12 @@ function vLightbar(v, dt) {
 VModels.firetruck = () => {
   const vb = new VB(), P = { kind: VK.paint, py: 1.0 };
   const H = 0.7;
-  vb.bbox([0, H + 0.95, -2.7], [1.15, 0.85, 0.85], 0.12, P);                                             // crew cab
+  // crew cab: a hollow shell (lower body, roof, back wall, pillars and dash) so the crew see out of the glass
+  vb.bbox([0, H + 0.62, -2.7], [1.15, 0.52, 0.85], 0.12, P);
+  vb.bbox([0, H + 1.76, -2.7], [1.15, 0.06, 0.85], 0.05, P);
+  vb.box([0, H + 1.45, -1.88], [1.15, 0.32, 0.03], P);
+  for (const s of [-1, 1]) { vb.box([s * 1.12, H + 1.45, -3.5], [0.04, 0.31, 0.05], P); vb.box([s * 1.12, H + 1.45, -1.95], [0.04, 0.31, 0.06], P); vb.box([s * 1.12, H + 1.45, -2.65], [0.04, 0.31, 0.04], P); }
+  vb.box([0, H + 1.1, -3.36], [1.05, 0.06, 0.13], { kind: VK.interior });
   vb.glassQuad([[-1.05, H + 1.15, -3.57], [1.05, H + 1.15, -3.57], [1.0, H + 1.7, -3.5], [-1.0, H + 1.7, -3.5]], [0.45, 0.5, 0.52], 0.25);
   for (const s of [-1, 1]) { vb.glassQuad([[s * 1.16, H + 1.15, -3.3], [s * 1.16, H + 1.15, -2.0], [s * 1.16, H + 1.65, -2.0], [s * 1.16, H + 1.65, -3.3]], [0.45, 0.5, 0.52], 0.25); }
   vb.bbox([0, H + 0.85, 1.0], [1.18, 0.75, 2.85], 0.08, P);                                              // equipment body
@@ -230,13 +235,23 @@ VModels.hovercraft = () => {
   const skirt = { kind: VK.plain, color: [0.08, 0.08, 0.08], rough: 0.85, layer: LAYER.leather };
   vb.rings([sect(-3.6, 1.2, 0.35, 0.45, 0.5, 18, 2.2), sect(-3.0, 1.75, 0.4, 0.5, 0.5, 18, 2.6), sect(2.6, 1.8, 0.4, 0.5, 0.5, 18, 2.6), sect(3.2, 1.6, 0.35, 0.45, 0.5, 18, 2.4)], skirt);
   vb.bbox([0, 1.05, 0], [1.6, 0.18, 3.1], 0.12, P);
-  vb.bbox([0, 1.6, -0.9], [0.95, 0.45, 1.2], 0.18, P);                                                     // cabin
-  vb.glassQuad([[-0.85, 1.45, -2.11], [0.85, 1.45, -2.11], [0.8, 1.95, -1.9], [-0.8, 1.95, -1.9]], [0.5, 0.55, 0.6], 0.25);
+  // cabin: a rounded loft with a raked windscreen
+  vb.rings([sect(-2.2, 0.82, 0.28, 0.42, 1.6, 18, 3), sect(-1.95, 0.95, 0.45, 0.45, 1.6, 18, 3.4), sect(0.15, 0.95, 0.45, 0.45, 1.6, 18, 3.4), sect(0.3, 0.88, 0.38, 0.45, 1.6, 18, 3)], P);
+  vb.bbox([0, 2.08, -0.9], [0.7, 0.04, 0.9], 0.03, P);                                                     // roof panel
+  vb.glassQuad([[-0.8, 1.5, -2.22], [0.8, 1.5, -2.22], [0.82, 1.97, -2.0], [-0.82, 1.97, -2.0]], [0.5, 0.55, 0.6], 0.25);
+  vb.tube([[0, 2.1, -0.3], [0, 2.6, -0.25]], 0.03, 6, { kind: VK.steel, color: [0.3, 0.3, 0.3] });          // mast and lamp
+  vb.lathe([[0.001, 0], [0.05, 0.02], [0.04, 0.08], [0.001, 0.09]], 10, { kind: VK.lamp, color: [1, 0.6, 0.2], emissive: 6 }, [0, 2.6, -0.25], [-Math.PI / 2, 0, 0]);
+  // rub rail round the deck, skirt finger seams
+  for (const s2 of [-1, 1]) { vb.tube([[s2 * 1.63, 0.98, -2.9], [s2 * 1.63, 0.98, 2.9]], 0.05, 6, { kind: VK.plain, color: [0.1, 0.1, 0.1], rough: 0.8 }); for (let z = -2.8; z <= 2.6; z += 0.4) vb.box([s2 * 1.8, 0.2, z], [0.012, 0.22, 0.01], { kind: VK.plain, color: [0.03, 0.03, 0.03], rough: 0.9, detail: true }); }
+  vb.tube([[-1.45, 0.98, -3.12], [1.45, 0.98, -3.12]], 0.05, 6, { kind: VK.plain, color: [0.1, 0.1, 0.1], rough: 0.8 });
   for (const s of [-1, 1]) vb.glassQuad([[s * 0.96, 1.5, -1.8], [s * 0.96, 1.5, -0.3], [s * 0.96, 1.9, -0.3], [s * 0.96, 1.9, -1.8]], [0.5, 0.55, 0.6], 0.25);
   vb.decal([0.96, 1.6, 0.4], [1, 0, 0], [0, 1, 0], [0.5, 0.5], 1); vb.decal([-0.96, 1.6, 0.4], [-1, 0, 0], [0, 1, 0], [0.5, 0.5], 1);
   for (const s of [-1, 1]) {
     vb.lathe([[0.95, -0.25], [1.0, -0.2], [1.0, 0.25], [0.95, 0.3]], 20, P, [s * 0.95, 2.05, 2.4]);           // fan ducts
     vb.box([s * 0.95, 2.05, 2.75], [0.04, 0.9, 0.3], P);                                                     // rudder vanes
+    for (const r of [0.35, 0.7]) vb.lathe([[r - 0.015, -0.3], [r + 0.015, -0.3], [r + 0.015, -0.27], [r - 0.015, -0.27]], 20, { kind: VK.steel, color: [0.2, 0.2, 0.2] }, [s * 0.95, 2.05, 2.4]);   // guard grille
+    for (let k = 0; k < 2; k++) { const a = k * Math.PI / 2; vb.box([s * 0.95, 2.05, 2.115], [Math.abs(Math.cos(a)) * 0.96 + 0.015, Math.abs(Math.sin(a)) * 0.96 + 0.015, 0.012], { kind: VK.steel, color: [0.2, 0.2, 0.2], detail: true }); }
+    vb.lathe([[0.001, -0.2], [0.16, -0.12], [0.16, 0.1], [0.001, 0.12]], 12, { kind: VK.steel, color: [0.25, 0.25, 0.25] }, [s * 0.95, 2.05, 2.5]);   // fan hub
     vb.tube([[s * 0.95, 1.15, 2.4], [s * 0.95, 1.2, 2.4]], 0.1, 6, { kind: VK.steel, color: [0.3, 0.3, 0.3] });
   }
   cockpitModel(vb, { at: [-0.4, 1.15, -1.3], w: 0.7, panelY: 1.55, panelZ: -1.85, vmax: 140, gauges: [['speed', 140], ['rpm', 1], ['fuel', 1]] });
@@ -384,7 +399,7 @@ VEH.define('pickup', { name: 'Rook pickup', blurb: 'tough, rides two in the bed'
 VEH.define('interceptor', { name: 'Sentinel patrol interceptor', blurb: 'fast, light bar on L', model: VModels.interceptor, phys: 'wheeled', mass: 1700, health: 420, armor: 0.9, susp: 0.2, power: 13500, vmax: 46, steer: 0.56, drag: 0.65, antiRoll: 2.8, grip: 1.45, ram: 2, ramSpeed: 3, sound: 'piston', idleHz: 30, topHz: 140, exhaust: [0.4, 0.5, 2.46], engine: [0, 0.9, -1.8], lampPos: [0, 0.9, -2.45], paint: [[0.08, 0.1, 0.16], [0.08, 0.1, 0.16], [0.08, 0.1, 0.16]], wear: 0.1, dirt: 0.15, clearance: 0.4, gears: 6, closed: true, anim: vLightbar,
   seats: [{ role: 'driver', eye: [-0.38, 1.3, -0.2] }, { role: 'passenger', eye: [0.38, 1.3, -0.2] }, { role: 'passenger', eye: [0, 1.3, 0.9] }], cam: { dist: 7, height: 1.9 } });
 VEH.define('firetruck', { name: 'Ember fire engine', blurb: 'big, heavy, a turntable ladder', model: VModels.firetruck, phys: 'wheeled', mass: 11000, health: 1200, susp: 0.32, power: 52000, vmax: 26, steer: 0.5, drag: 1.8, antiRoll: 2.6, grip: 1.3, ram: 3, ramSpeed: 2.5, sound: 'piston', idleHz: 16, topHz: 66, loud: 1.4, exhaust: [1.1, 0.6, -1.8], engine: [0, 1.5, -2.6], lampPos: [0, 1.4, -3.6], paint: [[0.72, 0.06, 0.04], [0.72, 0.06, 0.04], [0.72, 0.06, 0.04]], wear: 0.15, dirt: 0.2, clearance: 0.8, gears: 5, closed: true,
-  seats: [{ role: 'driver', eye: [-0.5, 2.55, -3.0] }, { role: 'officer', eye: [0.5, 2.55, -3.0] }, { role: 'crew', eye: [-0.5, 2.55, -2.2] }, { role: 'crew', eye: [0.5, 2.55, -2.2] }], cam: { dist: 11, height: 3.2 } });
+  seats: [{ role: 'driver', eye: [-0.5, 2.15, -3.0] }, { role: 'officer', eye: [0.5, 2.15, -3.0] }, { role: 'crew', eye: [-0.5, 2.15, -2.2] }, { role: 'crew', eye: [0.5, 2.15, -2.2] }], cam: { dist: 11, height: 3.2 } });
 VEH.define('gunship', { name: 'Pelican gunship', blurb: 'circles and fires broadside', model: VModels.gunship, phys: 'plane', mass: 9500, health: 1800, armor: 0.75, com: [0, 2.3, -1.1], inertia: [1.6e5, 2.2e5, 1.5e5], wingArea: 125, span: 24, cl0: 0.4, cla: 5.0, stall: 0.26, cd0: 0.024, k: 0.045, thrust: 78000, vmax: 105, rates: [1.6, 0.6, 1.8], stab: [6, 3], side: 0.5, counterProps: true, sound: 'bomber', idleHz: 17, topHz: 54, hearDist: 600, loud: 1.5, engine: [4.0, 3.1, -3.0], paint: [[0.22, 0.24, 0.26], [0.2, 0.22, 0.24], [0.18, 0.2, 0.22]], wear: 0.35, dirt: 0.25, crashDamage: 6, wreckPower: 3, closed: true, bellyFriction: 0.4, gearSusp: 0.45,
   seats: [{ role: 'pilot', eye: [-0.45, 2.85, -6.6], figure: [-0.45, 2.2, -6.55], camDist: 28, weapons: [{ name: 'side', label: 'broadside cannon', kind: 'shell', rate: 4, speed: 600, dmg: 60, power: 0.8, spread: 0.01, muzzles: [[-2.75, 1.85, -2.0], [-2.75, 1.85, 0.5]], caliber: 2, dir: [-0.97, -0.24, 0], aimCone: 0.5 }] },
     { role: 'gunner', eye: [-1.55, 2.5, -0.4], camDist: 28, aimCam: true, weapons: [{ name: 'howitzer', label: 'side howitzer', kind: 'shell', rate: 0.5, speed: 400, dmg: 300, power: 2.4, muzzles: [[-2.9, 1.9, -1.0]], caliber: 4, dir: [-0.97, -0.24, 0], aimCone: 0.6 }] }],

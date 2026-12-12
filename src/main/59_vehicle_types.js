@@ -28,6 +28,8 @@ function surf(vb, o, P) {
   return rings;
 }
 const fus = (vb, st, P, seg = 16) => vb.rings(st.map((s) => sect(s[0], s[1], s[2], s[3], s[4], seg, s[5] || 2.2)), P);
+// a fuselage cut flat at the canopy sill: the open top is a deck the glazing sits on, so the crew inside look out
+const fusSill = (vb, st, P, seg, sill) => vb.rings(st.map((s) => sect(s[0], s[1], s[2], s[3], s[4], seg, s[5] || 2.2).map(([x, y, z]) => [x, Math.min(y, sill), z])), P);
 function propModel(vb, blades, r, chord, opts = {}) {
   const P = { kind: VK.paint, py: -1, color: opts.color || [0.12, 0.12, 0.11] };
   for (let i = 0; i < blades; i++) {
@@ -253,14 +255,20 @@ VModels.jet = () => {
 VModels.heli = () => {
   const vb = new VB(), P = { kind: VK.paint, py: 0.9 };
   const cy = 1.55;
-  fus(vb, [[-3.4, 0.25, 0.3, 0.3, cy - 0.1], [-3.0, 0.8, 0.7, 0.6, cy], [-1.8, 1.08, 0.95, 0.75, cy + 0.1, 3], [1.5, 1.1, 1.0, 0.75, cy + 0.1, 3.2], [2.6, 0.9, 0.85, 0.6, cy + 0.15, 3], [3.4, 0.35, 0.35, 0.3, cy + 0.45], [8.0, 0.18, 0.22, 0.2, cy + 0.65], [8.6, 0.12, 0.18, 0.15, cy + 0.7]], P, 18);
+  // the nose is a low tub up to the canopy sill (the crew see out through the glazing above it); the cabin and
+  // tail boom start at the bulkhead behind the seats
+  fusSill(vb, [[-3.45, 0.25, 0.3, 0.3, cy - 0.1], [-3.0, 0.8, 0.7, 0.6, cy], [-2.4, 0.98, 0.85, 0.7, cy + 0.05, 2.8], [-1.75, 1.08, 0.95, 0.75, cy + 0.1, 3]], P, 18, cy + 0.05);
+  fus(vb, [[-1.8, 1.08, 0.95, 0.75, cy + 0.1, 3], [1.5, 1.1, 1.0, 0.75, cy + 0.1, 3.2], [2.6, 0.9, 0.85, 0.6, cy + 0.15, 3], [3.4, 0.35, 0.35, 0.3, cy + 0.45], [8.0, 0.18, 0.22, 0.2, cy + 0.65], [8.6, 0.12, 0.18, 0.15, cy + 0.7]], P, 18);
+  // canopy frame: a sill rail and thin bows at the edges of the glazing
+  for (const s of [-1, 1]) vb.tube([[s * 0.62, cy + 0.05, -3.25], [s * 0.86, cy + 0.07, -2.6], [s * 1.02, cy + 0.07, -1.9]], 0.03, 6, { kind: VK.paint, py: -1, color: [0.12, 0.13, 0.11] });
+  for (const z of [-2.6]) { const k = Math.sqrt((z + 3.25) / 1.35), ring = []; for (let s2 = 0; s2 <= 10; s2++) { const a2 = -0.3 + (s2 / 10) * (Math.PI + 0.6); ring.push([Math.cos(a2) * lerp(0.62, 1.04, k) * 1.01, cy + 0.05 + Math.sin(a2) * lerp(0.62, 1.12, k) * 1.01, z]); } vb.tube(ring, 0.025, 6, { kind: VK.paint, py: -1, color: [0.12, 0.13, 0.11] }); }
   vb.bbox([0, cy + 1.25, 0.2], [0.75, 0.35, 1.6], 0.15, P);                       // engine housing
   for (const s of [-1, 1]) { vb.box([s * 0.76, cy + 1.25, -0.3], [0.02, 0.18, 0.4], { color: [0.04, 0.04, 0.04], detail: true }); vb.tube([[s * 0.5, cy + 1.3, 1.7], [s * 0.6, cy + 1.25, 2.3]], 0.12, 8, { kind: VK.exhaust }); }
   vb.cyl([0, cy + 1.75, -0.1], 0.18, 0.3, 10, { kind: VK.steel, color: [0.3, 0.3, 0.28] }, [Math.PI / 2, 0, 0]);
   surf(vb, { root: [0, cy + 0.6, 7.6], dir: [0, 1, 0], span: 1.6, rc: 1.2, tc: 0.7, sweep: 0.5, t: 0.12, th: [1, 0, 0], n: 3 }, P);
   for (const s of [-1, 1]) surf(vb, { root: [s * 0.1, cy + 0.5, 7.0], dir: [s, 0, 0], span: 1.5, rc: 0.8, tc: 0.5, t: 0.1, n: 2 }, P);
   // cockpit glazing, cabin windows, open doors
-  const wind = []; for (let i = 0; i <= 3; i++) { const z = lerp(-3.25, -1.9, i / 3); const k = i / 3; const ring = []; for (let s2 = 0; s2 <= 10; s2++) { const a = -0.3 + (s2 / 10) * (Math.PI + 0.6); ring.push([Math.cos(a) * lerp(0.62, 1.04, Math.sqrt(k)), cy + 0.05 + Math.sin(a) * lerp(0.55, 0.92, Math.sqrt(k)), z]); } wind.push(ring); }
+  const wind = []; for (let i = 0; i <= 3; i++) { const z = lerp(-3.25, -1.9, i / 3); const k = i / 3; const ring = []; for (let s2 = 0; s2 <= 10; s2++) { const a = -0.3 + (s2 / 10) * (Math.PI + 0.6); ring.push([Math.cos(a) * lerp(0.62, 1.04, Math.sqrt(k)), cy + 0.05 + Math.sin(a) * lerp(0.62, 1.12, Math.sqrt(k)), z]); } wind.push(ring); }
   vb.glassRings(wind, [0.8, 0.88, 0.9], 0.18, [false, false], true);
   for (const s of [-1, 1]) { vb.box([s * 1.1, cy + 0.15, 0.0], [0.02, 0.55, 0.85], { color: [0.04, 0.04, 0.04], rough: 0.9 }); vb.glassQuad([[s * 1.12, cy + 0.4, 1.3], [s * 1.12, cy + 0.4, 2.0], [s * 1.12, cy + 0.8, 2.0], [s * 1.12, cy + 0.8, 1.3]].map((p) => p), [0.8, 0.88, 0.9], 0.2); vb.decal([s * 0.38, cy + 0.68, 5.0], [s, 0, 0], [0, 1, 0], [0.55, 0.55], 1); vb.decal([s * 1.11, cy + 0.2, 1.65], [s, 0, 0], [0, 1, 0], [0.6, 0.42], 100 + 26); }
   vb.box([0, cy - 0.68, 0], [1.0, 0.05, 1.9], { kind: VK.interior });
@@ -364,7 +372,14 @@ VModels.lander = () => {
     vb.lathe([[0.001, 0], [0.42, 0.05], [0.42, 0.15], [0.2, 0.3]], 14, alu, [c * 2.75, 0.0, s * 2.75], [-Math.PI / 2, 0, 0]);
   }
   // ascent stage: angular crew cabin with triangular windows, RCS quads, antennas
-  vb.bbox([0, 3.1, -0.1], [1.25, 0.85, 1.05], 0.25, P);
+  { // a faceted cabin: angled cheeks either side of a flat front, a chamfered roof
+    const hx = (y, rx, zf, zb, ch) => [[-rx, y, zf + ch], [-rx * 0.55, y, zf], [rx * 0.55, y, zf], [rx, y, zf + ch], [rx, y, zb], [-rx, y, zb]];
+    vb.rings([hx(2.25, 1.2, -1.1, 0.95, 0.32), hx(2.6, 1.26, -1.16, 1.0, 0.32), hx(3.7, 1.26, -1.16, 1.0, 0.32), hx(3.98, 0.98, -0.88, 0.76, 0.26)], P);
+    vb.box([0, 3.99, -0.05], [0.42, 0.04, 0.42], { kind: VK.steel, color: [0.6, 0.6, 0.58] });                // docking hatch ring
+    vb.lathe([[0.36, 0], [0.38, 0.12], [0.3, 0.14]], 16, { kind: VK.steel, color: [0.55, 0.55, 0.52] }, [0, 4.0, -0.05], [-Math.PI / 2, 0, 0]);
+  }
+  for (const [x, z, w, d] of [[1.49, 0, 0.012, 0.5], [-1.49, 0, 0.012, 0.5], [0, 1.49, 0.5, 0.012], [0, -1.49, 0.5, 0.012]]) vb.box([x, 1.55, z], [w, 0.42, d], { kind: VK.plain, color: [0.12, 0.12, 0.13], metal: 0.6, rough: 0.35 });   // equipment bays
+  for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2 + Math.PI / 8; vb.tube([[Math.cos(a) * 1.61, 0.9, Math.sin(a) * 1.61], [Math.cos(a) * 1.61, 2.2, Math.sin(a) * 1.61]], 0.025, 5, { kind: VK.plain, color: [0.95, 0.85, 0.5], metal: 1, rough: 0.25, detail: true }); }   // foil seams
   vb.bbox([0, 3.0, 1.1], [0.9, 0.6, 0.45], 0.15, { kind: VK.plain, color: [0.15, 0.13, 0.1], metal: 0.5, rough: 0.45 });
   for (const s of [-1, 1]) vb.glassQuad([[s * 0.15, 3.35, -1.16], [s * 0.75, 3.35, -1.0], [s * 0.6, 3.75, -0.95], [s * 0.2, 3.75, -1.12]].map((p) => s > 0 ? p : p), [0.6, 0.65, 0.7], 0.25);
   vb.box([0, 2.65, -1.16], [0.38, 0.38, 0.02], { kind: VK.paint, py: -1, color: [0.7, 0.7, 0.68] });   // forward hatch
@@ -388,7 +403,7 @@ VEH.define('jeep', { name: 'Marten utility car', model: VModels.jeep, phys: 'whe
   seats: [{ role: 'driver', eye: [-0.35, 1.78, 0.02], figure: [-0.35, 1.08, -0.02] }, { role: 'passenger', eye: [0.35, 1.78, 0.02], figure: [0.35, 1.08, -0.02] }, { role: 'gunner', eye: [0, 2.45, 1.15], figure: [0, 1.62, 1.08], camDist: 6, turret: { yaw: 'gun', pitch: 'gun', rate: 3, minPitch: -0.3, maxPitch: 0.6 }, weapons: [MG('gun')] }],
   cam: { dist: 6.5, height: 2.0 } });
 VEH.define('truck', { name: 'Ox cargo truck', model: VModels.truck, phys: 'wheeled', mass: 5400, health: 600, susp: 0.3, power: 21000, vmax: 22, steer: 0.55, drag: 1.6, antiRoll: 2, gears: 5, ram: 2, ramSpeed: 4, sound: 'piston', idleHz: 18, topHz: 70, exhaust: [1.05, 2.6, -1.6], engine: [0, 1.6, -2.3], lampPos: [0, 1.4, -3.6], paint: OLIVE, clearance: 0.75,
-  seats: [{ role: 'driver', eye: [-0.5, 2.35, -1.25], figure: [-0.5, 1.6, -1.25] }, { role: 'passenger', eye: [0.5, 2.35, -1.25], figure: [0.5, 1.6, -1.25] }].concat([0, 1, 2, 3].map((i) => ({ role: 'cargo', eye: [(i % 2 ? 0.7 : -0.7), 2.3, 0.2 + Math.floor(i / 2) * 1.2], figure: [(i % 2 ? 0.7 : -0.7), 1.55, 0.2 + Math.floor(i / 2) * 1.2], figureYaw: i % 2 ? Math.PI / 2 : -Math.PI / 2 }))),
+  seats: [{ role: 'driver', eye: [-0.5, 2.12, -1.3], figure: [-0.5, 1.6, -1.25] }, { role: 'passenger', eye: [0.5, 2.12, -1.3], figure: [0.5, 1.6, -1.25] }].concat([0, 1, 2, 3].map((i) => ({ role: 'cargo', eye: [(i % 2 ? 0.7 : -0.7), 2.3, 0.2 + Math.floor(i / 2) * 1.2], figure: [(i % 2 ? 0.7 : -0.7), 1.55, 0.2 + Math.floor(i / 2) * 1.2], figureYaw: i % 2 ? Math.PI / 2 : -Math.PI / 2 }))),
   cam: { dist: 9, height: 2.6 } });
 VEH.define('armoredcar', { name: 'Badger armored car', model: VModels.armoredcar, phys: 'wheeled', mass: 7600, health: 900, armor: 0.7, susp: 0.32, power: 30000, vmax: 23, steer: 0.5, drag: 1.8, antiRoll: 2.5, ram: 2, ramSpeed: 3, sound: 'piston', idleHz: 20, topHz: 80, exhaust: [0.9, 1.3, 2.3], engine: [0, 1.6, 1.6], lampPos: [0, 1.3, -3.2], paint: OLIVE, camo: 0.9, clearance: 0.9, wreckPower: 3.5, closed: true,
   seats: [{ role: 'commander', eye: [0, 2.6, -0.4], turret: { yaw: 'turret', pitch: 'gun', rate: 1.4, minPitch: -0.12, maxPitch: 0.5, camOnGun: [0.3, 0.35, 0.2] }, weapons: [{ name: 'cannon', label: '20 mm', kind: 'shell', rate: 3.2, speed: 720, dmg: 55, power: 0.45, part: 'gun', muzzles: [[0, 0, -1.55]], spread: 0.004, caliber: 1.6 }] }, { role: 'driver', eye: [0, 1.75, -1.9] }],

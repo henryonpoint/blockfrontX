@@ -170,7 +170,9 @@ VModels.divebomber = () => {
 VModels.transport = () => {
   const vb = new VB(), P = { kind: VK.paint, py: 1.1 };
   const cy = 2.2;
-  fus(vb, [[-8.0, 0.25, 0.3, 0.3, cy - 0.2], [-7.4, 0.95, 1.0, 1.0, cy - 0.05], [-6.0, 1.3, 1.35, 1.25, cy], [3.0, 1.3, 1.35, 1.25, cy], [6.5, 0.8, 0.9, 0.6, cy + 0.35], [9.5, 0.3, 0.35, 0.25, cy + 0.8], [10.1, 0.12, 0.15, 0.1, cy + 0.9]], P, 20);
+  // the nose is cut at the window sill under the flight deck glazing, so the pilots see out
+  fusSill(vb, [[-8.0, 0.25, 0.3, 0.3, cy - 0.2], [-7.4, 0.95, 1.0, 1.0, cy - 0.05], [-6.0, 1.3, 1.35, 1.25, cy]], P, 20, cy + 0.4);
+  fus(vb, [[-6.0, 1.3, 1.35, 1.25, cy], [3.0, 1.3, 1.35, 1.25, cy], [6.5, 0.8, 0.9, 0.6, cy + 0.35], [9.5, 0.3, 0.35, 0.25, cy + 0.8], [10.1, 0.12, 0.15, 0.1, cy + 0.9]], P, 20);
   for (const s of [-1, 1]) {
     surf(vb, { root: [s * 0.9, cy + 1.05, -2.4], dir: [s * Math.cos(0.05), Math.sin(0.05), 0], span: 11.2, rc: 3.6, tc: 1.4, sweep: 0.08, t: 0.15, n: 6 }, P);
     vb.decal([s * 8.0, cy + 1.05 + Math.sin(0.05) * 7.1 + 0.24, -1.6], [0, 1, 0], [0, 0, -1], [1.6, 1.6], 1);
@@ -189,7 +191,8 @@ VModels.transport = () => {
   for (const s of [-1, 1]) surf(vb, { root: [s * 0.3, cy + 0.9, 7.6], dir: [s, 0.02, 0], span: 4.4, rc: 2.4, tc: 1.1, sweep: 0.2, t: 0.1, n: 3 }, P);
   surf(vb, { root: [0, cy + 1.1, 6.8], dir: [0, 1, 0], span: 3.4, rc: 3.0, tc: 1.3, sweep: 0.45, t: 0.1, th: [1, 0, 0], n: 3 }, P);
   vb.decal([0.13, cy + 3.0, 8.6], [1, 0, 0], [0, 1, 0], [1.0, 0.7], 100 + 57); vb.decal([-0.13, cy + 3.0, 8.6], [-1, 0, 0], [0, 1, 0], [1.0, 0.7], 100 + 57);
-  const deck = []; for (let i = 0; i <= 3; i++) { const z = lerp(-7.5, -6.2, i / 3); const ring = []; for (let k = 0; k <= 8; k++) { const a = 0.4 + (k / 8) * (Math.PI - 0.8); ring.push([Math.cos(a) * 1.05, cy + 0.4 + Math.sin(a) * (0.75 - Math.abs(i - 1.5) * 0.08), z]); } deck.push(ring); }
+  const deck = []; for (let i = 0; i <= 3; i++) { const z = lerp(-7.45, -6.0, i / 3), k0 = i / 3; const ring = []; for (let k = 0; k <= 10; k++) { const a = (k / 10) * Math.PI; ring.push([Math.cos(a) * lerp(0.9, 1.3, Math.sqrt(k0)), cy + 0.4 + Math.sin(a) * lerp(0.55, 0.95, Math.sqrt(k0)), z]); } deck.push(ring); }
+  for (const s of [-1, 1]) vb.tube([[s * 0.9, cy + 0.42, -7.45], [s * 1.3, cy + 0.42, -6.0]], 0.035, 6, { kind: VK.paint, py: -1, color: [0.14, 0.15, 0.13] });
   vb.glassRings(deck, [0.8, 0.88, 0.9], 0.2, [false, false], true);
   cockpitModel(vb, { at: [-0.45, cy - 0.2, -6.4], w: 0.9, panelY: cy + 0.35, panelZ: -7.1, vmax: 400, horizon: true });
   vb.box([0, cy - 1.0, -0.5], [1.05, 0.04, 5.0], { kind: VK.interior });
@@ -299,7 +302,8 @@ VModels.halftrack = () => {
   for (let i = -4; i <= 4; i++) vb.box([i * 0.15, H + 0.45, -2.97], [0.04, 0.28, 0.012], { color: [0.05, 0.05, 0.05], detail: true });
   vb.tube([[-0.95, H + 0.15, -3.05], [0.95, H + 0.15, -3.05]], 0.08, 8, { kind: VK.steel, color: [0.25, 0.25, 0.24] });   // bumper roller
   for (const s of [-1, 1]) {
-    vb.box([s * 0.95, H + 0.55, -2.0], [0.22, 0.04, 0.6], { kind: VK.paint, py: 0.4 });       // mudguards
+    fenderArc(vb, s * 0.92, 0.45, -2.0, 0.56, 0.17, 0.2, 2.75, { kind: VK.paint, py: 0.4 }, 0.03);   // curved mudguards
+    vb.box([s * 0.9, H + 0.42, -1.05], [0.15, 0.02, 0.55], { kind: VK.steel, color: [0.22, 0.22, 0.2] });   // running board
     vb.lathe([[0.1, 0], [0.11, 0.03], [0.001, 0.05]], 12, { kind: VK.lamp, color: [1, 0.95, 0.85], emissive: 14 }, [s * 0.55, H + 0.9, -2.9], [0, Math.PI, 0]);
   }
   // the open body with sloped armour sides
@@ -567,7 +571,7 @@ VEH.define('heavytank', { name: 'Bastion heavy tank', blurb: 'slow, very tough, 
   seats: [{ role: 'commander', eye: [0.5, 3.7, 0.3], aimCam: true, turret: { yaw: 'turret', pitch: 'gun', rate: 0.42, minPitch: -0.12, maxPitch: 0.3, camOnGun: [-0.4, 0.45, -0.2] }, weapons: [{ name: 'main', label: '128 mm', kind: 'shell', rate: 0.14, speed: 560, dmg: 520, power: 2.8, part: 'gun', muzzles: [[0, 0, -5.4]], recoil: 2600, ammo: 30, caliber: 4 }, MG('gun', [0.32, 0.05, -0.65], { button: 2, label: 'coax', rate: 9 })] }, { role: 'loader', eye: [-0.5, 3.6, 0.6], figure: [-0.5, 2.55, 0.6] }],
   cam: { dist: 13, height: 3.4 } });
 VEH.define('mbt', { name: 'Aegis main battle tank', blurb: 'fast, stabilised gun', model: VModels.mbt, phys: 'tracked', mass: 55000, health: 2400, armor: 0.3, susp: 0.38, power: 520000, vmax: 18, steer: 0, turnRate: 0.85, turnTorque: 7, drag: 3.5, grip: 1.2, ram: 4, ramSpeed: 1.0, crashDamage: 0.8, sound: 'jet', idleHz: 40, topHz: 90, loud: 1.2, exhaust: [0.9, 1.7, 4.0], engine: [0, 1.6, 3.0], lampPos: [0, 1.6, -4.2], paint: SAND, camo: 0.6, wear: 0.25, dirt: 0.4, clearance: 0.6, wreckPower: 5, closed: true, dusty: 1.6, gears: 4, com: [0, 1.0, 0],
-  seats: [{ role: 'commander', eye: [0.7, 2.9, 0.3], aimCam: true, turret: { yaw: 'turret', pitch: 'gun', rate: 1.2, minPitch: -0.15, maxPitch: 0.35, camOnGun: [-0.75, 0.55, 1.5] }, weapons: [{ name: 'main', label: '120 mm', kind: 'shell', rate: 0.22, speed: 900, dmg: 460, power: 2.4, part: 'gun', muzzles: [[0, 0, -5.75]], recoil: 2000, ammo: 40, caliber: 3.5 }, MG('gun', [0.3, 0.05, -0.65], { button: 2, label: 'coax', rate: 12 })] }, { role: 'gunner', eye: [-0.7, 2.8, -0.6], figure: [-0.7, 1.75, -0.6] }],
+  seats: [{ role: 'commander', eye: [0.7, 2.9, 0.3], aimCam: true, turret: { yaw: 'turret', pitch: 'gun', rate: 1.2, minPitch: -0.15, maxPitch: 0.35, camOnGun: [-0.75, 0.95, 0.6] }, weapons: [{ name: 'main', label: '120 mm', kind: 'shell', rate: 0.22, speed: 900, dmg: 460, power: 2.4, part: 'gun', muzzles: [[0, 0, -5.75]], recoil: 2000, ammo: 40, caliber: 3.5 }, MG('gun', [0.3, 0.05, -0.65], { button: 2, label: 'coax', rate: 12 })] }, { role: 'gunner', eye: [-0.7, 2.8, -0.6], figure: [-0.7, 1.75, -0.6] }],
   cam: { dist: 12, height: 3.0 } });
 VEH.define('artillery', { name: 'Thunderhead self-propelled gun', blurb: 'long range arcing shells', model: VModels.artillery, phys: 'tracked', mass: 26000, health: 1300, armor: 0.6, susp: 0.32, power: 140000, vmax: 10, steer: 0, turnRate: 0.6, turnTorque: 6, drag: 4, grip: 1.1, ram: 3, ramSpeed: 1.4, crashDamage: 1, sound: 'tank', idleHz: 16, topHz: 50, loud: 1.3, exhaust: [0.55, 1.6, -2.4], engine: [0, 1.6, -1.6], lampPos: [0, 1.7, -3.2], paint: OLIVE, camo: 0.8, clearance: 0.75, wreckPower: 4.5, dusty: 1.2, gears: 5,
   seats: [{ role: 'gun layer', eye: [0.5, 3.0, 1.5], aimCam: true, camDist: 13, turret: { yaw: 'mount', pitch: 'gun', rate: 0.5, yawLimit: 0.45, minPitch: -0.05, maxPitch: 0.95 }, weapons: [{ name: 'howitzer', label: '150 mm howitzer', kind: 'shell', rate: 0.12, speed: 230, dmg: 600, power: 3.8, part: 'gun', muzzles: [[0, 0, -4.65]], recoil: 3000, ammo: 24, caliber: 5 }] }, { role: 'driver', eye: [0, 2.0, -2.2] }, { role: 'loader', eye: [-0.6, 2.9, 1.8], figure: [-0.6, 1.95, 1.8] }],

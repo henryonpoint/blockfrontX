@@ -490,11 +490,11 @@ VEH.define('battleship', { name: 'Ironhold battleship', blurb: 'nine big guns, s
   seats: [
     { role: 'captain and main battery', eye: WARSHIP_EYE(BS_P), camDist: 95, aimCam: true, turret: { yaw: 'T0', pitch: 'G0', rate: 0.35, minPitch: -0.05, maxPitch: 0.75, yawLimit: 2.5, links: TURRET_LINKS(3, 0, 2) },
       weapons: [vMainBattery(3, 3, BS_P.gunGap, BS_P.gunLen, { label: '9 heavy guns, salvo', rate: 0.14, speed: 300, dmg: 900, power: 4.5, recoil: 4000 })] },
-    { role: 'secondary battery', eye: [0, 12.2, -4], camDist: 60, aimCam: true, turret: { yaw: 'S0', pitch: 'SG0', rate: 0.8, minPitch: -0.08, maxPitch: 0.7, links: [{ yaw: 'S1', pitch: 'SG1' }, { yaw: 'S2', pitch: 'SG2' }, { yaw: 'S3', pitch: 'SG3' }] },
+    { role: 'secondary battery', eye: WARSHIP_EYE(BS_P), camDist: 60, aimCam: true, turret: { yaw: 'S0', pitch: 'SG0', rate: 0.8, minPitch: -0.08, maxPitch: 0.7, links: [{ yaw: 'S1', pitch: 'SG1' }, { yaw: 'S2', pitch: 'SG2' }, { yaw: 'S3', pitch: 'SG3' }] },
       weapons: [{ name: 'sec', label: 'twin 130 mm', kind: 'shell', rate: 1.2, speed: 520, dmg: 260, power: 2.2, muzzles: [[-0.21, 0, -3.8, 'SG0'], [0.21, 0, -3.8, 'SG1'], [-0.21, 0, -3.8, 'SG2'], [0.21, 0, -3.8, 'SG3']], caliber: 3 }] },
-    { role: 'AA gunner fore', eye: [0, 11.2, -12], camDist: 40, aimCam: true, turret: { yaw: 'A2', pitch: 'AG2', rate: 2.6, minPitch: -0.1, maxPitch: 1.45, links: [{ yaw: 'A3', pitch: 'AG3' }] },
+    { role: 'AA gunner fore', eye: [2.6, 10.7, -10.6], camDist: 40, aimCam: true, turret: { yaw: 'A2', pitch: 'AG2', rate: 2.6, minPitch: -0.1, maxPitch: 1.45, links: [{ yaw: 'A3', pitch: 'AG3' }] },
       weapons: [{ name: 'aa', label: 'quad 40 mm', kind: 'shell', rate: 6, speed: 820, dmg: 40, power: 0.5, spread: 0.01, muzzles: [[-0.33, 0, -2.4, 'AG2'], [0.33, 0, -2.4, 'AG3'], [-0.11, 0, -2.4, 'AG2'], [0.11, 0, -2.4, 'AG3']], caliber: 1.5 }] },
-    { role: 'AA gunner aft', eye: [0, 11.2, 11.5], camDist: 40, aimCam: true, turret: { yaw: 'A0', pitch: 'AG0', rate: 2.6, minPitch: -0.1, maxPitch: 1.45, links: [{ yaw: 'A1', pitch: 'AG1' }] },
+    { role: 'AA gunner aft', eye: [3.2, 10.7, 12.9], camDist: 40, aimCam: true, turret: { yaw: 'A0', pitch: 'AG0', rate: 2.6, minPitch: -0.1, maxPitch: 1.45, links: [{ yaw: 'A1', pitch: 'AG1' }] },
       weapons: [{ name: 'aa', label: 'quad 40 mm', kind: 'shell', rate: 6, speed: 820, dmg: 40, power: 0.5, spread: 0.01, muzzles: [[-0.33, 0, -2.4, 'AG0'], [0.33, 0, -2.4, 'AG1'], [-0.11, 0, -2.4, 'AG0'], [0.11, 0, -2.4, 'AG1']], caliber: 1.5 }] },
   ],
   cam: { dist: 95, height: 22 } });
@@ -502,7 +502,7 @@ VEH.define('cruiser', { name: 'Corsair light cruiser', blurb: 'six guns, fast, A
   seats: [
     { role: 'captain and main battery', eye: WARSHIP_EYE(CR_P), camDist: 70, aimCam: true, turret: { yaw: 'T0', pitch: 'G0', rate: 0.5, minPitch: -0.06, maxPitch: 0.7, yawLimit: 2.5, links: TURRET_LINKS(3, 0, 2) },
       weapons: [vMainBattery(3, 2, CR_P.gunGap, CR_P.gunLen, { label: '6 guns, salvo', rate: 0.25, speed: 340, dmg: 480, power: 3.2, recoil: 1800 })] },
-    { role: 'AA gunner', eye: [0, 9.2, 8], camDist: 35, aimCam: true, turret: { yaw: 'A0', pitch: 'AG0', rate: 2.6, minPitch: -0.1, maxPitch: 1.45, links: [{ yaw: 'A1', pitch: 'AG1' }] },
+    { role: 'AA gunner', eye: [2.2, 8.2, 8.9], camDist: 35, aimCam: true, turret: { yaw: 'A0', pitch: 'AG0', rate: 2.6, minPitch: -0.1, maxPitch: 1.45, links: [{ yaw: 'A1', pitch: 'AG1' }] },
       weapons: [{ name: 'aa', label: 'quad 40 mm', kind: 'shell', rate: 6, speed: 820, dmg: 40, power: 0.5, spread: 0.01, muzzles: [[-0.33, 0, -2.4, 'AG0'], [0.33, 0, -2.4, 'AG1']], caliber: 1.5 }] },
   ],
   cam: { dist: 70, height: 16 } });
@@ -970,3 +970,10 @@ const Navy = {
   },
 };
 BX.register(Navy);
+
+// ---------------------------------------------------------------- cockpit windows for closed cabins
+// Capsules, gondolas and pressurised cabs have walls close round the eye: a wide window (reach, half width, half
+// height, centre) opens most of the view, so only the frame and the corners of the cabin stay in sight.
+for (const [k, clip] of [['crawler', [4, 0.9, 0.62, 0.08]], ['lander', [4, 0.9, 0.62, 0.08]], ['rocket', [4, 0.9, 0.62, 0.08]], ['blimp', [4.5, 0.9, 0.62, 0.05]], ['transport', [3.2, 0.7, 0.5, 0.1]], ['truck', [3, 0.75, 0.5, 0.1]], ['firetruck', [3, 0.75, 0.5, 0.1]]]) {
+  const d = VEH.types[k]; if (d) d.cam = Object.assign({}, d.cam || {}, { clip });
+}
