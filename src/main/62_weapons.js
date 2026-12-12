@@ -560,7 +560,7 @@ const Weapons = {
     if (info.len > 1.2 && !info.shoulder) { hx += (info.len - 1.2) * 0.05; hy -= (info.len - 1.2) * 0.09; }
     if (info.pistol) { hx = 0.135; hy = -0.13; hz = -0.33; ry = 0.02; }
     if (d.heavy) { hx = 0.135; hy = -0.17; hz = -0.23; }
-    if (d.model === 'minigun') { hx = 0.15; hy = -0.26; hz = -0.3; ry = 0.03; }
+    if (d.model === 'minigun') { hx = 0.15; hy = -0.2; hz = -0.3; ry = 0.03; }
     if (info.shoulder) { const sl = this._adsLine(vm); hx = -sl.x + 0.075; hy = -sl.y - 0.075; hz = -sl.z - 0.04; ry = -0.02; rx = 0.03; }
     if (melee) { hx = 0.19; hy = -0.24; hz = -0.38; rx = info.rh.axisZ ? 0.05 : 0.55; ry = info.rh.axisZ ? 0.12 : -0.15; rz = info.rh.axisZ ? 0 : -0.25; }
     if (thrown) { hx = 0.16; hy = -0.17; hz = -0.32; rx = 0.2; }
