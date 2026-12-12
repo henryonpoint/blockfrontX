@@ -517,7 +517,7 @@ VEH.define('cruiser', { name: 'Corsair light cruiser', blurb: 'six guns, fast, A
   seats: [
     { role: 'captain and main battery', eye: WARSHIP_EYE(CR_P), camDist: 70, aimCam: true, turret: { yaw: 'T0', pitch: 'G0', rate: 0.5, minPitch: -0.06, maxPitch: 0.7, yawLimit: 2.5, links: TURRET_LINKS(3, 0, 2) },
       weapons: [vMainBattery(3, 2, CR_P.gunGap, CR_P.gunLen, { label: '6 guns, salvo', rate: 0.25, speed: 340, dmg: 480, power: 3.2, recoil: 1800 })] },
-    { role: 'AA gunner', eye: [2.2, 8.2, 8.9], camDist: 35, aimCam: true, turret: { yaw: 'A0', pitch: 'AG0', rate: 2.6, minPitch: -0.1, maxPitch: 1.45, links: [{ yaw: 'A1', pitch: 'AG1' }] },
+    { role: 'AA gunner', eye: [2.7, 8.9, 8.9], camDist: 35, aimCam: true, turret: { yaw: 'A0', pitch: 'AG0', rate: 2.6, minPitch: -0.1, maxPitch: 1.45, links: [{ yaw: 'A1', pitch: 'AG1' }] },
       weapons: [{ name: 'aa', label: 'quad 40 mm', kind: 'shell', rate: 6, speed: 820, dmg: 40, power: 0.5, spread: 0.01, muzzles: [[-0.33, 0, -2.4, 'AG0'], [0.33, 0, -2.4, 'AG1']], caliber: 1.5 }] },
   ],
   cam: { dist: 70, height: 16 } });
