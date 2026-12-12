@@ -110,7 +110,7 @@ const Game = {
     this.setWeather('clear', true);
     this.starting = false;
     this.begin();
-    UI.hint.textContent = mode === 'survival' ? 'Punch a tree for logs · E to craft\nPlanks → sticks → Joiner’s Bench → tools\nTorches keep the night creatures away' : 'E opens the block palette · F toggles flight\nT fast-forwards time · J changes the weather';
+    UI.hint.textContent = mode === 'survival' ? 'Punch a tree for logs · I to craft\nPlanks → sticks → Joiner’s Bench → tools\nTorches keep the night creatures away' : 'I opens the block palette · F toggles flight\nT fast-forwards time · J changes the weather';
     UI.hint.style.opacity = 1; this.hintT = 22;
   },
   async continueGame() {
@@ -403,7 +403,7 @@ const Game = {
       const p = this.player;
       if (e.code === 'F3') { UI.debug = !UI.debug; e.preventDefault(); return; }
       if (e.code === 'F1') { this.hideHud = !this.hideHud; UI.setHUD(!this.hideHud && !!p); e.preventDefault(); return; }
-      if (this.state === 'screen') { if (e.code === 'KeyE' || e.code === 'Escape') { this.closeScreen(); e.preventDefault(); } return; }
+      if (this.state === 'screen') { if (e.code === 'KeyI' || e.code === 'KeyE' || e.code === 'Escape') { this.closeScreen(); e.preventDefault(); } return; }
       if (this.state === 'paused') { if (e.code === 'Escape') { if (UI.screen === 'pause') this.resume(); else UI.showPause(this); } return; }
       if (this.state !== 'playing' || !p) return;
       if (['Space', 'Tab', 'ControlLeft'].includes(e.code) || e.ctrlKey) e.preventDefault();
@@ -411,7 +411,7 @@ const Game = {
       p.keys.add(e.code);
       if (window.VEH && VEH.onKey(e.code, p)) return; // BX: E enters or leaves the nearest vehicle; seated keys go to it
       p.onKey(e.code, performance.now() / 1000);
-      if (e.code === 'KeyE') { p.keys.clear(); p.mouse.left = p.mouse.right = false; UI.openInventory(); }
+      if (e.code === 'KeyI') { p.keys.clear(); p.mouse.left = p.mouse.right = false; UI.openInventory(); }
       else if (/^Digit[1-9]$/.test(e.code)) p.selected = Number(e.code.slice(5)) - 1;
       else if (e.code === 'KeyQ') { const s = p.held; if (s) { Entities.spawnDrop(s.k, 1, p.eyePos().addScaledVector(p.lookDir(), 0.4), p.lookDir().multiplyScalar(5).add(V3(0, 1.4, 0)), 1.1, s.d); p.inventory.take(p.selected, 1); Viewmodel.swing(); } }
       else if (e.code === 'KeyJ') { const order = ['clear', 'cloudy', 'rain', 'storm']; this.setWeather(order[(order.indexOf(this.weather.kind) + 1) % 4], false); UI.toast('Weather turning ' + this.weather.kind); }

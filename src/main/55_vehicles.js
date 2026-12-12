@@ -97,7 +97,7 @@ function vSwell(x, z, t, amp) {
 
 // the default cockpit window (see _camera): reach 2.6 m, a rounded window 0.55 by 0.42 of the screen a little above centre
 const V_CLIP = [2.6, 0.55, 0.42, 0.12];
-const V_PASS_KEYS = new Set(['Backquote', 'Tab', 'KeyK', 'Comma', 'KeyB', 'KeyN', 'Enter', 'Slash', 'Escape']);
+const V_PASS_KEYS = new Set(['Backquote', 'Tab', 'KeyM', 'KeyI', 'Comma', 'KeyB', 'KeyN', 'Enter', 'Slash', 'Escape']);
 // vehicles whose Shift and C mean up and down
 function vClimbs(def) { const p = def.phys; return p === 'heli' || p === 'jetpack' || p === 'airship' || p === 'lander' || p === 'rocket' || (p === 'boat' && def.hull && def.hull.sub); }
 // the ground height from the world generator where chunks have not loaded yet (aircraft fly on over them)
@@ -518,7 +518,7 @@ const VEH = {
     if (code === 'KeyE') { this.exit(); return true; }
     if (code === 'KeyV') { this.cycleView(); this.blend = { t: 0, dur: 0.3, pos: Pipeline.camera.position.clone(), quat: Pipeline.camera.quaternion.clone(), fov: Pipeline.camera.fov }; UI.toast(this.camMode === 'cockpit' ? 'Cockpit view' : this.camMode === 'open' ? 'Open view' : 'Outside view', 1.4); if (this.hintEl && !this.hintEl.classList.contains('off')) this.showHints(v, this.seated.seat); return true; }
     if (code === 'KeyH') { if (this.hintEl && !this.hintEl.classList.contains('off')) { this.hintT = 0; this.hintEl.classList.add('off'); } else this.showHints(v, this.seated.seat, true); return true; }
-    if (code === 'KeyM' && (v.def.phys === 'plane')) { this.flightMode = this.flightMode === 'arcade' ? 'mouse' : 'arcade'; v.state.arcGround = undefined; UI.toast(this.flightMode === 'arcade' ? 'Easy flying: the plane flies where the mouse points' : 'Realistic flying: real lift, drag and stalls (M for easy flying)', 3); return true; }
+    if (code === 'KeyO' && (v.def.phys === 'plane')) { this.flightMode = this.flightMode === 'arcade' ? 'mouse' : 'arcade'; v.state.arcGround = undefined; UI.toast(this.flightMode === 'arcade' ? 'Easy flying: the plane flies where the mouse points' : 'Realistic flying: real lift, drag and stalls (M for easy flying)', 3); return true; }
     if (code === 'KeyL') { v.lamps = v.lamps ? 0 : 1; return true; }
     if (/^Digit[1-9]$/.test(code)) { this.switchSeat(Number(code.slice(5)) - 1); return true; }
     if (v.phys.onKey && v.phys.onKey(v, code, this.seated.seat)) return true;
@@ -1053,7 +1053,13 @@ const VEH = {
         if (p.kind === 'bomb' || p.kind === 'shell') { const wl = waterSurface(world, p.pos.x, p.pos.z, p.pos.y, U.uTime.value); if (wl !== null && p.pos.y < wl && prev.y >= wl) { Effects.splash(world, V3(p.pos.x, wl, p.pos.z)); if (p.kind === 'bomb') { this.explode(V3(p.pos.x, wl - 0.5, p.pos.z), p.power * 0.7, p.src); this._killProj(i); continue; } } }
       }
       // visuals: tracer glows, rocket plume, smoke trails
-      if (p.kind === 'bullet') { for (let k = 0; k < 3; k++) Effects.parts.push({ type: 1, p: prev.clone().lerp(p.pos, k / 3), v: V3(), s: 0.05, grow: 0, c: [26, 14, 5], a: 1, life: 0.035, age: 0, rot: 0, g: 0 }); }
+      // BX: tracers big enough to see from the chase camera: the glow grows with distance from the camera and is
+      // strung along the path the round travelled this frame; bombs leave a thin smoke trail
+      if (p.kind === 'bullet') {
+        const cd = Pipeline.camera.position.distanceTo(p.pos), sz = clamp(0.05 + cd * 0.0035, 0.05, 0.9), n = clamp(Math.ceil(prev.distanceTo(p.pos) / Math.max(0.6, sz * 3)), 3, 14);
+        for (let k = 0; k < n; k++) Effects.parts.push({ type: 1, p: prev.clone().lerp(p.pos, k / n), v: V3(), s: sz, grow: 0, c: [30, 17, 6], a: 1, life: 0.05, age: 0, rot: 0, g: 0 });
+      }
+      else if (p.kind === 'bomb' && p.age > 0.15) { const cd = Pipeline.camera.position.distanceTo(p.pos); Effects.parts.push({ type: 0, p: p.pos.clone(), v: V3(), s: clamp(0.25 + cd * 0.004, 0.25, 1.4), grow: 0.9, c: Effects.litColor([0.5, 0.5, 0.5], [0, 0, 0, 1]), a: 0.45, life: 1.4, age: 0, rot: Math.random() * 6, g: 0 }); }
       else if (p.kind === 'shell') { Effects.parts.push({ type: 1, p: p.pos.clone(), v: V3(), s: 0.12, grow: 0, c: [30, 18, 6], a: 1, life: 0.04, age: 0, rot: 0, g: 0 }); }
       else if (p.kind === 'rocket' || p.kind === 'missile') { const back = p.vel.clone().normalize().multiplyScalar(-0.7); Effects.parts.push({ type: 1, p: p.pos.clone().add(back), v: V3(), s: 0.25, grow: 0.4, c: [40, 20, 6], a: 1, life: 0.06, age: 0, rot: 0, g: 0 }); Effects.parts.push({ type: 0, p: p.pos.clone().add(back), v: V3((Math.random() - 0.5) * 0.4, 0.3, (Math.random() - 0.5) * 0.4), s: 0.2, grow: 0.7, c: Effects.litColor([0.55, 0.53, 0.5], [0, 0, 0, 1]), a: 0.35, life: 2.5, age: 0, rot: Math.random() * 6, g: -0.1 }); }
       if (p.mesh) { p.mesh.position.copy(p.pos); const d = p.vel.clone().normalize(); p.mesh.quaternion.setFromUnitVectors(V3(0, 0, -1), d); p.mesh.updateMatrixWorld(); }

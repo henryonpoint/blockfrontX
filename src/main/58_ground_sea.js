@@ -18,7 +18,7 @@ VPhys.wheeled = {
   init(v) {
     const d = v.def;
     // Blockfront pace: half again faster, quicker to accelerate, tanks pivot briskly (applied once per type)
-    if (!d._fast) { d._fast = true; d.vmax *= 1.5; d.power *= 1.65; if (d.turnRate) d.turnRate *= 1.8; }
+    if (!d._fast) { d._fast = true; d.vmax *= 1.5; d.power *= 1.65; if (d.turnRate) d.turnRate *= 2.4; } // BX: tighter turning (Henry)
     v.state.wheels = d.wheels.map((w) => ({ comp: d.susp * 0.4, prev: d.susp * 0.4, contact: false, spin: 0, steer: 0, pt: V3(), lastMark: null, id: 0, slip: 0 }));
     const n = d.wheels.length;
     d.kSpring = d.kSpring || (d.mass * 9.81 / (n * 0.4 * d.susp));
@@ -52,7 +52,7 @@ VPhys.wheeled = {
     const engineF = d.power * drive * fade * healthK;
     v.throttleState = lerp(v.throttleState, Math.abs(drive), 1 - Math.exp(-h * 6));
     // steering: less lock at speed
-    let lock = d.steer * 1.15 / (1 + Math.abs(speedF) * (d.steerFade !== undefined ? d.steerFade : 0.022));
+    let lock = d.steer * 1.45 / (1 + Math.abs(speedF) * (d.steerFade !== undefined ? d.steerFade * 0.7 : 0.015)); // BX: more lock, kept longer at speed
     // keep the turn under the lateral pull that would tip a tall vehicle (track over twice the centre height)
     if (!tracked && d.wheelBase && Math.abs(speedF) > 3) { const tipA = (d.trackW || 1.6) / (2 * Math.max(0.4, v.comL.y)) * 9.81 * 1.25; lock = Math.min(lock, Math.atan(tipA * d.wheelBase / (speedF * speedF))); }
     const nW = d.wheels.length, extra = d.stepLook !== undefined ? d.stepLook : Math.min(1.25, vStepH(d) * 0.6);
@@ -207,7 +207,7 @@ VPhys.tracked = VPhys.wheeled;
 VPhys.boat = {
   init(v) {
     const d = v.def, hl = d.hull;
-    if (!d._fast) { d._fast = true; d.vmax *= 1.5; d.power *= 1.7; d.turn *= 1.9; }
+    if (!d._fast) { d._fast = true; d.vmax *= 1.5; d.power *= 1.7; d.turn *= 2.5; } // BX: boats turn tighter
     const pts = [];
     const nl = hl.sub ? 7 : 5, nb = 3;
     for (let i = 0; i < nl; i++) for (let j = 0; j < nb; j++) {

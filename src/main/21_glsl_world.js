@@ -582,6 +582,7 @@ uniform vec4 uMaskInfo;   // chunk origin x, z, size, enabled
 uniform vec4 uHole;       // world rectangle already covered by a finer level
 uniform vec4 uHoleC;      // BX: disc (x, z, radius, on) already covered by the middle ring (used by the far ring)
 uniform float uNight;
+uniform float uFade;      // BX: a freshly built tile dissolves in over half a second instead of popping in
 ${G_ALPHA_TEST}
 void main(){
   int kind = int(vCol.a * 255.0 + 0.5);
@@ -591,6 +592,7 @@ void main(){
   }
   if (vWorld.x > uHole.x && vWorld.z > uHole.y && vWorld.x < uHole.z && vWorld.z < uHole.w) discard;
   if (uHoleC.w > 0.5 && distance(vWorld.xz, uHoleC.xy) < uHoleC.z) discard;
+  if (uFade < 0.999 && ign(gl_FragCoord.xy, uFrame) > uFade) discard;
   float layer = float(vLayer);
   float emis = 0.0;
   vec3 dpx = dFdx(vWorld), dpy = dFdy(vWorld);
@@ -686,7 +688,7 @@ const WorldMats = {
     this.dynTerrain = mk(G_VOXEL_VERT, G_TERRAIN_FRAG, surfUniforms({ uObjFlags: { value: 2 } }));
     const grassU = () => surfUniforms(uni('uPlayerPos', 'uGrassDist'));
     this.grass = mk(G_GRASS_VERT, G_GRASS_FRAG, grassU(), { side: THREE.DoubleSide });
-    this.lod = mk(G_LOD_VERT, G_LOD_FRAG, surfUniforms({ uLoadedMask: { value: null }, uMaskInfo: { value: V4() }, uHole: { value: V4() }, uHoleC: { value: V4() }, uNight: U.uNight, uFarShift: { value: 0 } }), { side: THREE.DoubleSide });
+    this.lod = mk(G_LOD_VERT, G_LOD_FRAG, surfUniforms({ uLoadedMask: { value: null }, uMaskInfo: { value: V4() }, uHole: { value: V4() }, uHoleC: { value: V4() }, uNight: U.uNight, uFade: { value: 1 }, uFarShift: { value: 0 } }), { side: THREE.DoubleSide });
     const shadowOpts = { side: THREE.DoubleSide, colorWrite: false };
     this.shadowOpaque = mk(G_VOXEL_VERT, G_SHADOW_FRAG, uni('uTime', 'uWind'), shadowOpts);
     this.shadowCutout = mk(G_VOXEL_VERT, G_SHADOW_CUTOUT_FRAG, uni('uTime', 'uWind', 'uExtraArr', 'uTexSize'), shadowOpts);

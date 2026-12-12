@@ -74,7 +74,7 @@ class World {
     this.lodMats = [WorldMats.lod.clone(), WorldMats.lod.clone(), WorldMats.lod.clone()]; this.lodMats.forEach((m, i) => { m.name = 'lod' + i; });
     for (const [i, m] of this.lodMats.entries()) {
       // the far ring sits a few metres lower, so wherever it overlaps a finer ring the finer surface wins
-      m.uniforms = surfUniforms({ uLoadedMask: { value: this.maskTex }, uMaskInfo: { value: V4(0, 0, 64, 1) }, uHole: { value: V4() }, uHoleC: { value: V4() }, uNight: U.uNight, uFarShift: { value: i === 0 ? -0.06 : i === 1 ? -1.6 : -4.5 } });
+      m.uniforms = surfUniforms({ uLoadedMask: { value: this.maskTex }, uMaskInfo: { value: V4(0, 0, 64, 1) }, uHole: { value: V4() }, uHoleC: { value: V4() }, uNight: U.uNight, uFade: { value: 1 }, uFarShift: { value: i === 0 ? -0.06 : i === 1 ? -1.6 : -4.5 } });
     }
     this.lodWaterMats = this.lodMats.map((m, i) => {
       const w = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, defines: { LOD_WATER: 1 }, vertexShader: G_WATER_VERT, fragmentShader: G_WATER_FRAG, side: THREE.DoubleSide, uniforms: Object.assign({}, Pipeline.waterMat.uniforms, { uLoadedMask: m.uniforms.uLoadedMask, uMaskInfo: m.uniforms.uMaskInfo, uHole: m.uniforms.uHole, uHoleC: m.uniforms.uHoleC }) });
@@ -710,7 +710,7 @@ class World {
     if (!Materials.avg.length) return;
     // BX: in fast flight the rings centre on where the camera will be in 2.5 s (at most 400 m ahead), so the tiles
     // ahead are requested before they come into view
-    if (this.fastSpeed > 35 && this._vx !== undefined) { const k = Math.min(2.5, 400 / this.fastSpeed); px += this._vx * k; pz += this._vz * k; }
+    if (this.fastSpeed > 35 && this._vx !== undefined) { const k = Math.min(3.5, 650 / this.fastSpeed); px += this._vx * k; pz += this._vz * k; } // BX: further ahead
     // BX perf: nothing to do while the camera stays in the same tiles and every tile is built
     const lk = Math.floor(px / 128) + ',' + Math.floor(pz / 128) + ',' + Math.floor(px / 512) + ',' + Math.floor(pz / 512) + ',' + Math.floor(px / 2048) + ',' + Math.floor(pz / 2048) + ',' + viewDist + ',' + Q.lodDist + ',' + Q.lodNear + ',' + Q.farDist;
     if (lk === this._lodKey && !this.lodPending && !this.lodInflight) return;
@@ -725,7 +725,7 @@ class World {
     let rectA = null, discB = null, pending = 0;
     // BX: one queue for all three rings, ordered by distance in metres (ahead of the view first), so the middle ring
     // is never starved by the near one in fast flight; far ring tiles count as nearer (each covers so much ground)
-    const fast = this.fastSpeed > 35, cap = fast ? Math.max(3, this.pool.workers.length) : Math.max(3, this.pool.workers.length - 2);
+    const fast = this.fastSpeed > 35, cap = fast ? Math.max(4, this.pool.workers.length + 1) : Math.max(3, this.pool.workers.length - 1);
     const scale = [1, 1, 0.45], st = [];
     const queue = [];
     for (let li = 0; li < 3; li++) {
@@ -737,7 +737,7 @@ class World {
         if (li >= 1 && dx * dx + dz * dz > (L.k + 0.6) ** 2) continue;
         // tiles behind the view direction count as farther, so fast flight fills the rings ahead first
         const d = Math.hypot(dx, dz), dot = d > 0 ? (dx * (this._ldx || 0) + dz * (this._ldz || 0)) / d : 1;
-        const e = Math.max(0, d - 0.7) * L.size * (1 + 0.7 * Math.max(0, -dot)) * scale[li];
+        const e = Math.max(0, d - 0.7) * L.size * (1 + 1.6 * Math.max(0, -dot) + 0.4 * Math.max(0, 0.5 - dot)) * scale[li]; // BX: behind you waits
         queue.push([e, li, tx + dx, tz + dz]);
         S.wanted.add((tx + dx) + ',' + (tz + dz));
       }
@@ -778,6 +778,9 @@ class World {
           const mesh = new THREE.Mesh(g, this.lodMats[li]);
           mesh.position.set(ax * L.size, 0, az * L.size); mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.matrixWorld.copy(mesh.matrix); mesh.matrixWorldAutoUpdate = false;
           mesh.renderOrder = li;
+          // BX: dissolve in (the coarser ring beneath still shows through until it is in)
+          const born = performance.now();
+          mesh.onBeforeRender = (r, s, c, g, mat) => { const f = Math.min(1, (performance.now() - born) / 550); mat.uniforms.uFade.value = f; mat.uniformsNeedUpdate = true; if (f >= 1) mesh.onBeforeRender = (r2, s2, c2, g2, m2) => { if (m2.uniforms.uFade.value !== 1) { m2.uniforms.uFade.value = 1; m2.uniformsNeedUpdate = true; } }; };
           Pipeline.scenes.lod.add(mesh);
           t.mesh = mesh;
         }).catch(() => { this.lodInflight--; if (li === 2) this.farInflight--; });

@@ -6,7 +6,7 @@
     redrawn when the chunk is remeshed), then the visible chunks are composed into the map four times a second.
     Markers: the player, squadmates and allies, enemies a soldier could spot (close and in the line of sight),
     other online players with names, control points in team colours, vehicles, the area name and a compass.
-  WorldMap (window.WorldMap): K opens a full screen map of the continent (or the Moon). Mouse wheel zooms, drag pans.
+  WorldMap (window.WorldMap): M opens a full screen map of the continent (or the Moon). Mouse wheel zooms, drag pans.
     Tiles are made by the worker pool from the generator (colour and height), cached by level, drawn coarse first.
     Shows the areas with names, the player, online players, battle points. In creative or when cheats are allowed,
     click an area name to travel there (Areas.travel), or double click the map to teleport (Cheats.teleport).
@@ -58,7 +58,7 @@ const Minimap = {
     addEventListener('keydown', (e) => {
       if (e.repeat || !Game.player || (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA'))) return;
       if (e.code === 'Comma' && Game.state === 'playing') { this.setOn(!MapPrefs.on); UI.toast(MapPrefs.on ? 'Minimap on (Comma)' : 'Minimap off (Comma)', 1.6); }
-      else if (e.code === 'KeyK' && (Game.state === 'playing' || (Game.state === 'screen' && UI.screen === 'worldmap'))) { if (UI.screen === 'worldmap') WorldMap.close(); else WorldMap.open(); e.preventDefault(); }
+      else if (e.code === 'KeyM' && (Game.state === 'playing' || (Game.state === 'screen' && UI.screen === 'worldmap'))) { if (UI.screen === 'worldmap') WorldMap.close(); else WorldMap.open(); e.preventDefault(); }
     });
     this._layout();
   },
@@ -256,7 +256,7 @@ const WorldMap = {
     const head = el('div', null, root);
     head.style.cssText = 'position:absolute;left:0;top:0;right:0;padding:14px 130px 26px 18px;display:flex;align-items:baseline;gap:16px;pointer-events:none;text-shadow:0 1px 3px #000c;z-index:2;background:linear-gradient(rgba(10,14,18,.82),rgba(10,14,18,0));';
     el('div', null, head, Areas.isMoon ? 'The Moon' : 'The continent').style.cssText = 'font-size:22px;font-weight:500;';
-    this.hint = el('div', null, head, 'Wheel to zoom, drag to pan, K or Esc to close');
+    this.hint = el('div', null, head, 'Wheel to zoom, drag to pan, M or Esc to close');
     this.hint.style.cssText = 'font-size:13.5px;color:#c4ccd0;';
     this.travel = el('div', null, root);
     this.travel.style.cssText = 'position:absolute;inset:0;pointer-events:none;';

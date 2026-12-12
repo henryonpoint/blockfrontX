@@ -96,7 +96,7 @@ VPhys.plane = {
         else if (pull > 0) A.pitch = Math.max(A.pitch, 0.25);
         st.keyAimAt = A.pitch;
         const turn = c.ad !== undefined ? clamp(c.ad + c.lr, -1, 1) : c.st;
-        A.yaw = wrapA(A.yaw - turn * 1.5 * dt);
+        A.yaw = wrapA(A.yaw - turn * 2.1 * dt);
         // the aim may lead the nose by at most about 70 degrees: holding A or D used to wind it past 180, and the
         // plane then turned the short way round, the opposite way to the key
         { const lead = wrapA(A.yaw - v.yaw); if (Math.abs(lead) > 1.2) A.yaw = wrapA(v.yaw + Math.sign(lead) * 1.2); }
@@ -267,7 +267,7 @@ VPhys.plane = {
       const wantRoll = st.rollIn ? clamp(roll - st.rollIn * 1.6, -1.5, 1.5) : clamp(err * 2.0, -1.2, 1.2);
       st.rollV += (clamp((wantRoll - roll) * 4.5, -3.6, 3.6) - st.rollV) * k(9);
       roll += st.rollV * h;
-      const yawCap = (Math.abs(Math.sin(roll)) * 2.0 + 0.2) * ctrl, wantYawV = clamp(err * 3.2, -yawCap, yawCap);
+      const yawCap = (Math.abs(Math.sin(roll)) * 2.7 + 0.3) * ctrl, wantYawV = clamp(err * 3.6, -yawCap, yawCap); // BX: tighter turns
       st.yawV += (wantYawV - st.yawV) * k(7);
       yaw += st.yawV * h;
       // nose toward the aim; a slow plane cannot climb steeply (no surprise stalls)
@@ -345,7 +345,7 @@ VPhys.plane = {
   hudInfo(v) {
     const st = v.state, parts = [];
     parts.push('throttle <b>' + Math.round((st.thr || 0) * 100) + '%</b> (Shift C)');
-    parts.push((VEH.flightMode === 'arcade' ? 'easy flying' : VEH.flightMode === 'mouse' ? 'realistic' : 'classic') + ' (M)');
+    parts.push((VEH.flightMode === 'arcade' ? 'easy flying' : VEH.flightMode === 'mouse' ? 'realistic' : 'classic') + ' (O)');
     parts.push('gear ' + (st.gearDown ? 'down' : 'up') + ' (G)' + (st.flaps ? ' · flaps' : ''));
     if (st.stall) parts.push('<span class="vh-warn">STALL</span>');
     if (v.onGround && st.thr < 0.1) parts.push('W or Shift throttles up, S or the mouse up lifts off');
