@@ -76,27 +76,48 @@ function lodTree(gen, gx, gz, fine) {
 
 function meshLOD(gen, tx, tz, size, cell, colors) {
   const N = Math.round(size / cell), M = 5, P = N + M * 2;
-  const hs = new Float32Array(P * P), colsL = new Array(P * P), stL = new Array(P * P);
+  const hs = new Float32Array(P * P), hg = new Float32Array(P * P), colsL = new Array(P * P), stL = new Array(P * P);
   const x0 = tx * size, z0 = tz * size;
+  // BX: only tiles that touch an area look for set pieces at all
+  let areaNear = false;
+  for (const a of gen.areaList || []) { const R = a.radius + 140; if (x0 + size + M * cell > a.x - R && x0 - M * cell < a.x + R && z0 + size + M * cell > a.z - R && z0 - M * cell < a.z + R) { areaNear = true; break; } }
+  const S = cell <= 2.5 ? 1 : Math.min(5, Math.max(2, Math.round(cell / 3.2)));
   for (let j = 0; j < P; j++) for (let i = 0; i < P; i++) {
     const x = x0 + (i - M) * cell + cell * 0.5, z = z0 + (j - M) * cell + cell * 0.5;
     const c = gen.column(Math.floor(x), Math.floor(z), {});
     colsL[j * P + i] = c;
-    hs[j * P + i] = Math.floor(c.h) + 1;
-    // BX: set pieces rise above the terrain as blocks of their own material (city skylines, towers, the dam)
-    const st = gen.structTop(Math.floor(x), Math.floor(z));
+    hs[j * P + i] = hg[j * P + i] = Math.floor(c.h) + 1;
+    if (!areaNear) continue;
+    // BX: set pieces rise above the terrain as blocks of their own material (city skylines, towers, the dam).
+    // Coarse cells look at a small grid of points inside the cell, so a tower is drawn when it fills a good part of
+    // the cell (or is a tall landmark) instead of blinking in and out with a single sample.
+    let st = null;
+    if (S === 1) st = gen.structTop(Math.floor(x), Math.floor(z));
+    else {
+      let hits = 0;
+      for (let b = 0; b < S; b++) for (let a = 0; a < S; a++) {
+        const t = gen.structTop(Math.floor(x - cell * 0.5 + (a + 0.5) * cell / S), Math.floor(z - cell * 0.5 + (b + 0.5) * cell / S));
+        if (t) { hits++; if (!st || t.h > st.h) st = t; }
+      }
+      if (st && hits < S * S * 0.3 && st.h - hg[j * P + i] < 70) st = null;
+    }
     if (st && st.h > hs[j * P + i]) { hs[j * P + i] = Math.floor(st.h); stL[j * P + i] = st; }
   }
   // per-cell surface description with smooth slopes
   const surf = new Array(P * P), snorm = new Float32Array(P * P * 3);
   for (let j = 1; j < P - 1; j++) for (let i = 1; i < P - 1; i++) {
     const k = j * P + i;
-    const gx = (hs[k + 1] - hs[k - 1]) / (2 * cell), gz = (hs[k + P] - hs[k - P]) / (2 * cell);
+    // BX: slopes come from the ground alone, so streets beside a tower stay flat and roofs stay level
+    const gx = stL[k] ? 0 : (hg[k + 1] - hg[k - 1]) / (2 * cell), gz = stL[k] ? 0 : (hg[k + P] - hg[k - P]) / (2 * cell);
     const il = 1 / Math.hypot(gx, 1, gz);
     snorm[k * 3] = -gx * il; snorm[k * 3 + 1] = il; snorm[k * 3 + 2] = -gz * il;
     surf[k] = lodSurface(gen, x0 + (i - M + 0.5) * cell, z0 + (j - M + 0.5) * cell, hs[k] - 1, colsL[k], Math.hypot(gx, gz), colors, {});
     surf[k].slope = Math.hypot(gx, gz);
     if (stL[k]) { const q = colors[stL[k].layer] || [130, 128, 124]; surf[k].col = [q[0], q[1], q[2]]; surf[k].layer = stL[k].layer; surf[k].mat = 0; surf[k].st = stL[k]; } // BX
+    else if (cell > 12 && !colsL[k].moon) { // BX: the far ring has no tree cards, so forests darken the ground instead
+      const b = colsL[k].biome, dense = b === BIOME.FOREST ? 0.55 : b === BIOME.TAIGA ? 0.6 : b === BIOME.SWAMP ? 0.35 : b === BIOME.GROVE ? 0.3 : colsL[k].area && colsL[k].aw > 0.4 && colsL[k].jungle ? 0.6 : 0;
+      if (dense > 0 && hs[k] > SEA + 1 && surf[k].mat !== 2) { const lc = colors[b === BIOME.TAIGA ? LAYER.leaf_pine : LAYER.leaf_oak] || [60, 80, 40]; const t = surf[k].tints[1] || [128, 128, 128]; for (let q = 0; q < 3; q++) surf[k].col[q] += (lc[q] * t[q] / 128 * 0.8 - surf[k].col[q]) * dense; }
+    }
     // baked horizon occlusion keeps gullies and cliff feet readable at a distance
     if (i >= M - 1 && j >= M - 1 && i <= N + M && j <= N + M) {
       let occ = 0;
@@ -119,13 +140,16 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
   };
   const quadL = (p, ns, cs, kind, layer) => { for (let q = 0; q < 4; q++) push(p[q], ns[q] || ns[0], cs[q] || cs[0], kind, layer, q === 1 || q === 2 ? 1 : 0, q > 1 ? 1 : 0); };
   // colours and normals averaged at cell corners -> continuous shading over blocky geometry
+  // BX: buildings and ground never share corners, so roof edges keep the roof colour and the street keeps its own
+  let cls = false;
   const corner = (i, j) => {
     const base = j * P + i; const c = [0, 0, 0], n = [0, 0, 0]; let w = 0;
     for (const k of [base, base - 1, base - P, base - P - 1]) {
-      const s = surf[k]; if (!s) continue;
+      const s = surf[k]; if (!s || !!s.st !== cls) continue;
       c[0] += s.col[0]; c[1] += s.col[1]; c[2] += s.col[2];
       n[0] += snorm[k * 3]; n[1] += snorm[k * 3 + 1]; n[2] += snorm[k * 3 + 2]; w++;
     }
+    if (!w) return { c: [120, 120, 120], n: [0, 1, 0] };
     const il = 1 / (Math.hypot(n[0], n[1], n[2]) || 1);
     return { c: [c[0] / w, c[1] / w, c[2] / w], n: [n[0] * il, n[1] * il, n[2] * il] };
   };
@@ -133,13 +157,16 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
   // cell-sized stair steps; flat ground keeps ASHLAR's blocky look
   const sm = new Uint8Array(P * P);
   for (let k = P; k < P * P - P; k++) if (surf[k] && !stL[k] && hs[k] > SEA + 2 && surf[k].slope > 1.1 && !(colsL[k].urban > 0.3)) sm[k] = 1;
-  const ch = (i, j) => { const b = j * P + i; return (Math.max(hs[b], SEA) + Math.max(hs[b - 1], SEA) + Math.max(hs[b - P], SEA) + Math.max(hs[b - P - 1], SEA)) * 0.25; };
+  // BX: corner heights of sloped ground come from the ground alone; with building heights mixed in, a street beside a
+  // tower became a giant leaning wedge reaching up to the roof
+  const ch = (i, j) => { const b = j * P + i; return (Math.max(hg[b], SEA) + Math.max(hg[b - 1], SEA) + Math.max(hg[b - P], SEA) + Math.max(hg[b - P - 1], SEA)) * 0.25; };
   const lodGrid = new Int32Array(N * N).fill(-1), lodKeys = new Map(), lodKeyInfo = [], skirtQ = [];
   const qc = (v) => (v < 0 ? 0 : v > 255 ? 255 : v | 0), qn = (v) => (v * 127) | 0;
   for (let j = M; j < N + M; j++) for (let i = M; i < N + M; i++) {
     const idx = j * P + i, c = colsL[idx];
     const x = (i - M) * cell, z = (j - M) * cell;
     const top = hs[idx];
+    cls = !!stL[idx];
     if (sm[idx]) {
       const s = surf[idx];
       const a = corner(i, j + 1), b = corner(i + 1, j + 1), d = corner(i + 1, j), e = corner(i, j);
@@ -194,11 +221,11 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
       let yt = top;
       const tall = top - low;
       while (yt > low) {
-        const yb = Math.max(low, yt - (tall > 24 ? 6 : 3.2));
+        const yb = s.st ? low : Math.max(low, yt - (tall > 24 ? 6 : 3.2));
         const deep = top - (yt + yb) / 2;
         let color = s.col, layer = s.layer;
         const soft = tall <= cell * 1.25 || (s.slope < 1.25 && c.mesa < 0.4);
-        if (s.st) { layer = s.st.layer; color = colors[layer] || color; if (s.st.facade) { const band = Math.floor(yt / 4) & 1; color = [color[0] * (band ? 0.92 : 1.04), color[1] * (band ? 0.92 : 1.04), color[2] * (band ? 0.92 : 1.04)]; } } // BX: facades
+        if (s.st) { layer = s.st.layer; color = colors[layer] || color; } // BX: facades get their windows in the shader (kind 4)
         else if (!soft && deep > 1.2) {
           const id = gen.strata(Math.floor(x0 + x + cell / 2), Math.floor((yt + yb) / 2), Math.floor(z0 + z + cell / 2), c);
           layer = BLOCKS[id].layers[2];
@@ -210,13 +237,14 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
         else if (n[0] === -1) { p0 = [x, 0, z]; p1 = [x, 0, z + cell]; }
         else if (n[2] === 1) { p0 = [x, 0, z + cell]; p1 = [x + cell, 0, z + cell]; }
         else { p0 = [x + cell, 0, z]; p1 = [x, 0, z]; }
-        const k = soft ? 0.72 : 0.45;
+        const k = s.st ? 0 : soft ? 0.72 : 0.45;
         const bl = [lerp(n[0], sn[0], k), lerp(n[1], sn[1], k), lerp(n[2], sn[2], k)];
         const il = 1 / (Math.hypot(bl[0], bl[1], bl[2]) || 1);
         const nn = [bl[0] * il, bl[1] * il, bl[2] * il];
         // BX perf: skirts are queued and merged along straight walls (same band, colour and normal)
         const dir = n[0] === 1 ? 0 : n[0] === -1 ? 1 : n[2] === 1 ? 2 : 3, line = dir === 0 ? x + cell : dir === 1 ? x : dir === 2 ? z + cell : z, along = dir < 2 ? z : x;
-        skirtQ.push([dir + '|' + line + '|' + yb + '|' + yt + '|' + layer + '|' + qc(color[0]) + ',' + qc(color[1]) + ',' + qc(color[2]) + '|' + qn(nn[0]) + ',' + qn(nn[1]) + ',' + qn(nn[2]), along, dir, line, yb, yt, nn, color, layer]);
+        const kind = s.st && s.st.facade ? 4 : 0;
+        skirtQ.push([dir + '|' + line + '|' + yb + '|' + yt + '|' + layer + '|' + kind + '|' + qc(color[0]) + ',' + qc(color[1]) + ',' + qc(color[2]) + '|' + qn(nn[0]) + ',' + qn(nn[1]) + ',' + qn(nn[2]), along, dir, line, yb, yt, nn, color, layer, kind]);
         yt = yb;
       }
     }
@@ -238,10 +266,10 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
       const f = skirtQ[q];
       let r = q + 1, end = f[1] + cell;
       while (r < skirtQ.length && skirtQ[r][0] === f[0] && Math.abs(skirtQ[r][1] - end) < 1e-6) { end += cell; r++; }
-      const [, a0, dir, line, yb, yt, nn, color, layer] = f;
+      const [, a0, dir, line, yb, yt, nn, color, layer, kind] = f;
       const P0 = dir === 0 ? [line, end] : dir === 1 ? [line, a0] : dir === 2 ? [a0, line] : [end, line];
       const P1 = dir === 0 ? [line, a0] : dir === 1 ? [line, end] : dir === 2 ? [end, line] : [a0, line];
-      quadL([[P0[0], yb, P0[1]], [P1[0], yb, P1[1]], [P1[0], yt, P1[1]], [P0[0], yt, P0[1]]], [nn], [color], 0, layer);
+      quadL([[P0[0], yb, P0[1]], [P1[0], yb, P1[1]], [P1[0], yt, P1[1]], [P0[0], yt, P0[1]]], [nn], [color], kind, layer);
       q = r;
     }
   }
@@ -255,7 +283,7 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
     const dim = [color[0] * 0.62, color[1] * 0.62, color[2] * 0.62];
     quadL(p, [mk(0), mk(1), mk(2), mk(3)], [dim, dim, color, color], 3, layer);
   };
-  for (let gz = gz0; gz <= gz1; gz++) for (let gx = gx0; gx <= gx1; gx++) {
+  if (cell <= 12) for (let gz = gz0; gz <= gz1; gz++) for (let gx = gx0; gx <= gx1; gx++) {
     const t = lodTree(gen, gx, gz, fine);
     if (!t || t.kind === 'fallen' || t.kind === 'boulder') continue;
     const lx = t.x + 0.5 - x0, lz = t.z + 0.5 - z0, y = t.y + 1;

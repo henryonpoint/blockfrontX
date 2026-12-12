@@ -580,6 +580,8 @@ flat in int vLayer;
 uniform sampler2D uLoadedMask;
 uniform vec4 uMaskInfo;   // chunk origin x, z, size, enabled
 uniform vec4 uHole;       // world rectangle already covered by a finer level
+uniform vec4 uHoleC;      // BX: disc (x, z, radius, on) already covered by the middle ring (used by the far ring)
+uniform float uNight;
 ${G_ALPHA_TEST}
 void main(){
   int kind = int(vCol.a * 255.0 + 0.5);
@@ -588,7 +590,9 @@ void main(){
     if (texelFetch(uLoadedMask, ivec2(cc), 0).r > 0.5) discard;
   }
   if (vWorld.x > uHole.x && vWorld.z > uHole.y && vWorld.x < uHole.z && vWorld.z < uHole.w) discard;
+  if (uHoleC.w > 0.5 && distance(vWorld.xz, uHoleC.xy) < uHoleC.z) discard;
   float layer = float(vLayer);
+  float emis = 0.0;
   vec3 dpx = dFdx(vWorld), dpy = dFdy(vWorld);
   vec3 Ng = normalize(vNormal);
   vec3 N = Ng;
@@ -630,13 +634,28 @@ void main(){
     N = normalize(Ng + (T * tn.x + Bt * tn.y) * 0.8 + (vec3(texture(uNoiseTex, p / 14.0).a, 0.5, texture(uNoiseTex, p / 14.0 + 0.5).a) - 0.5) * 0.55);
     ao = nr.w * (0.8 + 0.2 * n1);
     if (kind == 2) { rough = 0.2; matClass = 4.0; }
+    if (kind == 4 && abs(Ng.y) < 0.5) {
+      // BX: distant facades: a window grid (3 m bays, 4 m floors) that fades to its average tone once a bay is
+      // smaller than a couple of pixels, so towers read as buildings instead of painted boxes; a few lit at night
+      float along = abs(Ng.x) > abs(Ng.z) ? vWorld.z : vWorld.x;
+      vec2 w = vec2(along / 3.0, vWorld.y / 4.0), f = fract(w);
+      float win = step(0.16, f.x) * step(f.x, 0.84) * step(0.3, f.y) * step(f.y, 0.88);
+      float fw = max(fwidth(w.x), fwidth(w.y));
+      win = mix(win, 0.39, smoothstep(0.22, 0.6, fw));
+      vec3 glass = mix(vec3(0.03, 0.045, 0.06), albedo * 0.35, 0.35);
+      albedo = mix(albedo * 1.08, glass, win * 0.82);
+      rough = mix(rough, 0.14, win);
+      N = normalize(mix(N, Ng, win * 0.85));
+      float lit = step(0.64, fract(sin(dot(floor(w) + floor(vWorld.xz / 41.0), vec2(12.9898, 78.233))) * 43758.5453));
+      emis = win * lit * uNight * 3.5;
+    }
     if (vLayer == ${LAYER.snow}) { matClass = 2.0; rough = 0.7; }
     if (vWorld.y > 148.0 && Ng.y > 0.45) { float s = smoothstep(148.0, 174.0, vWorld.y + (n2 - 0.5) * 30.0 + (n1 - 0.5) * 8.0) * smoothstep(0.45, 0.75, N.y); albedo = mix(albedo, vec3(0.74, 0.78, 0.84), s); if (s > 0.5) matClass = 2.0; }
     if (uSnowCover > 0.0 && Ng.y > 0.5) albedo = mix(albedo, vec3(0.7, 0.75, 0.82), uSnowCover * 0.8);
     albedo *= 1.0 - uWetness * 0.28;
     rough = mix(rough, 0.45, uWetness);
   }
-  writeG(albedo, ao, N, rough, 0.0, vec4(0.0, 0.0, 0.0, 1.0), 0.0, matClass, 6.0, matClass == 1.0 ? 0.75 : 1.0, 0.0);
+  writeG(albedo, ao, N, rough, 0.0, vec4(0.0, 0.0, 0.0, 1.0), emis, matClass, 6.0, matClass == 1.0 ? 0.75 : 1.0, 0.0);
 }`;
 
 // ---------------------------------------------------------------- depth-only shadow variants
@@ -667,7 +686,7 @@ const WorldMats = {
     this.dynTerrain = mk(G_VOXEL_VERT, G_TERRAIN_FRAG, surfUniforms({ uObjFlags: { value: 2 } }));
     const grassU = () => surfUniforms(uni('uPlayerPos', 'uGrassDist'));
     this.grass = mk(G_GRASS_VERT, G_GRASS_FRAG, grassU(), { side: THREE.DoubleSide });
-    this.lod = mk(G_LOD_VERT, G_LOD_FRAG, surfUniforms({ uLoadedMask: { value: null }, uMaskInfo: { value: V4() }, uHole: { value: V4() }, uFarShift: { value: 0 } }), { side: THREE.DoubleSide });
+    this.lod = mk(G_LOD_VERT, G_LOD_FRAG, surfUniforms({ uLoadedMask: { value: null }, uMaskInfo: { value: V4() }, uHole: { value: V4() }, uHoleC: { value: V4() }, uNight: U.uNight, uFarShift: { value: 0 } }), { side: THREE.DoubleSide });
     const shadowOpts = { side: THREE.DoubleSide, colorWrite: false };
     this.shadowOpaque = mk(G_VOXEL_VERT, G_SHADOW_FRAG, uni('uTime', 'uWind'), shadowOpts);
     this.shadowCutout = mk(G_VOXEL_VERT, G_SHADOW_CUTOUT_FRAG, uni('uTime', 'uWind', 'uExtraArr', 'uTexSize'), shadowOpts);

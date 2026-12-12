@@ -7,10 +7,10 @@ const QS = new URLSearchParams(location.search);
 const DEMO = QS.get('demo') === '1';
 
 const PRESETS = {
-  low: { name: 'low', renderScale: 0.72, viewDist: 6, lodNear: 100, lodDist: 768, shadowRes: 1024, shadowDist: 90, pcf: 8, cloudSteps: 24, cloudScale: 0.4, volSteps: 12, aoSlices: 1, aoSteps: 4, ssr: 0, leafCards: 4, grass: 0.45, grassDist: 30, texSize: 256, pom: 0, maxLights: 12, taa: 1, contact: 0 },
-  medium: { name: 'medium', renderScale: 0.85, viewDist: 9, lodNear: 150, lodDist: 1100, shadowRes: 1536, shadowDist: 130, pcf: 12, cloudSteps: 36, cloudScale: 0.45, volSteps: 18, aoSlices: 2, aoSteps: 4, ssr: 24, leafCards: 5, grass: 0.72, grassDist: 42, texSize: 256, pom: 8, maxLights: 20, taa: 1, contact: 8 },
-  high: { name: 'high', renderScale: 1.0, viewDist: 13, lodNear: 230, lodDist: 1700, shadowRes: 2048, shadowDist: 180, pcf: 16, cloudSteps: 48, cloudScale: 0.5, volSteps: 24, aoSlices: 2, aoSteps: 5, ssr: 36, leafCards: 6, grass: 1.0, grassDist: 54, texSize: 512, pom: 14, maxLights: 32, taa: 1, contact: 12 },
-  ultra: { name: 'ultra', renderScale: 1.0, viewDist: 18, lodNear: 330, lodDist: 2400, shadowRes: 4096, shadowDist: 250, pcf: 28, cloudSteps: 80, cloudScale: 0.5, volSteps: 44, aoSlices: 3, aoSteps: 8, ssr: 64, leafCards: 8, grass: 1.35, grassDist: 80, texSize: 512, pom: 28, maxLights: 48, taa: 1, contact: 20 },
+  low: { name: 'low', renderScale: 0.72, viewDist: 6, lodNear: 100, lodDist: 768, farDist: 2600, shadowRes: 1024, shadowDist: 90, pcf: 8, cloudSteps: 24, cloudScale: 0.4, volSteps: 12, aoSlices: 1, aoSteps: 4, ssr: 0, leafCards: 4, grass: 0.45, grassDist: 30, texSize: 256, pom: 0, maxLights: 12, taa: 1, contact: 0 },
+  medium: { name: 'medium', renderScale: 0.85, viewDist: 9, lodNear: 150, lodDist: 1100, farDist: 3400, shadowRes: 1536, shadowDist: 130, pcf: 12, cloudSteps: 36, cloudScale: 0.45, volSteps: 18, aoSlices: 2, aoSteps: 4, ssr: 24, leafCards: 5, grass: 0.72, grassDist: 42, texSize: 256, pom: 8, maxLights: 20, taa: 1, contact: 8 },
+  high: { name: 'high', renderScale: 1.0, viewDist: 13, lodNear: 230, lodDist: 1700, farDist: 4400, shadowRes: 2048, shadowDist: 180, pcf: 16, cloudSteps: 48, cloudScale: 0.5, volSteps: 24, aoSlices: 2, aoSteps: 5, ssr: 36, leafCards: 6, grass: 1.0, grassDist: 54, texSize: 512, pom: 14, maxLights: 32, taa: 1, contact: 12 },
+  ultra: { name: 'ultra', renderScale: 1.0, viewDist: 18, lodNear: 330, lodDist: 2400, farDist: 5200, shadowRes: 4096, shadowDist: 250, pcf: 28, cloudSteps: 80, cloudScale: 0.5, volSteps: 44, aoSlices: 3, aoSteps: 8, ssr: 64, leafCards: 8, grass: 1.35, grassDist: 80, texSize: 512, pom: 28, maxLights: 48, taa: 1, contact: 20 },
 };
 
 const Settings = {

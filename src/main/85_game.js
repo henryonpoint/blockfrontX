@@ -277,7 +277,7 @@ const Game = {
     setLerp(v.uCaveHaze, cave * (0.0028 + E.lava * 0.0028));
     v.uGlow.value = 0.0016 + cave * 0.0008 + U.uNight.value * 0.001 + W.rain * 0.002;
     v.uVolMax.value = lerp(96, 150, 1 - wooded * 0.4);
-    U.uFogDensity.value = lerp(U.uFogDensity.value, 0.00055 + morning * 0.0011 + W.rain * 0.0019 + W.snow * 0.0035 + (col.biome === BIOME.SWAMP ? 0.0018 : 0), k);
+    U.uFogDensity.value = lerp(U.uFogDensity.value, 0.00034 + morning * 0.0008 + W.rain * 0.0019 + W.snow * 0.0035 + (col.biome === BIOME.SWAMP ? 0.0018 : 0), k);
     U.uHaze.value = 1 + morning * 0.6;
     // grade by hour and weather
     const G = Pipeline.grade, sunY = U.uSunDir.value.y;

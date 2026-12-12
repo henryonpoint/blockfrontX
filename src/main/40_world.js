@@ -44,7 +44,7 @@ class World {
     pool.init(this.seed, this.features);
     this.chunks = new Map(); this.edits = new Map(); this.results = []; this._cv = 0; this._lcx = 1e9; this._lcz = 1e9; this._lcv = -1; this._lc = undefined;
     this.genInflight = 0; this.meshInflight = 0; this.lodInflight = 0;
-    this.lod = [new Map(), new Map()];
+    this.lod = [new Map(), new Map(), new Map()]; // BX: near, middle and far rings
     this.ring = []; this.ringKey = '';
     this.centerX = 1e9; this.centerZ = 1e9;
     this.fluid = new Map(); this.fluidTimer = 0;
@@ -62,13 +62,14 @@ class World {
     this.farTex.magFilter = this.farTex.minFilter = renderer.extensions.has('OES_texture_float_linear') ? THREE.LinearFilter : THREE.NearestFilter; this.farTex.needsUpdate = true;
     this.farOrigin = null; this.farPending = false;
     U.uFarHeight.value = this.farTex; U.uFarInfo.value.set(0, 0, 1, 0);
-    this.lodMats = [WorldMats.lod.clone(), WorldMats.lod.clone()]; this.lodMats[0].name = 'lod0'; this.lodMats[1].name = 'lod1';
+    this.lodMats = [WorldMats.lod.clone(), WorldMats.lod.clone(), WorldMats.lod.clone()]; this.lodMats.forEach((m, i) => { m.name = 'lod' + i; });
     for (const [i, m] of this.lodMats.entries()) {
-      m.uniforms = surfUniforms({ uLoadedMask: { value: this.maskTex }, uMaskInfo: { value: V4(0, 0, 64, i === 0 ? 1 : 1) }, uHole: { value: V4() }, uFarShift: { value: i === 0 ? -0.06 : -1.6 } });
+      // the far ring sits a few metres lower, so wherever it overlaps a finer ring the finer surface wins
+      m.uniforms = surfUniforms({ uLoadedMask: { value: this.maskTex }, uMaskInfo: { value: V4(0, 0, 64, 1) }, uHole: { value: V4() }, uHoleC: { value: V4() }, uNight: U.uNight, uFarShift: { value: i === 0 ? -0.06 : i === 1 ? -1.6 : -4.5 } });
     }
     this.lodWaterMats = this.lodMats.map((m, i) => {
-      const w = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, defines: { LOD_WATER: 1 }, vertexShader: G_WATER_VERT, fragmentShader: G_WATER_FRAG, side: THREE.DoubleSide, uniforms: Object.assign({}, Pipeline.waterMat.uniforms, { uLoadedMask: m.uniforms.uLoadedMask, uMaskInfo: m.uniforms.uMaskInfo, uHole: m.uniforms.uHole }) });
-      if (i === 1) { w.polygonOffset = true; w.polygonOffsetFactor = 2; w.polygonOffsetUnits = 2; }
+      const w = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, defines: { LOD_WATER: 1 }, vertexShader: G_WATER_VERT, fragmentShader: G_WATER_FRAG, side: THREE.DoubleSide, uniforms: Object.assign({}, Pipeline.waterMat.uniforms, { uLoadedMask: m.uniforms.uLoadedMask, uMaskInfo: m.uniforms.uMaskInfo, uHole: m.uniforms.uHole, uHoleC: m.uniforms.uHoleC }) });
+      if (i >= 1) { w.polygonOffset = true; w.polygonOffsetFactor = 2 * i; w.polygonOffsetUnits = 2 * i; }
       w.name = 'lodWater' + i;
       return w;
     });
@@ -574,15 +575,16 @@ class World {
   _lodCull() {
     if (!this.lod) return;
     const ox = this.centerX - 32, oz = this.centerZ - 32, M = this.maskData;
-    const hole = this.lodMats[1].uniforms.uHole.value;
-    const sizes = [128, 512];
-    for (let li = 0; li < 2; li++) {
+    const hole = this.lodMats[1].uniforms.uHole.value, hc = this.lodMats[2].uniforms.uHoleC.value;
+    const sizes = [128, 512, 2048];
+    for (let li = 0; li < 3; li++) {
       const size = sizes[li];
       for (const [key, t] of this.lod[li]) {
         if (!t.mesh && !t.water) continue;
         const [ax, az] = key.split(',').map(Number);
         const x0 = ax * size - 1, z0 = az * size - 1, x1 = (ax + 1) * size + 1, z1 = (az + 1) * size + 1;
         let covered = li === 1 && hole.z > hole.x && x0 > hole.x && z0 > hole.y && x1 < hole.z && z1 < hole.w;
+        if (li === 2 && hc.w > 0.5) { const r2 = hc.z * hc.z; covered = [[x0, z0], [x1, z0], [x0, z1], [x1, z1]].every(([x, z]) => (x - hc.x) ** 2 + (z - hc.y) ** 2 < r2); }
         if (!covered && size <= 256) {
           covered = true;
           const c0x = Math.floor(x0 / 16) - ox, c1x = Math.floor(x1 / 16) - ox, c0z = Math.floor(z0 / 16) - oz, c1z = Math.floor(z1 / 16) - oz;
@@ -701,71 +703,80 @@ class World {
     // ahead are requested before they come into view
     if (this.fastSpeed > 35 && this._vx !== undefined) { const k = Math.min(2.5, 400 / this.fastSpeed); px += this._vx * k; pz += this._vz * k; }
     // BX perf: nothing to do while the camera stays in the same tiles and every tile is built
-    const lk = Math.floor(px / 128) + ',' + Math.floor(pz / 128) + ',' + Math.floor(px / 512) + ',' + Math.floor(pz / 512) + ',' + viewDist + ',' + Q.lodDist + ',' + Q.lodNear;
+    const lk = Math.floor(px / 128) + ',' + Math.floor(pz / 128) + ',' + Math.floor(px / 512) + ',' + Math.floor(pz / 512) + ',' + Math.floor(px / 2048) + ',' + Math.floor(pz / 2048) + ',' + viewDist + ',' + Q.lodDist + ',' + Q.lodNear + ',' + Q.farDist;
     if (lk === this._lodKey && !this.lodPending && !this.lodInflight) return;
     this._lodKey = lk;
     const levels = [
       { size: 128, cell: 2, k: Math.ceil((viewDist * 16 + Q.lodNear) / 128) },
       { size: 512, cell: 6.4, k: Math.ceil(Q.lodDist / 512) },
+      // BX: the far ring: whole valleys, mountains and city skylines out to several kilometres, 32 m cells, no
+      // tree cards. Built early (it is cheap and covers everything), so there is always land under the finer rings.
+      { size: 2048, cell: 32, k: Math.ceil((Q.farDist || 3000) / 2048) },
     ];
-    let rectA = null, pending = 0;
-    for (let li = 0; li < 2; li++) {
-      const L = levels[li], store = this.lod[li];
+    let rectA = null, discB = null, pending = 0;
+    // BX: one queue for all three rings, ordered by distance in metres (ahead of the view first), so the middle ring
+    // is never starved by the near one in fast flight; far ring tiles count as nearer (each covers so much ground)
+    const fast = this.fastSpeed > 35, cap = fast ? Math.max(3, this.pool.workers.length) : Math.max(3, this.pool.workers.length - 2);
+    const scale = [1, 1, 0.45], st = [];
+    const queue = [];
+    for (let li = 0; li < 3; li++) {
+      const L = levels[li];
       const tx = Math.floor(px / L.size), tz = Math.floor(pz / L.size);
-      const wanted = new Set();
-      let complete = true;
-      const list = [];
+      const S = { tx, tz, wanted: new Set(), complete: true };
+      st.push(S);
       for (let dz = -L.k; dz <= L.k; dz++) for (let dx = -L.k; dx <= L.k; dx++) {
-        if (li === 1 && dx * dx + dz * dz > (L.k + 0.6) ** 2) continue;
+        if (li >= 1 && dx * dx + dz * dz > (L.k + 0.6) ** 2) continue;
         // tiles behind the view direction count as farther, so fast flight fills the rings ahead first
         const d = Math.hypot(dx, dz), dot = d > 0 ? (dx * (this._ldx || 0) + dz * (this._ldz || 0)) / d : 1;
-        const e = d * (1 + 0.7 * Math.max(0, -dot));
-        list.push([e * e, tx + dx, tz + dz]);
+        const e = Math.max(0, d - 0.7) * L.size * (1 + 0.7 * Math.max(0, -dot)) * scale[li];
+        queue.push([e, li, tx + dx, tz + dz]);
+        S.wanted.add((tx + dx) + ',' + (tz + dz));
       }
-      list.sort((a, b) => a[0] - b[0]);
-      for (const [d2, ax, az] of list) {
-        const key = ax + ',' + az;
-        wanted.add(key);
-        let t = store.get(key);
-        if (!t) {
-          const fast = this.fastSpeed > 35;
-          if (this.lodInflight >= (fast ? Math.max(3, this.pool.workers.length) : Math.max(3, this.pool.workers.length - 2))) { complete = false; continue; }
-          t = { ready: false, mesh: null };
-          store.set(key, t);
-          this.lodInflight++;
-          this.pool.run({ type: 'lod', tx: ax, tz: az, size: L.size, cell: L.cell, colors: Materials.avg }, (fast ? 60 : 150) + Math.sqrt(d2) * (li ? 18 : 6)).then((r) => {
-            this.lodInflight--;
-            if (this.disposed || store.get(key) !== t) return;
-            t.ready = true;
-            const m = r.mesh;
-            if (!m) return;
-            if (m.water) {
-              const wg = voxelGeometry(m.water);
-              wg.boundingBox = new THREE.Box3(V3(0, SEA - 2, 0), V3(L.size, SEA + 3, L.size)); wg.boundingSphere = new THREE.Sphere(); wg.boundingBox.getBoundingSphere(wg.boundingSphere);
-              const wm = new THREE.Mesh(wg, this.lodWaterMats[li]);
-              wm.position.set(ax * L.size, 0, az * L.size); wm.matrixAutoUpdate = false; wm.updateMatrix(); wm.matrixWorld.copy(wm.matrix); wm.matrixWorldAutoUpdate = false;
-              wm.renderOrder = 1 + li;
-              Pipeline.scenes.water.add(wm);
-              t.water = wm;
-            }
-            if (!m.n) return;
-            const g = new THREE.BufferGeometry();
-            g.setAttribute('position', new THREE.BufferAttribute(m.pos, 3));
-            g.setAttribute('aNrm', new THREE.BufferAttribute(m.nrm, 4, true));
-            g.setAttribute('aCol', new THREE.BufferAttribute(m.col, 4, true));
-            g.setAttribute('aUv', new THREE.BufferAttribute(m.uv, 2, true));
-            g.setIndex(quadIndex(m.n / 4)); g.setDrawRange(0, m.n / 4 * 6);
-            g.boundingBox = new THREE.Box3(V3(0, m.minY - 1, 0), V3(L.size, m.maxY + 1, L.size));
-            g.boundingSphere = new THREE.Sphere(); g.boundingBox.getBoundingSphere(g.boundingSphere);
-            const mesh = new THREE.Mesh(g, this.lodMats[li]);
-            mesh.position.set(ax * L.size, 0, az * L.size); mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.matrixWorld.copy(mesh.matrix); mesh.matrixWorldAutoUpdate = false;
-            mesh.renderOrder = li;
-            Pipeline.scenes.lod.add(mesh);
-            t.mesh = mesh;
-          }).catch(() => { this.lodInflight--; });
-        }
-        if (!t.ready) { complete = false; pending++; }
+    }
+    queue.sort((a, b) => a[0] - b[0]);
+    for (const [e, li, ax, az] of queue) {
+      const L = levels[li], store = this.lod[li], key = ax + ',' + az;
+      let t = store.get(key);
+      if (!t) {
+        if (this.lodInflight >= cap) { st[li].complete = false; continue; }
+        t = { ready: false, mesh: null };
+        store.set(key, t);
+        this.lodInflight++; if (li === 2) this.farInflight = (this.farInflight || 0) + 1;
+        this.pool.run({ type: 'lod', tx: ax, tz: az, size: L.size, cell: L.cell, colors: Materials.avg }, (fast ? 60 : 150) + e / 20).then((r) => {
+          this.lodInflight--; if (li === 2) this.farInflight--;
+          if (this.disposed || store.get(key) !== t) return;
+          t.ready = true;
+          const m = r.mesh;
+          if (!m) return;
+          if (m.water) {
+            const wg = voxelGeometry(m.water);
+            wg.boundingBox = new THREE.Box3(V3(0, SEA - 2, 0), V3(L.size, SEA + 3, L.size)); wg.boundingSphere = new THREE.Sphere(); wg.boundingBox.getBoundingSphere(wg.boundingSphere);
+            const wm = new THREE.Mesh(wg, this.lodWaterMats[li]);
+            wm.position.set(ax * L.size, 0, az * L.size); wm.matrixAutoUpdate = false; wm.updateMatrix(); wm.matrixWorld.copy(wm.matrix); wm.matrixWorldAutoUpdate = false;
+            wm.renderOrder = 1 + li;
+            Pipeline.scenes.water.add(wm);
+            t.water = wm;
+          }
+          if (!m.n) return;
+          const g = new THREE.BufferGeometry();
+          g.setAttribute('position', new THREE.BufferAttribute(m.pos, 3));
+          g.setAttribute('aNrm', new THREE.BufferAttribute(m.nrm, 4, true));
+          g.setAttribute('aCol', new THREE.BufferAttribute(m.col, 4, true));
+          g.setAttribute('aUv', new THREE.BufferAttribute(m.uv, 2, true));
+          g.setIndex(quadIndex(m.n / 4)); g.setDrawRange(0, m.n / 4 * 6);
+          g.boundingBox = new THREE.Box3(V3(0, m.minY - 1, 0), V3(L.size, m.maxY + 1, L.size));
+          g.boundingSphere = new THREE.Sphere(); g.boundingBox.getBoundingSphere(g.boundingSphere);
+          const mesh = new THREE.Mesh(g, this.lodMats[li]);
+          mesh.position.set(ax * L.size, 0, az * L.size); mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.matrixWorld.copy(mesh.matrix); mesh.matrixWorldAutoUpdate = false;
+          mesh.renderOrder = li;
+          Pipeline.scenes.lod.add(mesh);
+          t.mesh = mesh;
+        }).catch(() => { this.lodInflight--; if (li === 2) this.farInflight--; });
       }
+      if (!t.ready) { st[li].complete = false; if (li < 2) pending++; } // the far ring never holds up loading
+    }
+    for (let li = 0; li < 3; li++) {
+      const L = levels[li], store = this.lod[li], { tx, tz, wanted, complete } = st[li];
       for (const [key, t] of store) {
         if (wanted.has(key)) continue;
         // BX: a tile that just left the ring stays until it is two tiles outside, so turning or the moving ring
@@ -774,11 +785,15 @@ class World {
         if (Math.max(Math.abs(ax - tx), Math.abs(az - tz)) > L.k + 2 || !t.ready) { this._freeLod(t); store.delete(key); }
       }
       if (li === 0) rectA = complete ? [(tx - L.k) * L.size, (tz - L.k) * L.size, (tx + L.k + 1) * L.size, (tz + L.k + 1) * L.size] : null;
+      // every point this close to the middle ring's centre tile lies in a tile of that (round) ring
+      if (li === 1) discB = complete ? [(tx + 0.5) * L.size, (tz + 0.5) * L.size, (L.k + 0.6 - 0.72) * L.size] : null;
     }
-    const hole = this.lodMats[1].uniforms.uHole.value;
-    const hk = rectA ? rectA.join(',') : '';
+    const hole = this.lodMats[1].uniforms.uHole.value, hc = this.lodMats[2].uniforms.uHoleC.value;
+    const hk = (rectA ? rectA.join(',') : '') + '|' + (discB ? discB.join(',') : '');
     if (rectA) hole.set(rectA[0] + 2, rectA[1] + 2, rectA[2] - 2, rectA[3] - 2); else hole.set(0, 0, 0, 0);
-    if (hk !== this._holeKey || this._lodCount !== this.lod[0].size + this.lod[1].size * 1000 + this.lodInflight) { this._holeKey = hk; this._lodCount = this.lod[0].size + this.lod[1].size * 1000 + this.lodInflight; this._lodCull(); }
+    if (discB) hc.set(discB[0], discB[1], discB[2], 1); else hc.set(0, 0, 0, 0);
+    const cnt = this.lod[0].size + this.lod[1].size * 1000 + this.lod[2].size * 1e6 + this.lodInflight;
+    if (hk !== this._holeKey || this._lodCount !== cnt) { this._holeKey = hk; this._lodCount = cnt; this._lodCull(); }
     this.lodPending = pending;
   }
   _freeLod(t) {
@@ -787,7 +802,7 @@ class World {
   }
 
   // true once everything visible from here has been built
-  get settled() { return this.missing === 0 && this.genInflight === 0 && this.meshInflight === 0 && this.results.length === 0 && !this.lodPending && this.lodInflight === 0 && !this.farPending; }
+  get settled() { return this.missing === 0 && this.genInflight === 0 && this.meshInflight === 0 && this.results.length === 0 && !this.lodPending && this.lodInflight - (this.farInflight || 0) === 0 && !this.farPending; } // the far ring never holds up loading
   async settle(px, pz, viewDist, onProgress) {
     let spins = 0;
     for (;;) {

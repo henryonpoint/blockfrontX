@@ -107,7 +107,7 @@ ${G_FORWARD_COMMON}
 ${G_WAVES}
 #ifdef LOD_WATER
 uniform sampler2D uLoadedMask;
-uniform vec4 uMaskInfo, uHole;
+uniform vec4 uMaskInfo, uHole, uHoleC;
 #endif
 in vec3 vWorld; in vec3 vBase; in vec3 vNormal; in vec4 vLight; in vec4 vData; in vec2 vUv; in float vAmp;
 layout(location=0) out vec4 o;
@@ -125,6 +125,7 @@ void main(){
     vec2 cc = floor(vBase.xz / 16.0) - uMaskInfo.xy;
     if (uMaskInfo.w > 0.5 && cc.x >= 0.0 && cc.y >= 0.0 && cc.x < uMaskInfo.z && cc.y < uMaskInfo.z && texelFetch(uLoadedMask, ivec2(cc), 0).r > 0.5) discard;
     if (vBase.x > uHole.x && vBase.z > uHole.y && vBase.x < uHole.z && vBase.z < uHole.w) discard;
+    if (uHoleC.w > 0.5 && distance(vBase.xz, uHoleC.xy) < uHoleC.z) discard;
   }
 #endif
   vec2 suv = gl_FragCoord.xy / uRes;
