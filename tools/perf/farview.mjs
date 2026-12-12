@@ -17,11 +17,11 @@ export default async ({ page, url, ready, run, shot, check }) => {
   const t0 = Date.now();
   for (;;) { const s = await run(`return G.world.settled`); if (s || Date.now() - t0 > 200000) break; await sleep(3000); }
   console.log('settle', Math.round((Date.now() - t0) / 1000) + 's', 'target dist', Math.round(Math.hypot(tgt[0] - p0[0], tgt[1] - p0[1])));
-  for (const [name, up, pitch] of [['ground', 0, 0.03], ['air100', 100, -0.12], ['air250', 250, -0.2]]) {
+  for (const [name, up, pitch] of [['ground', +(process.env.GROUND_UP || 0), 0.03], ['air100', 100, -0.12], ['air250', 250, -0.2]]) {
     const hold = `{ const p = G.player; const g = G.world.surfaceY(Math.floor(${p0[0]}), Math.floor(${p0[1]})); p.pos.set(${p0[0]}, g + 1 + ${up}, ${p0[1]}); p.vel.set(0, 0, 0); p.yaw = p.camYaw = ${yaw}; p.pitch = p.camPitch = ${pitch}; }`;
     await run(`${hold} window.__noRender = false; return 1`);
     for (let i = 0; i < +(process.env.WAIT || 8) / 2; i++) { await run(`${hold} return 1`); await sleep(2000); }
-    if (process.env.SHOT) await shot(process.env.SHOT + '_' + area + '_' + name);
+    if (process.env.SHOT) await page.screenshot({ path: 'shots/' + process.env.SHOT + '_' + area + '_' + name + '.png', timeout: 240000 });
     console.log(name, JSON.stringify(await run(`const w = G.world; let lodMeshes = 0, lodVis = 0, lodTris = 0; for (const st of w.lod) for (const t of st.values()) if (t.mesh) { lodMeshes++; if (t.mesh.visible) { lodVis++; lodTris += t.mesh.geometry.drawRange.count / 3; } }
       return { stats: __stats(), lodMeshes, lodVis, lodTris: Math.round(lodTris), chunks: w.chunks.size, err: window.__lastError || null }`)));
   }

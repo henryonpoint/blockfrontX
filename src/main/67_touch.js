@@ -2,7 +2,8 @@
 // Shown only on touch devices (a coarse pointer, or the first real touch), or with ?touch=1. Hidden with ?touch=0.
 // On foot: a floating move stick on the left half, look by dragging the right half, FIRE, AIM, JUMP, CROUCH, USE
 // (enter or leave a vehicle, use a block), tappable hotbar, and small chips for inventory, chat, cheats and pause.
-// In a vehicle the buttons change to GAS, BRAKE, UP, DOWN, BOOST, EXIT, VIEW and FIRE; the stick steers; dragging aims.
+// In a vehicle the buttons follow the vehicle's keys (planes: THR UP and THR DOWN; things that climb: UP and DOWN; cars
+// and boats: GAS, BRAKE, HANDBRAKE, BOOST), plus EXIT, VIEW and FIRE; the stick steers or flies; dragging aims.
 // The controls drive the same state as the keyboard (Player.keys, Player.mouse) and mirror into BX.input, so every system works.
 // API (window.Touch): Touch.active, Touch.enable(bool), Touch.vibrate(ms)
 const Touch = {
@@ -103,7 +104,7 @@ const Touch = {
     else if (name === 'pause') Game.pause();
   },
   bindButton(e, name, o) {
-    const id = { v: null };
+    const id = { v: null }; e._o = o; // BX: vehicle buttons change their key and label per class (touchVehicle)
     e.addEventListener('touchstart', (ev) => {
       ev.preventDefault(); ev.stopPropagation();
       const t = ev.changedTouches[0]; id.v = t.identifier; e.classList.add('down');
@@ -174,8 +175,8 @@ const Touch = {
     const show = this.visible();
     if (show !== this._shown) { this._shown = show; this.root.classList.toggle('show', show); if (!show) this.releaseAll(); }
     if (!show) return;
-    const veh = !!(window.VEH && VEH.seated), mode = veh ? 'veh' : 'foot';
-    if (mode !== this.mode) { this.releaseAll(); this.mode = mode; }
+    const veh = !!(window.VEH && VEH.seated), cls = veh ? this.vehClass() : '', mode = veh ? 'veh:' + cls : 'foot';
+    if (mode !== this.mode) { this.releaseAll(); this.mode = mode; if (veh) this.vehButtons(cls); }
     const net = !!(window.NetSync && NetSync.active);
     for (const [name, b] of Object.entries(this.btns)) {
       const o = b.className; // class list is cheap to compare, so only touch it on a change
@@ -184,14 +185,26 @@ const Touch = {
       else if (name === 'aim') hide = veh;
       else if (name === 'chat') hide = !net;
       else if (['jump', 'crouch', 'use', 'inv'].includes(name)) hide = veh;
-      else if (['gas', 'brake', 'up', 'down', 'boost', 'exit', 'view'].includes(name)) hide = !veh;
+      else if (['gas', 'brake', 'up', 'down', 'boost'].includes(name)) hide = !veh || !!(b._vhide); // BX: per class
+      else if (['exit', 'view'].includes(name)) hide = !veh;
       if (hide !== (b._hide || false)) { b._hide = hide; b.classList.toggle('hide', hide); }
     }
     this.applyStick();
   },
+  // BX: the vehicle buttons follow the keys of each class: planes throttle on Shift and C (the stick pitches and
+  // turns), things that climb go up on Shift and down on C, cars and boats have gas, brake, handbrake and boost
+  vehClass() { const d = VEH.seated.v.def, p = d.phys; return p === 'plane' ? 'plane' : (p === 'heli' || p === 'jetpack' || p === 'airship' || p === 'lander' || (p === 'boat' && d.hull && d.hull.sub)) ? 'climb' : 'drive'; },
+  vehButtons(cls) {
+    const L = { plane: { gas: ['THR UP', 'ShiftLeft'], brake: ['THR DOWN', 'KeyC'] }, climb: { up: ['UP', 'ShiftLeft'], down: ['DOWN', 'KeyC'] }, drive: { gas: ['GAS', 'KeyW'], brake: ['BRAKE', 'KeyS'], up: ['HANDBRAKE', 'Space'], boost: ['BOOST', 'ShiftLeft'] } }[cls];
+    for (const name of ['gas', 'brake', 'up', 'down', 'boost']) {
+      const b = this.btns[name]; if (!b) continue;
+      const m = L[name]; b._vhide = !m;
+      if (m) { if (b._o) b._o.key = m[1]; if (b.textContent !== m[0]) b.textContent = m[0]; }
+    }
+  },
   releaseAll() {
     const p = Game.player;
-    for (const code of ['Space', 'KeyC', 'KeyW', 'KeyS', 'KeyA', 'KeyD', 'ShiftLeft']) { if (p) p.keys.delete(code); BX.input.keys.delete(code); }
+    for (const code of ['Space', 'KeyC', 'KeyW', 'KeyS', 'KeyA', 'KeyD', 'ShiftLeft', 'ArrowUp', 'ArrowDown']) { if (p) p.keys.delete(code); BX.input.keys.delete(code); }
     if (this._sk) this._sk.clear();
     if (p) { p.mouse.left = p.mouse.right = false; }
     BX.input.keys.delete('Mouse0'); BX.input.keys.delete('Mouse2');

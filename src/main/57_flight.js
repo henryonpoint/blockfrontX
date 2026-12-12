@@ -46,6 +46,12 @@ function vGear(v, h, world, gear, o = {}) {
   return contacts;
 }
 function vAirDensity(y) { return 1.225 * Math.exp(-Math.max(0, y - SEA) / 8500) * (VEH.gravityScale < 0.5 ? 0 : 1); }
+// the plane stick from the keys: W S and the up down arrows, S and Down pull the nose up (Settings.planeStick false
+// swaps them); +1 is nose up
+function vPlanePull(c) {
+  const ws = c.ws !== undefined ? c.ws : c.fw, ud = c.ud !== undefined ? c.ud : 0;
+  return clamp(-(ws + ud), -1, 1) * (typeof Settings !== 'undefined' && Settings.planeStick === false ? -1 : 1);
+}
 function vGroundHeight(world, p, max = 40) { const h = vRay(world, p, _v5.set(0, -1, 0), max); return h ? h.t : max; }
 
 // ---------------------------------------------------------------- fixed-wing aircraft
@@ -76,10 +82,10 @@ VPhys.plane = {
         const ground = st.arcGround !== false && v.onGround;
         // W and Shift throttle up, S and C throttle down; the arrows are the stick: down pulls the nose up and up
         // pushes it down (Settings.planeStick false swaps them); A D and the side arrows turn; the mouse steers too
-        const ws = c.ws !== undefined ? c.ws : c.fw, ud = c.ud !== undefined ? c.ud : 0;
-        st.thr = clamp(st.thr + ((ws > 0 || c.boost ? 1 : 0) - (ws < 0 || c.down ? 1 : 0)) * dt * 0.9, 0, 1);
+        // Blockfront keys: Shift and C throttle; W S and the up down arrows are the stick (S and Down pull the nose up)
+        st.thr = clamp(st.thr + ((c.boost ? 1 : 0) - (c.down ? 1 : 0)) * dt * 0.9, 0, 1);
         const A = VEH.aim;
-        const pull = ud * (typeof Settings !== 'undefined' && Settings.planeStick === false ? 1 : -1);
+        const pull = vPlanePull(c);
         // the stick: held, it moves the aim; let go and the nose eases back toward level (the mouse aim, once it
         // moves, is left where you put it)
         if (st.keyAimAt !== undefined && Math.abs(A.pitch - st.keyAimAt) > 1e-4) st.keyAim = false;
@@ -106,7 +112,8 @@ VPhys.plane = {
     if (mode === 'direct') {
       st.thr = clamp(c.fw, 0, 1); ctl.pitch = clamp(c.pitch, -1, 1); ctl.roll = clamp(c.roll, -1, 1); ctl.yaw = clamp(c.yaw || c.st, -1, 1);
     } else if (mode !== 'classic') {
-      st.thr = mode === 'ai' ? clamp(c.fw, 0, 1) : clamp(st.thr + c.fw * dt * 0.6, 0, 1);
+      if (mode === 'ai') st.thr = clamp(c.fw, 0, 1);
+      else { st.thr = clamp(st.thr + ((c.boost ? 1 : 0) - (c.down ? 1 : 0)) * dt * 0.6, 0, 1); const pl = vPlanePull(c); if (pl) VEH.aim.pitch = clamp(VEH.aim.pitch + pl * 1.1 * dt, -1.45, 1.45); }
       const ld = _v5.copy(c.aimDir).applyQuaternion(_q);
       let pitchErr = Math.atan2(ld.y, -ld.z), yawErr = Math.atan2(ld.x, -ld.z);
       const off = Math.acos(clamp(-ld.z, -1, 1));
@@ -143,7 +150,7 @@ VPhys.plane = {
     } else {
       st.thr = clamp(st.thr + ((c.boost ? 1 : 0) - (c.down ? 1 : 0)) * dt * 0.6, 0, 1);
       ctl.boost = st.thr > 0.98 && c.boost;
-      ctl.pitch = -c.fw; ctl.roll = c.st; ctl.yaw = c.zx;
+      ctl.pitch = vPlanePull(c); ctl.roll = c.st; ctl.yaw = c.zx;
     }
     ctl.brake = c.up || (v.onGround && st.thr < 0.05 && v.speed < 3) ? 1 : 0;
   },
@@ -333,6 +340,7 @@ VPhys.plane = {
   },
   hudInfo(v) {
     const st = v.state, parts = [];
+    parts.push('throttle <b>' + Math.round((st.thr || 0) * 100) + '%</b> (Shift C)');
     parts.push((VEH.flightMode === 'arcade' ? 'easy flying' : VEH.flightMode === 'mouse' ? 'realistic' : 'classic') + ' (M)');
     parts.push('gear ' + (st.gearDown ? 'down' : 'up') + ' (G)' + (st.flaps ? ' · flaps' : ''));
     if (st.stall) parts.push('<span class="vh-warn">STALL</span>');
@@ -407,7 +415,7 @@ VPhys.heli = {
     }
     v.shakeEngine = v.driver === 'player' ? st.rotor * 0.35 : 0;
   },
-  hudInfo(v) { return 'W S A D tilt · mouse turns · Space up · Shift down' + (v.state.rotor < 0.95 && v.driver ? ' · rotor ' + Math.round(v.state.rotor * 100) + '%' : ''); },
+  hudInfo(v) { return 'W S A D fly · mouse turns · Shift up · C down' + (v.state.rotor < 0.95 && v.driver ? ' · rotor ' + Math.round(v.state.rotor * 100) + '%' : ''); },
 };
 
 // ---------------------------------------------------------------- multi-stage rocket
@@ -632,5 +640,5 @@ VPhys.lander = {
     v.lightList = [{ x: n.x + down.x, y: n.y + down.y, z: n.z + down.z, color: [0.8, 0.75, 1], power: 4 * st.thr, radius: 18, type: 1, held: true, flicker: 0.95 + Math.random() * 0.1 }];
     v.shakeEngine = v.driver === 'player' ? st.thr * 0.6 : 0;
   },
-  hudInfo(v) { return 'fuel ' + Math.round(v.state.fuel / v.def.fuel * 100) + '% · Space up · C down · W S A D tilt · gravity ' + (VEH.gravityScale * 9.81).toFixed(2) + ' m/s²'; },
+  hudInfo(v) { return 'fuel ' + Math.round(v.state.fuel / v.def.fuel * 100) + '% · Shift up · C down · W S A D tilt · gravity ' + (VEH.gravityScale * 9.81).toFixed(2) + ' m/s²'; },
 };

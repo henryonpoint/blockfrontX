@@ -52,8 +52,8 @@ Object.assign(WorldGen.prototype, {
     const city = sstep(ru + 34, ru + 40, u) * sstep(coast + 2, coast - 4, u) * sstep(712, 680, Math.hypot(u, v));
     const rwy = sstep(40, 0, rectDist(u, v, R.u0 - 30, R.u1 + 40, R.v - 40, R.v + 40));
     if (city > 0 || rwy > 0) { const k = Math.max(city, rwy * sstep(ru + 30, ru + 40, u)); h = lerp(h, FX.CITY_H, k * w); urban = Math.max(urban, k); village = k > 0.3 ? 1 : 0; }
-    // the park hill in the north of the city, under the Hill Tower
-    { const Hl = FXL.hill, hd = Math.hypot(u - Hl.u, v - Hl.v); if (hd < Hl.r) { h = lerp(h, FX.CITY_H + Hl.h * sstep(Hl.r, 6, hd) + this.sD.n2(x / 9, z / 9) * 0.6 * sstep(6, 14, hd), w); o.fxHill = 1; } }
+    // the Peak: a steep green summit behind the city, a road winding up it, mansions and towers on its slopes
+    if (Math.hypot(u - FXK.u, v - FXK.v) < FXK.r + 40) h = this.fxPeakShape(x, z, o, u, v, w, h);
     // the sea: a dredged harbor along the city's front, deeper water beyond
     if (u > coast - 4) h = lerp(h, Math.max(SEA - 24, SEA - 9 - (u - coast) * 0.08), sstep(coast - 4, coast + 2, u) * w);
     // the ancient side: valley floor by the river, mountains behind, the ridge carrying the rampart
@@ -91,6 +91,7 @@ Object.assign(WorldGen.prototype, {
         o.paddy = 1;
       }
     }
+    if (u < ru + 34) { const q = this.fxVillageShape(x, z, u, v, w, h, wl); h = q.h; wl = q.wl; }
     // the river: a broad navigable channel
     const ch = sstep(36, 28, Math.abs(du)) * w * sstep(coast + 10, coast - 30, u);
     if (ch > 0) { h = lerp(h, SEA - 6, ch); river = ch; }
@@ -101,6 +102,7 @@ Object.assign(WorldGen.prototype, {
     return h;
   },
   fxSurface(x, y, z, c, slope, talus, n1, n2) {
+    if (c.fxPeak) return slope >= 2.2 ? (n2 > 0.1 ? [B.moss_block, B.stone, 1] : [B.stone, 0, 0]) : n1 + n2 * 0.35 > 0.45 ? [B.forest_floor, B.dirt, 3] : n1 < -0.4 ? [B.moss_block, B.dirt, 2] : [B.grass, B.dirt, 3];
     if (c.paddy && c.wl) return [B.mud, B.clay, 2];
     if (c.paddy) return [B.grass, B.dirt, 2];
     if (c.wl && y < c.wl) return [B.gravel, B.clay, 2];
@@ -114,6 +116,7 @@ Object.assign(WorldGen.prototype, {
   },
   // ------------------------------------------------------------ plants
   fxTree(c, r, r2, clearing) {
+    if (c.fxPeak) return this.fxPeakTree(c, r, r2);
     if (c.urban > 0.3 || c.paddy || c.wl || c.river > 0.2) return null;
     if (c.au > fxRiverU(c.av) + 30) return null;
     if (this.fxNoTree(c.au, c.av)) return null;
@@ -443,6 +446,7 @@ Object.assign(WorldGen.prototype, {
     const H = FX.CITY_H, coast = fxCoastU(v);
     if (u > coast - 9) { this.fxHarbor(u, v, coast, set, g); return; }
     if (u < ru + 42) { if (u >= ru + 34) { for (let y = SEA - 6; y <= H; y++) set(y, B.concrete); for (let y = H + 1; y <= H + 4; y++) set(y, 0); if (u <= ru + 35 && (v & 1) === 0) set(H + 1, B.iron_block); if (u >= ru + 40 && ((v % 24) + 24) % 24 === 0) { for (let y = H + 1; y <= H + 5; y++) set(y, B.steel_beam); set(H + 6, B.lamp); } } return; }
+    if (Math.hypot(u - FXK.u, v - FXK.v) < FXK.r + 6) { this.fxPeakColumn(u, v, set, c, g); return; }
     const R = FX.RUNWAY;
     if (Math.abs(v - R.v) <= 44) { this.fxRunway(u, v, set, g); return; }
     if (Math.abs(u - FX.HWY.u) <= FX.HWY.half && v > R.v + 44) this.fxHighway(u, v, set);
@@ -606,6 +610,17 @@ Object.assign(WorldGen.prototype, {
   // ------------------------------------------------------------ stamping, skylines
   stamp_fareast(a, blocks, x0, z0, cols) {
     this._stampColumns(a, blocks, x0, z0, cols, (u, v, x, z, set, get, c) => this.fxColumn(a, u, v, x, z, set, get, c));
+    // the Peak's forest: its slopes are too steep for the shared tree pass, so it is planted here
+    { const Lc = { u: 0, v: 0 }; areaLocal(a, x0 + 8, z0 + 8, Lc);
+      if (Math.hypot(Lc.u - FXK.u, Lc.v - FXK.v) < FXK.r * 1.25 + 24) {
+        for (let gz = Math.floor((z0 - 12) / 8); gz <= Math.floor((z0 + 28) / 8); gz++) for (let gx = Math.floor((x0 - 12) / 8); gx <= Math.floor((x0 + 28) / 8); gx++) {
+          const tx = gx * 8 + Math.floor(rand01(gx, 31, gz, this.seed) * 7), tz = gz * 8 + Math.floor(rand01(gx, 32, gz, this.seed) * 7), c = this.col(tx, tz);
+          if (!c.fxPeak || c.fxRoad) continue;
+          const kind = this.fxPeakTree(c, rand01(gx, 33, gz, this.seed), rand01(gx, 34, gz, this.seed));
+          if (kind && kind !== 'bamboo' && rand01(gx, 36, gz, this.seed) < 0.7) this._growAt(blocks, x0, z0, tx, Math.floor(c.h), tz, kind, ihash(gx, 35, gz, this.seed));
+        }
+      }
+    }
     // park trees and the garden's maples and cherries
     const L = { u: 0, v: 0 };
     areaLocal(a, x0 + 8, z0 + 8, L);
@@ -624,6 +639,17 @@ Object.assign(WorldGen.prototype, {
   top_fareast(a, u, v) {
     if (u * u + v * v > 720 * 720) return null;
     const ru = fxRiverU(v);
+    // the Peak's buildings and its summit stand out of the distant rings
+    if (Math.hypot(u - FXK.u, v - FXK.v) < FXK.r * 1.25) {
+      const du = u - FXK.u, dv = v - FXK.v;
+      if (Math.hypot(du, dv - 12) < 3) return { h: FXK.top + 88, layer: LAYER.concrete };
+      if (Math.hypot(du, dv - 12) < 8) return { h: FXK.top + 54, layer: LAYER.glass_silver };
+      if (Math.abs(du) <= 12 && Math.abs(dv + 4) <= 5) return { h: FXK.top + 14, layer: LAYER.hull_panel };
+      for (const b of this.fxPeakPlan().b) if (Math.abs(u - b.u) <= b.hu && Math.abs(v - b.v) <= b.hv) return { h: b.base + b.floors * 4 + 1, layer: BLOCKS[b.mat].layers[2], facade: b.tower };
+      return null;
+    }
+    // the palace halls and walls
+    if (u >= FXP.u0 && u <= FXP.u1 && v >= FXP.v0 && v <= FXP.v1) { const ew = Math.min(u - FXP.u0, FXP.u1 - u, v - FXP.v0, FXP.v1 - v); if (ew <= 2) return { h: FX.TOWN_H + 10, layer: LAYER.red_wall }; if (Math.abs(u + 180) <= 18 && Math.abs(v - FXP.vc) <= 12) return { h: FX.TOWN_H + 22, layer: LAYER.imperial_tile }; return null; }
     if (u > ru + 42 && u < fxCoastU(v) - 9 && Math.abs(v - FX.RUNWAY.v) > 44) {
       const T = FX.TOWER;
       if (Math.abs(u - T.u) <= 10 && Math.abs(v - T.v) <= 10) return { h: Math.abs(u - T.u) <= 3 && Math.abs(v - T.v) <= 3 ? 250 : FX.CITY_H + 100, layer: LAYER.steel_beam };
@@ -753,7 +779,7 @@ Object.assign(WorldGen.prototype, {
 // Gate of Ten Thousand Lanterns before a city temple.
 const FXL = {
   opener: { u: 330, v: 96 }, stack: { u: 268, v: 160 }, twins: { u: 396, v: 160 }, bank: { u: 520, v: -40 },
-  pearl: { u: 520, v: 224 }, wheel: { u: 516, v: 96 }, hill: { u: 196, v: 416, r: 30, h: 22 }, temple: { u: 196, v: -160 },
+  pearl: { u: 520, v: 224 }, wheel: { u: 516, v: 96 }, hill: { u: -99999, v: 0, r: 30, h: 22 }, temple: { u: 196, v: -160 },
 };
 // the palace of the old capital: red walls, yellow tiled roofs, halls on white terraces, gate facing the river
 const FXP = { u0: -252, u1: -120, v0: 232, v1: 330, vc: 281 };
@@ -775,7 +801,7 @@ Object.assign(WorldGen.prototype, {
     const u0 = 100 + 64 * i + 8, u1 = 100 + 64 * (i + 1) - 8, v0 = 64 * j + 8, v1 = 64 * (j + 1) - 8;
     L = { i, j, u0, u1, v0, v1, kind: 'none', b: [], trees: [] };
     const A = FX.ALLEY, T = FX.TOWER;
-    const ok = u0 > Math.max(fxRiverU(v0), fxRiverU(v1), fxRiverU((v0 + v1) / 2)) + 42 && u1 < Math.min(fxCoastU(v0), fxCoastU(v1)) - 14 && Math.hypot(Math.max(Math.abs(u0), Math.abs(u1)), Math.max(Math.abs(v0), Math.abs(v1))) < 700 && Math.abs((v0 + v1) / 2 - FX.RUNWAY.v) > 70;
+    const ok = u0 > Math.max(fxRiverU(v0), fxRiverU(v1), fxRiverU((v0 + v1) / 2)) + 42 && u1 < Math.min(fxCoastU(v0), fxCoastU(v1)) - 14 && Math.hypot(Math.max(Math.abs(u0), Math.abs(u1)), Math.max(Math.abs(v0), Math.abs(v1))) < 700 && Math.abs((v0 + v1) / 2 - FX.RUNWAY.v) > 70 && Math.hypot((u0 + u1) / 2 - FXK.u, (v0 + v1) / 2 - FXK.v) > FXK.r + 34;
     if (!ok) { this.structCache.set(key, L); return L; }
     const r = mulberry32(ihash(i, j, 0xfa, this.seed));
     const uc = (u0 + u1) / 2, vc = (v0 + v1) / 2, H = FX.CITY_H, dist = fxDistrict(uc, vc);
@@ -1129,5 +1155,499 @@ Object.assign(WorldGen.prototype, {
       return false;
     }
     return false;
+  },
+});
+
+// ---------------------------------------------------------------- the Peak: a steep summit behind Lumen Bay
+// A cone of green forest rising 146 m over the city's south edge. One road winds up it in two and a half turns
+// (the cone's slope and the road's climb agree, so the road sits on a level bench all the way), lined with
+// villas and slim apartment towers on stilted podiums. A cable hauled tram climbs straight up its city face on a
+// trestle (Peak Tram, two cars), from a station on the street to the summit plaza, where the Bowl lookout (a
+// terrace under an upswept roof deck) and the Hill Tower needle look over the city and the harbor.
+const FXK = { u: 250, v: 500, r: 150, top: SEA + 150, rs: 22, turns: 2.5 };
+// the cone: city level at its foot, the summit plate at rs
+function fxPeakH(r) { return r >= FXK.r ? SEA + 4 : r <= FXK.rs ? FXK.top : SEA + 4 + (FXK.top - SEA - 4) * (FXK.r - r) / (FXK.r - FXK.rs); }
+// the road: radius falls from the foot to the summit as the angle winds on (t in 0..1 along the road)
+function fxPeakRoadR(t) { return FXK.r - 4 - (FXK.r - 4 - FXK.rs - 4) * t; }
+const FXK_TH = FXK.turns * 6.2832, FXK_A0 = -1.2;
+// the peak is not a perfect cone: its spread varies with the bearing (the road and the slopes scale together)
+function fxPeakF(a) { return 1 + 0.13 * Math.sin(2 * a + 1.1) + 0.07 * Math.sin(3 * a - 0.4); }
+Object.assign(WorldGen.prototype, {
+  // nearest stretch of road to a point: { d (radial distance), t, r }
+  fxPeakRoad(du, dv) {
+    const rc = Math.hypot(du, dv) / fxPeakF(Math.atan2(dv, du));
+    let a = Math.atan2(dv, du) - FXK_A0; a = ((a % 6.2832) + 6.2832) % 6.2832;
+    let best = { d: 1e9, t: 0, r: 0 };
+    for (let k = 0; k <= FXK.turns + 1; k++) {
+      const t = (a + k * 6.2832) / FXK_TH;
+      if (t < 0 || t > 1) continue;
+      const r = fxPeakRoadR(t), d = Math.abs(rc - r);
+      if (d < best.d) best = { d, t, r };
+    }
+    return best;
+  },
+  // villas and apartment towers along the road's downhill side
+  fxPeakPlan() {
+    let P = this.structCache.get('fxpeak');
+    if (P) return P;
+    const b = [], r = mulberry32(ihash(9, 9, 0xf7, this.seed));
+    for (let t = 0.04; t < 0.9; t += 0.055 + r() * 0.03) {
+      const a = t * FXK_TH + FXK_A0, rr = (fxPeakRoadR(t) + 12) * fxPeakF(a), bu = FXK.u + Math.cos(a) * rr, bv = FXK.v + Math.sin(a) * rr;
+      if (Math.abs(Math.sin(a) + 1) < 0.08) continue; // keep the tram line clear
+      const tower = t < 0.45 && r() < 0.55;
+      b.push({ u: Math.round(bu), v: Math.round(bv), base: Math.round(fxPeakH(fxPeakRoadR(t))), tower, hu: tower ? 6 : 6 + Math.floor(r() * 3), hv: tower ? 6 : 4 + Math.floor(r() * 2), floors: tower ? 10 + Math.floor(r() * 12) : 2, mat: [B.plaster, B.pale_sandstone, B.hull_panel, B.terracotta][Math.floor(r() * 4)] });
+    }
+    P = { b };
+    this.structCache.set('fxpeak', P);
+    return P;
+  },
+  fxPeakShape(x, z, o, u, v, w, h) {
+    const du = u - FXK.u, dv = v - FXK.v, rc = Math.hypot(du, dv) / fxPeakF(Math.atan2(dv, du));
+    let H = fxPeakH(rc);
+    // ridges and gullies between the road's turns
+    const rd = this.fxPeakRoad(du, dv);
+    const relief = (this.sD.n2(Math.atan2(dv, du) * 3, rc / 26) * 7 + this.sD.n2(x / 13, z / 13) * 1.5) * sstep(FXK.rs, FXK.rs + 12, rc) * sstep(FXK.r + 20, FXK.r - 20, rc);
+    H += relief * sstep(3.5, 9, rd.d);
+    if (rd.d < 3.5) H = fxPeakH(rd.r);
+    const k = sstep(FXK.r + 40, FXK.r, rc);
+    h = lerp(h, Math.max(h * (rc < FXK.r ? 0 : 1), H), k * w);
+    if (rc < FXK.r + 4) { o.fxPeak = 1; o.urban = 0; o.village = rc < FXK.rs + 2 ? 1 : 0; o.fxRoad = rd.d < 4.5 ? 1 : 0; }
+    return h;
+  },
+  fxPeakTree(c, r, r2) {
+    const du = c.au - FXK.u, dv = c.av - FXK.v, rc = Math.hypot(du, dv) / fxPeakF(Math.atan2(dv, du));
+    if (rc < FXK.rs + 6 || c.fxRoad || Math.abs(du) < 6 && dv < 0) return null;
+    if (this.fxPeakRoad(du, dv).d < 7) return null;
+    for (const b of this.fxPeakPlan().b) if (Math.abs(c.au - b.u) < b.hu + 4 && Math.abs(c.av - b.v) < b.hv + 4) return null;
+    if (r > 0.78) return null;
+    return r2 < 0.35 ? 'oak' : r2 < 0.55 ? 'maple' : r2 < 0.75 ? 'blossom' : r2 < 0.9 ? 'pine' : 'bamboo';
+  },
+  fxPeakColumn(u, v, set, c, g) {
+    const du = u - FXK.u, dv = v - FXK.v, rc = Math.hypot(du, dv) / fxPeakF(Math.atan2(dv, du)), H = FX.CITY_H;
+    if (rc > FXK.r) { set(Math.max(g, H), B.concrete); return; }
+    // the summit plaza: the Bowl lookout, the Hill Tower, a railed terrace
+    if (rc <= FXK.rs + 1) { this.fxSummit(du, dv, rc, set); return; }
+    // the tram: a trestle straight up the city face, two cars, stations at both ends
+    if (Math.abs(du) <= 3 && dv < -FXK.rs) { if (this.fxTram(du, dv, rc, set, g)) return; }
+    // the road: asphalt on its bench, a low wall on the downhill side, lamps
+    const rd = this.fxPeakRoad(du, dv);
+    if (rd.d <= 4.5) {
+      const y = Math.round(fxPeakH(rd.r));
+      const out = rc > rd.r;
+
+      set(y, rd.d < 0.6 && ((Math.round(rd.t * 900) >> 1) & 1) ? B.paint : rd.d > 3.6 ? B.concrete : B.asphalt);
+      for (let yy = y + 1; yy <= y + 6; yy++) set(yy, 0);
+      if (rd.d > 3.6 && out) { set(y + 1, B.concrete); if ((Math.round(rd.t * 400) % 9) === 0) { for (let yy = y + 2; yy <= y + 5; yy++) set(yy, B.steel_beam); set(y + 6, B.lamp); } }
+      for (let yy = y - 1; yy >= y - 4; yy--) set(yy, B.stone);
+      return;
+    }
+    // villas and towers on podiums stepping down the slope
+    for (const b of this.fxPeakPlan().b) {
+      const a = u - b.u, bb = v - b.v;
+      if (Math.abs(a) > b.hu + 1 || Math.abs(bb) > b.hv + 1) continue;
+      const e = Math.abs(a) === b.hu || Math.abs(bb) === b.hv, inB = Math.abs(a) <= b.hu && Math.abs(bb) <= b.hv;
+      if (!inB) { set(b.base, B.concrete); return; }
+      for (let y = Math.min(g, b.base) - 1; y < b.base; y++) set(y, (Math.abs(a) === b.hu && Math.abs(bb) === b.hv) || (Math.abs(a) <= 1 && Math.abs(bb) <= 1) ? B.concrete : y >= b.base - 2 ? B.concrete : 0);
+      set(b.base, B.concrete);
+      const top = b.base + b.floors * 4;
+      for (let y = b.base + 1; y < top; y++) {
+        const fy = y - b.base;
+        let id = 0;
+        if (e) id = b.tower ? (fy % 4 === 1 ? B.concrete : fy % 4 === 2 ? (rand01(Math.floor(fy / 4), b.u, 83, this.seed) < 0.6 ? B.lit_window : B.glass_curtain) : b.mat) : (fy === 4 || fy === 8 ? B.concrete : (fy === 2 || fy === 6) && ((a + bb) & 1) ? B.lit_window : (fy <= 3 ? B.glass_curtain : b.mat));
+        else if (!b.tower && fy === 4) id = B.oak_planks;
+        set(y, id);
+      }
+      set(top, b.tower ? B.concrete : B.grass);
+      if (e) set(top + 1, b.tower ? B.concrete : B.glass);
+      return;
+    }
+  },
+  fxSummit(du, dv, rc, set) {
+    const T = FXK.top;
+    set(T, ((Math.round(du) + Math.round(dv)) & 3) === 0 ? B.pale_sandstone : B.stone_bricks);
+    for (let y = T + 1; y <= T + 40; y++) set(y, 0);
+    if (rc > FXK.rs - 0.5) { set(T + 1, B.glass); set(T + 2, B.steel_beam); if ((Math.round(Math.atan2(dv, du) * 12) % 5) === 0) { set(T + 3, B.steel_beam); set(T + 4, B.lamp); } return; }
+    // the Hill Tower needle on the summit's south side
+    const nu = du, nv = dv - 12, nd = Math.hypot(nu, nv);
+    if (nd < 2.6) { for (let y = T + 1; y <= T + 66; y++) set(y, B.concrete); for (let y = T + 67; y <= Math.min(252, T + 88); y++) set(y, B.steel_beam); set(Math.min(253, T + 89), B.lamp); return; }
+    if (nd < 8) { for (let y = T + 46; y <= T + 54; y++) set(y, y === T + 46 || y === T + 54 ? B.hull_panel : nd > 7 ? B.glass_silver : 0); if (nd > 7 && ((Math.round(Math.atan2(nv, nu) * 6) & 1) === 0)) set(T + 55, B.lamp); return; }
+    // the Bowl: a glazed hall carrying a roof deck that sweeps up at both ends
+    const bu = du, bv = dv + 4;
+    if (Math.abs(bu) <= 14 && Math.abs(bv) <= 6) {
+      const e = Math.abs(bu) === 12 || Math.abs(bv) === 5, inner = Math.abs(bu) <= 12 && Math.abs(bv) <= 5;
+      if (inner) for (let y = T + 1; y <= T + 7; y++) set(y, e ? ((Math.abs(bu) % 4 === 0) ? B.steel_beam : y === T + 1 ? B.concrete : B.glass_silver) : (y === T + 4 ? B.oak_planks : 0));
+      const deck = T + 8 + Math.round(((bu / 14) ** 2) * 6);
+      for (let y = T + 8; y <= deck; y++) set(y, y === deck ? B.hull_panel : (Math.abs(bu) > 12 || Math.abs(bv) > 5) ? 0 : B.concrete);
+      if (Math.abs(bv) === 6 || Math.abs(bu) === 14) { set(deck + 1, B.glass); }
+      if (Math.abs(bu) <= 1 && bv === 0) set(T + 3, B.lamp);
+      return;
+    }
+    // telescopes and benches round the terrace
+    if (Math.abs(rc - (FXK.rs - 3)) < 0.5 && (Math.round(Math.atan2(dv, du) * 10) % 4) === 0) { set(T + 1, B.iron_block); set(T + 2, B.steel_beam); }
+  },
+  fxTram(du, dv, rc, set, g) {
+    const deck = Math.round(fxPeakH(rc)) + 4;
+    if (rc > FXK.r - 4) {
+      // the lower station on the street: a long glazed shed over the platform
+      const L = FXK.r - rc;
+      if (Math.abs(du) <= 3) { const y0 = FX.CITY_H; set(y0, B.concrete); for (let y = y0 + 1; y <= y0 + 6; y++) set(y, Math.abs(du) === 3 ? (y <= y0 + 2 ? B.concrete : B.glass_silver) : 0); set(y0 + 7, B.red_wall); return true; }
+      return false;
+    }
+    if (Math.abs(du) <= 2) {
+      if (((Math.round(rc) % 6) === 0) && Math.abs(du) === 2) for (let y = g; y < deck; y++) set(y, B.concrete);
+      set(deck, Math.abs(du) === 2 ? B.concrete : B.oak_planks);
+      if (Math.abs(du) === 1) set(deck + 1, B.iron_block);
+      if (du === 0 && (Math.round(rc) % 3) === 0) set(deck + 1, B.steel_beam);
+      for (let y = deck + 2; y <= deck + 6; y++) set(y, 0);
+      // two cars, cream over red
+      for (const cr of [62, 112]) if (Math.abs(rc - cr) <= 7 && Math.abs(du) <= 2) { for (let y = deck + 2; y <= deck + 5; y++) set(y, y === deck + 2 ? B.red_wall : y === deck + 4 ? B.glass : y === deck + 5 ? B.plaster : B.plaster); if (Math.abs(rc - cr) === 7) set(deck + 4, B.plaster); }
+      return true;
+    }
+    return Math.abs(du) <= 3;
+  },
+});
+
+// the Peak's battle: up the road from the tram's lower station to the summit terrace
+{
+  const at = (t) => { const a = t * FXK_TH + FXK_A0, r = fxPeakRoadR(t) * fxPeakF(a); return [Math.round(FXK.u + Math.cos(a) * r), Math.round(FXK.v + Math.sin(a) * r), Math.round(fxPeakH(fxPeakRoadR(t))) + 1 - SEA]; };
+  const lo = [FXK.u + 8, Math.round(FXK.v - FXK.r * fxPeakF(-Math.PI / 2)) - 6];
+  const p = [at(0.3), at(0.55), at(0.78), at(0.95)];
+  AREA_BATTLE.fareast.push({ name: 'The Peak', c: [FXK.u, FXK.v - 60], bases: [[lo[0], lo[1]], [FXK.u - 12, FXK.v - 6, FXK.top + 1 - SEA]], pts: [['A', p[0][0], p[0][1], p[0][2]], ['B', p[1][0], p[1][1], p[1][2]], ['C', p[2][0], p[2][1]], ['D', p[3][0], p[3][1]], ['E', FXK.u + 12, FXK.v - 14, FXK.top + 1 - SEA]] });
+}
+
+// ---------------------------------------------------------------- villages of the old side
+// Kiyoshan's lanes now wander (jittered blocks) and mix small houses, courtyard houses, merchant houses with
+// banners, tea houses with balconies, shrines, wells with carts and fenced gardens; a drum tower stands over the
+// crossing of the main and market streets, a bell tower up the market street. Out in the country: Kumo, a
+// mountain village of stilt houses among the rice terraces; Shuimen, a water town of white walled houses on canals
+// with hump bridges and boats, fed by a stream that falls from the mountains into a gorge; Amihama, a fishing
+// village of huts on stilts over the river with sampans and drying racks. A winding road links them all.
+const FXV = {
+  kumo: { u: -210, v: -350, r: 50 },
+  shui: { u0: -178, u1: -36, v0: 362, v1: 522, cu: -100, cv: [404, 474] },
+  ami: { v0: 566, v1: 668 },
+  falls: { u: -300, v: 474, H: SEA + 30 },
+  drum: { u: -150, v: -40 }, bell: { u: -150, v: 66 },
+  roads: [
+    [[-200, -264], [-232, -298], [-216, -336], [-196, -372], [-160, -408], [-118, -438]],
+    [[-150, 178], [-112, 214], [-96, 252], [-98, 300], [-100, 344], [-100, 364]],
+    [[-56, 522], [-48, 552], [-44, 590], [-40, 630], [-36, 668]],
+  ],
+};
+function fxRoadD(u, v) {
+  let best = 1e9;
+  for (const R of FXV.roads) for (let k = 1; k < R.length; k++) {
+    const [a0, b0] = R[k - 1], [a1, b1] = R[k];
+    if (u < Math.min(a0, a1) - 8 || u > Math.max(a0, a1) + 8 || v < Math.min(b0, b1) - 8 || v > Math.max(b0, b1) + 8) continue;
+    const du = a1 - a0, dv = b1 - b0, L2 = du * du + dv * dv, t = clamp(((u - a0) * du + (v - b0) * dv) / L2, 0, 1);
+    best = Math.min(best, Math.hypot(u - a0 - du * t, v - b0 - dv * t));
+  }
+  return best;
+}
+Object.assign(WorldGen.prototype, {
+  // terrain for the water town, its canals, the gorge and the falls above it, and the fishing village's shore
+  fxVillageShape(x, z, u, v, w, h, wl) {
+    const S = FXV.shui, F = FXV.falls, ru = fxRiverU(v);
+    const tp = sstep(30, 0, rectDist(u, v, S.u0, S.u1, S.v0, S.v1));
+    if (tp > 0) h = lerp(h, SEA + 3, tp * w);
+    const canal = (Math.abs(u - S.cu) <= 4 && v > S.v0 - 6 && v < S.v1 + 6) || (S.cv.some((cv) => Math.abs(v - cv) <= 4) && u > S.u0 - 2 && u < ru - 20);
+    if (canal) h = SEA - 3;
+    // the gorge: from the falls east to the canal head
+    const gv = v - F.v;
+    if (u > F.u - 1 && u < S.u0 + 2 && Math.abs(gv) < 36) {
+      const wall = SEA - 2 + Math.max(0, Math.abs(gv) - 4) * 1.9;
+      if (wall < h) h = lerp(h, wall, w * sstep(36, 18, Math.abs(gv)));
+      if (Math.abs(gv) <= 4) h = SEA - 2;
+    }
+    if (u <= F.u - 1 && u > F.u - 30 && Math.abs(gv) < 22) {
+      const pd = Math.hypot(u - (F.u - 12), gv);
+      if (pd < 20) h = lerp(h, Math.max(F.H + 1, Math.min(h, F.H + 5)), sstep(20, 12, pd) * w);
+      if (pd < 9) { h = F.H - 3 + pd * 0.15; wl = F.H; }
+      if (u > F.u - 4 && Math.abs(gv) <= 3) { h = F.H - 1; wl = F.H; }
+    }
+    // the fishing village's shore plate
+    const du = u - ru;
+    if (v > FXV.ami.v0 - 20 && v < FXV.ami.v1 + 20 && du > -90 && du < -34) h = lerp(h, SEA + 3, sstep(-90, -70, du) * sstep(FXV.ami.v0 - 20, FXV.ami.v0, v) * sstep(FXV.ami.v1 + 20, FXV.ami.v1, v) * w);
+    return { h, wl };
+  },
+  // a house: (du, dv) from its centre, half sizes, a floor level, storeys, wall and roof blocks; o: { door: [su, sv], stilt: groundY, balcony, shop, banner }
+  fxHouse(du, dv, hu, hv, y0, storeys, wall, roof, set, o) {
+    const au = Math.abs(du), av = Math.abs(dv);
+    const H = y0 + storeys * 4;
+    if (au <= hu && av <= hv) {
+      const edge = au === hu || av === hv, corner = au === hu && av === hv;
+      if (o.stilt !== undefined) { if (corner || (edge && (au + av) % 3 === 0)) for (let y = Math.min(o.stilt, y0) - 1; y < y0; y++) set(y, B.oak_log); }
+      set(y0, B.oak_planks);
+      for (let y = y0 + 1; y <= H; y++) {
+        let id = 0;
+        if (edge) {
+          const post = corner || (au + av) % 4 === 0, fy = (y - y0) % 4;
+          id = post ? (o.post || B.lacquer_wood) : fy === 2 || fy === 3 ? B.shoji : wall;
+          if (o.door && y <= y0 + 2 && ((o.door[0] && du === o.door[0] * hu && dv === 0) || (o.door[1] && dv === o.door[1] * hv && du === 0))) id = 0;
+          if (o.shop && y <= y0 + 3 && !post && ((o.door[0] && du === o.door[0] * hu) || (o.door[1] && dv === o.door[1] * hv))) id = y === y0 + 3 ? B.lacquer_wood : 0;
+          if (y === y0 + 4 && storeys > 1) id = B.lacquer_wood;
+        } else if (y === y0 + 4 && storeys > 1) id = B.oak_planks;
+        set(y, id);
+      }
+      if (!edge && au <= 0 && av <= 0) set(y0 + 3, B.lamp);
+    }
+    // a balcony on the upper storey of tea houses, lanterns under its eaves
+    if (o.balcony && storeys > 1 && au <= hu + 1 && av <= hv + 1 && (au === hu + 1 || av === hv + 1)) { set(y0 + 4, B.oak_planks); set(y0 + 5, ((au + av) & 1) ? B.oak_planks : 0); if ((au + av) % 4 === 1) set(y0 + 7, B.lamp); }
+    // a skirt of eaves between storeys, then the roof
+    if (storeys > 1 && au <= hu + 2 && av <= hv + 2 && (au > hu || av > hv) && !(o.balcony && (au === hu + 1 || av === hv + 1))) set(y0 + 5, roof);
+    this.fxRoof(du, dv, hu + 2, hv + 2, H + 1, set, roof, o.rise || 0.7, o.ridge || null);
+    // a banner on a pole by merchant doors
+    if (o.banner && ((o.door[0] && du === o.door[0] * (hu + 1) && dv === hv - 1) || (o.door[1] && dv === o.door[1] * (hv + 1) && du === hu - 1))) { for (let y = y0 + 1; y <= y0 + 7; y++) set(y, B.lacquer_wood); for (let y = y0 + 3; y <= y0 + 6; y++) set(y, o.banner); }
+  },
+  // Kiyoshan's blocks: lanes at jittered spacing so no two blocks line up quite the same
+  fxTownLane(k, axis) { const base = axis ? FX.TOWN[2] : FX.TOWN[0], step = axis ? 20 : 24; return base + step * k + (k ? (ihash(k, axis, 0xe1, this.seed) % 7) - 3 : 0); },
+  fxTown(u, v, set, g) {
+    const H = FX.TOWN_H, T = FX.TOWN;
+    // the drum tower over the crossing of the main and market streets, the bell tower up the market street
+    for (const [tw, D, bell] of [[FXV.drum, 9, false], [FXV.bell, 7, true]]) {
+      const du = u - tw.u, dv = v - tw.v;
+      if (Math.abs(du) <= D + 2 && Math.abs(dv) <= D + 2) { this.fxDrumTower(du, dv, D, bell, set, H); return true; }
+    }
+    // the main street and the market street with its stalls, awnings and banners
+    if (Math.abs(v - FX.GATE.v) <= 4) { set(H, ((u + v) & 3) === 0 ? B.gravel : B.cobble); for (let y = H + 1; y <= H + 6; y++) set(y, 0); if (Math.abs(v - FX.GATE.v) === 4 && ((u % 12) + 12) % 12 === 0) { set(H + 1, B.stone_bricks); set(H + 2, B.lamp); } return true; }
+    if (Math.abs(u + 150) <= 6) {
+      const m = u + 150;
+      set(H, Math.abs(m) <= 2 ? B.cobble : B.gravel); for (let y = H + 1; y <= H + 7; y++) set(y, 0);
+      if (Math.abs(m) >= 4) {
+        const sv = ((v % 7) + 7) % 7;
+        if (sv < 5) { if (Math.abs(m) === 6 && (sv === 0 || sv === 4)) { set(H + 1, B.oak_log); set(H + 2, B.oak_log); set(H + 3, B.oak_log); } if (Math.abs(m) === 5 && sv > 0 && sv < 4) { set(H + 1, B.oak_planks); set(H + 2, [B.terracotta, B.berry_bush, B.bush, B.gold_leaf][ihash(Math.floor(v / 7), m > 0 ? 1 : 0, 0xe2, this.seed) % 4]); } set(H + 4, ((Math.floor(v / 7)) & 1) ? B.red_wall : B.thatch); }
+        if (Math.abs(m) === 4 && ((v % 14) + 14) % 14 === 6) { for (let y = H + 1; y <= H + 8; y++) set(y, B.lacquer_wood); for (let y = H + 4; y <= H + 7; y++) set(y, ((v >> 4) & 1) ? B.red_wall : B.jade_tile); }
+      }
+      if (m === 0 && ((v % 20) + 20) % 20 === 10) { set(H + 6, B.lamp); }
+      return true;
+    }
+    let ku = Math.floor((u - T[0]) / 24), kv = Math.floor((v - T[2]) / 20);
+    if (u < this.fxTownLane(ku, 0)) ku--; else if (u >= this.fxTownLane(ku + 1, 0)) ku++;
+    if (v < this.fxTownLane(kv, 1)) kv--; else if (v >= this.fxTownLane(kv + 1, 1)) kv++;
+    const lu0 = this.fxTownLane(ku, 0), lu1 = this.fxTownLane(ku + 1, 0), lv0 = this.fxTownLane(kv, 1), lv1 = this.fxTownLane(kv + 1, 1);
+    const pu = u - lu0, pv = v - lv0, W = lu1 - lu0, D = lv1 - lv0;
+    // the lanes: stone paths, a lantern post at each corner
+    if (pu < 3 || pv < 3) { set(H, ((u * 3 + v) % 5) === 0 ? B.cobble : B.gravel); if (pu === 1 && pv === 1) { set(H + 1, B.stone_bricks); set(H + 2, B.lamp); } return true; }
+    const r = mulberry32(ihash(ku, kv, 0xe3, this.seed)), k = r();
+    const cu = lu0 + 3 + (W - 3) / 2, cv = lv0 + 3 + (D - 3) / 2, du = Math.round(u - cu), dv = Math.round(v - cv);
+    const iu = Math.floor((W - 3) / 2) - 1, iv = Math.floor((D - 3) / 2) - 1;
+    set(H, B.gravel);
+    const walls = [B.plaster, B.plaster, B.pale_sandstone, B.clay_bricks, B.oak_planks], roofs = [B.glazed_tile, B.glazed_tile, B.jade_tile, B.thatch];
+    const wall = walls[Math.floor(r() * walls.length)], roof = roofs[Math.floor(r() * roofs.length)];
+    const door = r() < 0.5 ? [0, -1] : [-1, 0];
+    if (k < 0.3) {
+      // one or two small houses of different sizes
+      const hu = 2 + Math.floor(r() * (iu - 3)), hv = 3 + Math.floor(r() * (iv - 4)), ou = Math.floor((r() - 0.5) * (iu - hu)), ov = Math.floor((r() - 0.5) * (iv - hv));
+      this.fxHouse(du - ou, dv - ov, Math.max(2, hu), Math.max(3, hv), H, 1, wall, roof, set, { door, rise: 0.55 + r() * 0.35 });
+    } else if (k < 0.44) {
+      // a courtyard house: four wings round a paved court with a tree
+      const ia = iu - 1, ib = iv - 1, au = Math.abs(du), av = Math.abs(dv);
+      if (au <= ia && av <= ib) {
+        const ring = Math.min(ia - au, ib - av);
+        if (ring <= 3) this.fxWing(du, dv, ia, ib, H, wall, roof, set);
+        else { set(H, B.stone_bricks); if (au === 0 && av === 0) set(H, B.grass); }
+      }
+    } else if (k < 0.56) {
+      // a merchant house: two storeys, an open shop front on the lane, a banner
+      this.fxHouse(du, dv, iu - 1, iv - 1, H, 2, wall, roof, set, { door, shop: true, banner: r() < 0.5 ? B.red_wall : B.jade_tile, rise: 0.6 });
+    } else if (k < 0.63) {
+      // a tea house: two storeys with a balcony all round and lanterns
+      this.fxHouse(du, dv, iu - 2, iv - 2, H, 2, B.oak_planks, B.glazed_tile, set, { door, balcony: true, rise: 0.8, ridge: B.gold_leaf });
+    } else if (k < 0.69) {
+      // a neighbourhood shrine: a lacquered gate, a stone path, a small hall
+      if (this.fxGateCol(du, dv + iv - 1, H, set)) return true;
+      if (Math.abs(du) <= 1 && dv < 0) { set(H, B.stone_bricks); return true; }
+      if (Math.abs(du) <= 4 && dv >= 0 && dv <= 8) this.fxHouse(du, dv - 4, 3, 3, H + 1, 1, B.lacquer_wood, B.jade_tile, set, { door: [0, -1], ridge: B.gold_leaf, rise: 0.9 });
+    } else if (k < 0.76) {
+      // a well in a small square, a cart beside it
+      const d = Math.hypot(du, dv);
+      set(H, ((du + dv) & 1) ? B.cobble : B.stone_bricks);
+      if (d < 2.2) { if (d > 1.2) set(H + 1, B.stone_bricks); else set(H, B.water); }
+      if (Math.abs(du) === 2 && dv === 0) { set(H + 1, B.oak_log); set(H + 2, B.oak_log); set(H + 3, B.oak_log); }
+      if (Math.abs(du) <= 2 && dv === 0) set(H + 4, B.oak_planks);
+      if (du >= 4 && du <= 7 && dv >= 3 && dv <= 4) set(H + 1, B.oak_planks);
+      if ((du === 5 || du === 6) && (dv === 2 || dv === 5)) set(H + 1, B.oak_log);
+    } else if (k < 0.88) {
+      // a garden behind a bamboo fence
+      const au = Math.abs(du), av = Math.abs(dv);
+      if (au === iu || av === iv) { if (!(av === iv && du === 0)) { set(H + 1, B.oak_planks); if ((au + av) & 1) set(H + 2, B.oak_planks); } }
+      else { set(H, B.grass); if (((du * 7 + dv * 3) % 9) === 0) set(H + 1, B.fern); }
+    } else {
+      // two houses back to back
+      const half = Math.floor(iu / 2);
+      for (const s of [-1, 1]) { const ddu = du - s * (half + 1); if (Math.abs(ddu) <= half + 2) { this.fxHouse(ddu, dv, Math.max(2, half - 1), iv - 1, H, 1 + (s > 0 && r() < 0.5 ? 1 : 0), walls[(ku + kv + s + 2) % walls.length], roof, set, { door: [0, -1], rise: 0.7 }); } }
+    }
+    return true;
+  },
+  // one wing of a courtyard house (the four wings share one hipped roof ring)
+  fxWing(du, dv, ia, ib, H, wall, roof, set) {
+    const au = Math.abs(du), av = Math.abs(dv), outer = au === ia || av === ib, inner = Math.min(ia - au, ib - av) === 3;
+    set(H, B.oak_planks);
+    for (let y = H + 1; y <= H + 4; y++) set(y, outer ? ((au + av) % 4 === 0 ? B.lacquer_wood : y >= H + 3 ? B.shoji : wall) : inner ? ((au + av) % 3 === 0 ? B.lacquer_wood : y === H + 1 || y === H + 2 ? (((au + av) % 3 === 1) ? 0 : B.shoji) : wall) : 0);
+    const ring = Math.min(ia - au, ib - av);
+    set(H + 5 + (ring === 0 || ring === 3 ? 0 : 1), roof);
+    if (ring === 1 || ring === 2) set(H + 7, roof);
+  },
+  // drum and bell towers: a stone base with arched passages along both streets, a pavilion under double eaves
+  fxDrumTower(du, dv, D, bell, set, H) {
+    const au = Math.abs(du), av = Math.abs(dv);
+    const base = H + 9;
+    if (au <= D && av <= D) {
+      for (let y = H; y <= base; y++) set(y, (au <= 2 || av <= 2) && y > H && y <= H + 5 ? 0 : B.stone_bricks);
+      set(base, B.cobble);
+      if ((au === D || av === D) && ((au + av) & 1) === 0) set(base + 1, B.stone_bricks);
+      const P = D - 3;
+      if (au <= P && av <= P) {
+        const e = au === P || av === P;
+        for (let y = base + 1; y <= base + 8; y++) set(y, e ? (((au + av) % 3 === 0) ? B.lacquer_wood : y >= base + 5 ? B.shoji : B.red_wall) : (y === base + 4 ? B.oak_planks : 0));
+        if (!e && au <= 1 && av <= 1) set(base + (bell ? 6 : 2), bell ? B.iron_block : B.red_wall);
+        if (!e && au === 0 && av === 0) set(base + 7, B.lamp);
+      }
+      if (au <= P + 2 && av <= P + 2 && (au > P || av > P)) set(base + 5, bell ? B.glazed_tile : B.imperial_tile);
+    }
+    this.fxRoof(du, dv, D - 1, D - 1, base + 9, set, bell ? B.glazed_tile : B.imperial_tile, 0.8, B.gold_leaf);
+    if (au <= D + 2 && av <= D + 2 && (au > D || av > D)) set(H, B.cobble);
+  },
+});
+
+Object.assign(WorldGen.prototype, {
+  fxKumoPlan() {
+    let P = this.structCache.get('fxkumo');
+    if (P) return P;
+    const K = FXV.kumo, r = mulberry32(ihash(5, 7, 0xe4, this.seed)), h = [];
+    for (let k = 0; k < 12; k++) {
+      const a = k * 0.5236 + r() * 0.4, d = 10 + r() * (K.r - 16), hu = 3 + Math.floor(r() * 2), hv = 3 + Math.floor(r() * 3);
+      const u = Math.round(K.u + Math.cos(a) * d), v = Math.round(K.v + Math.sin(a) * d);
+      let gmax = -1e9, gmin = 1e9;
+      for (const [a2, b2] of [[-hu, -hv], [hu, -hv], [-hu, hv], [hu, hv], [0, 0]]) { const gg = this.fxG(u + a2, v + b2); gmax = Math.max(gmax, gg); gmin = Math.min(gmin, gg); }
+      if (h.some((q) => Math.abs(q.u - u) < q.hu + hu + 4 && Math.abs(q.v - v) < q.hv + hv + 4)) continue;
+      h.push({ u, v, hu, hv, floor: gmax + 2, roof: r() < 0.6 ? B.thatch : B.glazed_tile, wall: r() < 0.5 ? B.pine_planks : B.oak_planks });
+    }
+    P = { h };
+    this.structCache.set('fxkumo', P);
+    return P;
+  },
+  // Kumo: stilt houses standing over the terraces, a little shrine above them
+  fxKumo(u, v, set, g) {
+    for (const q of this.fxKumoPlan().h) {
+      const du = u - q.u, dv = v - q.v;
+      if (Math.abs(du) > q.hu + 2 || Math.abs(dv) > q.hv + 2) continue;
+      this.fxHouse(du, dv, q.hu, q.hv, q.floor, 1, q.wall, q.roof, set, { door: [0, 1], stilt: g, rise: 0.9, post: B.oak_log });
+      // a ladder of steps down from the door
+      if (du === 0 && dv > q.hv && dv <= q.hv + 2) { for (let y = g + 1; y < q.floor - (dv - q.hv - 1) * 1; y++) set(y, B.oak_planks); }
+      return true;
+    }
+    const K = FXV.kumo, du = u - (K.u - 30), dv = v - (K.v - 26);
+    if (Math.abs(du) <= 6 && Math.abs(dv) <= 6) {
+      const g0 = this.fxG(K.u - 30, K.v - 26);
+      if (this.fxGateCol(du, dv + 6, g0, set)) return true;
+      if (Math.abs(du) <= 3 && dv >= -2 && dv <= 4) { this.fxHouse(du, dv - 1, 2, 2, g0 + 1, 1, B.lacquer_wood, B.jade_tile, set, { door: [0, -1], ridge: B.gold_leaf, rise: 1 }); return true; }
+    }
+    return false;
+  },
+  // Shuimen: white walled houses along the canals, hump backed bridges, boats, lanterns on the quays
+  fxShuimen(u, v, set, c, g) {
+    const S = FXV.shui, H = SEA + 3, ru = fxRiverU(v);
+    const onCanalU = Math.abs(u - S.cu) <= 4 && v > S.v0 - 6 && v < S.v1 + 6;
+    const onCanalV = S.cv.find((cv) => Math.abs(v - cv) <= 4 && u > S.u0 - 2 && u < ru - 20);
+    // hump bridges where the lanes cross the canals
+    if (onCanalU && ((v - S.v0) % 40 + 40) % 40 < 4 && Math.abs(u - S.cu) <= 5) { const k = Math.abs(u - S.cu); set(H + 2 - Math.floor(k / 2), B.stone_bricks); if (((v - S.v0) % 40 + 40) % 40 === 0 || ((v - S.v0) % 40 + 40) % 40 === 3) set(H + 3 - Math.floor(k / 2), B.stone_bricks); return true; }
+    if (onCanalV !== undefined && ((u - S.u0) % 36 + 36) % 36 < 4) { const k = Math.abs(v - onCanalV); set(H + 2 - Math.floor(k / 2), B.stone_bricks); const q = ((u - S.u0) % 36 + 36) % 36; if (q === 0 || q === 3) set(H + 3 - Math.floor(k / 2), B.stone_bricks); return true; }
+    if (onCanalU || onCanalV !== undefined) {
+      // boats tied along the canals: a plank hull under a thatch awning
+      const along = onCanalU ? v : u, across = onCanalU ? u - S.cu : v - onCanalV, bk = ((along % 23) + 23) % 23;
+      if (Math.abs(across - 2) <= 1 && bk >= 4 && bk <= 11) { set(SEA, B.oak_planks); if (Math.abs(across - 2) === 1 || bk === 4 || bk === 11) set(SEA + 1, B.oak_planks); if (bk >= 6 && bk <= 9) set(SEA + 3, B.thatch); if ((bk === 6 || bk === 9) && Math.abs(across - 2) === 1) set(SEA + 2, B.oak_log); return true; }
+      return true;
+    }
+    if (u < S.u0 || u > S.u1 + 20 || v < S.v0 || v > S.v1) return false;
+    // quays along the canals: stone edges, lanterns, stalls
+    const qd = Math.min(Math.abs(u - S.cu) - 5, ...S.cv.map((cv) => Math.abs(v - cv) - 5));
+    if (qd >= 0 && qd < 3) { set(H, B.stone_bricks); for (let y = H + 1; y <= H + 5; y++) set(y, 0); if (qd === 0 && (((u + v) % 9) + 9) % 9 === 0) { set(H + 1, B.stone_bricks); set(H + 2, B.lamp); } if (qd === 2 && (((u * 3 + v) % 13) + 13) % 13 < 3) { set(H + 1, B.oak_planks); set(H + 3, B.red_wall); } return true; }
+    // houses: white walls, dark tile roofs with stepped gables, two storeys, a lane every 18 m
+    const lu = ((u - S.u0) % 18 + 18) % 18, lv = ((v - S.v0) % 14 + 14) % 14;
+    if (lu < 3 || lv < 2) { set(H, B.cobble); return true; }
+    const r = mulberry32(ihash(Math.floor((u - S.u0) / 18), Math.floor((v - S.v0) / 14), 0xe5, this.seed));
+    const kind = r();
+    const hu = 3 + Math.floor(r() * 4), hv = 3 + Math.floor(r() * 3), cu = u - lu + 3 + 7 + Math.round((r() - 0.5) * (12 - 2 * hu)), cv = v - lv + 2 + 6 + Math.round((r() - 0.5) * (10 - 2 * hv));
+    if (kind < 0.12) { set(H, B.grass); if (((u * 5 + v * 3) % 7) === 0) set(H + 1, B.fern); if (lu === 3 || lv === 2) { set(H + 1, B.plaster); set(H + 2, B.glazed_tile); } return true; }
+    if (kind < 0.2) { set(H, B.stone_bricks); if ((u + v) % 6 === 0) { set(H + 1, B.oak_planks); set(H + 3, B.red_wall); } return true; }
+    const st = 1 + (r() < 0.55 ? 1 : 0);
+    set(H, B.cobble);
+    this.fxHouse(u - cu, v - cv, hu, hv, H, st, r() < 0.85 ? B.plaster : B.pale_sandstone, r() < 0.75 ? B.glazed_tile : B.slate, set, { door: [0, r() < 0.5 ? -1 : 1], rise: 0.4 + r() * 0.4, balcony: st > 1 && r() < 0.3, post: B.oak_log });
+    return true;
+  },
+  // Amihama: huts on stilts over the river, a plank walk, sampans, drying racks on the shore, houses behind
+  fxAmihama(u, v, set, g, ru) {
+    const A = FXV.ami, du = u - ru;
+    if (v < A.v0 || v > A.v1 || du < -72 || du > -8) return false;
+    const k = Math.floor((v - A.v0) / 20), pv = v - A.v0 - k * 20;
+    if (du >= -34 && du <= -32) { set(SEA + 3, B.oak_planks); if (du === -34 && (pv % 4) === 0) for (let y = SEA - 6; y <= SEA + 2; y++) set(y, B.oak_log); return true; }
+    if (du > -32 && du <= -18 && pv >= 4 && pv <= 15) { this.fxHouse(du + 25, pv - 9.5 | 0, 5, 4, SEA + 3, 1, B.oak_planks, B.thatch, set, { door: [-1, 0], stilt: SEA - 6, rise: 0.8 }); return true; }
+    // sampans moored off the huts
+    if (du >= -14 && du <= -10 && pv >= 2 && pv <= 9) { const e = du === -14 || du === -10 || pv === 2 || pv === 9; set(SEA, B.oak_planks); if (e) set(SEA + 1, B.oak_planks); if (!e && pv >= 4 && pv <= 6) set(SEA + 2, B.thatch); return true; }
+    // drying racks on the shore
+    if (du >= -52 && du <= -46 && pv >= 3 && pv <= 15) { if ((du === -52 || du === -46) && (pv === 3 || pv === 15)) for (let y = g + 1; y <= g + 3; y++) set(y, B.oak_log); if ((du === -52 || du === -46) && pv > 3 && pv < 15) { set(g + 4, B.oak_planks); if (pv % 2) set(g + 3, B.dead_bush); } return true; }
+    if (du >= -70 && du <= -58 && pv >= 3 && pv <= 15) { this.fxHouse(du + 64, pv - 9, 4, 4, g, 1, B.oak_planks, B.thatch, set, { door: [1, 0], rise: 0.8 }); return true; }
+    return false;
+  },
+  // the falls: water pouring off the pool's lip into the gorge
+  fxVFalls(u, v, set, g) {
+    const F = FXV.falls;
+    if (u >= F.u - 2 && u <= F.u && Math.abs(v - F.v) <= 3) { for (let y = Math.max(g + 1, SEA); y <= F.H; y++) set(y, B.water); return true; }
+    return false;
+  },
+  // the road: cobbles between gravel shoulders, a lantern post every so often
+  fxRoadCol(u, v, set, g, c) {
+    const d = fxRoadD(u, v);
+    if (d > 2.6 || c.wl || g < SEA) return false;
+    set(g, d < 1.6 ? B.cobble : B.gravel);
+    for (let y = g + 1; y <= g + 4; y++) set(y, 0);
+    if (d > 2 && (((u * 7 + v * 13) % 31) + 31) % 31 === 0) { set(g + 1, B.stone_bricks); set(g + 2, B.lamp); }
+    return true;
+  },
+});
+{
+  // the old side's column writer gains the villages, the falls and the road
+  const old0 = WorldGen.prototype.fxOldColumn;
+  WorldGen.prototype.fxOldColumn = function (u, v, x, z, set, get, c, g, ru) {
+    const K = FXV.kumo, S = FXV.shui;
+    if (Math.abs(u - K.u) < K.r + 8 && Math.abs(v - K.v) < K.r + 8 && this.fxKumo(u, v, set, g)) return;
+    if (u > S.u0 - 8 && v > S.v0 - 8 && v < S.v1 + 8 && u < ru - 18 && this.fxShuimen(u, v, set, c, g)) return;
+    if (v > FXV.ami.v0 - 2 && v < FXV.ami.v1 + 2 && this.fxAmihama(u, v, set, g, ru)) return;
+    if (Math.abs(u - FXV.falls.u) < 4 && Math.abs(v - FXV.falls.v) < 5 && this.fxVFalls(u, v, set, g)) return;
+    old0.call(this, u, v, x, z, set, get, c, g, ru);
+    if (!(u > FX.TOWN[0] && u < FX.TOWN[1] && v > FX.TOWN[2] && v < FX.TOWN[3])) this.fxRoadCol(u, v, set, g, c);
+  };
+  // no trees on the road, in the villages or the water town
+  const nt0 = WorldGen.prototype.fxNoTree;
+  WorldGen.prototype.fxNoTree = function (u, v) {
+    if (nt0.call(this, u, v)) return true;
+    if (fxRoadD(u, v) < 4) return true;
+    if (u > FXV.falls.u - 30 && u < FXV.shui.u0 && Math.abs(v - FXV.falls.v) < 9) return true;
+    const S = FXV.shui; if (u > S.u0 - 6 && u < S.u1 + 26 && v > S.v0 - 6 && v < S.v1 + 6) return true;
+    if (Math.hypot(u - FXV.kumo.u, v - FXV.kumo.v) < FXV.kumo.r - 8) return true;
+    if (v > FXV.ami.v0 && v < FXV.ami.v1 && u > fxRiverU(v) - 76) return true;
+    return false;
+  };
+}
+
+// lit floors for the skyline seen from far away (the Peak, the air): one warm band per lit floor on each face
+Object.assign(WorldGen.prototype, {
+  fxGlowLot(i, j) {
+    const L = this.fxLot(i, j), a = AREA.fareast, out = [];
+    if (!a || !L.b.length) return out;
+    const H = FX.CITY_H, W = (u, v) => areaToWorld(a, u, v), D = (nu, nv) => [nu * a.dirX - nv * a.dirZ, nu * a.dirZ + nv * a.dirX];
+    for (const b of L.b) {
+      if (b.top < H + 24 || b.podium) continue;
+      const faces = [[b.u1 + 0.7, (b.v0 + b.v1) / 2, 1, 0, b.v1 - b.v0], [b.u0 - 0.7, (b.v0 + b.v1) / 2, -1, 0, b.v1 - b.v0], [(b.u0 + b.u1) / 2, b.v1 + 0.7, 0, 1, b.u1 - b.u0], [(b.u0 + b.u1) / 2, b.v0 - 0.7, 0, -1, b.u1 - b.u0]];
+      for (let y = H + 6; y < b.top - 4; y += 8) for (let f = 0; f < 4; f++) {
+        if (rand01(y, b.lit & 1023, 90 + f, this.seed) > 0.42) continue;
+        const [fu, fv, nu, nv, len] = faces[f];
+        const shrink = b.taper ? (y - H) * b.taper : 0;
+        const [x, z] = W(fu - nu * shrink, fv - nv * shrink);
+        out.push({ p: [x, y, z], n: D(nu, nv), t: D(-nv, nu), w: Math.max(4, (len - 2 * shrink) * 0.82), h: 2.4, warm: rand01(y, b.lit & 511, 97, this.seed) < 0.75 });
+      }
+    }
+    return out;
   },
 });
