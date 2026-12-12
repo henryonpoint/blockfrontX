@@ -28,11 +28,12 @@ class WorldGen {
   baseColumn(x, z, o) {
     const wx = x + this.sX.n2(x / 310, z / 310) * 46 + this.sX.n2(x / 71, z / 71) * 9;
     const wz = z + this.sX.n2(x / 310 + 37, z / 310 - 11) * 46 + this.sX.n2(x / 71 - 5, z / 71 + 23) * 9;
-    let cont = this.sC.fbm2(wx / 1500, wz / 1500, 5, 0.52) * 1.55 + 0.1;
+    let cont = this.sC.fbm2(wx / 2600, wz / 2600, 5, 0.52) * 1.55 + 0.12; // BX: larger landmasses and seas
     cont = clamp(cont, -1, 1);
     const ero = this.sE.fbm2(wx / 760, wz / 760, 3) * 1.4;
-    let temp = this.sT.fbm2(x / 1500 + 3.7, z / 1500 - 1.3, 3, 0.45) * 1.55;
-    let hum = this.sW.fbm2(x / 1250 - 7.1, z / 1250 + 4.9, 3, 0.45) * 1.55;
+    // BX: climate varies over about twice the distance it did, so each biome spreads over a wide region (Henry)
+    let temp = this.sT.fbm2(x / 3300 + 3.7, z / 3300 - 1.3, 3, 0.45) * 1.6;
+    let hum = this.sW.fbm2(x / 2800 - 7.1, z / 2800 + 4.9, 3, 0.45) * 1.6;
     // keep borders organic
     const bn = this.sD.n2(x / 64, z / 64) * 0.035 + this.sD.n2(x / 17, z / 17) * 0.012;
     temp += bn; hum -= bn;
@@ -49,7 +50,7 @@ class WorldGen {
     const desert = sstep(0.14, 0.3, temp) * sstep(0.06, -0.12, hum) * sstep(-0.05, 0.03, cont);
 
     // mountains
-    let mm = sstep(0.03, 0.42, this.sM.fbm2(wx / 1050, wz / 1050, 3) * 1.5);
+    let mm = sstep(0.03, 0.42, this.sM.fbm2(wx / 1700, wz / 1700, 3) * 1.5);
     mm *= sstep(-0.06, 0.2, cont) * (1 - 0.75 * sstep(0.12, 0.6, ero)) * (1 - desert * 0.85);
     if (AP.a) mm = this.areaMM(AP, mm); // BX
     let ridge = 0;
@@ -79,7 +80,7 @@ class WorldGen {
 
     // swamp flats
     let swamp = sstep(0.12, 0.3, hum) * sstep(-0.08, 0.05, temp) * sstep(0.34, 0.14, temp - 0.2) * sstep(-0.1, -0.03, cont);
-    swamp *= sstep(SEA + 13, SEA + 5, h) * (1 - mm) * sstep(0.0, 0.25, this.sG.n2(x / 420, z / 420) + 0.35);
+    swamp *= sstep(SEA + 13, SEA + 5, h) * (1 - mm) * sstep(0.0, 0.25, this.sG.n2(x / 900, z / 900) + 0.35);
     if (swamp > 0.001) {
       const flat = SEA + 0.35 + this.sD.fbm2(x / 21, z / 21, 3) * 2.6;
       h = lerp(h, flat, swamp);
@@ -127,7 +128,7 @@ class WorldGen {
     const effT = c.temp - Math.max(0, h - SEA - 38) * 0.004;
     if (effT < -0.27) return BIOME.TAIGA;
     if (c.swamp > 0.45) return BIOME.SWAMP;
-    const grove = this.sG.n2(x / 360 + 11, z / 360 - 4) + this.sD.n2(x / 70, z / 70) * 0.12;
+    const grove = this.sG.n2(x / 760 + 11, z / 760 - 4) + this.sD.n2(x / 70, z / 70) * 0.12;
     if (grove > 0.5 && c.temp > -0.14 && c.temp < 0.4) return BIOME.GROVE;
     if (c.hum > 0.04) return BIOME.FOREST;
     return BIOME.MEADOW;
@@ -140,21 +141,22 @@ class WorldGen {
     if (v !== undefined) return v;
     v = null;
     const R = 640;
-    if (rand01(gx, gz, 5, this.seed) < 0.55) {
-      const x = Math.floor(gx * R + 90 + rand01(gx, gz, 6, this.seed) * (R - 180));
-      const z = Math.floor(gz * R + 90 + rand01(gx, gz, 7, this.seed) * (R - 180));
+    // BX: more villages; each 640 m cell tries up to four spots and keeps the first that suits
+    if (rand01(gx, gz, 5, this.seed) < 0.8) for (let tr = 0; tr < 4 && !v; tr++) {
+      const x = Math.floor(gx * R + 90 + rand01(gx, gz, 6 + tr * 11, this.seed) * (R - 180));
+      const z = Math.floor(gz * R + 90 + rand01(gx, gz, 7 + tr * 11, this.seed) * (R - 180));
       const c = this.baseColumn(x, z, {});
+      if (c.area) continue; // no villages inside areas
       const bio = this.biomeOf(x, z, c);
-      if (c.area) { this.villageCache.set(key, null); return null; } // BX: no villages inside areas
-      if ((bio === BIOME.MEADOW || bio === BIOME.FOREST || bio === BIOME.TAIGA || bio === BIOME.GROVE) && c.h > SEA + 2 && c.h < SEA + 30 && c.mm < 0.1) {
-        let ok = true;
-        for (let k = 0; k < 8 && ok; k++) {
-          const a = k * Math.PI / 4;
-          const d = this.baseColumn(x + Math.cos(a) * 30, z + Math.sin(a) * 30, {});
-          if (Math.abs(d.h - c.h) > 7 || d.h < SEA + 0.5) ok = false;
-        }
-        if (ok) v = { x, z, y: Math.floor(c.h), r: 34, seed: ihash(gx, gz, 8, this.seed) };
+      if (!((bio === BIOME.MEADOW || bio === BIOME.FOREST || bio === BIOME.TAIGA || bio === BIOME.GROVE || bio === BIOME.DESERT || bio === BIOME.MESA) && c.h > SEA + 2 && c.h < SEA + 42 && c.mm < 0.22)) continue;
+      let ok = true;
+      for (let k = 0; k < 12 && ok; k++) {
+        const a = k * Math.PI / 6;
+        for (const [rr, tol] of [[24, 11], [40, 15]]) { const d = this.baseColumn(x + Math.cos(a) * rr, z + Math.sin(a) * rr, {}); if (d.area || Math.abs(d.h - c.h) > tol || d.h < SEA + 0.5) ok = false; }
       }
+      // bigger villages in the style of their land
+      const style = bio === BIOME.DESERT || bio === BIOME.MESA ? 'desert' : bio === BIOME.TAIGA || c.temp < -0.2 ? 'taiga' : 'temperate';
+      if (ok) v = { x, z, y: Math.floor(c.h), r: 48, seed: ihash(gx, gz, 8, this.seed), v2: true, style };
     }
     this.villageCache.set(key, v);
     return v;
@@ -302,7 +304,7 @@ class WorldGen {
     g = mix3(g, [104, 122, 92], cold); f = mix3(f, [70, 96, 68], cold);
     g = mix3(g, [160, 138, 74], sstep(0.05, 0.6, c.desert)); f = mix3(f, [130, 126, 54], sstep(0.05, 0.6, c.desert));
     g = mix3(g, [86, 96, 40], c.swamp); f = mix3(f, [74, 86, 34], c.swamp);
-    const gv = this.sG.n2(x / 360 + 11, z / 360 - 4);
+    const gv = this.sG.n2(x / 760 + 11, z / 760 - 4);
     const gw = sstep(0.34, 0.55, gv) * (1 - cold) * (1 - c.desert);
     g = mix3(g, [134, 152, 58], gw); f = mix3(f, [126, 150, 52], gw);
     const patch = this.sD.n2(x / 47 - 3, z / 47 + 8);
@@ -931,6 +933,7 @@ class WorldGen {
 
   // ------------------------------------------------------------ villages
   villagePlan(v) {
+    if (v.v2) return this.villagePlan2(v);
     if (v.plan) return v.plan;
     const ops = []; // [x,y,z,id]
     const r = mulberry32(v.seed || 99);
@@ -1025,6 +1028,157 @@ class WorldGen {
       // chimney
       if (hi % 2 === 0) for (let y = gy + 4; y <= gy + 6 + half; y++) put(x2 - 1, y, z1, B.cobble);
     });
+    v.plan = ops;
+    return ops;
+  }
+
+  // ------------------------------------------------------------ BX: villages, second edition
+  // A plaza with a well, market stalls with wool awnings, an inner ring of houses and a smithy, an outer ring of
+  // houses and farms, all doors facing the square. Two storey houses have a stair up, beds upstairs and stair roofs.
+  // The smithy chest stands on an iron block, which tells the game to fill it with better loot. Styles: temperate
+  // (oak, birch, thatch, brick), taiga (pine and fieldstone) and desert (sandstone with flat roofs).
+  // v.spots lists the doorsteps and plaza points the villagers wander between.
+  villagePlan2(v) {
+    if (v.plan) return v.plan;
+    const ops = [], r = mulberry32(v.seed || 99), gy = v.y, S = v.style || 'temperate';
+    const put = (x, y, z, id) => ops.push(x, y, z, id);
+    const desert = S === 'desert', taiga = S === 'taiga';
+    const P = desert ? { walls: [B.sandstone, B.pale_sandstone], log: B.pale_sandstone, base: B.sandstone, stairs: B.sandstone_stairs, ridge: B.sandstone, floor: B.sandstone, path: [B.sand, B.gravel] }
+      : taiga ? { walls: [B.pine_planks, B.cobble], log: B.pine_log, base: B.cobble, stairs: B.pine_stairs, ridge: B.pine_planks, floor: B.pine_planks, path: [B.gravel, B.cobble] }
+        : { walls: [B.oak_planks, B.birch_planks, B.clay_bricks], log: B.oak_log, base: B.stone_bricks, stairs: B.oak_stairs, ridge: B.oak_planks, floor: B.oak_planks, path: [B.gravel, B.cobble] };
+    const spots = v.spots = [];
+    // plaza and paths
+    for (let dz = -7; dz <= 7; dz++) for (let dx = -7; dx <= 7; dx++) if (dx * dx + dz * dz <= 52) { put(v.x + dx, gy, v.z + dz, rand01(v.x + dx, 3, v.z + dz, 7) < 0.7 ? P.path[1] : P.path[0]); put(v.x + dx, gy + 1, v.z + dz, 0); }
+    const path = (ax, az, bx, bz) => {
+      const len = Math.max(1, Math.hypot(bx - ax, bz - az));
+      for (let t = 0; t <= len; t += 0.5) {
+        const px = Math.round(lerp(ax, bx, t / len) + Math.sin(t * 0.35) * 0.7), pz = Math.round(lerp(az, bz, t / len) + Math.cos(t * 0.29) * 0.7);
+        for (let k = 0; k < 2; k++) for (let m = 0; m < 2; m++) if (rand01(px + k, 3, pz + m, 5) < 0.88) { put(px + k, gy, pz + m, rand01(px + k, 4, pz + m, 5) < 0.7 ? P.path[0] : P.path[1]); put(px + k, gy + 1, pz + m, 0); }
+      }
+    };
+    // lots on two rings, types chosen so each village has a smithy, houses, farms and huts
+    const lots = [];
+    const n1 = 5 + Math.floor(r() * 2), n2 = 6 + Math.floor(r() * 3), a1 = r() * 6.28, a2 = r() * 6.28;
+    for (let i = 0; i < n1; i++) { const a = a1 + (i / n1) * 6.283; lots.push({ a, d: 17 + r() * 2, kind: i === 0 ? 'smithy' : i % 2 ? 'house' : 'hut' }); }
+    for (let i = 0; i < n2; i++) { const a = a2 + (i / n2) * 6.283; lots.push({ a, d: 33 + r() * 4, kind: i % 3 === 0 ? 'farm' : i % 3 === 1 ? 'house' : 'hut' }); }
+    for (const L of lots) {
+      L.x = Math.round(v.x + Math.cos(L.a) * L.d); L.z = Math.round(v.z + Math.sin(L.a) * L.d);
+      const big = L.kind === 'farm' ? [11, 8] : L.kind === 'house' ? [9, 7] : L.kind === 'smithy' ? [9, 7] : [7, 6];
+      if (Math.abs(Math.cos(L.a)) > Math.abs(Math.sin(L.a))) { L.w = big[1]; L.d2 = big[0]; } else { L.w = big[0]; L.d2 = big[1]; } // long side faces the square
+      if (L.kind === 'hut') { L.w -= (r() * 2) | 0; }
+      path(v.x, v.z, L.x, L.z);
+    }
+    // the well with a little roof
+    for (let dz = -2; dz <= 1; dz++) for (let dx = -2; dx <= 1; dx++) {
+      const edge = dx === -2 || dx === 1 || dz === -2 || dz === 1;
+      put(v.x + dx, gy, v.z + dz, B.cobble);
+      if (edge) put(v.x + dx, gy + 1, v.z + dz, desert ? B.sandstone : B.mossy_cobble); else { put(v.x + dx, gy + 1, v.z + dz, 0); put(v.x + dx, gy, v.z + dz, B.water); put(v.x + dx, gy - 1, v.z + dz, B.water); put(v.x + dx, gy - 2, v.z + dz, B.cobble); }
+    }
+    for (const [dx, dz] of [[-2, -2], [1, -2], [-2, 1], [1, 1]]) { put(v.x + dx, gy + 2, v.z + dz, P.log); put(v.x + dx, gy + 3, v.z + dz, P.log); }
+    for (let dz = -2; dz <= 1; dz++) for (let dx = -2; dx <= 1; dx++) put(v.x + dx, gy + 4, v.z + dz, B.wood_slab);
+    put(v.x - 1, gy + 5, v.z - 1, B.lamp);
+    // lamp posts around the square
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * 6.283 + 0.2, px = Math.round(v.x + Math.cos(a) * 8.5), pz = Math.round(v.z + Math.sin(a) * 8.5);
+      put(px, gy + 1, pz, B.stone_bricks); put(px, gy + 2, pz, P.log); put(px, gy + 3, pz, i % 2 ? B.lamp : B.torch);
+      spots.push([v.x + Math.cos(a) * 5, v.z + Math.sin(a) * 5]);
+    }
+    // market stalls just off the square, between the inner lots
+    for (let k = 0; k < 3; k++) {
+      const a = a1 + ((k * 2 + 1) / n1) * 3.1416, sx = Math.round(v.x + Math.cos(a) * 11), sz = Math.round(v.z + Math.sin(a) * 11);
+      const cloth = k % 2 ? B.wool_red : B.wool;
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        for (let y = gy + 1; y <= gy + 4; y++) put(sx + dx, y, sz + dz, 0);
+        if (Math.abs(dx) === 1 && Math.abs(dz) === 1) { put(sx + dx, gy + 1, sz + dz, P.log); put(sx + dx, gy + 2, sz + dz, P.log); put(sx + dx, gy + 3, sz + dz, P.log); }
+        put(sx + dx, gy + 4, sz + dz, (dx + dz) & 1 ? cloth : B.wool);
+      }
+      put(sx, gy + 1, sz, B.wood_slab); put(sx + 1, gy + 1, sz, B.chest | (1 << 8));
+      spots.push([sx - Math.cos(a) * 2.2, sz - Math.sin(a) * 2.2]);
+    }
+    const ROOF_DIR = { xp: 1, xm: 3, zp: 2, zm: 0 }; // stairs index whose tall side points back up the slope
+    lots.forEach((L, li) => {
+      const hw = L.w >> 1, hd = L.d2 >> 1, x1 = L.x - hw, x2 = L.x + hw, z1 = L.z - hd, z2 = L.z + hd;
+      // clear and found the lot
+      for (let x = x1 - 1; x <= x2 + 1; x++) for (let z = z1 - 1; z <= z2 + 1; z++) {
+        for (let y = gy + 1; y <= gy + 14; y++) put(x, y, z, 0);
+        put(x, gy, z, x >= x1 && x <= x2 && z >= z1 && z <= z2 ? P.base : (desert ? B.sand : B.grass)); put(x, gy - 1, z, B.cobble); put(x, gy - 2, z, B.cobble);
+      }
+      const dxs = v.x - L.x, dzs = v.z - L.z;
+      const doorX = Math.abs(dxs) > Math.abs(dzs) ? (dxs > 0 ? x2 : x1) : L.x, doorZ = Math.abs(dxs) > Math.abs(dzs) ? L.z : (dzs > 0 ? z2 : z1);
+      const facing = doorX === x2 ? 1 : doorX === x1 ? 3 : doorZ === z2 ? 2 : 0;
+      const ox = doorX === x2 ? 1 : doorX === x1 ? -1 : 0, oz = ox ? 0 : doorZ === z2 ? 1 : -1;
+      spots.push([doorX + 0.5 + ox * 2, doorZ + 0.5 + oz * 2]);
+      if (L.kind === 'farm') {
+        // a fenced plot: rows of berries and meadow grass either side of a water channel
+        for (let x = x1; x <= x2; x++) for (let z = z1; z <= z2; z++) {
+          const edge = x === x1 || x === x2 || z === z1 || z === z2;
+          if (edge) { if (!(x === doorX && z === doorZ)) put(x, gy + 1, z, P.log | (((x === x1 || x === x2) ? 2 : 1) << 8)); put(x, gy, z, B.grass); continue; }
+          const along = L.w >= L.d2 ? z - L.z : x - L.x;
+          if (along === 0) { put(x, gy, z, B.water); continue; }
+          put(x, gy, z, B.mud); put(x, gy + 1, z, desert ? B.dead_bush : (Math.abs(along) % 2 ? B.berry_bush : B.tall_grass));
+        }
+        return;
+      }
+      const smithy = L.kind === 'smithy', two = L.kind === 'house', H = two ? 7 : smithy ? 4 : 3;
+      const wall = smithy ? (desert ? B.sandstone : B.cobble) : P.walls[li % P.walls.length];
+      for (let y = gy + 1; y <= gy + H; y++) for (let x = x1; x <= x2; x++) for (let z = z1; z <= z2; z++) {
+        const ex = x === x1 || x === x2, ez = z === z1 || z === z2;
+        if (!ex && !ez) continue;
+        const ly = (y - gy - 1) % 4;
+        if (ex && ez) put(x, y, z, smithy ? B.stone_bricks : P.log);
+        else if (y === gy + 1) put(x, y, z, P.base);
+        else if (two && y === gy + 4) put(x, y, z, P.log | ((ex ? 2 : 1) << 8));
+        else if (ly === 1 && ((ex && (z - L.z) % 3 === 0 && Math.abs(z - L.z) < hd) || (ez && (x - L.x) % 3 === 0 && Math.abs(x - L.x) < hw))) put(x, y, z, B.glass);
+        else put(x, y, z, wall);
+      }
+      // door (smithies have a wide open front instead)
+      if (smithy) { for (let y = gy + 1; y <= gy + 3; y++) for (let k = -1; k <= 1; k++) put(doorX + (oz ? k : 0), y, doorZ + (ox ? k : 0), 0); }
+      else { put(doorX, gy + 1, doorZ, B.door | (facing << 8)); put(doorX, gy + 2, doorZ, B.door | ((facing | 8) << 8)); }
+      put(doorX + ox + (oz ? 1 : 0), gy + 3, doorZ + oz + (ox ? 1 : 0), B.torch | ((ox === 1 ? 1 : ox === -1 ? 2 : oz === 1 ? 3 : 4) << 8));
+      // roof
+      const top = gy + H + 1;
+      if (desert || smithy) {
+        for (let x = x1; x <= x2; x++) for (let z = z1; z <= z2; z++) { put(x, top, z, desert ? B.sandstone : B.stone_slab); if (desert && (x === x1 || x === x2 || z === z1 || z === z2) && (x + z) % 2 === 0) put(x, top + 1, z, B.sandstone); }
+        if (smithy) for (let y = top; y <= top + 3; y++) put(x2 - 1, y, z1 + 1, B.cobble);
+      } else {
+        const alongX = L.w >= L.d2, half = (alongX ? hd : hw) + 1, span = alongX ? hw : hd;
+        const mat = L.kind === 'hut' && S === 'temperate' ? null : (two && S === 'temperate' && li % 2 ? B.brick_stairs : P.stairs);
+        for (let st = 0; st <= half; st++) {
+          const y = top + st, off = half - st;
+          for (let t = -span - 1; t <= span + 1; t++) {
+            for (const side of [-1, 1]) {
+              const px = alongX ? L.x + t : L.x + side * off, pz = alongX ? L.z + side * off : L.z + t;
+              if (off === 0) { put(px, y, pz, mat ? P.ridge : B.thatch); continue; }
+              const dir = alongX ? (side > 0 ? ROOF_DIR.zp : ROOF_DIR.zm) : (side > 0 ? ROOF_DIR.xp : ROOF_DIR.xm);
+              put(px, y, pz, mat ? mat | (dir << 8) : B.thatch);
+            }
+            if (st < half && Math.abs(t) === span) for (let q = -off + 1; q <= off - 1; q++) put(alongX ? L.x + t : L.x + q, y, alongX ? L.z + q : L.z + t, q === 0 && st === 0 ? B.glass : wall);
+          }
+        }
+      }
+      // interiors
+      const ix = x1 + 1, iz = z1 + 1, jx = x2 - 1, jz = z2 - 1;
+      if (smithy) {
+        put(L.x, gy, L.z, B.iron_block); put(L.x, gy + 1, L.z, B.iron_block);
+        put(jx, gy + 1, iz, B.furnace | (2 << 8)); put(jx - 1, gy + 1, iz, B.furnace | (2 << 8));
+        put(ix, gy, iz, B.iron_block); put(ix, gy + 1, iz, B.chest | (0 << 8)); // rich chest: the iron block under it says so
+        put(ix, gy + 1, jz, B.crafting_table); put(ix + 1, gy + 3, iz, B.lamp);
+      } else if (two) {
+        // ground floor, an upper floor with a stairwell along the x1 wall, beds and a chest upstairs
+        for (let x = ix; x <= jx; x++) for (let z = iz; z <= jz; z++) put(x, gy + 4, z, P.floor);
+        for (let k = 1; k <= 3; k++) put(ix, gy + 4, iz + k, 0);
+        for (let k = 0; k < 4; k++) { put(ix, gy + 1 + k, iz + 1 + k, P.stairs | (0 << 8)); for (let q = 0; q < k; q++) put(ix, gy + 1 + q, iz + 1 + k, P.base); }
+        put(jx, gy + 1, iz, B.crafting_table); put(jx, gy + 1, jz, B.furnace | (0 << 8)); put(L.x, gy + 3, L.z, B.lamp);
+        put(jx, gy + 5, iz, B.bed | (0 << 8)); put(jx, gy + 5, iz + 1, B.bed | (4 << 8));
+        if (jx - 2 > ix + 1) { put(jx - 2, gy + 5, iz, B.bed | (0 << 8)); put(jx - 2, gy + 5, iz + 1, B.bed | (4 << 8)); }
+        put(jx, gy + 5, jz, B.chest | (2 << 8)); put(L.x, gy + 7, L.z, B.lamp);
+      } else {
+        put(ix, gy + 1, iz, B.crafting_table); put(jx, gy + 1, jz, B.chest | (0 << 8));
+        put(jx, gy + 1, iz, B.bed | (0 << 8)); put(jx, gy + 1, iz + 1, B.bed | (4 << 8));
+        put(L.x, gy + H, L.z, B.lamp);
+      }
+    });
+    put(v.x + 4, gy + 1, v.z + 5, B.campfire);
     v.plan = ops;
     return ops;
   }

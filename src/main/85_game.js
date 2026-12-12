@@ -150,8 +150,15 @@ const Game = {
       // chests that were part of a settlement hold supplies
       const r = mulberry32(ihash(x, y, z, this.world.seed));
       const loot = [['torch', 4, 12], ['apple', 1, 5], ['coal', 3, 10], ['iron_ingot', 1, 4], ['copper_ingot', 2, 6], ['oak_planks', 6, 24], ['stick', 4, 12], ['roast_meat', 1, 3], ['stone_pick', 1, 1], ['iron_blade', 1, 1], ['glass', 2, 9], ['skyglass', 1, 2]];
+      // BX: a chest standing on an iron block (village smithies) holds the good things: metal, tools, a firearm
+      if (this.world.getId(x, y - 1, z) === B.iron_block) {
+        loot.length = 0;
+        loot.push(['iron_ingot', 3, 9], ['gold_ingot', 2, 7], ['iron_pick', 1, 1], ['iron_axe', 1, 1], ['iron_blade', 1, 1], ['skyglass', 1, 3], ['coal', 6, 16], ['copper_ingot', 4, 10], ['iron_shovel', 1, 1], ['skyglass_blade', 1, 1]);
+        const guns = Object.keys(WEAPONS).filter((k) => ITEMS[k] && WEAPONS[k].era === 'ww2' && !WEAPONS[k].heavy);
+        if (guns.length) loot.push([guns[Math.floor(r() * guns.length)], 1, 1]);
+      }
       const n = 4 + Math.floor(r() * 4);
-      for (let i = 0; i < n; i++) { const [k, lo, hi] = loot[Math.floor(r() * (i === 0 ? 4 : loot.length))]; const at = Math.floor(r() * 27); if (!c.slots[at]) { c.slots[at] = { k, n: lo + Math.floor(r() * (hi - lo + 1)) }; if (ITEMS[k].durability) c.slots[at].d = ITEMS[k].durability; } }
+      for (let i = 0; i < n; i++) { const pick = loot[Math.floor(r() * (i === 0 ? 4 : loot.length))]; if (!ITEMS[pick[0]]) continue; const [k, lo, hi] = pick; const at = Math.floor(r() * 27); if (!c.slots[at]) { c.slots[at] = { k, n: lo + Math.floor(r() * (hi - lo + 1)) }; if (ITEMS[k].durability) c.slots[at].d = ITEMS[k].durability; } }
     }
     return c;
   },

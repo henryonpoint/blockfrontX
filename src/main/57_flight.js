@@ -130,7 +130,7 @@ VPhys.plane = {
         // ground avoidance: look two seconds ahead and pull up (skipped when slow with the throttle back: landing)
         const landing = st.thr < 0.35 && v.speed < vr * 1.8;
         const ahead = st.agl + v.vel.y * 2.2;
-        st.pullUp = !landing && ahead < 7 && v.up(_v1).y > 0.2 ? Math.min(1, st.pullUp + dt * 4) : Math.max(0, st.pullUp - dt * 2);
+        st.pullUp = 0; void landing; void ahead; // BX: no automatic pull up near the ground (Henry: free low flying and landing)
         if (st.pullUp > 0) { _e.setFromQuaternion(v.quat, 'YXZ'); pitchErr = lerp(pitchErr, 0.3 - _e.x, st.pullUp); yawErr *= 1 - st.pullUp; }
         // roll so the target sits above the nose, or level the wings when it is close to it
         const wAim = sstep(0.04, 0.3, off) * (1 - st.pullUp);
@@ -273,7 +273,6 @@ VPhys.plane = {
       let wantPitch = clamp(st.aimPitch, -0.75, maxUp);
       // close to the ground the nose will not point steeply down unless you are landing, and a landing flares
       const landingNow = st.thr < 0.35 && st.spd < vr * 1.6 && st.clear !== undefined && st.clear < 35;
-      if (st.clear !== undefined && st.clear < 45 && !landingNow) wantPitch = Math.max(wantPitch, -0.2 * st.clear / 45);
       if (landingNow && st.clear !== undefined && st.clear < 7) wantPitch = Math.max(wantPitch, lerp(0.03, -0.08, st.clear / 7));
       // look ahead for the ground and climb away from it, unless the throttle is back and slow: you are landing
       st.aglT = (st.aglT || 0) - h;
@@ -285,7 +284,7 @@ VPhys.plane = {
       }
       // the warning distance grows with the sink rate, so a steep dive starts pulling out in time
       const need = 22 + Math.max(0, -v.vel.y) * 2.8;
-      st.pullUp = !landing && st.clear < need ? Math.min(1, (st.pullUp || 0) + h * 4) : Math.max(0, (st.pullUp || 0) - h * 2);
+      st.pullUp = 0; void need; // BX: no automatic pull up: you can fly low, land anywhere, and crash if you misjudge it
       if (st.pullUp) wantPitch = lerp(wantPitch, Math.max(wantPitch, 0.35), st.pullUp);
       st.pitchV += (clamp((wantPitch - pitch) * 3.4, -1.7, 1.7) * ctrl - st.pitchV) * k(st.pullUp ? 10 : 7);
       pitch += st.pitchV * h;

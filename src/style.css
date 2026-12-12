@@ -149,3 +149,10 @@ kbd { justify-self: start; font-size: 12px; padding: 3px 9px; border-radius: 5px
 .panel.inv { position: relative; }
 .inv-close { position: absolute; top: -16px; right: -16px; box-shadow: 0 4px 14px #0008; background: #1c1f24 !important; width: 44px; height: 44px; border-radius: 22px; border: 1px solid var(--line); background: #0006; color: #fff; font: 600 28px/1 system-ui, -apple-system, "Segoe UI", sans-serif; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; z-index: 5; touch-action: manipulation; }
 .inv-close:hover { background: #fff2; }
+/* BX: villager trades */
+.trade-list { display: flex; flex-direction: column; gap: 6px; min-width: min(560px, 86vw); max-height: 60vh; overflow-y: auto; }
+.trade-row { display: grid; grid-template-columns: 1fr auto 1fr auto auto; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: #ffffff0d; font: 500 14px system-ui, -apple-system, 'Segoe UI', sans-serif; }
+.trade-arrow, .trade-have { opacity: 0.6; font-size: 12px; }
+.trade-get { color: #f1d38a; }
+.trade-btn { padding: 6px 14px; border-radius: 16px; border: 1px solid #ffffff40; background: #ffffff1a; color: inherit; font: inherit; cursor: pointer; }
+.trade-btn:disabled { opacity: 0.35; cursor: default; }
