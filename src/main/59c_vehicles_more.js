@@ -275,9 +275,17 @@ VModels.artillery = () => {
   const vb = new VB(), P = { kind: VK.paint, py: 0.8 };
   const H = 0.55;
   vb.rings([sect(-3.0, 1.15, 0.35, 0.2, H + 0.55, 8, 1.1), sect(-2.7, 1.25, 0.5, 0.3, H + 0.6, 8, 1.1), sect(2.6, 1.25, 0.5, 0.3, H + 0.6, 8, 1.1), sect(2.95, 1.15, 0.45, 0.2, H + 0.6, 8, 1.1)], P);
-  vb.bbox([0, H + 1.05, -1.4], [1.5, 0.22, 1.5], 0.06, P);
-  // open-topped fighting compartment at the rear
-  for (const s of [-1, 1]) { vb.box([s * 1.48, H + 1.65, 0.9], [0.04, 0.6, 1.9], { kind: VK.paint, py: 0.6 }); vb.decal([s * 1.53, H + 1.6, 0.6], [s, 0, 0], [0, 1, 0], [0.6, 0.6], 1); }
+  // front superstructure with a sloped glacis, track guards, a recoil spade folded up at the rear
+  const rc = (z, y0, y1, w = 1.5) => [[-w, y0, z], [w, y0, z], [w, y1, z], [-w, y1, z]];
+  vb.rings([rc(-2.95, H + 0.83, H + 0.96, 1.42), rc(-2.05, H + 0.83, H + 1.27), rc(0.1, H + 0.83, H + 1.27)], P);
+  for (const s of [-1, 1]) {
+    vb.box([s * 1.45, H + 1.1, 0], [0.28, 0.02, 2.95], { kind: VK.paint, py: 0.5 });
+    for (let i = 0; i < 3; i++) vb.bbox([s * 1.6, H + 1.2, -2.2 + i * 0.75], [0.12, 0.08, 0.3], 0.03, { kind: VK.paint, py: 0.3, detail: true });   // stowage bins
+  }
+  vb.box([0, H + 0.75, 3.05], [0.95, 0.32, 0.04], { kind: VK.steel, color: [0.25, 0.25, 0.23] }, [[1, 0, 0], [0, 0.94, 0.34], [0, -0.34, 0.94]]);
+  for (let k = 0; k < 4; k++) vb.box([-0.66 + k * 0.44, H + 0.48, 3.12], [0.03, 0.08, 0.06], { kind: VK.steel, color: [0.2, 0.2, 0.19], detail: true });
+  // open-topped fighting compartment at the rear: armour plates leaning in, with rolled top edges
+  for (const s of [-1, 1]) { const c = Math.cos(0.1), sn = Math.sin(0.1); vb.box([s * 1.46, H + 1.65, 0.9], [0.04, 0.6, 1.9], { kind: VK.paint, py: 0.6 }, [[c, s * sn, 0], [-s * sn, c, 0], [0, 0, 1]]); vb.tube([[s * 1.4, H + 2.25, -1.0], [s * 1.4, H + 2.25, 2.8]], 0.035, 6, { kind: VK.paint, py: -1 }); vb.decal([s * 1.53, H + 1.6, 0.6], [s, 0, 0], [0, 1, 0], [0.6, 0.6], 1); }
   vb.box([0, H + 1.65, 2.78], [1.5, 0.6, 0.04], { kind: VK.paint, py: 0.6 });
   vb.box([0, H + 1.2, 0.9], [1.45, 0.03, 1.85], { kind: VK.deck, color: [0.55, 0.46, 0.34] });
   for (let i = 0; i < 6; i++) vb.cyl([-1.1 + (i % 3) * 0.12, H + 1.5, 2.4 - Math.floor(i / 3) * 0.3], 0.07, 0.6, 8, { kind: VK.steel, color: [0.62, 0.5, 0.25] }, [-Math.PI / 2, 0, 0]);   // shells in the rack
@@ -286,7 +294,8 @@ VModels.artillery = () => {
   for (const s of [-1, 1]) wheels.push(...vRunningGear(vb, { tx: s * 1.4, H, n: 6, z0: -2.15, z1: 2.15, r: 0.36, half: 0.24, s }));
   // the gun shield traverses a little; the barrel elevates high
   const mount = new VB();
-  mount.box([0, 0.5, 0], [1.3, 0.55, 0.06], { kind: VK.paint, py: 0.6 });
+  for (const s of [-1, 1]) { const c = Math.cos(0.28), sn = Math.sin(0.28); mount.box([s * 0.66, 0.5, 0.08], [0.66, 0.55, 0.05], { kind: VK.paint, py: 0.6 }, [[c, 0, s * sn], [0, 1, 0], [-s * sn, 0, c]]); }   // angled gun shield, wings swept back
+  mount.box([0, 1.07, 0.02], [0.3, 0.02, 0.06], { kind: VK.paint, py: -1 });
   mount.box([0, 0.2, 0.4], [0.4, 0.25, 0.4], { kind: VK.paint, py: 0.4 });
   const gun = new VB(); gun.bbox([0, 0, 0.3], [0.32, 0.3, 0.6], 0.06, P); vGunTube(gun, 4.2, 0.13);
   gun.cyl([0, 0.3, 0.2], 0.08, 1.2, 10, { kind: VK.steel, color: [0.3, 0.3, 0.28] });     // recuperator
@@ -574,7 +583,7 @@ VEH.define('mbt', { name: 'Aegis main battle tank', blurb: 'fast, stabilised gun
   seats: [{ role: 'commander', eye: [0.7, 2.9, 0.3], aimCam: true, turret: { yaw: 'turret', pitch: 'gun', rate: 1.2, minPitch: -0.15, maxPitch: 0.35, camOnGun: [-0.75, 0.95, 0.6] }, weapons: [{ name: 'main', label: '120 mm', kind: 'shell', rate: 0.22, speed: 900, dmg: 460, power: 2.4, part: 'gun', muzzles: [[0, 0, -5.75]], recoil: 2000, ammo: 40, caliber: 3.5 }, MG('gun', [0.3, 0.05, -0.65], { button: 2, label: 'coax', rate: 12 })] }, { role: 'gunner', eye: [-0.7, 2.8, -0.6], figure: [-0.7, 1.75, -0.6] }],
   cam: { dist: 12, height: 3.0 } });
 VEH.define('artillery', { name: 'Thunderhead self-propelled gun', blurb: 'long range arcing shells', model: VModels.artillery, phys: 'tracked', mass: 26000, health: 1300, armor: 0.6, susp: 0.32, power: 140000, vmax: 10, steer: 0, turnRate: 0.6, turnTorque: 6, drag: 4, grip: 1.1, ram: 3, ramSpeed: 1.4, crashDamage: 1, sound: 'tank', idleHz: 16, topHz: 50, loud: 1.3, exhaust: [0.55, 1.6, -2.4], engine: [0, 1.6, -1.6], lampPos: [0, 1.7, -3.2], paint: OLIVE, camo: 0.8, clearance: 0.75, wreckPower: 4.5, dusty: 1.2, gears: 5,
-  seats: [{ role: 'gun layer', eye: [0.5, 3.0, 1.5], aimCam: true, camDist: 13, turret: { yaw: 'mount', pitch: 'gun', rate: 0.5, yawLimit: 0.45, minPitch: -0.05, maxPitch: 0.95 }, weapons: [{ name: 'howitzer', label: '150 mm howitzer', kind: 'shell', rate: 0.12, speed: 230, dmg: 600, power: 3.8, part: 'gun', muzzles: [[0, 0, -4.65]], recoil: 3000, ammo: 24, caliber: 5 }] }, { role: 'driver', eye: [0, 2.0, -2.2] }, { role: 'loader', eye: [-0.6, 2.9, 1.8], figure: [-0.6, 1.95, 1.8] }],
+  seats: [{ role: 'gun layer', eye: [0.5, 3.3, 1.5], aimCam: true, camDist: 13, turret: { yaw: 'mount', pitch: 'gun', rate: 0.5, yawLimit: 0.45, minPitch: -0.05, maxPitch: 0.95 }, weapons: [{ name: 'howitzer', label: '150 mm howitzer', kind: 'shell', rate: 0.12, speed: 230, dmg: 600, power: 3.8, part: 'gun', muzzles: [[0, 0, -4.65]], recoil: 3000, ammo: 24, caliber: 5 }] }, { role: 'driver', eye: [0, 2.0, -2.2] }, { role: 'loader', eye: [-0.6, 2.9, 1.8], figure: [-0.6, 1.95, 1.8] }],
   cam: { dist: 12, height: 3.2 } });
 VEH.define('halftrack', { name: 'Mule half-track', blurb: 'troop carrier with an MG', model: VModels.halftrack, phys: 'wheeled', halfTrack: true, mass: 7800, health: 800, armor: 0.75, susp: 0.3, power: 36000, vmax: 17, steer: 0.5, drag: 2, antiRoll: 2.4, grip: 1.35, ram: 2, ramSpeed: 3, sound: 'piston', idleHz: 20, topHz: 76, exhaust: [0.8, 1.0, -1.6], engine: [0, 1.2, -2.2], lampPos: [0, 1.4, -3.0], paint: OLIVE, camo: 0.5, clearance: 0.7, wreckPower: 3, gears: 4,
   seats: [{ role: 'driver', eye: [-0.45, 2.45, -0.9], figure: [-0.45, 1.35, -1.0] }, { role: 'gunner', eye: [0, 3.1, 2.2], figure: [0, 2.15, 2.1], camDist: 8, turret: { yaw: 'gun', pitch: 'gun', rate: 3, minPitch: -0.3, maxPitch: 0.7 }, weapons: [MG('gun', [0, 0.07, -0.76], { label: 'heavy MG', dmg: 12, rate: 9 })] }].concat([0, 1, 2, 3, 4, 5].map((i) => ({ role: 'troops', eye: [(i % 2 ? 0.65 : -0.65), 2.1, -0.1 + Math.floor(i / 2) * 0.75], figure: [(i % 2 ? 0.65 : -0.65), 1.35, -0.1 + Math.floor(i / 2) * 0.75], figureYaw: i % 2 ? Math.PI / 2 : -Math.PI / 2 }))),

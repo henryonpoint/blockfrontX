@@ -45,8 +45,9 @@ Object.assign(VEH, {
 VModels.suv = () => {
   const vb = new VB(), P = { kind: VK.paint, py: 1.4 };
   const H = 0.58;
-  vb.bbox([0, H + 0.42, 0.1], [0.92, 0.38, 2.15], 0.12, P);                                  // body
-  vb.bbox([0, H + 0.36, -1.75], [0.88, 0.3, 0.55], 0.14, P);                                  // nose
+  // body: one rounded-square loft from a stubby nose to a squared tail, with a crisp shoulder line
+  vb.rings([sect(-2.33, 0.8, 0.22, 0.3, H + 0.36, 18, 3.4), sect(-2.1, 0.88, 0.32, 0.36, H + 0.42, 18, 4), sect(-1.0, 0.92, 0.37, 0.38, H + 0.42, 18, 4.6), sect(2.0, 0.92, 0.37, 0.38, H + 0.42, 18, 4.6), sect(2.27, 0.88, 0.34, 0.36, H + 0.44, 18, 4)], P);
+  for (const s of [-1, 1]) vb.box([s * 0.925, H + 0.66, 0.0], [0.012, 0.012, 2.1], { color: [0.06, 0.06, 0.06], detail: true });   // shoulder crease
   // cabin with raked glass all round and a flat roof
   const cab = (z, w, y) => [[-w, H + 0.78, z], [w, H + 0.78, z], [w * 0.9, y, z], [-w * 0.9, y, z]];
   vb.rings([cab(-0.95, 0.9, H + 0.8), cab(-0.35, 0.88, H + 1.42), cab(1.8, 0.88, H + 1.45), cab(2.2, 0.86, H + 0.85)], P);
@@ -56,8 +57,8 @@ VModels.suv = () => {
     vb.glassQuad([[s * 0.9, H + 0.85, 0.75], [s * 0.9, H + 0.85, 1.85], [s * 0.88, H + 1.38, 1.8], [s * 0.88, H + 1.38, 0.75]], [0.5, 0.55, 0.58], 0.25);
     vb.box([s * 0.93, H + 0.6, -0.1], [0.02, 0.012, 0.9], { color: [0.08, 0.08, 0.08], detail: true });     // door seam line
     vb.box([s * 0.94, H + 0.6, 0.9], [0.02, 0.06, 0.08], { kind: VK.steel, color: [0.2, 0.2, 0.2], detail: true });
-    vb.bbox([s * 0.95, H + 0.15, -1.45], [0.12, 0.2, 0.5], 0.06, { color: [0.07, 0.07, 0.07], rough: 0.8 });   // wheel arch flares
-    vb.bbox([s * 0.95, H + 0.15, 1.35], [0.12, 0.2, 0.5], 0.06, { color: [0.07, 0.07, 0.07], rough: 0.8 });
+    for (const z of [-1.45, 1.35]) fenderArc(vb, s * 0.9, 0.42, z, 0.52, 0.11, 0.15, 3.0, { color: [0.07, 0.07, 0.07], rough: 0.8 }, 0.035);   // wheel arch flares
+    vb.box([s * 0.94, H + 0.02, -0.05], [0.05, 0.05, 0.85], { color: [0.07, 0.07, 0.07], rough: 0.8 });   // sill
     vb.lathe([[0.09, 0], [0.1, 0.02], [0.001, 0.03]], 12, { kind: VK.lamp, color: [1, 0.95, 0.88], emissive: 12 }, [s * 0.6, H + 0.48, -2.31], [0, Math.PI, 0]);
     vb.box([s * 0.65, H + 0.55, 2.26], [0.14, 0.08, 0.02], { kind: VK.lamp, color: [1, 0.1, 0.05], emissive: 3 });
     vb.box([s * 0.98, H + 1.0, -0.8], [0.08, 0.06, 0.1], { color: [0.08, 0.08, 0.08] });                  // mirrors
@@ -119,9 +120,16 @@ function chariotWheel(vb, r, w) {
 // one horse, facing -Z, hooves on the ground at y 0; the legs are separate parts so they can gallop
 function horseBody(vb, x, z) {
   const coat = { layer: LAYER.leather, color: [0.42, 0.26, 0.14], kind: VK.plain, rough: 0.7 }, mane = { layer: LAYER.cloth, color: [0.12, 0.08, 0.06], kind: VK.plain, rough: 0.9 };
-  vb.ellipsoid([x, 1.42, z], [0.32, 0.36, 0.85], 14, 8, coat);
-  vb.tube([[x, 1.6, z - 0.7], [x, 2.05, z - 1.05], [x, 2.15, z - 1.15]], [0.2, 0.15, 0.12], 10, coat);
-  vb.bbox([x, 2.0, z - 1.38], [0.12, 0.13, 0.28], 0.06, coat, [-0.6, 0, 0]);
+  // barrel, deep chest and rounded haunches, so the body is not one egg
+  vb.ellipsoid([x, 1.42, z], [0.3, 0.34, 0.82], 14, 8, coat);
+  vb.ellipsoid([x, 1.4, z - 0.5], [0.31, 0.4, 0.38], 12, 8, coat);
+  vb.ellipsoid([x, 1.5, z + 0.55], [0.32, 0.36, 0.38], 12, 8, coat);
+  // an arched neck and a long tapered head with a soft muzzle
+  vb.tube([[x, 1.55, z - 0.72], [x, 1.85, z - 0.95], [x, 2.1, z - 1.08], [x, 2.22, z - 1.12]], [0.2, 0.17, 0.13, 0.11], 10, coat);
+  vb.tube([[x, 2.22, z - 1.12], [x, 2.05, z - 1.35], [x, 1.88, z - 1.55]], [0.11, 0.085, 0.07], 10, coat);
+  vb.ellipsoid([x, 1.86, z - 1.56], [0.075, 0.07, 0.08], 8, 6, { layer: LAYER.leather, color: [0.2, 0.13, 0.08], kind: VK.plain, rough: 0.6 });
+  for (const s of [-1, 1]) vb.ellipsoid([x + s * 0.085, 2.12, z - 1.28], [0.015, 0.02, 0.025], 6, 4, { color: [0.03, 0.03, 0.03], rough: 0.2 });   // eyes
+  vb.tube([[x, 2.0, z - 1.5], [x + 0.09, 2.0, z - 1.3], [x + 0.1, 2.15, z - 1.15]], 0.01, 3, { layer: LAYER.leather, color: [0.25, 0.15, 0.08], kind: VK.plain, detail: true });   // bridle
   for (const s of [-1, 1]) vb.box([x + s * 0.07, 2.32, z - 1.18], [0.025, 0.07, 0.03], coat);           // ears
   vb.box([x, 2.0, z - 0.95], [0.04, 0.22, 0.25], mane, [[1, 0, 0], [0, 0.8, 0.6], [0, -0.6, 0.8]]);
   vb.tube([[x, 1.55, z + 0.8], [x, 1.2, z + 1.05], [x, 0.85, z + 1.08]], [0.07, 0.06, 0.03], 6, mane);   // tail
@@ -130,8 +138,9 @@ function horseBody(vb, x, z) {
 }
 function horseLeg(vb) {
   const coat = { layer: LAYER.leather, color: [0.42, 0.26, 0.14], kind: VK.plain, rough: 0.7 };
-  vb.tube([[0, 0, 0], [0, -0.55, 0.04], [0, -1.05, 0], [0, -1.14, -0.03]], [0.1, 0.06, 0.05, 0.06], 8, coat);
-  vb.box([0, -1.17, -0.03], [0.06, 0.03, 0.07], { color: [0.12, 0.1, 0.08], rough: 0.6 });
+  // muscled upper leg, a knobbly knee, a slim cannon bone, the fetlock and a flared hoof
+  vb.tube([[0, 0.05, 0], [0, -0.3, 0.03], [0, -0.52, 0.04], [0, -0.58, 0.04], [0, -0.95, 0.0], [0, -1.04, -0.02], [0, -1.08, -0.04]], [0.13, 0.09, 0.065, 0.068, 0.045, 0.058, 0.05], 8, coat);
+  vb.lathe([[0.05, 0], [0.065, -0.08], [0.07, -0.1], [0.001, -0.1]], 10, { color: [0.12, 0.1, 0.08], rough: 0.6 }, [0, -1.08, -0.04], [-Math.PI / 2, 0, 0]);
 }
 VModels.chariot = () => {
   const vb = new VB(), wood = { layer: LAYER.oak_planks, color: [0.62, 0.46, 0.28], kind: VK.plain, rough: 0.75 }, bronze = { kind: VK.plain, color: [0.72, 0.5, 0.25], metal: 0.9, rough: 0.35 };
@@ -191,13 +200,13 @@ VModels.barge = () => {
   vb.box([0, 2.2, 1.6], [1.15, 0.06, 1.35], { layer: LAYER.thatch !== undefined ? LAYER.thatch : LAYER.cloth, color: [0.7, 0.6, 0.35], kind: VK.plain, rough: 0.95 });
   vb.tube([[0.8, 2.6, 5.6], [1.1, 0.2, 6.6]], 0.05, 6, wood); vb.box([1.12, 0.35, 6.75], [0.04, 0.3, 0.2], wood);
   vb.decal([B * 0.99, 1.0, -3.5], [1, 0, 0], [0, 1, 0], [0.6, 0.6], 2); vb.decal([-B * 0.99, 1.0, -3.5], [-1, 0, 0], [0, 1, 0], [0.6, 0.6], 2);
-  // the mast and a tall square sail on a yard that swings with the helm
-  vb.tube([[0, 0.7, -1.2], [0, 9.2, -1.2]], 0.1, 8, wood);
+  // the mast and a square sail on a yard that swings with the helm; its foot is set high, above the helmsman's eye line
+  vb.tube([[0, 0.7, -1.2], [0, 9.6, -1.2]], 0.1, 8, wood);
   const sail = new VB();
-  sail.tube([[-2.8, 7.6, 0], [2.8, 7.6, 0]], 0.06, 6, wood); sail.tube([[-2.6, 2.6, 0], [2.6, 2.6, 0]], 0.05, 6, wood);
-  const rows = []; for (let i = 0; i <= 4; i++) { const t = i / 4, y = lerp(2.65, 7.55, t), bell = Math.sin(t * Math.PI) * 0.45; rows.push([[-2.7, y, bell * 0.6], [0, y, bell], [2.7, y, bell * 0.6], [2.7, y, bell * 0.6 + 0.01], [0, y, bell + 0.01], [-2.7, y, bell * 0.6 + 0.01]]); }
+  sail.tube([[-2.8, 8.3, 0], [2.8, 8.3, 0]], 0.06, 6, wood); sail.tube([[-2.6, 5.0, 0], [2.6, 5.0, 0]], 0.05, 6, wood);
+  const rows = []; for (let i = 0; i <= 4; i++) { const t = i / 4, y = lerp(5.05, 8.25, t), bell = Math.sin(t * Math.PI) * 0.45; rows.push([[-2.7, y, bell * 0.6], [0, y, bell], [2.7, y, bell * 0.6], [2.7, y, bell * 0.6 + 0.01], [0, y, bell + 0.01], [-2.7, y, bell * 0.6 + 0.01]]); }
   sail._wrap((mb) => loftRings(mb, rows, { color: [0.92, 0.88, 0.76] }, [false, false]), { kind: VK.canvas });
-  for (let i = 0; i < 3; i++) sail.box([0, 3.4 + i * 1.5, 0.42], [2.5, 0.12, 0.02], { kind: VK.canvas, color: [0.65, 0.2, 0.1], detail: true });
+  for (let i = 0; i < 3; i++) sail.box([0, 5.7 + i * 0.95, 0.42], [2.5, 0.1, 0.02], { kind: VK.canvas, color: [0.65, 0.2, 0.1], detail: true });
   return { vb, hull: { len: L, beam: B * 2, draft: 0.5, deckY: 0.75, box: false }, parts: { sail: { vb: sail, at: [0, 0, -1.2] } } };
 };
 
@@ -213,5 +222,5 @@ VEH.define('chariot', { name: 'Sun war chariot', blurb: 'two horses, a driver an
   seats: [{ role: 'charioteer', eye: [-0.2, 2.45, 0.3], figure: [-0.2, 1.65, 0.3] }, { role: 'archer', eye: [0.25, 2.45, 0.55], figure: [0.25, 1.65, 0.55], camDist: 7, aimCam: true, weapons: [{ name: 'bow', label: 'Bow', kind: 'bullet', rate: 1.4, speed: 70, dmg: 35, spread: 0.01, muzzles: [[0.25, 2.2, -0.3]] }] }],
   cam: { dist: 8, height: 2.4 } });
 VEH.define('barge', { name: 'Reed river barge', blurb: 'a sail and a steering oar', cat: 'ancient', model: VModels.barge, phys: 'boat', mass: 7000, health: 600, power: 11000, vmax: 6, turn: 0.22, bank: 0.03, keel: 2.2, hullDrag: 0.14, sound: 'hooves', paint: [[0.6, 0.44, 0.28], [0.6, 0.44, 0.28], [0.6, 0.44, 0.28]], wear: 0.4, dirt: 0.25, ram: 1, ramSpeed: 3, com: [0, 0.7, 0.3],
-  seats: [{ role: 'helmsman', eye: [0.6, 2.6, 5.2], figure: [0.6, 1.0, 5.2], camDist: 16 }].concat([0, 1, 2, 3].map((i) => ({ role: 'passenger', eye: [(i % 2 ? 0.6 : -0.6), 2.4, -3.5 + Math.floor(i / 2) * 1.6], figure: [(i % 2 ? 0.6 : -0.6), 1.0, -3.5 + Math.floor(i / 2) * 1.6] }))),
+  seats: [{ role: 'helmsman', eye: [0.6, 2.9, 5.2], figure: [0.6, 1.0, 5.2], camDist: 16 }].concat([0, 1, 2, 3].map((i) => ({ role: 'passenger', eye: [(i % 2 ? 0.6 : -0.6), 2.4, -3.5 + Math.floor(i / 2) * 1.6], figure: [(i % 2 ? 0.6 : -0.6), 1.0, -3.5 + Math.floor(i / 2) * 1.6] }))),
   cam: { dist: 16, height: 5 } });

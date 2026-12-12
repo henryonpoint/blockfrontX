@@ -7,11 +7,14 @@
 function vCarBody(vb, st, P, glass, gtint = [0.42, 0.47, 0.5]) {
   vb.rings(st.map((q) => sect(q[0], q[1], q[2], q[3], q[4], 18, q[5] || 3.2)), P);
   if (glass) {
-    const rings = glass.map(([z, w, y0, y1]) => { const r = []; for (let k = 0; k <= 10; k++) { const a = (k / 10) * Math.PI; r.push([Math.cos(a) * w, y0 + Math.sin(a) * (y1 - y0), z]); } return r; });
+    // a car greenhouse: a rounded-square section (steep sides, flat roof) rather than a bubble
+    const se = (c) => Math.sign(c) * Math.pow(Math.abs(c), 2 / 3.2);
+    const rings = glass.map(([z, w, y0, y1]) => { const r = []; for (let k = 0; k <= 10; k++) { const a = (k / 10) * Math.PI; r.push([se(Math.cos(a)) * w, y0 + se(Math.sin(a)) * (y1 - y0), z]); } return r; });
     vb.glassRings(rings, gtint, 0.28, [false, false], true);
     // window frames: a pillar at each station and a roof spine strip, so the glass reads as a cabin
     for (const r of rings) vb.tube([r[0], r[2], r[5], r[8], r[10]], 0.018, 4, { color: [0.05, 0.05, 0.05], rough: 0.5, detail: true });
-    if (rings.length > 3) vb.tube(rings.slice(1, -1).map((r) => r[5]), 0.03, 5, P);   // roof spine over the roof only, never down the windscreen
+    // a painted metal roof skin over the stations between the windscreen and the rear glass
+    if (rings.length > 3) vb.rings(rings.slice(1, -1).map((r) => r.slice(2, 9).map((q) => [q[0] * 1.012, q[1] + 0.014, q[2]])), Object.assign({}, P, { open: true }), [false, false]);
   }
 }
 function vCarLights(vb, H, zf, zr, xw, y = 0.5) {
@@ -262,20 +265,46 @@ VModels.hovercraft = () => {
 
 // ---------------------------------------------------------------- lunar hover tank
 VModels.hovertank = () => {
-  const vb = new VB(), P = { kind: VK.paint, py: 1.4 };
-  const tr = (z, w, y0, h) => [[-w, y0, z], [w, y0, z], [w * 0.85, y0 + h, z], [-w * 0.85, y0 + h, z]];
-  vb.rings([tr(-3.4, 0.9, 0.7, 0.35), tr(-2.6, 1.7, 0.55, 0.7), tr(2.5, 1.75, 0.55, 0.75), tr(3.2, 1.4, 0.65, 0.55)], P);
-  for (const s of [-1, 1]) for (const z of [-2.0, 2.0]) {                                                    // four lift pods glowing underneath
-    vb.lathe([[0.55, 0], [0.6, 0.25], [0.45, 0.35]], 16, { kind: VK.steel, color: [0.35, 0.36, 0.38] }, [s * 1.5, 0.55, z], [Math.PI / 2, 0, 0]);
-    vb.lathe([[0.42, 0.01], [0.001, 0.02]], 16, { kind: VK.lamp, color: [0.4, 0.75, 1], emissive: 6 }, [s * 1.5, 0.55, z], [Math.PI / 2, 0, 0]);
+  const vb = new VB(), P = { kind: VK.paint, py: 0.7 }, dark = { kind: VK.plain, color: [0.14, 0.15, 0.17], metal: 0.5, rough: 0.45 };
+  const glow = { kind: VK.lamp, color: [0.4, 0.75, 1], emissive: 6 }, steel = { kind: VK.steel, color: [0.32, 0.33, 0.36] };
+  // hull: a chamfered six-sided section (wide chines, sloped glacis and flanks), a sharp beak at the bow
+  const hx = (z, w, y0, h, k = 0.72) => [[-w * 0.78, y0, z], [w * 0.78, y0, z], [w, y0 + h * 0.42, z], [w * k, y0 + h, z], [-w * k, y0 + h, z], [-w, y0 + h * 0.42, z]];
+  vb.rings([hx(-3.55, 0.55, 0.82, 0.18, 0.5), hx(-3.2, 1.25, 0.66, 0.42, 0.6), hx(-2.4, 1.72, 0.55, 0.72), hx(2.3, 1.78, 0.55, 0.78), hx(3.0, 1.62, 0.6, 0.68, 0.68), hx(3.25, 1.4, 0.68, 0.5, 0.7)], P);
+  // armoured side skirts with panel seams, a dark belly band, intake grilles on the rear deck
+  for (const s of [-1, 1]) {
+    vb.rings([[[s * 1.74, 0.5, -2.3], [s * 1.86, 0.62, -2.3], [s * 1.86, 0.98, -2.2], [s * 1.74, 1.0, -2.2]], [[s * 1.8, 0.5, 2.2], [s * 1.92, 0.62, 2.2], [s * 1.92, 0.98, 2.1], [s * 1.8, 1.0, 2.1]]], P);
+    for (const z of [-1.2, 0, 1.2]) vb.box([s * 1.9, 0.78, z], [0.012, 0.2, 0.012], { kind: VK.plain, color: [0.08, 0.08, 0.09], rough: 0.7, detail: true });
+    vb.box([s * 1.62, 0.52, 0], [0.12, 0.04, 2.3], dark);
+    vb.box([s * 1.25, 1.36, -2.75], [0.16, 0.04, 0.12], glow);                                          // running lights
+    vb.decal([s * 1.9, 0.82, 0.6], [s, 0, 0], [0, 1, 0], [0.42, 0.42], 1);
+    vb.box([s * 0.85, 1.345, 2.55], [0.42, 0.012, 0.42], dark);
+    for (let k = 0; k < 6; k++) vb.box([s * 0.85, 1.36, 2.2 + k * 0.14], [0.38, 0.012, 0.025], steel);  // intake grille slats
+    vb.lathe([[0.32, 0], [0.36, 0.2], [0.3, 0.42], [0.22, 0.45]], 14, steel, [s * 0.9, 0.95, 3.2], [0, 0, 0]);   // rear thrusters
+    vb.lathe([[0.22, 0.44], [0.001, 0.4]], 14, glow, [s * 0.9, 0.95, 3.2], [0, 0, 0]);
+    for (const z of [-2.0, 2.0]) {                                                                       // lift pods glowing underneath
+      vb.lathe([[0.55, 0], [0.62, 0.22], [0.48, 0.34]], 18, steel, [s * 1.45, 0.55, z], [Math.PI / 2, 0, 0]);
+      vb.lathe([[0.44, 0.01], [0.001, 0.02]], 18, glow, [s * 1.45, 0.55, z], [Math.PI / 2, 0, 0]);
+    }
   }
-  for (const s of [-1, 1]) { vb.decal([s * 1.62, 0.95, 0.5], [s, 0.2, 0], [0, 1, 0], [0.6, 0.6], 1); vb.box([s * 1.55, 1.15, 0], [0.12, 0.08, 2.0], { kind: VK.plain, color: [0.86, 0.62, 0.22], metal: 1, rough: 0.28 }); }
+  vb.box([0, 0.98, -3.32], [0.9, 0.03, 0.05], glow);                                                     // sensor strip in the beak
+  vb.box([0, 1.33, -1.9], [1.1, 0.012, 0.6], dark);                                                      // driver's vision block
+  vb.box([0, 1.335, -1.9], [0.7, 0.012, 0.12], { kind: VK.darkglass });
+  for (const s of [-1, 1]) vb.tube([[s * 1.1, 1.36, 0.6], [s * 1.1, 1.45, 0.7], [s * 1.1, 1.45, 1.7], [s * 1.1, 1.36, 1.8]], 0.02, 5, steel);   // grab rails
+  // turret: a low faceted wedge with cheek armour, a sight block, an antenna
   const tur = new VB();
-  tur.rings([tr(-1.6, 0.5, 0, 0.45), tr(-0.9, 1.05, 0, 0.55), tr(1.0, 1.1, 0, 0.55), tr(1.5, 0.9, 0, 0.45)], P);
-  tur.bbox([0.6, 0.65, 0.2], [0.18, 0.12, 0.2], 0.04, P); tur.box([0.6, 0.67, -0.01], [0.13, 0.07, 0.02], { kind: VK.darkglass });
-  const gun = new VB(); gun.bbox([0, 0, 0], [0.3, 0.22, 0.2], 0.05, P);
-  for (const s of [-1, 1]) { gun.box([s * 0.12, 0, -1.5], [0.04, 0.09, 1.4], { kind: VK.steel, color: [0.25, 0.26, 0.28] }); gun.box([s * 0.12, 0, -2.9], [0.05, 0.1, 0.05], { kind: VK.lamp, color: [0.4, 0.75, 1], emissive: 4 }); }
-  return { vb, parts: { turret: { vb: tur, at: [0, 1.25, 0.1] }, gun: { vb: gun, at: [0, 0.3, -1.5], parent: 'turret' } }, hoverPts: [[-1.5, -2.0], [1.5, -2.0], [-1.5, 2.0], [1.5, 2.0]] };
+  tur.rings([hx(-1.7, 0.55, 0, 0.3, 0.6), hx(-1.1, 1.08, 0, 0.58, 0.66), hx(1.0, 1.12, 0, 0.6, 0.72), hx(1.55, 0.92, 0.02, 0.5, 0.7)], P);
+  tur.bbox([0.62, 0.7, 0.15], [0.2, 0.13, 0.24], 0.04, dark); tur.box([0.62, 0.72, -0.1], [0.14, 0.07, 0.015], { kind: VK.darkglass });
+  tur.box([-0.55, 0.62, 0.9], [0.24, 0.04, 0.3], dark);
+  tur.tube([[-0.6, 0.6, 1.2], [-0.6, 1.9, 1.3]], 0.012, 4, steel);
+  for (const s of [-1, 1]) tur.box([s * 1.1, 0.3, 1.2], [0.02, 0.18, 0.3], dark);                       // smoke dischargers
+  const gun = new VB(); gun.bbox([0, 0, 0], [0.34, 0.24, 0.32], 0.06, P);
+  for (const s of [-1, 1]) {
+    gun.bbox([s * 0.13, 0, -1.1], [0.07, 0.11, 0.9], 0.02, dark);                                        // rail shroud
+    gun.box([s * 0.13, 0, -2.4], [0.035, 0.07, 0.5], steel);
+    gun.box([s * 0.13, 0, -2.92], [0.05, 0.09, 0.04], glow);
+    for (let k = 0; k < 4; k++) gun.box([s * 0.13, 0.115, -0.5 - k * 0.35], [0.05, 0.006, 0.08], glow);   // charge coils
+  }
+  return { vb, parts: { turret: { vb: tur, at: [0, 1.33, 0.1] }, gun: { vb: gun, at: [0, 0.32, -1.6], parent: 'turret' } }, hoverPts: [[-1.5, -2.0], [1.5, -2.0], [-1.5, 2.0], [1.5, 2.0]] };
 };
 
 // ---------------------------------------------------------------- physics: hover (a cushion or lift pods over land and water)

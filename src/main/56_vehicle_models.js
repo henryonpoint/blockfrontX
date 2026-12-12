@@ -566,8 +566,11 @@ VModels.jeep = () => {
   const vb = new VB(), P = { kind: VK.paint, py: 0.9 };
   const H = 0.62; // frame height
   // body tub: flat sides, wheel arch cut-outs suggested by flared fenders
-  vb.bbox([0, H + 0.28, 0.25], [0.74, 0.27, 1.05], 0.05, P);
-  vb.bbox([0, H + 0.33, -1.15], [0.62, 0.22, 0.42], 0.06, P);                  // bonnet
+  // body tub: a rounded-square loft with softly rolled top edges and a rounded tail
+  vb.rings([sect(-0.82, 0.72, 0.26, 0.27, H + 0.28, 18, 5), sect(1.1, 0.74, 0.27, 0.27, H + 0.28, 18, 5), sect(1.3, 0.68, 0.24, 0.25, H + 0.29, 18, 4)], P);
+  // bonnet with a gentle crown and a hinge line
+  vb.rings([sect(-1.62, 0.6, 0.2, 0.24, H + 0.33, 16, 4), sect(-1.45, 0.62, 0.22, 0.24, H + 0.33, 16, 4.5), sect(-0.74, 0.63, 0.22, 0.24, H + 0.33, 16, 4.5)], P);
+  vb.box([0, H + 0.555, -1.15], [0.012, 0.006, 0.38], { color: [0.06, 0.06, 0.05], detail: true });
   vb.box([0, H + 0.1, -1.62], [0.6, 0.26, 0.04], { kind: VK.paint, py: 0.4 });  // grille plate
   for (let i = -3; i <= 3; i++) vb.box([i * 0.13, H + 0.12, -1.665], [0.03, 0.2, 0.012], { color: [0.06, 0.06, 0.05], rough: 0.7, detail: true });   // grille slots
   for (const s of [-1, 1]) {
@@ -638,11 +641,14 @@ VModels.truck = () => {
   // chassis rails
   for (const s of [-1, 1]) vb.box([s * 0.45, H - 0.1, 0.4], [0.06, 0.1, 2.9], { kind: VK.paint, py: -1, color: [0.5, 0.5, 0.5] });
   // cab with a long bonnet
-  vb.bbox([0, H + 0.42, -2.25], [0.62, 0.32, 0.65], 0.06, P);
+  vb.rings([sect(-2.9, 0.6, 0.3, 0.32, H + 0.42, 16, 4), sect(-2.78, 0.62, 0.32, 0.32, H + 0.42, 16, 4.5), sect(-1.62, 0.62, 0.32, 0.32, H + 0.42, 16, 4.5)], P);   // bonnet, crowned
+  for (const s of [-1, 1]) for (let i = 0; i < 5; i++) vb.box([s * 0.625, H + 0.5, -2.45 + i * 0.12], [0.008, 0.12, 0.03], { color: [0.06, 0.06, 0.05], detail: true });   // side louvres
   vb.box([0, H + 0.4, -2.92], [0.58, 0.34, 0.03], { kind: VK.paint, py: 0.4 });
   for (let i = 0; i < 10; i++) vb.box([0, H + 0.12 + i * 0.06, -2.955], [0.5, 0.012, 0.01], { color: [0.06, 0.06, 0.05], detail: true });
   for (const s of [-1, 1]) {
-    vb.bbox([s * 0.93, H + 0.12, -2.2], [0.28, 0.06, 0.62], 0.04, P);         // fenders
+    vb.bbox([s * 0.93, H + 0.12, -2.25], [0.28, 0.04, 0.36], 0.03, P);        // flat wings over the front wheels
+    fenderArc(vb, s * 0.93, 0.5, -2.2, 0.6, 0.27, 0.25, 1.0, P, 0.025); fenderArc(vb, s * 0.93, 0.5, -2.2, 0.6, 0.27, 2.15, 2.95, P, 0.025);
+    vb.box([s * 0.93, H - 0.12, -1.35], [0.26, 0.02, 0.32], { kind: VK.steel, color: [0.22, 0.22, 0.2] });   // running board
     vb.lathe([[0.12, 0], [0.13, 0.04], [0.001, 0.07]], 14, { kind: VK.lamp, color: [1, 0.95, 0.85], emissive: 18 }, [s * 0.8, H + 0.35, -2.75], [0, Math.PI, 0]);
   }
   // cab: a hollow shell (lower body, roof, back wall and pillars) so the crew look out through the glass
@@ -717,7 +723,9 @@ VModels.armoredcar = () => {
   gun.cyl([0.2, 0.0, -0.3], 0.02, 0.4, 8, { kind: VK.steel, color: [0.15, 0.15, 0.14] }, [0, 0, 0]);
   const wheels = [];
   for (const [x, z, steer] of [[-1.05, -1.55, 1], [1.05, -1.55, 1], [-1.05, 0.0, 0], [1.05, 0.0, 0], [-1.05, 1.55, 0], [1.05, 1.55, 0]]) wheels.push({ x, y: 0.55, z, r: 0.55, w: 0.36, steer, drive: 1 });
-  return { vb, wheels, wheelR: 0.55, wheelW: 0.36, parts: { turret: { vb: tur, at: [0, H + 1.08, -0.2] }, gun: { vb: gun, at: [0, 0.2, -0.55], parent: 'turret' } } };
+  // big run-flat tyres on light steel wheels with a domed hub, so they read as wheels and not dark discs
+  const wheelFn = (wv) => { wheelModel(wv, 0.55, 0.36, { rim: 0.52, rimOpt: { kind: VK.steel, color: [0.34, 0.35, 0.32] }, bolts: 8 }); wv.lathe([[0.001, 0.2], [0.1, 0.19], [0.13, 0.15]], 12, { kind: VK.steel, color: [0.22, 0.22, 0.2] }, [0, 0, 0], [0, Math.PI / 2, 0]); };
+  return { vb, wheels, wheelR: 0.55, wheelW: 0.36, wheelFn, parts: { turret: { vb: tur, at: [0, H + 1.08, -0.2] }, gun: { vb: gun, at: [0, 0.2, -0.55], parent: 'turret' } } };
 };
 
 VModels.tank = () => {
@@ -735,6 +743,15 @@ VModels.tank = () => {
     vb.decal([s * 1.26, H + 0.82, -1.6], [s, 0.2, 0], [0, 1, 0], [0.46, 0.32], 100 + 18);
     vb.lathe([[0.09, 0], [0.1, 0.03], [0.001, 0.05]], 12, { kind: VK.lamp, color: [1, 0.95, 0.85], emissive: 14 }, [s * 0.95, H + 1.15, -2.6], [0.6, Math.PI, 0]);
     vb.tube([[s * 0.55, H + 1.3, 2.75], [s * 0.55, H + 1.5, 2.9]], 0.07, 8, { kind: VK.exhaust });
+  }
+  { // spare track links on the glacis, tow shackles, an axe and a shovel on the guards
+    const t = [0, 0.354, 0.935], n = [0, 0.935, -0.354], ax = [[1, 0, 0], n, t], st = { kind: VK.steel, color: [0.16, 0.15, 0.14] };
+    for (let i = 0; i < 6; i++) vb.box([0.2 + (i - 2.5) * 0.17, H + 1.2 + n[1] * 0.035, -2.5 + n[2] * 0.035], [0.075, 0.025, 0.22], st, ax);
+    vb.box([0.2, H + 1.2 + n[1] * 0.06, -2.5 + n[2] * 0.06], [0.5, 0.012, 0.015], st, ax);
+    for (const s of [-1, 1]) { vb.lathe([[0.07, -0.03], [0.07, 0.03]], 10, st, [s * 0.8, H + 0.75, -3.04], [0, 0, 0]); vb.lathe([[0.04, -0.035], [0.04, 0.035]], 8, { color: [0.04, 0.04, 0.04] }, [s * 0.8, H + 0.75, -3.05], [0, 0, 0]); }
+    const wood = { layer: LAYER.oak_planks, color: [0.62, 0.5, 0.34], kind: VK.plain, detail: true };
+    vb.box([-1.55, H + 1.09, 0.3], [0.025, 0.02, 0.55], wood); vb.box([-1.55, H + 1.09, -0.3], [0.09, 0.015, 0.1], st);
+    vb.box([1.55, H + 1.09, 0.4], [0.025, 0.02, 0.5], wood); vb.box([1.55, H + 1.09, -0.15], [0.12, 0.015, 0.06], st);
   }
   vb.box([-0.55, H + 1.3, -2.1], [0.25, 0.07, 0.2], { kind: VK.paint, py: 0.3 });         // driver hatch
   vb.box([-0.55, H + 1.38, -2.26], [0.09, 0.05, 0.03], { kind: VK.darkglass });
@@ -825,6 +842,19 @@ VModels.snowmobile = () => {
   }
   // rear track tunnel and track
   vb.box([0, 0.4, 0.6], [0.3, 0.12, 0.65], { kind: VK.paint, py: -1, color: [0.2, 0.2, 0.2] });
+  { // running boards, a rear grab bar and bumper, hood vents, a contrast stripe, handlebar riser and mirrors
+    const blk = { kind: VK.plain, color: [0.08, 0.08, 0.08], rough: 0.6 }, al = { kind: VK.steel, color: [0.55, 0.55, 0.55] };
+    for (const s of [-1, 1]) {
+      vb.box([s * 0.4, 0.42, 0.45], [0.12, 0.02, 0.5], blk);
+      for (let i = 0; i < 4; i++) vb.box([s * 0.4, 0.445, 0.1 + i * 0.22], [0.1, 0.006, 0.02], al);
+      vb.box([s * 0.47, 0.7, -0.45], [0.012, 0.025, 0.42], { kind: VK.plain, color: [0.95, 0.95, 0.92], rough: 0.35 });   // stripe
+      for (let k = 0; k < 3; k++) vb.box([s * 0.18, 0.95 - k * 0.03, -0.85 + k * 0.08], [0.1, 0.006, 0.015], blk);              // vents
+      vb.box([s * 0.34, 1.08, -0.27], [0.04, 0.025, 0.012], { color: [0.05, 0.05, 0.05], metal: 0.6, rough: 0.2, detail: true });
+    }
+    vb.tube([[-0.28, 0.55, 1.28], [-0.3, 0.6, 1.4], [0.3, 0.6, 1.4], [0.28, 0.55, 1.28]], 0.022, 6, al);
+    vb.tube([[-0.25, 0.95, 0.78], [-0.27, 1.0, 0.92], [0.27, 1.0, 0.92], [0.25, 0.95, 0.78]], 0.018, 6, blk);
+    vb.box([0, 0.97, -0.26], [0.04, 0.04, 0.04], blk);
+  }
   const loop = [[-0.05, 0.36], [0.0, 0.08], [1.2, 0.08], [1.3, 0.3]];
   let acc = 0;
   for (let i = 0; i < loop.length; i++) {
@@ -914,8 +944,8 @@ VModels.speedboat = () => {
   vb._wrap((mb) => loftRings(mb, bot, Object.assign({ open: true }, BOT), [false, false]), BOT);
   vb.rings(top.map((r) => [[r[0][0], r[0][1] - 0.02, r[0][2]], [r[0][0] * 0.99, r[0][1] + 0.03, r[0][2]], [r[0][0] * 0.94, r[0][1] + 0.03, r[0][2]]]), { kind: VK.plain, color: [0.12, 0.25, 0.48], rough: 0.3 }, [false, false]);   // a coloured rub rail
   vb.rings(top.map((r) => [[r[5][0], r[5][1] - 0.02, r[5][2]], [r[5][0] * 0.99, r[5][1] + 0.03, r[5][2]], [r[5][0] * 0.94, r[5][1] + 0.03, r[5][2]]]), { kind: VK.plain, color: [0.12, 0.25, 0.48], rough: 0.3 }, [false, false]);
-  // foredeck with a gentle crown from the bow back to the windscreen, and the transom
-  for (let i = 0; i < 3; i++) { const a = top[i], b = top[i + 1], crown = (q) => q[1] + 0.08 * Math.abs(q[0]) / 1.0; vb._wrap((mb) => mb.quad([[a[0][0], a[0][1], a[0][2]], [0, a[0][1] + 0.08, a[0][2]], [0, b[0][1] + 0.08, b[0][2]], [b[0][0], b[0][1], b[0][2]]], [[0, 0], [1, 0], [1, 1], [0, 1]], GEL, [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]), GEL); vb._wrap((mb) => mb.quad([[0, a[5][1] + 0.08, a[5][2]], [a[5][0], a[5][1], a[5][2]], [b[5][0], b[5][1], b[5][2]], [0, b[5][1] + 0.08, b[5][2]]], [[0, 0], [1, 0], [1, 1], [0, 1]], GEL, [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]), GEL); void crown; }
+  // foredeck with a gentle crown from the bow back to the windscreen (wound to face up), and the transom
+  for (let i = 0; i < 3; i++) { const a = top[i], b = top[i + 1], crown = (q) => q[1] + 0.08 * Math.abs(q[0]) / 1.0; vb._wrap((mb) => mb.quad([[a[0][0], a[0][1], a[0][2]], [b[0][0], b[0][1], b[0][2]], [0, b[0][1] + 0.08, b[0][2]], [0, a[0][1] + 0.08, a[0][2]]], [[0, 0], [0, 1], [1, 1], [1, 0]], GEL, [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]), GEL); vb._wrap((mb) => mb.quad([[0, a[5][1] + 0.08, a[5][2]], [0, b[5][1] + 0.08, b[5][2]], [b[5][0], b[5][1], b[5][2]], [a[5][0], a[5][1], a[5][2]]], [[0, 0], [0, 1], [1, 1], [1, 0]], GEL, [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]), GEL); void crown; }
   { const t = top[top.length - 1], bb = bot[bot.length - 1]; vb._wrap((mb) => { mb.quad([t[0], t[2], t[3], t[5]].map((q) => [q[0], q[1], q[2] + 0.01]), [[0, 0], [1, 0], [1, 1], [0, 1]], GEL, [[0, 0, 1], [0, 0, 1], [0, 0, 1], [0, 0, 1]]); mb.quad([bb[0], bb[2], bb[2], bb[4]].map((q) => [q[0], q[1], q[2] + 0.01]), [[0, 0], [1, 0], [1, 1], [0, 1]], BOT, [[0, 0, 1], [0, 0, 1], [0, 0, 1], [0, 0, 1]]); }, GEL); }
   vb.box([0, 0.5, 0.95], [0.88, 0.02, 1.7], { kind: VK.plain, color: [0.8, 0.8, 0.76], rough: 0.5 });       // cockpit sole
   vb.box([0, 0.8, 1.9], [0.86, 0.02, 0.62], { kind: VK.deck, color: [0.78, 0.62, 0.42] });            // teak swim deck aft
@@ -967,8 +997,20 @@ VModels.gunboat = () => {
 VModels.landingcraft = () => {
   const vb = new VB(), P = { kind: VK.paint, py: 1.0 };
   // a flat-bottomed box hull with a hinged bow ramp and a raised stern cockpit
-  vb.box([0, 0.35, 0.6], [1.6, 0.35, 4.2], P);
-  for (const s of [-1, 1]) vb.box([s * 1.55, 1.15, 0.4], [0.08, 0.5, 4.0], P);
+  // hull: a lofted flat-bottomed section with rounded chines; the bottom rises toward the bow
+  const hs = (z, lift, w = 1.6) => [[-w, 0.72, z], [w, 0.72, z], [w * 1.01, 0.4, z], [w * 0.92, 0.08 + lift, z], [w * 0.5, lift, z], [-w * 0.5, lift, z], [-w * 0.92, 0.08 + lift, z], [-w * 1.01, 0.4, z]];
+  vb.rings([hs(-3.6, 0.4, 1.52), hs(-2.8, 0.12, 1.6), hs(0, 0, 1.62), hs(4.4, 0, 1.6), hs(4.78, 0.06, 1.55)], P);
+  vb.tube([[-1.66, 0.42, -3.4], [-1.68, 0.42, 4.7]], 0.06, 6, { kind: VK.plain, color: [0.12, 0.1, 0.08], rough: 0.8 });   // rubbing strakes
+  vb.tube([[1.66, 0.42, -3.4], [1.68, 0.42, 4.7]], 0.06, 6, { kind: VK.plain, color: [0.12, 0.1, 0.08], rough: 0.8 });
+  for (const s of [-1, 1]) {
+    vb.box([s * 1.55, 1.15, 0.4], [0.08, 0.5, 4.0], P);                                                  // armoured side walls
+    vb.tube([[s * 1.58, 1.67, -3.55], [s * 1.58, 1.67, 4.35]], 0.05, 6, P);                              // coaming rail
+    for (let i = 0; i < 9; i++) vb.box([s * 1.64, 1.1, -3.1 + i * 0.9], [0.03, 0.52, 0.035], P);        // outside stiffeners
+    vb.cyl([s * 1.2, 1.7, 3.9], 0.07, 0.25, 8, { kind: VK.steel, color: [0.25, 0.25, 0.24] }, [Math.PI / 2, 0, 0]);   // bitts
+  }
+  // exhaust stacks out of the stern bulkhead
+  for (const x of [-0.6, -0.1]) vb.tube([[x, 1.25, 4.6], [x, 1.85, 4.6], [x, 1.95, 4.75]], 0.07, 8, { kind: VK.exhaust });
+  { const ring = []; for (let k = 0; k <= 16; k++) { const a = (k / 16) * Math.PI * 2; ring.push([1.62, 1.15 + Math.sin(a) * 0.24, 3.2 + Math.cos(a) * 0.24]); } vb.tube(ring, 0.045, 6, { kind: VK.plain, color: [0.9, 0.45, 0.15], rough: 0.6 }); }   // life ring
   vb.box([0, 0.72, 0.6], [1.47, 0.02, 4.0], { kind: VK.deck, color: [0.6, 0.57, 0.52] });
   vb.box([0, 1.25, 4.4], [1.6, 0.6, 0.35], P);
   vb.bbox([0.95, 2.1, 3.9], [0.5, 0.35, 0.45], 0.05, P);   // armoured helm
@@ -990,6 +1032,15 @@ VModels.submarine = () => {
   vb.lathe(prof.map(([r, z]) => [r, z]), 20, P, [0, 1.3, 0]);
   // flattened casing deck on top
   vb.box([0, 2.62, -1.0], [0.55, 0.06, 6.2], { kind: VK.deck, color: [0.45, 0.43, 0.4] });
+  // dark red anti-fouling below the waterline, casing sides with free-flood holes, a deck gun, a bridge rail
+  { const red = { kind: VK.plain, color: [0.36, 0.1, 0.08], rough: 0.7 }, rs = [];
+    for (const [r, z] of prof.slice(1, -1)) { const ring = []; for (let k = 0; k < 20; k++) { const a = (k / 20) * Math.PI * 2; ring.push([Math.cos(a) * r * 1.012, Math.min(1.3 + Math.sin(a) * r * 1.012, 0.95), z]); } rs.push(ring); }
+    vb.rings(rs, red); }
+  for (const s of [-1, 1]) { vb.box([s * 0.57, 2.45, -1.0], [0.02, 0.15, 6.2], P); for (let i = 0; i < 36; i++) vb.box([s * 0.595, 2.42, -6.8 + i * 0.33], [0.006, 0.04, 0.09], { color: [0.03, 0.03, 0.03], detail: true }); }
+  vb.cyl([0, 2.8, -3.6], 0.18, 0.3, 12, { kind: VK.steel, color: [0.3, 0.3, 0.3] }, [Math.PI / 2, 0, 0]);
+  vb.bbox([0, 3.0, -3.6], [0.16, 0.14, 0.3], 0.04, P);
+  vb.lathe([[0.06, 0], [0.05, -1.6], [0.065, -1.65]], 10, { kind: VK.steel, color: [0.22, 0.22, 0.22] }, [0, 3.02, -3.8]);
+  { const ring = []; for (let k = 0; k <= 16; k++) { const a = (k / 16) * Math.PI * 2; ring.push([Math.cos(a) * 0.48, 4.25, -0.8 + Math.sin(a) * 1.25]); } vb.tube(ring, 0.02, 4, { kind: VK.steel, color: [0.3, 0.3, 0.3], detail: true }); for (let k = 0; k < 16; k += 2) vb.tube([[ring[k][0], 3.98, ring[k][2]], ring[k]], 0.015, 4, { kind: VK.steel, color: [0.3, 0.3, 0.3], detail: true }); }
   // conning tower (sail)
   vb.rings([sect(-2.4, 0.12, 0.05, 0.05, 3.2, 12, 2), sect(-2.0, 0.5, 0.7, 0.3, 3.1, 12, 2.2), sect(0.3, 0.5, 0.75, 0.3, 3.1, 12, 2.2), sect(1.4, 0.3, 0.5, 0.3, 3.0, 12, 2)], P);
   vb.box([0, 3.95, -0.8], [0.42, 0.06, 1.2], P);
