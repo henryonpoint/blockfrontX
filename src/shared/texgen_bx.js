@@ -539,6 +539,41 @@ function paintLayerBX(name, m, s) {
       txCracks(m, s + 11, 3, 0.012, 0.12, 0.3, 0.2);
       return [2.8, 1.5];
     }
+    case 'lacquer': {
+      // vermilion lacquer over timber: a deep glossy red, the grain just showing through, worn darker at the edges
+      m.each((u, v, i) => {
+        const grain = pnoise(u * 3, v * 40, 3, 40, s) * 0.5 + pnoise(u * 7, v * 90, 7, 90, s + 1) * 0.25, big = pfbm(u, v, 3, 3, 4, s + 2);
+        const edge = sstep(0.06, 0.0, Math.min(u, 1 - u, v, 1 - v));
+        m.col(i, [208, 50, 30], 0.94 + grain * 0.08 + big * 0.06);
+        m.mix(i, [96, 24, 18], edge * 0.5 + sstep(0.35, 0.7, big) * 0.12);
+        m.h[i] = 0.55 + grain * 0.02 - edge * 0.06; m.ro[i] = 0.26 + edge * 0.25 + big * 0.05; m.me[i] = 0;
+      });
+      return [1.2, 0.8];
+    }
+    case 'glazed_tile': case 'jade_tile': {
+      // rows of half round glazed tiles: four ridges a block, three courses, shadowed laps, glossy glaze with drips
+      const base = name === 'jade_tile' ? [52, 116, 92] : [58, 64, 76];
+      m.each((u, v, i) => {
+        const fu = (u * 4) % 1, cu = Math.floor(u * 4), fv = (v * 3 + (cu & 1) * 0.5) % 1, cv = Math.floor(v * 3 + (cu & 1) * 0.5);
+        const ridge = Math.sin(fu * Math.PI), lap = sstep(0.12, 0.0, fv), fine = pnoise(u * 90, v * 90, 90, 90, s);
+        const id = ihash(cu, cv, s), tone = 0.9 + idr(id, 1) * 0.16 + pfbm(u, v, 4, 4, 3, s + 1) * 0.08;
+        m.col(i, base, tone * (0.62 + ridge * 0.45) * (1 - lap * 0.45));
+        m.h[i] = 0.3 + ridge * 0.5 - lap * 0.18 + fine * 0.01;
+        m.ro[i] = 0.24 + (1 - ridge) * 0.3 + lap * 0.2; m.me[i] = 0;
+      });
+      return [2.2, 1.2];
+    }
+    case 'shoji': {
+      // paper screen in a light timber lattice: warm translucent panes that glow faintly from the room behind
+      m.each((u, v, i) => {
+        const gu = (u * 3) % 1, gv = (v * 4) % 1, bar = Math.min(gu, 1 - gu) < 0.045 || Math.min(gv, 1 - gv) < 0.035 || Math.min(u, 1 - u) < 0.06 || Math.min(v, 1 - v) < 0.06;
+        const fib = pnoise(u * 60, v * 60, 60, 60, s) * 0.5 + pnoise(u * 200, v * 30, 200, 30, s + 1) * 0.3;
+        if (bar) { m.col(i, [150, 112, 74], 0.92 + fib * 0.1); m.h[i] = 0.75; m.ro[i] = 0.55; m.em[i] = 0; }
+        else { m.col(i, [236, 228, 208], 0.96 + fib * 0.05); m.h[i] = 0.5; m.ro[i] = 0.85; m.em[i] = 0.1 + fib * 0.02; }
+        m.me[i] = 0;
+      });
+      return [1.0, 0.6];
+    }
     case 'verdigris': {
       // copper skin weathered to a pale blue green: riveted sheets, streaks where the rain runs, darker crevices
       m.each((u, v, i) => {

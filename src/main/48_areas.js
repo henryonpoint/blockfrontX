@@ -27,6 +27,14 @@ const AREA_BLURBS = {
   atoll: { era: '1943', blurb: 'A jungle island with a volcano and a waterfall, landing beaches, a fortified airfield and harbor, a lagoon village, and warships off shore.' },
   dynasty: { era: 'Ancient', blurb: 'A walled city on a great river: palace, market and docks, an avenue of lions to the rising pyramid, temples, oases and a granite quarry.' },
   frostspire: { era: 'Cold War', blurb: 'A snowbound pass and its village, a great dam, an upland airstrip, a ski run, a frozen lake, a radar summit and a castle on the peak.' },
+  // the Far East's era follows the river: ancient kits west of it, modern ones in the city (Weapons.currentEra reads this)
+  fareast: {
+    get era() {
+      try { const p = Game.player, g = Game.world && Game.world.gen; if (p && g && g.fxHalf && Game.state !== 'title') return window.Areas && Areas.current() === 'fareast' ? g.fxHalf(p.pos.x, p.pos.z) : 'Modern'; } catch (e) { /* menus */ }
+      return 'Ancient and Modern';
+    },
+    blurb: 'Misty mountains under a great rampart, an old town of curved roofs, a pagoda and a castle; across the river the neon towers of Lumen Bay.',
+  },
   moon: { era: 'Future', blurb: 'Selene Base under a black sky: domes, landing pads, a helium mine, and the Earth overhead.' },
 };
 

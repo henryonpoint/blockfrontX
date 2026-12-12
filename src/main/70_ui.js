@@ -176,9 +176,9 @@ const UI = {
     const st = this._newGame || (this._newGame = { area: 'heartlands', match: 'sandbox', mode: 'survival', seed: '' });
     el('h3', null, p, 'Area');
     const cards = el('div', 'bx-cards', p);
-    const swatch = { heartlands: '#7fae5a', harbor: '#7f9bb4', ironcoast: '#9a9174', atoll: '#4fb3a8', dynasty: '#d9b06a', frostspire: '#cfdde8', moon: '#9a9a9e' };
-    const order = ['heartlands', 'harbor', 'ironcoast', 'atoll', 'dynasty', 'frostspire', 'moon'];
-    const names = { heartlands: 'The Heartlands', harbor: 'Harbor City', ironcoast: 'Iron Coast, 1944', atoll: 'The Atoll', dynasty: 'The Sun Dynasty', frostspire: 'Frostspire', moon: 'Selene Base, the Moon' };
+    const swatch = { heartlands: '#7fae5a', harbor: '#7f9bb4', ironcoast: '#9a9174', atoll: '#4fb3a8', dynasty: '#d9b06a', frostspire: '#cfdde8', fareast: '#c8455a', moon: '#9a9a9e' };
+    const order = ['heartlands', 'harbor', 'ironcoast', 'atoll', 'dynasty', 'frostspire', 'fareast', 'moon'];
+    const names = { heartlands: 'The Heartlands', harbor: 'Harbor City', ironcoast: 'Iron Coast, 1944', atoll: 'The Atoll', dynasty: 'The Sun Dynasty', frostspire: 'Frostspire', fareast: 'The Far East', moon: 'Selene Base, the Moon' };
     const cardEls = [];
     for (const id of order) {
       const info = typeof AREA_BLURBS !== 'undefined' ? AREA_BLURBS[id] : { era: '', blurb: '' };
