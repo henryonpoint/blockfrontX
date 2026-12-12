@@ -20,19 +20,23 @@ const SPECIES = {
     build() {
       const R = rig([['root', -1, [0, 0.6, 0]], ['body', 0, [0, 0.7, 0]], ['neck', 1, [0, 0.8, 0.5]], ['head', 2, [0, 0.9, 0.84]], ['jaw', 3, [0, 0.86, 0.98]], ['earL', 3, [0.15, 1.0, 0.9]], ['earR', 3, [-0.15, 1.0, 0.9]],
         ['fl', 1, [0.23, 0.66, 0.38]], ['flk', 7, [0.25, 0.33, 0.4]], ['fr', 1, [-0.23, 0.66, 0.38]], ['frk', 9, [-0.25, 0.33, 0.4]], ['bl', 1, [0.23, 0.68, -0.4]], ['blk', 11, [0.25, 0.34, -0.43]], ['br', 1, [-0.23, 0.68, -0.4]], ['brk', 13, [-0.25, 0.34, -0.43]], ['tail', 1, [0, 0.84, -0.62]]]);
-      const m = new ModelBuilder(), I = R.ix;
-      const coat = (p, n) => {
+      const m = new ModelBuilder(), I = R.ix, W = SPECIES._wool; // BX: the Fleeceback builds this body with a fleece
+      const coat = W ? (p, n) => {
+        // a deep cream fleece, greyer underneath, a little dirtier toward the legs
+        const lump = clamp(softNoise(p, 11) * 0.5 + 0.5, 0, 1);
+        return mixC(mixC([0.6, 0.56, 0.48], [0.86, 0.82, 0.72], lump), [0.52, 0.48, 0.42], sstep(0.62, 0.42, p[1]) * 0.6);
+      } : (p, n) => {
         const moss = sstep(0.82, 1.02, p[1] + softNoise(p, 9) * 0.07) * sstep(0.2, 0.7, n[1]);
         const base = mixC([0.34, 0.27, 0.2], [0.5, 0.42, 0.31], clamp(softNoise(p, 6) * 0.6 + 0.4, 0, 1));
         const belly = sstep(0.62, 0.45, p[1]);
         return mixC(mixC(base, [0.62, 0.56, 0.45], belly * 0.6), mixC([0.28, 0.34, 0.13], [0.43, 0.47, 0.19], clamp(softNoise(p, 17) + 0.5, 0, 1)), moss);
       };
-      const fur = (len) => ({ colorFn: coat, rough: 0.85, metal: 0, fur: len });
-      m.ellipsoid([0, 0.72, -0.04], [0.37, 0.34, 0.66], 30, 22, Object.assign(fur(1), { bone: I.body, aoFn: (p) => 0.55 + 0.45 * sstep(0.42, 0.85, p[1]) }), (d) => 1 + softNoise(d, 4) * 0.045);
+      const fur = (len) => ({ colorFn: coat, rough: W ? 0.95 : 0.85, metal: 0, fur: W ? len * 2.2 : len });
+      m.ellipsoid([0, 0.72, -0.04], W ? [0.43, 0.38, 0.68] : [0.37, 0.34, 0.66], 30, 22, Object.assign(fur(1), { bone: I.body, aoFn: (p) => 0.55 + 0.45 * sstep(0.42, 0.85, p[1]) }), (d) => 1 + softNoise(d, W ? 9 : 4) * (W ? 0.09 : 0.045));
       m.ellipsoid([0, 0.9, 0.2], [0.3, 0.25, 0.37], 22, 16, Object.assign(fur(1.15), { bone: I.body }), (d) => 1 + softNoise(d, 5) * 0.06);
       m.ellipsoid([0, 0.78, -0.45], [0.3, 0.28, 0.26], 20, 14, Object.assign(fur(0.9), { bone: I.body }));
       m.tube([[0, 0.76, 0.42], [0, 0.86, 0.66], [0, 0.92, 0.86]], [0.24, 0.18, 0.145], 16, Object.assign(fur(0.8), { bone: I.body, bone2: I.neck, weight: (p) => sstep(0.44, 0.68, p[2]) }));
-      const face = { color: [0.3, 0.24, 0.2], rough: 0.7, metal: 0, bone: I.head };
+      const face = { color: W ? [0.12, 0.1, 0.09] : [0.3, 0.24, 0.2], rough: 0.7, metal: 0, bone: I.head };
       m.ellipsoid([0, 0.93, 0.98], [0.17, 0.165, 0.22], 20, 16, Object.assign({}, fur(0.22), { bone: I.head }));
       m.ellipsoid([0, 0.875, 1.16], [0.122, 0.095, 0.14], 18, 12, face);
       m.ellipsoid([0, 0.9, 1.285], [0.075, 0.048, 0.034], 12, 9, { color: [0.07, 0.055, 0.05], rough: 0.35, metal: 0, bone: I.head });
@@ -464,9 +468,10 @@ const Creatures = {
     if (![B.grass, B.forest_floor, B.snowy_grass, B.snow, B.moss_block, B.mud, B.sand].includes(s.below)) return;
     let type = null;
     if (col.biome === BIOME.SWAMP || col.biome === BIOME.BEACH) type = 'reedstrider';
-    else if (col.biome === BIOME.MEADOW) type = Math.random() < 0.55 ? 'mossback' : Math.random() < 0.7 ? 'plumehare' : 'reedstrider';
-    else if (col.biome === BIOME.FOREST || col.biome === BIOME.GROVE) type = Math.random() < 0.5 ? 'plumehare' : 'mossback';
-    else if (col.biome === BIOME.TAIGA || col.biome === BIOME.MOUNTAIN) type = Math.random() < 0.65 ? 'mossback' : 'plumehare';
+    else if (col.biome === BIOME.MEADOW) { const r = Math.random(); type = r < 0.3 ? 'mossback' : r < 0.62 ? 'fleeceback' : r < 0.86 ? 'plumehare' : 'reedstrider'; } // BX: Fleecebacks
+    else if (col.biome === BIOME.FOREST) type = Math.random() < 0.5 ? 'plumehare' : 'mossback';
+    else if (col.biome === BIOME.GROVE) { const r = Math.random(); type = r < 0.4 ? 'plumehare' : r < 0.7 ? 'fleeceback' : 'mossback'; }
+    else if (col.biome === BIOME.TAIGA || col.biome === BIOME.MOUNTAIN) { const r = Math.random(); type = r < 0.4 ? 'mossback' : r < 0.72 ? 'fleeceback' : 'plumehare'; }
     else if (col.biome === BIOME.DESERT) type = Math.random() < 0.25 ? 'plumehare' : null;
     if (!type) return;
     const herd = SPECIES[type].herd ? 3 + Math.floor(Math.random() * 3) : type === 'reedstrider' ? 2 : 1;
@@ -629,3 +634,11 @@ const Creatures = {
     else { c.state = 'flee'; c.stateT = 0; c.timer = 4 + Math.random() * 2; c.fleeFrom = from.clone(); for (const o of this.list) if (o !== c && o.type === c.type && o.pos.distanceTo(c.pos) < 12) { o.state = 'flee'; o.stateT = 0; o.timer = 3 + Math.random() * 2; o.fleeFrom = from.clone(); } }
   },
 };
+
+Object.defineProperty(SPECIES, '_wool', { value: false, writable: true, enumerable: false }); // build flag, not a species
+// BX: the Fleeceback, a woolly cousin of the Mossback: same body and gait, a thick cream fleece and a dark face.
+// It grazes in herds on meadows, groves and hill country and drops wool (for beds) and a little meat.
+SPECIES.fleeceback = Object.assign({}, SPECIES.mossback, {
+  name: 'Fleeceback', hp: 14, speed: 0.85, run: 3.1, w: 0.48, h: 1.15, drops: [['wool', 1, 3], ['raw_meat', 0, 1]], sound: 'grunt',
+  build() { SPECIES._wool = true; try { return SPECIES.mossback.build.call(this); } finally { SPECIES._wool = false; } },
+});

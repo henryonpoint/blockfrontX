@@ -678,6 +678,26 @@ function meshChunk(gen, cx, cz, nb, opts) {
         box(opaque, [x + 0.68, y + 1.03, z + 0.36], norm3([1, 0, 0.5]), Y, norm3([-0.5, 0, 1]), 0.18, 0.035, 0.05, LAYER.iron, 0, li, 255);
         box(opaque, [x + 0.34, y + 1.02, z + 0.66], norm3([1, 0, -0.35]), Y, norm3([0.35, 0, 1]), 0.2, 0.022, 0.03, LAYER.pine_planks, 0, li, 255);
         box(opaque, [x + 0.35, y + 0.31, z + 0.45], X, Y, Z, 0.16, 0.07, 0.12, LAYER.oak_bark, 0, li, 210);
+      } else if (id === B.bed) { // BX: one half of a bed; F runs from foot to head, S across
+        const f = BED_DIR[meta & 3], head = (meta & 4) !== 0, F = [f[0], 0, f[1]], S = [f[1], 0, -f[0]];
+        const at = (a, h, b) => [x + 0.5 + S[0] * a + F[0] * b, y + h, z + 0.5 + S[2] * a + F[2] * b];
+        const end = head ? 0.44 : -0.44; // the outer end of this half
+        for (const a of [-0.42, 0.42]) {
+          box(opaque, at(a, 0.22, 0), S, Y, F, 0.045, 0.08, 0.5, LAYER.oak_planks, 0, li, 225);
+          box(opaque, at(a, 0.07, end), S, Y, F, 0.05, 0.07, 0.05, LAYER.oak_planks, 0, li, 205);
+        }
+        box(opaque, at(0, 0.2, 0), S, Y, F, 0.4, 0.04, 0.5, LAYER.pine_planks, 0, li, 215);
+        box(opaque, at(0, 0.36, 0), S, Y, F, 0.43, 0.12, 0.5, LAYER.wool, 0, li, 240, 1, LAYER.wool);
+        if (head) {
+          box(opaque, at(0, 0.37, -0.23), S, Y, F, 0.45, 0.125, 0.27, LAYER.wool_red, 0, li, 245, 1, LAYER.wool_red);
+          box(opaque, at(0, 0.38, 0.06), S, Y, F, 0.44, 0.125, 0.045, LAYER.wool, 0, li, 250, 1, LAYER.wool);
+          box(opaque, at(0, 0.53, 0.27), S, Y, F, 0.31, 0.065, 0.13, LAYER.wool, 0, li, 250, 1, LAYER.wool);
+          box(opaque, at(0, 0.47, 0.465), S, Y, F, 0.49, 0.47, 0.035, LAYER.oak_planks, 0, li, 235);
+          box(opaque, at(0, 0.95, 0.465), S, Y, F, 0.52, 0.03, 0.05, LAYER.pine_planks, 0, li, 245);
+        } else {
+          box(opaque, at(0, 0.37, 0), S, Y, F, 0.45, 0.125, 0.5, LAYER.wool_red, 0, li, 245, 1, LAYER.wool_red);
+          box(opaque, at(0, 0.3, -0.465), S, Y, F, 0.49, 0.3, 0.035, LAYER.oak_planks, 0, li, 230);
+        }
       } else { // furnace
         const lit = (meta & 4) !== 0;
         const face = [5, 0, 4, 1][meta & 3];

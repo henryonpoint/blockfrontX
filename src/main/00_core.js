@@ -1,7 +1,7 @@
 // ================================================================ core
 const SHARED_SRC = document.getElementById('shared-src').textContent;
-const Shared = new Function(SHARED_SRC + '\nreturn {ihash,rand01,mulberry32,clamp,lerp,sstep,smooth01,Simplex,WorldGen,B,BLOCKS,BLOCK_COUNT,T_OPAQUE,T_SOLID,T_LIGHT,T_KIND,T_AXIS,KIND,LAYER,LAYER_DEFS,LAYER_COUNT,FIRST_CUTOUT_LAYER,CHUNK,WORLD_H,SEA,bidx,BIOME,BIOME_NAMES,FLAG,FACES};')();
-const { ihash, rand01, mulberry32, clamp, lerp, sstep, smooth01, Simplex, WorldGen, B, BLOCKS, BLOCK_COUNT, T_OPAQUE, T_SOLID, T_LIGHT, T_KIND, KIND, LAYER, LAYER_DEFS, LAYER_COUNT, FIRST_CUTOUT_LAYER, CHUNK, WORLD_H, SEA, bidx, BIOME, BIOME_NAMES, FLAG, FACES } = Shared;
+const Shared = new Function(SHARED_SRC + '\nreturn {ihash,rand01,mulberry32,clamp,lerp,sstep,smooth01,Simplex,WorldGen,B,BLOCKS,BLOCK_COUNT,T_OPAQUE,T_SOLID,T_LIGHT,T_KIND,T_AXIS,KIND,LAYER,LAYER_DEFS,LAYER_COUNT,FIRST_CUTOUT_LAYER,CHUNK,WORLD_H,SEA,bidx,BIOME,BIOME_NAMES,FLAG,FACES,BED_DIR};')();
+const { ihash, rand01, mulberry32, clamp, lerp, sstep, smooth01, Simplex, WorldGen, B, BLOCKS, BLOCK_COUNT, T_OPAQUE, T_SOLID, T_LIGHT, T_KIND, KIND, LAYER, LAYER_DEFS, LAYER_COUNT, FIRST_CUTOUT_LAYER, CHUNK, WORLD_H, SEA, bidx, BIOME, BIOME_NAMES, FLAG, FACES, BED_DIR } = Shared;
 
 const QS = new URLSearchParams(location.search);
 const DEMO = QS.get('demo') === '1';

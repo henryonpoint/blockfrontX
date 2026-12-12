@@ -38,6 +38,7 @@ const LAYER_DEFS = [
   ['steel_mat', 2, 3, 0.05, 0.25, 0, 0.1], ['red_granite', 3, 2, 0.05, 0.55, 0, 0.2], ['scorched', 2, 2, 0.04, 0.2, 0, 0.8], ['verdigris', 2, 3, 0.03, 0.4, 0, 0.1], // BX: areas
   ['lacquer', 1, 3, 0.012, 0.5, 0, 0.1], ['glazed_tile', 1, 3, 0.07, 0.35, 0, 0.05], ['jade_tile', 1, 3, 0.07, 0.35, 0, 0.05], ['shoji', 1, 3, 0.015, 0.4, 0, 0.6], // BX: The Far East
   ['imperial_tile', 1, 3, 0.07, 0.35, 0, 0.05], ['red_wall', 3, 1, 0.025, 0.4, 0, 0.6], ['glass_gold', 1, 3, 0.004, 0.08, 0, 0.0], ['glass_teal', 1, 3, 0.004, 0.08, 0, 0.0], ['glass_silver', 1, 3, 0.004, 0.08, 0, 0.0], ['led_band', 1, 3, 0.01, 0.2, 0, 0.0], // BX: Lumen Bay
+  ['wool', 1, 3, 0.012, 0, 0, 0.95], ['wool_red', 1, 3, 0.012, 0, 0, 0.95], // BX: wool and beds
   ['leaf_oak', 1, 3, 0, 0, 1, 0.2], ['leaf_birch', 1, 3, 0, 0, 1, 0.2], ['leaf_pine', 1, 3, 0, 0, 1, 0.2],
   ['leaf_blossom', 1, 3, 0, 0, 1, 0.2], ['leaf_willow', 1, 3, 0, 0, 1, 0.2],
   ['plant_grass', 1, 3, 0, 0, 1, 0.2], ['plant_fern', 1, 3, 0, 0, 1, 0.2], ['flower_red', 1, 3, 0, 0, 1, 0.2],
@@ -213,6 +214,11 @@ defBlock('glass_teal', 'Teal Curtain Glass', { ...era, tex: 'glass_teal', hardne
 defBlock('glass_silver', 'Silver Curtain Glass', { ...era, tex: 'glass_silver', hardness: 0.6, tool: null, sound: 'glass', pane: true });
 defBlock('led_band', 'LED Facade', { ...era, tex: 'led_band', hardness: 0.8, tool: null, sound: 'glass' });
 defBlock('shoji', 'Paper Screen', { ...era, tex: ['oak_planks', 'oak_planks', 'shoji'], hardness: 0.4, tool: 'axe', sound: 'wood' });
+// BX: wool from Fleecebacks, and the bed (two blocks long: meta & 3 is the direction from foot to head, meta & 4 marks
+// the head half). Using a bed sets your respawn point; at night it puts you to sleep.
+defBlock('wool', 'Wool', { tex: 'wool', hardness: 0.6, tool: null, sound: 'cloth', group: 'building' });
+defBlock('bed', 'Bed', { kind: 'model', tex: ['wool_red', 'oak_planks', 'oak_planks'], hardness: 0.5, tool: 'axe', sound: 'cloth', use: 'bed', group: 'functional' });
+const BED_DIR = [[0, 1], [-1, 0], [0, -1], [1, 0]];
 
 const BLOCK_COUNT = BLOCKS.length;
 // fast lookup tables

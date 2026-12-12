@@ -48,6 +48,7 @@ shaped(['PP', 'PP'], { P: 'planks' }, 'crafting_table');
 shaped(['C', 'S'], { C: 'coal', S: 'stick' }, 'torch', 4);
 shaped(['CCC', 'C C', 'CCC'], { C: 'cobble' }, 'furnace');
 shaped(['PPP', 'P P', 'PPP'], { P: 'planks' }, 'chest');
+shaped(['WWW', 'PPP'], { W: 'wool', P: 'planks' }, 'bed'); // BX: any planks
 shaped(['PP', 'PP', 'PP'], { P: 'planks' }, 'door');
 shaped(['S S', 'SSS', 'S S'], { S: 'stick' }, 'ladder', 3);
 for (const t of TIERS) for (const [k, d] of Object.entries(TOOL_KINDS)) shaped(d.pattern, { M: t.mat, S: 'stick' }, t.key + '_' + k);
@@ -191,6 +192,11 @@ function blockModel(mb, id, size = 1, tintRGB = null) {
     return { layer: kind === KIND.model && id === B.furnace && f === 4 ? LAYER.furnace_front : layer, color: useTint ? k(tint) : [1, 1, 1], fit: true, emissive: id === B.lamp ? 3 : id === B.ember_ore ? 2 : id === B.azurite_ore ? 1.8 : 0 };
   };
   if (kind === KIND.slab) { mb.box([0, -h / 2, 0], [h, h / 2, h], {}, undefined, faceOpts); return; }
+  if (id === B.bed) { // BX
+    mb.box([0, -h * 0.6, 0], [h * 0.56, h * 0.1, h], { layer: LAYER.oak_planks }); mb.box([0, -h * 0.34, 0], [h * 0.5, h * 0.17, h * 0.98], { layer: LAYER.wool });
+    mb.box([0, -h * 0.31, -h * 0.2], [h * 0.53, h * 0.16, h * 0.8], { layer: LAYER.wool_red }); mb.box([0, -h * 0.1, h * 0.68], [h * 0.36, h * 0.08, h * 0.2], { layer: LAYER.wool });
+    mb.box([0, -h * 0.15, h * 0.97], [h * 0.58, h * 0.5, h * 0.05], { layer: LAYER.oak_planks }); return;
+  }
   if (kind === KIND.door) { mb.box([0, 0, 0], [h * 0.5, h, h * 0.09], {}, undefined, () => ({ layer: LAYER.door, fit: true })); return; }
   if (kind === KIND.ladder) { for (const x of [-0.62, 0.62]) mb.box([x * h, 0, 0], [h * 0.09, h, h * 0.09], { layer: LAYER.oak_planks }); for (let i = 0; i < 4; i++) mb.box([0, -h * 0.75 + i * h * 0.5, 0], [h * 0.62, h * 0.07, h * 0.06], { layer: LAYER.pine_planks }); return; }
   if (kind === KIND.chest) { mb.box([0, -h * 0.1, 0], [h * 0.92, h * 0.8, h * 0.92], { layer: LAYER.chest_wood }, undefined, () => ({ layer: LAYER.chest_wood, fit: true })); for (const x of [-0.7, 0.7]) mb.box([x * h, -h * 0.1, 0], [h * 0.07, h * 0.82, h * 0.94], { layer: LAYER.iron }); mb.box([0, h * 0.12, h * 0.94], [h * 0.12, h * 0.16, h * 0.05], { layer: LAYER.iron, color: [1, 0.82, 0.45], metal: 1, rough: 0.3 }); return; }

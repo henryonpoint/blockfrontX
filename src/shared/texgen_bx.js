@@ -180,6 +180,17 @@ function bxWindow(m, s, lit) {
 function paintLayerBX(name, m, s) {
   const S = m.S;
   switch (name) {
+    case 'wool': case 'wool_red': {
+      // felted fleece: soft lumps, a fine fibre grain and a few darker matted tufts
+      const base = name === 'wool' ? [226, 219, 200] : [168, 38, 36];
+      m.each((u, v, i) => {
+        const lump = pfbm(u, v, 6, 6, 4, s), fib = pnoise(u * 180, v * 60, 180, 60, s + 1) * 0.5 + pnoise(u * 70, v * 190, 70, 190, s + 2) * 0.5;
+        const tuft = sstep(0.35, 0.6, pfbm(u, v, 12, 12, 3, s + 3));
+        m.col(i, base, 0.86 + lump * 0.16 + fib * 0.08 - tuft * 0.08);
+        m.h[i] = 0.5 + lump * 0.3 + fib * 0.05; m.ro[i] = 0.97;
+      });
+      return [1.4, 1.0];
+    }
     case 'brick': {
       // facade brick in running bond: 16 courses, 4 bricks a course, struck mortar, soot and efflorescence
       bxBlocks(m, s, 16, 4, { joint: 0.0035, bevel: 0.006, wear: 0.004, paint: (i, u, v, fu, fv, id, face, bevel) => {

@@ -270,6 +270,7 @@ class Player {
     if (hit.id === B.seagrass || hit.id === B.kelp) replacement = B.water;
     world.setBlock(x, y, z, replacement);
     if (hit.id === B.door) { const other = (hit.meta & 8) ? y - 1 : y + 1; if (world.getId(x, other, z) === B.door) world.setBlock(x, other, z, 0); }
+    if (hit.id === B.bed) { const d = BED_DIR[hit.meta & 3], k = (hit.meta & 4) ? -1 : 1; if (world.getId(x + d[0] * k, y, z + d[1] * k) === B.bed) world.setBlock(x + d[0] * k, y, z + d[1] * k, 0); } // BX: both halves go
     if (drops && harvest && def.drop) {
       let key = def.drop, n = 1;
       if (key.startsWith('item:')) { key = key.slice(5); key = DROP_ALIAS[key] || key; }
@@ -287,6 +288,7 @@ class Player {
     const use = BLOCKS[hit.id].use, pos = hit.x + ',' + hit.y + ',' + hit.z;
     if (use === 'craft') UI.openCrafting(3);
     else if (use === 'furnace') UI.openFurnace(pos);
+    else if (use === 'bed') { if (window.Beds) Beds.use(hit); }
     else if (use === 'chest') { UI.openChest(pos); Entities.openChests.add(pos); Audio.play('chest', 0.8); }
     else if (use === 'door') {
       const y0 = (hit.meta & 8) ? hit.y - 1 : hit.y;
@@ -322,6 +324,11 @@ class Player {
       if (!T_SOLID[below] || (above !== 0 && !BLOCKS[above].replaceable)) return false;
       meta = toPlayer;
     } else if (id === B.chest || id === B.furnace || id === B.crafting_table) meta = toPlayer;
+    else if (id === B.bed) { // BX: the head goes one block further along the look direction, and needs room and floor
+      meta = Math.abs(dir.x) > Math.abs(dir.z) ? (dir.x > 0 ? 3 : 1) : (dir.z > 0 ? 0 : 2);
+      const hx = x + BED_DIR[meta][0], hz = z + BED_DIR[meta][1], hc = world.getId(hx, y, hz);
+      if (!T_SOLID[below] || !T_SOLID[world.getId(hx, y - 1, hz)] || (hc !== 0 && !BLOCKS[hc].replaceable)) { BX.hud.message('A bed needs two blocks of level floor'); return false; }
+    }
     else if (def.axis) meta = ny !== 0 ? 0 : nx !== 0 ? 1 : 2;
     else if (id === B.lily_pad) { if (below !== B.water) return false; }
     else if (id === B.reeds) { const wet = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => world.getId(x + a, y - 1, z + b) === B.water); if (!(below === B.reeds || (SOIL.has(below) || below === B.sand || below === B.gravel) && wet)) return false; }
@@ -338,6 +345,7 @@ class Player {
     if (T_KIND[id] === KIND.leaves) meta = 0;
     if (!world.setBlock(x, y, z, id | (meta << 8))) return false;
     if (id === B.door) world.setBlock(x, y + 1, z, id | ((meta | 8) << 8));
+    if (id === B.bed) world.setBlock(x + BED_DIR[meta][0], y, z + BED_DIR[meta][1], id | ((meta | 4) << 8));
     Audio.place(def.sound);
     Effects.dust(world, V3(x + 0.5, y + 0.12, z + 0.5), [0.35, 0.31, 0.25], 3, 0.9);
     if (this.mode === 'survival') this.inventory.take(this.selected, 1);
@@ -367,6 +375,6 @@ class Player {
     this.fovKick = lerp(this.fovKick, kick, 1 - Math.exp(-dt * 7));
     cam.fov = Settings.fov + this.fovKick;
   }
-  serialize() { return { pos: this.pos.toArray(), yaw: this.yaw, pitch: this.pitch, mode: this.mode, flying: this.flying, health: this.health, hunger: this.hunger, spawn: this.spawn.toArray(), selected: this.selected, inv: this.inventory.serialize() }; }
-  load(d) { this.pos.fromArray(d.pos); this.yaw = this.camYaw = d.yaw; this.pitch = this.camPitch = d.pitch; this.mode = d.mode; this.flying = !!d.flying; this.health = d.health; this.hunger = d.hunger; this.spawn.fromArray(d.spawn); this.selected = d.selected || 0; this.inventory.load(d.inv); }
+  serialize() { return { bed: this.bedPos || null, pos: this.pos.toArray(), yaw: this.yaw, pitch: this.pitch, mode: this.mode, flying: this.flying, health: this.health, hunger: this.hunger, spawn: this.spawn.toArray(), selected: this.selected, inv: this.inventory.serialize() }; }
+  load(d) { this.pos.fromArray(d.pos); this.yaw = this.camYaw = d.yaw; this.pitch = this.camPitch = d.pitch; this.mode = d.mode; this.flying = !!d.flying; this.health = d.health; this.hunger = d.hunger; this.spawn.fromArray(d.spawn); this.selected = d.selected || 0; this.inventory.load(d.inv); this.bedPos = Array.isArray(d.bed) ? d.bed : null; }
 }

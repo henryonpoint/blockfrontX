@@ -23,7 +23,7 @@ function collisionBoxes(id, meta) {
     case KIND.slab: return [[0, 0, 0, 1, 0.5, 1]];
     case KIND.chest: return [[0.06, 0, 0.06, 0.94, 0.875, 0.94]];
     case KIND.door: return [doorBox(meta)];
-    default: return id === B.cactus ? [[0.06, 0, 0.06, 0.94, 1, 0.94]] : FULL_BOX;
+    default: return id === B.cactus ? [[0.06, 0, 0.06, 0.94, 1, 0.94]] : id === B.bed ? [[0, 0, 0, 1, 0.56, 1]] : FULL_BOX;
   }
 }
 function pickBoxes(id, meta) {

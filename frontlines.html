@@ -420,6 +420,7 @@ const LAYER_DEFS = [
   ['steel_mat', 2, 3, 0.05, 0.25, 0, 0.1], ['red_granite', 3, 2, 0.05, 0.55, 0, 0.2], ['scorched', 2, 2, 0.04, 0.2, 0, 0.8], ['verdigris', 2, 3, 0.03, 0.4, 0, 0.1], // BX: areas
   ['lacquer', 1, 3, 0.012, 0.5, 0, 0.1], ['glazed_tile', 1, 3, 0.07, 0.35, 0, 0.05], ['jade_tile', 1, 3, 0.07, 0.35, 0, 0.05], ['shoji', 1, 3, 0.015, 0.4, 0, 0.6], // BX: The Far East
   ['imperial_tile', 1, 3, 0.07, 0.35, 0, 0.05], ['red_wall', 3, 1, 0.025, 0.4, 0, 0.6], ['glass_gold', 1, 3, 0.004, 0.08, 0, 0.0], ['glass_teal', 1, 3, 0.004, 0.08, 0, 0.0], ['glass_silver', 1, 3, 0.004, 0.08, 0, 0.0], ['led_band', 1, 3, 0.01, 0.2, 0, 0.0], // BX: Lumen Bay
+  ['wool', 1, 3, 0.012, 0, 0, 0.95], ['wool_red', 1, 3, 0.012, 0, 0, 0.95], // BX: wool and beds
   ['leaf_oak', 1, 3, 0, 0, 1, 0.2], ['leaf_birch', 1, 3, 0, 0, 1, 0.2], ['leaf_pine', 1, 3, 0, 0, 1, 0.2],
   ['leaf_blossom', 1, 3, 0, 0, 1, 0.2], ['leaf_willow', 1, 3, 0, 0, 1, 0.2],
   ['plant_grass', 1, 3, 0, 0, 1, 0.2], ['plant_fern', 1, 3, 0, 0, 1, 0.2], ['flower_red', 1, 3, 0, 0, 1, 0.2],
@@ -595,6 +596,11 @@ defBlock('glass_teal', 'Teal Curtain Glass', { ...era, tex: 'glass_teal', hardne
 defBlock('glass_silver', 'Silver Curtain Glass', { ...era, tex: 'glass_silver', hardness: 0.6, tool: null, sound: 'glass', pane: true });
 defBlock('led_band', 'LED Facade', { ...era, tex: 'led_band', hardness: 0.8, tool: null, sound: 'glass' });
 defBlock('shoji', 'Paper Screen', { ...era, tex: ['oak_planks', 'oak_planks', 'shoji'], hardness: 0.4, tool: 'axe', sound: 'wood' });
+// BX: wool from Fleecebacks, and the bed (two blocks long: meta & 3 is the direction from foot to head, meta & 4 marks
+// the head half). Using a bed sets your respawn point; at night it puts you to sleep.
+defBlock('wool', 'Wool', { tex: 'wool', hardness: 0.6, tool: null, sound: 'cloth', group: 'building' });
+defBlock('bed', 'Bed', { kind: 'model', tex: ['wool_red', 'oak_planks', 'oak_planks'], hardness: 0.5, tool: 'axe', sound: 'cloth', use: 'bed', group: 'functional' });
+const BED_DIR = [[0, 1], [-1, 0], [0, -1], [1, 0]];
 
 const BLOCK_COUNT = BLOCKS.length;
 // fast lookup tables
@@ -8639,6 +8645,26 @@ function meshChunk(gen, cx, cz, nb, opts) {
         box(opaque, [x + 0.68, y + 1.03, z + 0.36], norm3([1, 0, 0.5]), Y, norm3([-0.5, 0, 1]), 0.18, 0.035, 0.05, LAYER.iron, 0, li, 255);
         box(opaque, [x + 0.34, y + 1.02, z + 0.66], norm3([1, 0, -0.35]), Y, norm3([0.35, 0, 1]), 0.2, 0.022, 0.03, LAYER.pine_planks, 0, li, 255);
         box(opaque, [x + 0.35, y + 0.31, z + 0.45], X, Y, Z, 0.16, 0.07, 0.12, LAYER.oak_bark, 0, li, 210);
+      } else if (id === B.bed) { // BX: one half of a bed; F runs from foot to head, S across
+        const f = BED_DIR[meta & 3], head = (meta & 4) !== 0, F = [f[0], 0, f[1]], S = [f[1], 0, -f[0]];
+        const at = (a, h, b) => [x + 0.5 + S[0] * a + F[0] * b, y + h, z + 0.5 + S[2] * a + F[2] * b];
+        const end = head ? 0.44 : -0.44; // the outer end of this half
+        for (const a of [-0.42, 0.42]) {
+          box(opaque, at(a, 0.22, 0), S, Y, F, 0.045, 0.08, 0.5, LAYER.oak_planks, 0, li, 225);
+          box(opaque, at(a, 0.07, end), S, Y, F, 0.05, 0.07, 0.05, LAYER.oak_planks, 0, li, 205);
+        }
+        box(opaque, at(0, 0.2, 0), S, Y, F, 0.4, 0.04, 0.5, LAYER.pine_planks, 0, li, 215);
+        box(opaque, at(0, 0.36, 0), S, Y, F, 0.43, 0.12, 0.5, LAYER.wool, 0, li, 240, 1, LAYER.wool);
+        if (head) {
+          box(opaque, at(0, 0.37, -0.23), S, Y, F, 0.45, 0.125, 0.27, LAYER.wool_red, 0, li, 245, 1, LAYER.wool_red);
+          box(opaque, at(0, 0.38, 0.06), S, Y, F, 0.44, 0.125, 0.045, LAYER.wool, 0, li, 250, 1, LAYER.wool);
+          box(opaque, at(0, 0.53, 0.27), S, Y, F, 0.31, 0.065, 0.13, LAYER.wool, 0, li, 250, 1, LAYER.wool);
+          box(opaque, at(0, 0.47, 0.465), S, Y, F, 0.49, 0.47, 0.035, LAYER.oak_planks, 0, li, 235);
+          box(opaque, at(0, 0.95, 0.465), S, Y, F, 0.52, 0.03, 0.05, LAYER.pine_planks, 0, li, 245);
+        } else {
+          box(opaque, at(0, 0.37, 0), S, Y, F, 0.45, 0.125, 0.5, LAYER.wool_red, 0, li, 245, 1, LAYER.wool_red);
+          box(opaque, at(0, 0.3, -0.465), S, Y, F, 0.49, 0.3, 0.035, LAYER.oak_planks, 0, li, 230);
+        }
       } else { // furnace
         const lit = (meta & 4) !== 0;
         const face = [5, 0, 4, 1][meta & 3];
@@ -10660,6 +10686,17 @@ function bxWindow(m, s, lit) {
 function paintLayerBX(name, m, s) {
   const S = m.S;
   switch (name) {
+    case 'wool': case 'wool_red': {
+      // felted fleece: soft lumps, a fine fibre grain and a few darker matted tufts
+      const base = name === 'wool' ? [226, 219, 200] : [168, 38, 36];
+      m.each((u, v, i) => {
+        const lump = pfbm(u, v, 6, 6, 4, s), fib = pnoise(u * 180, v * 60, 180, 60, s + 1) * 0.5 + pnoise(u * 70, v * 190, 70, 190, s + 2) * 0.5;
+        const tuft = sstep(0.35, 0.6, pfbm(u, v, 12, 12, 3, s + 3));
+        m.col(i, base, 0.86 + lump * 0.16 + fib * 0.08 - tuft * 0.08);
+        m.h[i] = 0.5 + lump * 0.3 + fib * 0.05; m.ro[i] = 0.97;
+      });
+      return [1.4, 1.0];
+    }
     case 'brick': {
       // facade brick in running bond: 16 courses, 4 bricks a course, struck mortar, soot and efflorescence
       bxBlocks(m, s, 16, 4, { joint: 0.0035, bevel: 0.006, wear: 0.004, paint: (i, u, v, fu, fv, id, face, bevel) => {
@@ -11196,8 +11233,8 @@ import * as THREE from 'three';
 // ─── 00_core.js ───
 // ================================================================ core
 const SHARED_SRC = document.getElementById('shared-src').textContent;
-const Shared = new Function(SHARED_SRC + '\nreturn {ihash,rand01,mulberry32,clamp,lerp,sstep,smooth01,Simplex,WorldGen,B,BLOCKS,BLOCK_COUNT,T_OPAQUE,T_SOLID,T_LIGHT,T_KIND,T_AXIS,KIND,LAYER,LAYER_DEFS,LAYER_COUNT,FIRST_CUTOUT_LAYER,CHUNK,WORLD_H,SEA,bidx,BIOME,BIOME_NAMES,FLAG,FACES};')();
-const { ihash, rand01, mulberry32, clamp, lerp, sstep, smooth01, Simplex, WorldGen, B, BLOCKS, BLOCK_COUNT, T_OPAQUE, T_SOLID, T_LIGHT, T_KIND, KIND, LAYER, LAYER_DEFS, LAYER_COUNT, FIRST_CUTOUT_LAYER, CHUNK, WORLD_H, SEA, bidx, BIOME, BIOME_NAMES, FLAG, FACES } = Shared;
+const Shared = new Function(SHARED_SRC + '\nreturn {ihash,rand01,mulberry32,clamp,lerp,sstep,smooth01,Simplex,WorldGen,B,BLOCKS,BLOCK_COUNT,T_OPAQUE,T_SOLID,T_LIGHT,T_KIND,T_AXIS,KIND,LAYER,LAYER_DEFS,LAYER_COUNT,FIRST_CUTOUT_LAYER,CHUNK,WORLD_H,SEA,bidx,BIOME,BIOME_NAMES,FLAG,FACES,BED_DIR};')();
+const { ihash, rand01, mulberry32, clamp, lerp, sstep, smooth01, Simplex, WorldGen, B, BLOCKS, BLOCK_COUNT, T_OPAQUE, T_SOLID, T_LIGHT, T_KIND, KIND, LAYER, LAYER_DEFS, LAYER_COUNT, FIRST_CUTOUT_LAYER, CHUNK, WORLD_H, SEA, bidx, BIOME, BIOME_NAMES, FLAG, FACES, BED_DIR } = Shared;
 
 const QS = new URLSearchParams(location.search);
 const DEMO = QS.get('demo') === '1';
@@ -14298,7 +14335,7 @@ function collisionBoxes(id, meta) {
     case KIND.slab: return [[0, 0, 0, 1, 0.5, 1]];
     case KIND.chest: return [[0.06, 0, 0.06, 0.94, 0.875, 0.94]];
     case KIND.door: return [doorBox(meta)];
-    default: return id === B.cactus ? [[0.06, 0, 0.06, 0.94, 1, 0.94]] : FULL_BOX;
+    default: return id === B.cactus ? [[0.06, 0, 0.06, 0.94, 1, 0.94]] : id === B.bed ? [[0, 0, 0, 1, 0.56, 1]] : FULL_BOX;
   }
 }
 function pickBoxes(id, meta) {
@@ -16055,6 +16092,7 @@ shaped(['PP', 'PP'], { P: 'planks' }, 'crafting_table');
 shaped(['C', 'S'], { C: 'coal', S: 'stick' }, 'torch', 4);
 shaped(['CCC', 'C C', 'CCC'], { C: 'cobble' }, 'furnace');
 shaped(['PPP', 'P P', 'PPP'], { P: 'planks' }, 'chest');
+shaped(['WWW', 'PPP'], { W: 'wool', P: 'planks' }, 'bed'); // BX: any planks
 shaped(['PP', 'PP', 'PP'], { P: 'planks' }, 'door');
 shaped(['S S', 'SSS', 'S S'], { S: 'stick' }, 'ladder', 3);
 for (const t of TIERS) for (const [k, d] of Object.entries(TOOL_KINDS)) shaped(d.pattern, { M: t.mat, S: 'stick' }, t.key + '_' + k);
@@ -16198,6 +16236,11 @@ function blockModel(mb, id, size = 1, tintRGB = null) {
     return { layer: kind === KIND.model && id === B.furnace && f === 4 ? LAYER.furnace_front : layer, color: useTint ? k(tint) : [1, 1, 1], fit: true, emissive: id === B.lamp ? 3 : id === B.ember_ore ? 2 : id === B.azurite_ore ? 1.8 : 0 };
   };
   if (kind === KIND.slab) { mb.box([0, -h / 2, 0], [h, h / 2, h], {}, undefined, faceOpts); return; }
+  if (id === B.bed) { // BX
+    mb.box([0, -h * 0.6, 0], [h * 0.56, h * 0.1, h], { layer: LAYER.oak_planks }); mb.box([0, -h * 0.34, 0], [h * 0.5, h * 0.17, h * 0.98], { layer: LAYER.wool });
+    mb.box([0, -h * 0.31, -h * 0.2], [h * 0.53, h * 0.16, h * 0.8], { layer: LAYER.wool_red }); mb.box([0, -h * 0.1, h * 0.68], [h * 0.36, h * 0.08, h * 0.2], { layer: LAYER.wool });
+    mb.box([0, -h * 0.15, h * 0.97], [h * 0.58, h * 0.5, h * 0.05], { layer: LAYER.oak_planks }); return;
+  }
   if (kind === KIND.door) { mb.box([0, 0, 0], [h * 0.5, h, h * 0.09], {}, undefined, () => ({ layer: LAYER.door, fit: true })); return; }
   if (kind === KIND.ladder) { for (const x of [-0.62, 0.62]) mb.box([x * h, 0, 0], [h * 0.09, h, h * 0.09], { layer: LAYER.oak_planks }); for (let i = 0; i < 4; i++) mb.box([0, -h * 0.75 + i * h * 0.5, 0], [h * 0.62, h * 0.07, h * 0.06], { layer: LAYER.pine_planks }); return; }
   if (kind === KIND.chest) { mb.box([0, -h * 0.1, 0], [h * 0.92, h * 0.8, h * 0.92], { layer: LAYER.chest_wood }, undefined, () => ({ layer: LAYER.chest_wood, fit: true })); for (const x of [-0.7, 0.7]) mb.box([x * h, -h * 0.1, 0], [h * 0.07, h * 0.82, h * 0.94], { layer: LAYER.iron }); mb.box([0, h * 0.12, h * 0.94], [h * 0.12, h * 0.16, h * 0.05], { layer: LAYER.iron, color: [1, 0.82, 0.45], metal: 1, rough: 0.3 }); return; }
@@ -17110,19 +17153,23 @@ const SPECIES = {
     build() {
       const R = rig([['root', -1, [0, 0.6, 0]], ['body', 0, [0, 0.7, 0]], ['neck', 1, [0, 0.8, 0.5]], ['head', 2, [0, 0.9, 0.84]], ['jaw', 3, [0, 0.86, 0.98]], ['earL', 3, [0.15, 1.0, 0.9]], ['earR', 3, [-0.15, 1.0, 0.9]],
         ['fl', 1, [0.23, 0.66, 0.38]], ['flk', 7, [0.25, 0.33, 0.4]], ['fr', 1, [-0.23, 0.66, 0.38]], ['frk', 9, [-0.25, 0.33, 0.4]], ['bl', 1, [0.23, 0.68, -0.4]], ['blk', 11, [0.25, 0.34, -0.43]], ['br', 1, [-0.23, 0.68, -0.4]], ['brk', 13, [-0.25, 0.34, -0.43]], ['tail', 1, [0, 0.84, -0.62]]]);
-      const m = new ModelBuilder(), I = R.ix;
-      const coat = (p, n) => {
+      const m = new ModelBuilder(), I = R.ix, W = SPECIES._wool; // BX: the Fleeceback builds this body with a fleece
+      const coat = W ? (p, n) => {
+        // a deep cream fleece, greyer underneath, a little dirtier toward the legs
+        const lump = clamp(softNoise(p, 11) * 0.5 + 0.5, 0, 1);
+        return mixC(mixC([0.6, 0.56, 0.48], [0.86, 0.82, 0.72], lump), [0.52, 0.48, 0.42], sstep(0.62, 0.42, p[1]) * 0.6);
+      } : (p, n) => {
         const moss = sstep(0.82, 1.02, p[1] + softNoise(p, 9) * 0.07) * sstep(0.2, 0.7, n[1]);
         const base = mixC([0.34, 0.27, 0.2], [0.5, 0.42, 0.31], clamp(softNoise(p, 6) * 0.6 + 0.4, 0, 1));
         const belly = sstep(0.62, 0.45, p[1]);
         return mixC(mixC(base, [0.62, 0.56, 0.45], belly * 0.6), mixC([0.28, 0.34, 0.13], [0.43, 0.47, 0.19], clamp(softNoise(p, 17) + 0.5, 0, 1)), moss);
       };
-      const fur = (len) => ({ colorFn: coat, rough: 0.85, metal: 0, fur: len });
-      m.ellipsoid([0, 0.72, -0.04], [0.37, 0.34, 0.66], 30, 22, Object.assign(fur(1), { bone: I.body, aoFn: (p) => 0.55 + 0.45 * sstep(0.42, 0.85, p[1]) }), (d) => 1 + softNoise(d, 4) * 0.045);
+      const fur = (len) => ({ colorFn: coat, rough: W ? 0.95 : 0.85, metal: 0, fur: W ? len * 2.2 : len });
+      m.ellipsoid([0, 0.72, -0.04], W ? [0.43, 0.38, 0.68] : [0.37, 0.34, 0.66], 30, 22, Object.assign(fur(1), { bone: I.body, aoFn: (p) => 0.55 + 0.45 * sstep(0.42, 0.85, p[1]) }), (d) => 1 + softNoise(d, W ? 9 : 4) * (W ? 0.09 : 0.045));
       m.ellipsoid([0, 0.9, 0.2], [0.3, 0.25, 0.37], 22, 16, Object.assign(fur(1.15), { bone: I.body }), (d) => 1 + softNoise(d, 5) * 0.06);
       m.ellipsoid([0, 0.78, -0.45], [0.3, 0.28, 0.26], 20, 14, Object.assign(fur(0.9), { bone: I.body }));
       m.tube([[0, 0.76, 0.42], [0, 0.86, 0.66], [0, 0.92, 0.86]], [0.24, 0.18, 0.145], 16, Object.assign(fur(0.8), { bone: I.body, bone2: I.neck, weight: (p) => sstep(0.44, 0.68, p[2]) }));
-      const face = { color: [0.3, 0.24, 0.2], rough: 0.7, metal: 0, bone: I.head };
+      const face = { color: W ? [0.12, 0.1, 0.09] : [0.3, 0.24, 0.2], rough: 0.7, metal: 0, bone: I.head };
       m.ellipsoid([0, 0.93, 0.98], [0.17, 0.165, 0.22], 20, 16, Object.assign({}, fur(0.22), { bone: I.head }));
       m.ellipsoid([0, 0.875, 1.16], [0.122, 0.095, 0.14], 18, 12, face);
       m.ellipsoid([0, 0.9, 1.285], [0.075, 0.048, 0.034], 12, 9, { color: [0.07, 0.055, 0.05], rough: 0.35, metal: 0, bone: I.head });
@@ -17554,9 +17601,10 @@ const Creatures = {
     if (![B.grass, B.forest_floor, B.snowy_grass, B.snow, B.moss_block, B.mud, B.sand].includes(s.below)) return;
     let type = null;
     if (col.biome === BIOME.SWAMP || col.biome === BIOME.BEACH) type = 'reedstrider';
-    else if (col.biome === BIOME.MEADOW) type = Math.random() < 0.55 ? 'mossback' : Math.random() < 0.7 ? 'plumehare' : 'reedstrider';
-    else if (col.biome === BIOME.FOREST || col.biome === BIOME.GROVE) type = Math.random() < 0.5 ? 'plumehare' : 'mossback';
-    else if (col.biome === BIOME.TAIGA || col.biome === BIOME.MOUNTAIN) type = Math.random() < 0.65 ? 'mossback' : 'plumehare';
+    else if (col.biome === BIOME.MEADOW) { const r = Math.random(); type = r < 0.3 ? 'mossback' : r < 0.62 ? 'fleeceback' : r < 0.86 ? 'plumehare' : 'reedstrider'; } // BX: Fleecebacks
+    else if (col.biome === BIOME.FOREST) type = Math.random() < 0.5 ? 'plumehare' : 'mossback';
+    else if (col.biome === BIOME.GROVE) { const r = Math.random(); type = r < 0.4 ? 'plumehare' : r < 0.7 ? 'fleeceback' : 'mossback'; }
+    else if (col.biome === BIOME.TAIGA || col.biome === BIOME.MOUNTAIN) { const r = Math.random(); type = r < 0.4 ? 'mossback' : r < 0.72 ? 'fleeceback' : 'plumehare'; }
     else if (col.biome === BIOME.DESERT) type = Math.random() < 0.25 ? 'plumehare' : null;
     if (!type) return;
     const herd = SPECIES[type].herd ? 3 + Math.floor(Math.random() * 3) : type === 'reedstrider' ? 2 : 1;
@@ -17719,6 +17767,14 @@ const Creatures = {
     else { c.state = 'flee'; c.stateT = 0; c.timer = 4 + Math.random() * 2; c.fleeFrom = from.clone(); for (const o of this.list) if (o !== c && o.type === c.type && o.pos.distanceTo(c.pos) < 12) { o.state = 'flee'; o.stateT = 0; o.timer = 3 + Math.random() * 2; o.fleeFrom = from.clone(); } }
   },
 };
+
+Object.defineProperty(SPECIES, '_wool', { value: false, writable: true, enumerable: false }); // build flag, not a species
+// BX: the Fleeceback, a woolly cousin of the Mossback: same body and gait, a thick cream fleece and a dark face.
+// It grazes in herds on meadows, groves and hill country and drops wool (for beds) and a little meat.
+SPECIES.fleeceback = Object.assign({}, SPECIES.mossback, {
+  name: 'Fleeceback', hp: 14, speed: 0.85, run: 3.1, w: 0.48, h: 1.15, drops: [['wool', 1, 3], ['raw_meat', 0, 1]], sound: 'grunt',
+  build() { SPECIES._wool = true; try { return SPECIES.mossback.build.call(this); } finally { SPECIES._wool = false; } },
+});
 
 // ─── 52_effects.js ───
 // ================================================================ particles, flames, precipitation, lightning, selection
@@ -25137,6 +25193,7 @@ class Player {
     if (hit.id === B.seagrass || hit.id === B.kelp) replacement = B.water;
     world.setBlock(x, y, z, replacement);
     if (hit.id === B.door) { const other = (hit.meta & 8) ? y - 1 : y + 1; if (world.getId(x, other, z) === B.door) world.setBlock(x, other, z, 0); }
+    if (hit.id === B.bed) { const d = BED_DIR[hit.meta & 3], k = (hit.meta & 4) ? -1 : 1; if (world.getId(x + d[0] * k, y, z + d[1] * k) === B.bed) world.setBlock(x + d[0] * k, y, z + d[1] * k, 0); } // BX: both halves go
     if (drops && harvest && def.drop) {
       let key = def.drop, n = 1;
       if (key.startsWith('item:')) { key = key.slice(5); key = DROP_ALIAS[key] || key; }
@@ -25154,6 +25211,7 @@ class Player {
     const use = BLOCKS[hit.id].use, pos = hit.x + ',' + hit.y + ',' + hit.z;
     if (use === 'craft') UI.openCrafting(3);
     else if (use === 'furnace') UI.openFurnace(pos);
+    else if (use === 'bed') { if (window.Beds) Beds.use(hit); }
     else if (use === 'chest') { UI.openChest(pos); Entities.openChests.add(pos); Audio.play('chest', 0.8); }
     else if (use === 'door') {
       const y0 = (hit.meta & 8) ? hit.y - 1 : hit.y;
@@ -25189,6 +25247,11 @@ class Player {
       if (!T_SOLID[below] || (above !== 0 && !BLOCKS[above].replaceable)) return false;
       meta = toPlayer;
     } else if (id === B.chest || id === B.furnace || id === B.crafting_table) meta = toPlayer;
+    else if (id === B.bed) { // BX: the head goes one block further along the look direction, and needs room and floor
+      meta = Math.abs(dir.x) > Math.abs(dir.z) ? (dir.x > 0 ? 3 : 1) : (dir.z > 0 ? 0 : 2);
+      const hx = x + BED_DIR[meta][0], hz = z + BED_DIR[meta][1], hc = world.getId(hx, y, hz);
+      if (!T_SOLID[below] || !T_SOLID[world.getId(hx, y - 1, hz)] || (hc !== 0 && !BLOCKS[hc].replaceable)) { BX.hud.message('A bed needs two blocks of level floor'); return false; }
+    }
     else if (def.axis) meta = ny !== 0 ? 0 : nx !== 0 ? 1 : 2;
     else if (id === B.lily_pad) { if (below !== B.water) return false; }
     else if (id === B.reeds) { const wet = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => world.getId(x + a, y - 1, z + b) === B.water); if (!(below === B.reeds || (SOIL.has(below) || below === B.sand || below === B.gravel) && wet)) return false; }
@@ -25205,6 +25268,7 @@ class Player {
     if (T_KIND[id] === KIND.leaves) meta = 0;
     if (!world.setBlock(x, y, z, id | (meta << 8))) return false;
     if (id === B.door) world.setBlock(x, y + 1, z, id | ((meta | 8) << 8));
+    if (id === B.bed) world.setBlock(x + BED_DIR[meta][0], y, z + BED_DIR[meta][1], id | ((meta | 4) << 8));
     Audio.place(def.sound);
     Effects.dust(world, V3(x + 0.5, y + 0.12, z + 0.5), [0.35, 0.31, 0.25], 3, 0.9);
     if (this.mode === 'survival') this.inventory.take(this.selected, 1);
@@ -25234,8 +25298,8 @@ class Player {
     this.fovKick = lerp(this.fovKick, kick, 1 - Math.exp(-dt * 7));
     cam.fov = Settings.fov + this.fovKick;
   }
-  serialize() { return { pos: this.pos.toArray(), yaw: this.yaw, pitch: this.pitch, mode: this.mode, flying: this.flying, health: this.health, hunger: this.hunger, spawn: this.spawn.toArray(), selected: this.selected, inv: this.inventory.serialize() }; }
-  load(d) { this.pos.fromArray(d.pos); this.yaw = this.camYaw = d.yaw; this.pitch = this.camPitch = d.pitch; this.mode = d.mode; this.flying = !!d.flying; this.health = d.health; this.hunger = d.hunger; this.spawn.fromArray(d.spawn); this.selected = d.selected || 0; this.inventory.load(d.inv); }
+  serialize() { return { bed: this.bedPos || null, pos: this.pos.toArray(), yaw: this.yaw, pitch: this.pitch, mode: this.mode, flying: this.flying, health: this.health, hunger: this.hunger, spawn: this.spawn.toArray(), selected: this.selected, inv: this.inventory.serialize() }; }
+  load(d) { this.pos.fromArray(d.pos); this.yaw = this.camYaw = d.yaw; this.pitch = this.camPitch = d.pitch; this.mode = d.mode; this.flying = !!d.flying; this.health = d.health; this.hunger = d.hunger; this.spawn.fromArray(d.spawn); this.selected = d.selected || 0; this.inventory.load(d.inv); this.bedPos = Array.isArray(d.bed) ? d.bed : null; }
 }
 
 // ─── 61_viewmodel.js ───
@@ -36170,6 +36234,137 @@ const Lobby = {
 };
 BX.register({ name: 'lobby', order: 72, init() { Lobby.init(); } });
 
+// ─── 79_beds.js ───
+// ================================================================ BX: beds (respawn point and sleeping through the night)
+// Using a bed sets your respawn point there (the "Respawn" button after a death brings you back beside it, as long as
+// the bed is still standing). From dusk to dawn it also puts you to sleep: the view fades and, once every player in
+// the world is asleep, the night is skipped to morning. Alone that is a couple of seconds; online the host counts
+// sleepers (message 48 from each player) and tells everyone how many are in bed (message 49); the host's clock then
+// carries the new morning to everyone. Moving, jumping or the Wake button gets you up again.
+const BED_MSG = { SLEEP: 48, COUNT: 49 };
+const Beds = {
+  sleeping: false, bed: null, t: 0, asleep: 0, total: 1, hostSleepers: new Set(), hostT: 0, el: null,
+
+  night() { return Game.time >= 18.6 || Game.time < 5.6; },
+  // the foot half of a bed from either half, or null
+  foot(x, y, z) {
+    const v = Game.world.getBlock(x, y, z);
+    if ((v & 255) !== B.bed) return null;
+    const meta = v >> 8, d = BED_DIR[meta & 3];
+    if (meta & 4) { x -= d[0]; z -= d[1]; }
+    return [x, y, z, meta & 3];
+  },
+  use(hit) {
+    const p = Game.player, f = this.foot(hit.x, hit.y, hit.z);
+    if (!p || !f || this.sleeping) return;
+    const had = p.bedPos && p.bedPos.join(',') === f.slice(0, 3).join(',');
+    p.bedPos = f.slice(0, 3);
+    if (!this.night()) { BX.hud.message(had ? 'You can only sleep at night' : 'Respawn point set. You can sleep here at night'); return; }
+    if (Creatures.list.some((c) => c.spec.hostile && c.pos.distanceTo(p.pos) < 10)) { BX.hud.message('You can not sleep now, something is prowling nearby'); return; }
+    if (window.VEH && VEH.seated) return;
+    if (!had) BX.hud.message('Respawn point set');
+    this.start(f);
+  },
+  start(f) {
+    const p = Game.player, d = BED_DIR[f[3]];
+    this.sleeping = true; this.bed = f; this.t = 0; this.wasFlying = p.flying;
+    this.spot = V3(f[0] + 0.5 + d[0] * 0.75, f[1] + 0.56, f[2] + 0.5 + d[1] * 0.75);
+    this.yaw = Math.atan2(d[0], d[1]); // looking from the pillow toward the foot of the bed
+    p.flying = false;
+    this.send(true);
+    this.overlay(true);
+  },
+  wake(text) {
+    if (!this.sleeping) return;
+    const p = Game.player;
+    this.sleeping = false; this.bed = null; this.overlay(false); this.send(false);
+    if (p) { p.flying = this.wasFlying && p.mode === 'creative'; p.pos.y += 0.1; p.vel.set(0, 0, 0); }
+    if (text) BX.hud.message(text);
+  },
+  send(on) {
+    if (!(window.NetSync && NetSync.active && NetSync.inMatch)) return;
+    if (NetSync.isHost) { if (on) this.hostSleepers.add(NET.myId); else this.hostSleepers.delete(NET.myId); }
+    else NET.send(BED_MSG.SLEEP, new NetW(4).u8(on ? 1 : 0), { to: 'host', reliable: true });
+  },
+  // after a death: back beside the bed if it is still there and there is room
+  respawnSpot(p) {
+    if (!p.bedPos) return null;
+    const [x, y, z] = p.bedPos, f = this.foot(x, y, z), w = Game.world;
+    if (!f) { p.bedPos = null; BX.hud.message('Your bed is gone, so you woke up at camp'); return null; }
+    const d = BED_DIR[f[3]], halves = [[x, z], [x + d[0], z + d[1]]];
+    for (const [hx, hz] of halves) for (const [ox, oz] of [[d[1], -d[0]], [-d[1], d[0]], [d[0], d[1]], [-d[0], -d[1]]]) {
+      const cx = hx + ox, cz = hz + oz;
+      if (halves.some(([a, b]) => a === cx && b === cz)) continue;
+      if (!T_SOLID[w.getId(cx, y - 1, cz)] || T_SOLID[w.getId(cx, y, cz)] || T_SOLID[w.getId(cx, y + 1, cz)]) continue;
+      return V3(cx + 0.5, y, cz + 0.5);
+    }
+    BX.hud.message('Your bed was blocked, so you woke up at camp');
+    return null;
+  },
+  overlay(on) {
+    if (!this.el) {
+      const el = this.el = document.createElement('div');
+      el.style.cssText = 'position:fixed;inset:0;z-index:40;pointer-events:none;background:#05070c;opacity:0;transition:opacity 1.2s;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:18vh;font:500 15px system-ui,-apple-system,Segoe UI,sans-serif;color:#d8dde6;gap:12px';
+      this.label = document.createElement('div'); el.appendChild(this.label);
+      const b = document.createElement('button'); b.textContent = 'Wake up'; b.type = 'button';
+      b.style.cssText = 'pointer-events:auto;font:inherit;padding:10px 22px;border-radius:22px;border:1px solid #ffffff40;background:#ffffff18;color:inherit;cursor:pointer';
+      const go = (e) => { e.preventDefault(); e.stopPropagation(); this.wake(); };
+      b.addEventListener('click', go); b.addEventListener('touchend', go, { passive: false });
+      el.appendChild(b);
+      document.body.appendChild(el);
+    }
+    this.el.style.display = 'flex';
+    requestAnimationFrame(() => { if (this.el) this.el.style.opacity = on ? '0.88' : '0'; });
+    if (!on) setTimeout(() => { if (!this.sleeping && this.el) this.el.style.display = 'none'; }, 1300);
+  },
+  morning() {
+    if (Game.time >= 12) Game.day++;
+    Game.time = 6.2;
+    if (Game.weather && Game.weather.kind === 'storm' && Game.setWeather) Game.setWeather('cloudy', false);
+  },
+
+  init() {
+    // the death screen's respawn uses the bed
+    const orig = Game.respawn.bind(Game);
+    Game.respawn = () => {
+      const p = Game.player, s = p && this.respawnSpot(p), keep = p && p.spawn.clone();
+      if (s) p.spawn.copy(s);
+      orig();
+      if (s) p.spawn.copy(keep);
+    };
+    BX.on('netleave', () => { this.hostSleepers.clear(); });
+    NET.on('msg:' + BED_MSG.SLEEP, (from, r) => { if (!NetSync.isHost) return; if (r.u8()) this.hostSleepers.add(from); else this.hostSleepers.delete(from); });
+    NET.on('msg:' + BED_MSG.COUNT, (from, r) => { if (NetSync.isHost) return; this.asleep = r.u8(); this.total = r.u8(); });
+  },
+  update(dt) {
+    const p = Game.player;
+    const online = window.NetSync && NetSync.active && NetSync.inMatch;
+    // host: count everyone in bed, tell them, and bring the morning once all are asleep for a moment
+    if (online && NetSync.isHost) {
+      for (const id of this.hostSleepers) if (id !== NET.myId && !NET.peers.has(id)) this.hostSleepers.delete(id);
+      const total = NET.peers.size + 1, asleep = this.hostSleepers.size;
+      if (asleep !== this.asleep || total !== this.total) { this.asleep = asleep; this.total = total; NET.send(BED_MSG.COUNT, new NetW(4).u8(asleep).u8(total), { reliable: true }); }
+      this.hostT = asleep > 0 && asleep >= total && this.night() ? this.hostT + dt : 0;
+      if (this.hostT > 2.5) { this.hostT = 0; this.morning(); }
+    }
+    if (!this.sleeping || !p) return;
+    if (p.dead || (window.VEH && VEH.seated) || Game.state === 'title') { this.wake(); return; }
+    if (Game.state !== 'playing') return; // paused: stay in bed
+    // stay in bed; moving or jumping gets you up
+    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space'].some((k) => p.keys.has(k))) { this.wake(); return; }
+    const f = this.foot(this.bed[0], this.bed[1], this.bed[2]);
+    if (!f) { this.wake('Your bed was broken'); return; }
+    p.pos.copy(this.spot); p.vel.set(0, 0, 0); p.yaw = p.camYaw = this.yaw; p.pitch = p.camPitch = -0.12;
+    this.t += dt;
+    if (!online) { this.asleep = 1; this.total = 1; }
+    this.label.textContent = this.total > 1 ? `Sleeping. ${this.asleep} of ${this.total} players are in bed` : 'Sleeping';
+    if (!this.night()) { this.wake('Good morning'); return; }
+    if (!online && this.t > 2.6) this.morning();
+  },
+};
+window.Beds = Beds;
+BX.register({ name: 'beds', init() { Beds.init(); }, update(dt) { Beds.update(dt); } });
+
 // ─── 80_audio.js ───
 // ================================================================ synthesised sound: every noise, call and echo is generated live
 const Audio = {
@@ -37202,7 +37397,7 @@ async function boot() {
   Game.pool = pool;
   const gl = renderer.getContext(), dbg = gl.getExtension('WEBGL_debug_renderer_info');
   const gpuName = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
-  window.__ashlar = { Game, Pipeline, U, Sky, Creatures, Effects, Entities, Viewmodel, UI, Settings, Materials, Audio, Icons, B, BLOCKS, ITEMS, RECIPES, BIOME, LAYER, renderer, get Q() { return Q; }, gpuName, bakeMs, THREE };
+  window.__ashlar = { Game, Pipeline, U, Sky, Creatures, Effects, Entities, Viewmodel, UI, Settings, Materials, Audio, Icons, B, BLOCKS, ITEMS, RECIPES, matchRecipe, SPECIES, BIOME, LAYER, renderer, get Q() { return Q; }, gpuName, bakeMs, THREE };
   BX.init(); // BX: engine layer (systems, input, HUD, edits)
   window.__stats = () => ({ fps: +Stats.fps.toFixed(1), ft: +Stats.ft.toFixed(2), cpu: +Stats.cpu.toFixed(2), calls: Stats.calls, tris: Stats.tris, w: Pipeline.W, h: Pipeline.H, gpu: gpuName, bakeMs: Math.round(bakeMs), preset: Q.name });
 
