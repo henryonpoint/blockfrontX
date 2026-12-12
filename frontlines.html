@@ -18131,6 +18131,9 @@ function vSwell(x, z, t, amp) {
   return h - 0.02;
 }
 
+const V_PASS_KEYS = new Set(['Backquote', 'Tab', 'KeyK', 'Comma', 'KeyB', 'KeyN', 'Enter', 'Slash', 'Escape']);
+// vehicles whose Shift and C mean up and down
+function vClimbs(def) { const p = def.phys; return p === 'heli' || p === 'jetpack' || p === 'airship' || p === 'lander' || p === 'rocket' || (p === 'boat' && def.hull && def.hull.sub); }
 // the ground height from the world generator where chunks have not loaded yet (aircraft fly on over them)
 function vGenGround(world, x, z) {
   try { const g = world.gen; if (g && g.column) return Math.max(g.column(x, z, {}).h + 1, SEA + 1); } catch (e) { /* no generator */ }
@@ -18553,9 +18556,9 @@ const VEH = {
     if (code === 'KeyL') { v.lamps = v.lamps ? 0 : 1; return true; }
     if (/^Digit[1-9]$/.test(code)) { this.switchSeat(Number(code.slice(5)) - 1); return true; }
     if (v.phys.onKey && v.phys.onKey(v, code, this.seated.seat)) return true;
-    // every other key stays with the vehicle (no weather, dropping items or flying toggles while seated);
-    // the console key still reaches the cheat console
-    return code !== 'Backquote';
+    // every other key stays with the vehicle (no weather, dropping items or flying toggles while seated); the game's
+    // own screens still open: the console, the map, the minimap, scores, the shop, chat and the mode skip
+    return !V_PASS_KEYS.has(code);
   },
 
   // ---------------------------------------------------------------- per frame
@@ -18635,8 +18638,12 @@ const VEH = {
     c.ws = (K.has('KeyW') ? 1 : 0) - (K.has('KeyS') ? 1 : 0); c.ud = (K.has('ArrowUp') ? 1 : 0) - (K.has('ArrowDown') ? 1 : 0);
     c.ad = (K.has('KeyD') ? 1 : 0) - (K.has('KeyA') ? 1 : 0); c.lr = (K.has('ArrowRight') ? 1 : 0) - (K.has('ArrowLeft') ? 1 : 0);
     c.st = (K.has('KeyD') || K.has('ArrowRight') ? 1 : 0) - (K.has('KeyA') || K.has('ArrowLeft') ? 1 : 0);
-    c.up = K.has('Space') ? 1 : 0; c.down = K.has('KeyC') || K.has('ControlLeft') ? 1 : 0;
+    c.up = K.has('Space') ? 1 : 0; c.down = K.has('KeyC') ? 1 : 0;   // not Ctrl: Ctrl with W closes the browser tab
     c.boost = K.has('ShiftLeft') || K.has('ShiftRight') ? 1 : 0;
+    // one meaning per key in each class of vehicle (see VEH.keyMap): things that climb (helicopters, the jetpack,
+    // airships, balloons, landers, rockets, submarines) go up on Shift (or Space) and down on C (or Ctrl); planes
+    // throttle on Shift and C; cars and boats keep Shift for boost and Space for the brake
+    if (vClimbs(v.def)) { c.up = c.up || c.boost; c.boost = 0; }
     c.zx = (K.has('KeyX') ? 1 : 0) - (K.has('KeyZ') ? 1 : 0);
     c.aimYaw = this.aim.yaw; c.aimPitch = this.aim.pitch;
     vDir(c.aimYaw, c.aimPitch, c.aimDir);
@@ -20468,6 +20475,12 @@ function vGear(v, h, world, gear, o = {}) {
   return contacts;
 }
 function vAirDensity(y) { return 1.225 * Math.exp(-Math.max(0, y - SEA) / 8500) * (VEH.gravityScale < 0.5 ? 0 : 1); }
+// the plane stick from the keys: W S and the up down arrows, S and Down pull the nose up (Settings.planeStick false
+// swaps them); +1 is nose up
+function vPlanePull(c) {
+  const ws = c.ws !== undefined ? c.ws : c.fw, ud = c.ud !== undefined ? c.ud : 0;
+  return clamp(-(ws + ud), -1, 1) * (typeof Settings !== 'undefined' && Settings.planeStick === false ? -1 : 1);
+}
 function vGroundHeight(world, p, max = 40) { const h = vRay(world, p, _v5.set(0, -1, 0), max); return h ? h.t : max; }
 
 // ---------------------------------------------------------------- fixed-wing aircraft
@@ -20498,10 +20511,10 @@ VPhys.plane = {
         const ground = st.arcGround !== false && v.onGround;
         // W and Shift throttle up, S and C throttle down; the arrows are the stick: down pulls the nose up and up
         // pushes it down (Settings.planeStick false swaps them); A D and the side arrows turn; the mouse steers too
-        const ws = c.ws !== undefined ? c.ws : c.fw, ud = c.ud !== undefined ? c.ud : 0;
-        st.thr = clamp(st.thr + ((ws > 0 || c.boost ? 1 : 0) - (ws < 0 || c.down ? 1 : 0)) * dt * 0.9, 0, 1);
+        // Blockfront keys: Shift and C throttle; W S and the up down arrows are the stick (S and Down pull the nose up)
+        st.thr = clamp(st.thr + ((c.boost ? 1 : 0) - (c.down ? 1 : 0)) * dt * 0.9, 0, 1);
         const A = VEH.aim;
-        const pull = ud * (typeof Settings !== 'undefined' && Settings.planeStick === false ? 1 : -1);
+        const pull = vPlanePull(c);
         // the stick: held, it moves the aim; let go and the nose eases back toward level (the mouse aim, once it
         // moves, is left where you put it)
         if (st.keyAimAt !== undefined && Math.abs(A.pitch - st.keyAimAt) > 1e-4) st.keyAim = false;
@@ -20528,7 +20541,8 @@ VPhys.plane = {
     if (mode === 'direct') {
       st.thr = clamp(c.fw, 0, 1); ctl.pitch = clamp(c.pitch, -1, 1); ctl.roll = clamp(c.roll, -1, 1); ctl.yaw = clamp(c.yaw || c.st, -1, 1);
     } else if (mode !== 'classic') {
-      st.thr = mode === 'ai' ? clamp(c.fw, 0, 1) : clamp(st.thr + c.fw * dt * 0.6, 0, 1);
+      if (mode === 'ai') st.thr = clamp(c.fw, 0, 1);
+      else { st.thr = clamp(st.thr + ((c.boost ? 1 : 0) - (c.down ? 1 : 0)) * dt * 0.6, 0, 1); const pl = vPlanePull(c); if (pl) VEH.aim.pitch = clamp(VEH.aim.pitch + pl * 1.1 * dt, -1.45, 1.45); }
       const ld = _v5.copy(c.aimDir).applyQuaternion(_q);
       let pitchErr = Math.atan2(ld.y, -ld.z), yawErr = Math.atan2(ld.x, -ld.z);
       const off = Math.acos(clamp(-ld.z, -1, 1));
@@ -20565,7 +20579,7 @@ VPhys.plane = {
     } else {
       st.thr = clamp(st.thr + ((c.boost ? 1 : 0) - (c.down ? 1 : 0)) * dt * 0.6, 0, 1);
       ctl.boost = st.thr > 0.98 && c.boost;
-      ctl.pitch = -c.fw; ctl.roll = c.st; ctl.yaw = c.zx;
+      ctl.pitch = vPlanePull(c); ctl.roll = c.st; ctl.yaw = c.zx;
     }
     ctl.brake = c.up || (v.onGround && st.thr < 0.05 && v.speed < 3) ? 1 : 0;
   },
@@ -20755,6 +20769,7 @@ VPhys.plane = {
   },
   hudInfo(v) {
     const st = v.state, parts = [];
+    parts.push('throttle <b>' + Math.round((st.thr || 0) * 100) + '%</b> (Shift C)');
     parts.push((VEH.flightMode === 'arcade' ? 'easy flying' : VEH.flightMode === 'mouse' ? 'realistic' : 'classic') + ' (M)');
     parts.push('gear ' + (st.gearDown ? 'down' : 'up') + ' (G)' + (st.flaps ? ' · flaps' : ''));
     if (st.stall) parts.push('<span class="vh-warn">STALL</span>');
@@ -20829,7 +20844,7 @@ VPhys.heli = {
     }
     v.shakeEngine = v.driver === 'player' ? st.rotor * 0.35 : 0;
   },
-  hudInfo(v) { return 'W S A D tilt · mouse turns · Space up · Shift down' + (v.state.rotor < 0.95 && v.driver ? ' · rotor ' + Math.round(v.state.rotor * 100) + '%' : ''); },
+  hudInfo(v) { return 'W S A D fly · mouse turns · Shift up · C down' + (v.state.rotor < 0.95 && v.driver ? ' · rotor ' + Math.round(v.state.rotor * 100) + '%' : ''); },
 };
 
 // ---------------------------------------------------------------- multi-stage rocket
@@ -21054,7 +21069,7 @@ VPhys.lander = {
     v.lightList = [{ x: n.x + down.x, y: n.y + down.y, z: n.z + down.z, color: [0.8, 0.75, 1], power: 4 * st.thr, radius: 18, type: 1, held: true, flicker: 0.95 + Math.random() * 0.1 }];
     v.shakeEngine = v.driver === 'player' ? st.thr * 0.6 : 0;
   },
-  hudInfo(v) { return 'fuel ' + Math.round(v.state.fuel / v.def.fuel * 100) + '% · Space up · C down · W S A D tilt · gravity ' + (VEH.gravityScale * 9.81).toFixed(2) + ' m/s²'; },
+  hudInfo(v) { return 'fuel ' + Math.round(v.state.fuel / v.def.fuel * 100) + '% · Shift up · C down · W S A D tilt · gravity ' + (VEH.gravityScale * 9.81).toFixed(2) + ' m/s²'; },
 };
 
 // ─── 58_ground_sea.js ───
@@ -21402,7 +21417,7 @@ VPhys.boat = {
   },
   hudInfo(v) {
     const hl = v.def.hull;
-    if (hl.sub) return 'depth ' + Math.round(v.depth || 0) + ' m · target ' + Math.round(v.state.depthTarget) + ' · Space up · C dive · F surface';
+    if (hl.sub) return 'depth ' + Math.round(v.depth || 0) + ' m · target ' + Math.round(v.state.depthTarget) + ' · Shift up · C dive · F surface';
     if (v.nodes.ramp) return 'R ramp ' + (v.state.ramp ? 'down' : 'up');
     return '';
   },
@@ -22193,18 +22208,33 @@ Object.assign(VEH, {
   },
 
   // ---------------------------------------------------------------- control hints shown on entering
+  // the keys of each class of vehicle (one place: the hints, the Controls screen and the touch layout follow it)
+  keyMap(v) {
+    const d = v.def, ph = d.phys, stick = Settings.planeStick === false;
+    if (ph === 'wheeled' || ph === 'tracked') return [['W S', 'drive, brake and reverse'], ['A D', ph === 'tracked' ? 'turn the hull' : 'steer'], ['Shift', 'boost'], ['Space', 'handbrake'], ['L', 'lights']];
+    if (ph === 'plane') return [['Mouse', VEH.flightMode === 'arcade' ? 'point where to fly' : 'steer toward the aim'], ['Shift / C', 'throttle up / down (hold)'], [stick ? 'W / S' : 'S / W', 'nose up / down (arrows too)'], ['A D', 'turn (side arrows too)'], ['Z X', 'roll'], [stick ? 'W' : 'S', 'on the runway at speed: take off'], ['Shift at full', 'afterburner (jets)'], ['Space', 'brakes'], ['G F', 'gear, flaps'], ['M', VEH.flightMode === 'arcade' ? 'realistic flying' : 'easy flying']];
+    if (ph === 'heli') return [['Mouse', 'turn and aim'], ['W S', 'forward and back'], ['A D', 'slide sideways'], ['Shift', 'climb (Space too)'], ['C', 'descend']];
+    if (ph === 'boat') return d.hull && d.hull.sub ? [['W S', 'throttle and reverse'], ['A D', 'rudder'], ['Shift', 'rise (Space too)'], ['C', 'dive'], ['F', 'surface']] : [['W S', 'throttle and reverse'], ['A D', 'rudder'], ['Shift', 'boost']];
+    if (ph === 'rocket') return [['Space', 'ignite, then stage'], ['W S A D', 'steer the climb']];
+    if (ph === 'lander') return [['Shift', 'thrust up (Space too)'], ['C', 'down'], ['W S A D', 'tilt'], ['Mouse', 'turn']];
+    return v.phys.hints ? v.phys.hints(v) : [];
+  },
+  // one row per class for the Controls screen
+  keyClasses() {
+    return [
+      ['Cars, trucks, tanks', 'W S drive and reverse · A D steer · Shift boost · Space handbrake · L lights · mouse aims the gun'],
+      ['Planes', 'Shift C throttle · W S nose down and up (arrows too) · A D turn · Z X roll · mouse points where to fly · Space brakes · G gear · F flaps · M easy or realistic'],
+      ['Helicopters', 'Shift climb · C descend · W S forward and back · A D slide · mouse turns and aims'],
+      ['Jetpack, airship, balloon, lander', 'Shift up · C down · W S A D move · mouse turns'],
+      ['Boats and ships', 'W S throttle and reverse · A D rudder · Shift boost · R ramp or elevator · P launch a fighter (carrier)'],
+      ['Every vehicle', 'E get in and out · V view · 1 to 9 seats · H hints · mouse buttons fire'],
+    ];
+  },
   hintsFor(v, seat) {
     const ph = v.def.phys, gun = seat.weapons && seat.weapons.length;
     const L = [];
     if (seat.index === 0 || !gun) {
-      if (ph === 'wheeled' || ph === 'tracked') L.push(['W S', 'drive and reverse'], ['A D', ph === 'tracked' ? 'turn the hull' : 'steer'], ['Space', 'handbrake']);
-      else if (ph === 'plane' && VEH.flightMode !== 'mouse') L.push(['Mouse', 'point where to fly'], ['W S', 'throttle up / down (Shift C too)'], Settings.planeStick === false ? ['Up / Down', 'nose up / down'] : ['Down / Up', 'nose up / down (like a stick)'], ['A D', 'turn (side arrows too)'], ['Down at speed', 'take off'], ['Z X', 'roll'], ['Space', 'brakes'], ['G', 'gear'], ['M', 'realistic flying']);
-      else if (ph === 'plane') L.push(['Mouse', 'point where to fly'], ['W S', 'throttle'], ['Z X', 'roll'], ['Space', 'brakes'], ['G', 'gear'], ['M', 'easy flying']);
-      else if (ph === 'heli') L.push(['Mouse', 'turn'], ['W S A D', 'tilt and fly'], ['Space', 'climb'], ['Shift', 'descend']);
-      else if (ph === 'boat') { L.push(['W S', 'throttle'], ['A D', 'rudder']); if (v.def.hull && v.def.hull.sub) L.push(['C Space', 'dive and rise'], ['F', 'surface']); }
-      else if (ph === 'rocket') L.push(['Space', 'ignite, then stage'], ['W S A D', 'steer the climb']);
-      else if (ph === 'lander') L.push(['Space', 'thrust up'], ['C', 'down'], ['W S A D', 'tilt'], ['Mouse', 'turn']);
-      else if (v.phys.hints) L.push(...v.phys.hints(v));
+      L.push(...this.keyMap(v));
       if (v.def.hull && !v.def.hull.sub && v.nodes.ramp) L.push(['R', 'ramp']);
       if (v.def.carrier) L.push(['P', 'a fighter to the catapult'], ['R', 'elevator down or up']);
     }
@@ -22761,8 +22791,8 @@ VPhys.airship = {
       v.lightList = [{ x: b.x, y: b.y + 1, z: b.z, color: [1, 0.6, 0.25], power: 6, radius: 18, type: 1, held: true, flicker: 0.85 + Math.random() * 0.2 }];
     }
   },
-  hudInfo(v) { return v.def.balloon ? 'envelope ' + Math.round(v.state.heat * 100) + '% hot · hold Space for the burner · Shift vents' : 'W S engines · A D rudder · Space up · Shift down'; },
-  hints(v) { return v.def.balloon ? [['Space', 'burner (climb)'], ['Shift', 'vent (sink)'], ['', 'the wind carries you']] : [['W S', 'engines'], ['A D', 'rudder'], ['Space', 'climb'], ['Shift', 'descend']]; },
+  hudInfo(v) { return v.def.balloon ? 'envelope ' + Math.round(v.state.heat * 100) + '% hot · hold Shift for the burner · C vents' : 'W S engines · A D rudder · Shift up · C down'; },
+  hints(v) { return v.def.balloon ? [['Shift', 'burner (climb, Space too)'], ['C', 'vent (sink)'], ['', 'the wind carries you']] : [['W S', 'engines'], ['A D', 'rudder'], ['Shift', 'climb (Space too)'], ['C', 'descend']]; },
 };
 
 // ---------------------------------------------------------------- physics: jetpack
@@ -22814,8 +22844,8 @@ VPhys.jetpack = {
     }
     v.shakeEngine = v.driver === 'player' ? st.thr * 0.4 : 0;
   },
-  hudInfo(v) { const f = v.state.fuel / v.def.fuel; return 'fuel ' + Math.round(f * 100) + '%' + (f < 0.2 ? ' <span class="vh-warn">LOW</span>' : '') + ' · hold Space to fly · W S A D lean · refuels on the ground'; },
-  hints() { return [['Space', 'thrust (hold)'], ['W S A D', 'lean and fly'], ['Mouse', 'turn'], ['', 'fuel refills on the ground']]; },
+  hudInfo(v) { const f = v.state.fuel / v.def.fuel; return 'fuel ' + Math.round(f * 100) + '%' + (f < 0.2 ? ' <span class="vh-warn">LOW</span>' : '') + ' · hold Shift to fly · W S A D lean · refuels on the ground'; },
+  hints() { return [['Shift', 'thrust (hold, Space too)'], ['W S A D', 'lean and fly'], ['Mouse', 'turn'], ['', 'fuel refills on the ground']]; },
 };
 
 // ---------------------------------------------------------------- the new roster entries
@@ -23410,8 +23440,8 @@ VPhys.hover = {
     }
     v.shakeEngine = v.driver === 'player' ? 0.3 : 0;
   },
-  hudInfo(v) { return 'W S thrust · A D turn · glides over land and water'; },
-  hints() { return [['W S', 'thrust'], ['A D', 'turn'], ['', 'skims land and water alike']]; },
+  hudInfo(v) { return 'W S thrust · A D turn · Shift boost · glides over land and water'; },
+  hints() { return [['W S', 'thrust and reverse'], ['A D', 'turn'], ['Shift', 'boost'], ['', 'skims land and water alike']]; },
 };
 
 // ---------------------------------------------------------------- dune buggy: a tube frame on huge tyres, open seats, engine out back
@@ -30763,7 +30793,8 @@ BX.register(CheatsMore);
 // Shown only on touch devices (a coarse pointer, or the first real touch), or with ?touch=1. Hidden with ?touch=0.
 // On foot: a floating move stick on the left half, look by dragging the right half, FIRE, AIM, JUMP, CROUCH, USE
 // (enter or leave a vehicle, use a block), tappable hotbar, and small chips for inventory, chat, cheats and pause.
-// In a vehicle the buttons change to GAS, BRAKE, UP, DOWN, BOOST, EXIT, VIEW and FIRE; the stick steers; dragging aims.
+// In a vehicle the buttons follow the vehicle's keys (planes: THR UP and THR DOWN; things that climb: UP and DOWN; cars
+// and boats: GAS, BRAKE, HANDBRAKE, BOOST), plus EXIT, VIEW and FIRE; the stick steers or flies; dragging aims.
 // The controls drive the same state as the keyboard (Player.keys, Player.mouse) and mirror into BX.input, so every system works.
 // API (window.Touch): Touch.active, Touch.enable(bool), Touch.vibrate(ms)
 const Touch = {
@@ -30864,7 +30895,7 @@ const Touch = {
     else if (name === 'pause') Game.pause();
   },
   bindButton(e, name, o) {
-    const id = { v: null };
+    const id = { v: null }; e._o = o; // BX: vehicle buttons change their key and label per class (touchVehicle)
     e.addEventListener('touchstart', (ev) => {
       ev.preventDefault(); ev.stopPropagation();
       const t = ev.changedTouches[0]; id.v = t.identifier; e.classList.add('down');
@@ -30935,8 +30966,8 @@ const Touch = {
     const show = this.visible();
     if (show !== this._shown) { this._shown = show; this.root.classList.toggle('show', show); if (!show) this.releaseAll(); }
     if (!show) return;
-    const veh = !!(window.VEH && VEH.seated), mode = veh ? 'veh' : 'foot';
-    if (mode !== this.mode) { this.releaseAll(); this.mode = mode; }
+    const veh = !!(window.VEH && VEH.seated), cls = veh ? this.vehClass() : '', mode = veh ? 'veh:' + cls : 'foot';
+    if (mode !== this.mode) { this.releaseAll(); this.mode = mode; if (veh) this.vehButtons(cls); }
     const net = !!(window.NetSync && NetSync.active);
     for (const [name, b] of Object.entries(this.btns)) {
       const o = b.className; // class list is cheap to compare, so only touch it on a change
@@ -30945,14 +30976,26 @@ const Touch = {
       else if (name === 'aim') hide = veh;
       else if (name === 'chat') hide = !net;
       else if (['jump', 'crouch', 'use', 'inv'].includes(name)) hide = veh;
-      else if (['gas', 'brake', 'up', 'down', 'boost', 'exit', 'view'].includes(name)) hide = !veh;
+      else if (['gas', 'brake', 'up', 'down', 'boost'].includes(name)) hide = !veh || !!(b._vhide); // BX: per class
+      else if (['exit', 'view'].includes(name)) hide = !veh;
       if (hide !== (b._hide || false)) { b._hide = hide; b.classList.toggle('hide', hide); }
     }
     this.applyStick();
   },
+  // BX: the vehicle buttons follow the keys of each class: planes throttle on Shift and C (the stick pitches and
+  // turns), things that climb go up on Shift and down on C, cars and boats have gas, brake, handbrake and boost
+  vehClass() { const d = VEH.seated.v.def, p = d.phys; return p === 'plane' ? 'plane' : (p === 'heli' || p === 'jetpack' || p === 'airship' || p === 'lander' || (p === 'boat' && d.hull && d.hull.sub)) ? 'climb' : 'drive'; },
+  vehButtons(cls) {
+    const L = { plane: { gas: ['THR UP', 'ShiftLeft'], brake: ['THR DOWN', 'KeyC'] }, climb: { up: ['UP', 'ShiftLeft'], down: ['DOWN', 'KeyC'] }, drive: { gas: ['GAS', 'KeyW'], brake: ['BRAKE', 'KeyS'], up: ['HANDBRAKE', 'Space'], boost: ['BOOST', 'ShiftLeft'] } }[cls];
+    for (const name of ['gas', 'brake', 'up', 'down', 'boost']) {
+      const b = this.btns[name]; if (!b) continue;
+      const m = L[name]; b._vhide = !m;
+      if (m) { if (b._o) b._o.key = m[1]; if (b.textContent !== m[0]) b.textContent = m[0]; }
+    }
+  },
   releaseAll() {
     const p = Game.player;
-    for (const code of ['Space', 'KeyC', 'KeyW', 'KeyS', 'KeyA', 'KeyD', 'ShiftLeft']) { if (p) p.keys.delete(code); BX.input.keys.delete(code); }
+    for (const code of ['Space', 'KeyC', 'KeyW', 'KeyS', 'KeyA', 'KeyD', 'ShiftLeft', 'ArrowUp', 'ArrowDown']) { if (p) p.keys.delete(code); BX.input.keys.delete(code); }
     if (this._sk) this._sk.clear();
     if (p) { p.mouse.left = p.mouse.right = false; }
     BX.input.keys.delete('Mouse0'); BX.input.keys.delete('Mouse2');
@@ -31906,6 +31949,8 @@ const UI = {
     el('h2', null, p, 'Controls');
     const g = el('div', 'keys', p);
     for (const [k, d] of [['W A S D', 'move'], ['Mouse', 'look'], ['Space', 'jump · swim up · climb'], ['Shift / double-tap W', 'sprint'], ['C or left Ctrl', 'crouch (will not walk off ledges) · descend'], ['F or double Space', 'toggle flight (creative)'], ['Left mouse', 'mine · attack · fire'], ['Right mouse', 'place · use · eat · aim'], ['Middle mouse', 'pick block (creative)'], ['1 to 9 / wheel', 'hotbar: weapons and blocks'], ['R', 'reload'], ['E', 'inventory and crafting · enter or leave a vehicle'], ['H', 'vehicle menu (creative or cheats) · vehicle hints'], ['V', 'vehicle camera'], ['B', 'quartermaster shop'], [',', 'minimap on or off'], ['K', 'world map (travel from it in creative or with cheats)'], ['Tab (hold)', 'scoreboard in battles'], ['`', 'cheat console'], ['Q', 'drop one item'], ['F3', 'debug overlay'], ['F1', 'hide HUD'], ['J', 'cycle weather'], ['T (hold)', 'fast-forward time (creative)'], ['Esc', 'pause']]) { el('kbd', null, g, k); el('span', null, g, d); }
+    // BX: vehicles, one line per class (from VEH.keyClasses, the same table the in vehicle hints use)
+    if (window.VEH && VEH.keyClasses) { el('h3', null, p, 'Vehicles'); const gv = el('div', 'keys', p); for (const [k, d] of VEH.keyClasses()) { el('kbd', null, gv, k); el('span', null, gv, d); } }
     this.button(p, 'Back', back, 'primary');
   },
   showSettings(game, back) {
