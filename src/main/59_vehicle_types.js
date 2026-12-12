@@ -372,7 +372,14 @@ VModels.lander = () => {
     vb.lathe([[0.001, 0], [0.42, 0.05], [0.42, 0.15], [0.2, 0.3]], 14, alu, [c * 2.75, 0.0, s * 2.75], [-Math.PI / 2, 0, 0]);
   }
   // ascent stage: angular crew cabin with triangular windows, RCS quads, antennas
-  vb.bbox([0, 3.1, -0.1], [1.25, 0.85, 1.05], 0.25, P);
+  { // a faceted cabin: angled cheeks either side of a flat front, a chamfered roof
+    const hx = (y, rx, zf, zb, ch) => [[-rx, y, zf + ch], [-rx * 0.55, y, zf], [rx * 0.55, y, zf], [rx, y, zf + ch], [rx, y, zb], [-rx, y, zb]];
+    vb.rings([hx(2.25, 1.2, -1.1, 0.95, 0.32), hx(2.6, 1.26, -1.16, 1.0, 0.32), hx(3.7, 1.26, -1.16, 1.0, 0.32), hx(3.98, 0.98, -0.88, 0.76, 0.26)], P);
+    vb.box([0, 3.99, -0.05], [0.42, 0.04, 0.42], { kind: VK.steel, color: [0.6, 0.6, 0.58] });                // docking hatch ring
+    vb.lathe([[0.36, 0], [0.38, 0.12], [0.3, 0.14]], 16, { kind: VK.steel, color: [0.55, 0.55, 0.52] }, [0, 4.0, -0.05], [-Math.PI / 2, 0, 0]);
+  }
+  for (const [x, z, w, d] of [[1.49, 0, 0.012, 0.5], [-1.49, 0, 0.012, 0.5], [0, 1.49, 0.5, 0.012], [0, -1.49, 0.5, 0.012]]) vb.box([x, 1.55, z], [w, 0.42, d], { kind: VK.plain, color: [0.12, 0.12, 0.13], metal: 0.6, rough: 0.35 });   // equipment bays
+  for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2 + Math.PI / 8; vb.tube([[Math.cos(a) * 1.61, 0.9, Math.sin(a) * 1.61], [Math.cos(a) * 1.61, 2.2, Math.sin(a) * 1.61]], 0.025, 5, { kind: VK.plain, color: [0.95, 0.85, 0.5], metal: 1, rough: 0.25, detail: true }); }   // foil seams
   vb.bbox([0, 3.0, 1.1], [0.9, 0.6, 0.45], 0.15, { kind: VK.plain, color: [0.15, 0.13, 0.1], metal: 0.5, rough: 0.45 });
   for (const s of [-1, 1]) vb.glassQuad([[s * 0.15, 3.35, -1.16], [s * 0.75, 3.35, -1.0], [s * 0.6, 3.75, -0.95], [s * 0.2, 3.75, -1.12]].map((p) => s > 0 ? p : p), [0.6, 0.65, 0.7], 0.25);
   vb.box([0, 2.65, -1.16], [0.38, 0.38, 0.02], { kind: VK.paint, py: -1, color: [0.7, 0.7, 0.68] });   // forward hatch

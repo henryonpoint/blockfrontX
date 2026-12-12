@@ -24,9 +24,12 @@ export default async ({ page, url, ready, run, shot, logs }) => {
       const c = v.toWorld(new T.Vector3((bb.mn.x + bb.mx.x) / 2, (bb.mn.y + bb.mx.y) * 0.45, (bb.mn.z + bb.mx.z) / 2));
       const d = L * 0.95 + 2, p = c.clone().add(v.right(new T.Vector3()).multiplyScalar(d * 0.72)).add(v.fwd(new T.Vector3()).multiplyScalar(d * 0.6)).add(new T.Vector3(0, L * 0.22 + 0.8, 0));
       window.__shotSide = () => { const q = c.clone().add(v.right(new T.Vector3()).multiplyScalar(d * 0.95)).add(new T.Vector3(0, L * 0.06 + 0.4, 0)); A.Pipeline.dirtyHistory = true; __frames(5, { p: q, t: c, fov: 40 }); };
-      A.Pipeline.dirtyHistory = true; __frames(5, { p, t: c, fov: 40 }); return 'ok:' + v.seats.length;`);
+      A.Pipeline.dirtyHistory = true; __frames(5, { p, t: c, fov: 40 }); let tris = 0, draws = 0; v.root.traverse((o) => { if (o.isMesh && o.visible) { draws++; const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); } });
+      let lod = 0; for (const m of v.meshes) { const g = m.userData.lod; if (g) lod += (g.index ? g.index.count : g.attributes.position.count) / 3 * (m.isInstancedMesh ? m.count : 1); }
+      window.__perf = '${t} draws ' + draws + ' tris ' + Math.round(tris) + ' lodTris ' + Math.round(lod);
+      return 'ok:' + v.seats.length;`);
     if (!String(r).startsWith('ok')) { console.log(t, 'skip:', r); continue; }
-    await shot('vs_' + t + '_ext');
+    await shot('vs_' + t + '_ext'); console.log('PERF', await run(`return window.__perf`));
     if (process.env.SIDE) { await run(`__shotSide(); return 1`); await shot('vs_' + t + '_side'); }
     const n = Math.min(+String(r).split(':')[1] || 1, +(process.env.MAXSEATS || 4));
     if (process.env.SEATS !== '0') for (let s = 0; s < n; s++) {

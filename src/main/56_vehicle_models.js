@@ -69,7 +69,7 @@ void main(){
     vec2 q = abs((ndc - vec2(0.0, uCockClip.w)) / uCockClip.yz);
     float e = pow(pow(q.x, 3.5) + pow(q.y, 3.5), 1.0 / 3.5);   // a rounded rectangle, like a windscreen
     float near = 1.0 - smoothstep(uCockClip.x * 0.75, uCockClip.x, distance(vWorld, cameraPosition));
-    float cut = (1.0 - smoothstep(0.9, 1.0, e)) * near;
+    float cut = (1.0 - smoothstep(0.965, 1.0, e)) * near;
     if (cut > 0.0 && cut >= hash12(gl_FragCoord.xy + fract(uFrame * 0.6180339) * 113.0) * 0.999) discard;
   }
   vec3 N = normalize(vNormal);
