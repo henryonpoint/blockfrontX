@@ -12258,6 +12258,7 @@ uniform vec4 uMaskInfo;   // chunk origin x, z, size, enabled
 uniform vec4 uHole;       // world rectangle already covered by a finer level
 uniform vec4 uHoleC;      // BX: disc (x, z, radius, on) already covered by the middle ring (used by the far ring)
 uniform float uNight;
+uniform float uFade;      // BX: a freshly built tile dissolves in over half a second instead of popping in
 ${G_ALPHA_TEST}
 void main(){
   int kind = int(vCol.a * 255.0 + 0.5);
@@ -12267,6 +12268,7 @@ void main(){
   }
   if (vWorld.x > uHole.x && vWorld.z > uHole.y && vWorld.x < uHole.z && vWorld.z < uHole.w) discard;
   if (uHoleC.w > 0.5 && distance(vWorld.xz, uHoleC.xy) < uHoleC.z) discard;
+  if (uFade < 0.999 && ign(gl_FragCoord.xy, uFrame) > uFade) discard;
   float layer = float(vLayer);
   float emis = 0.0;
   vec3 dpx = dFdx(vWorld), dpy = dFdy(vWorld);
@@ -12362,7 +12364,7 @@ const WorldMats = {
     this.dynTerrain = mk(G_VOXEL_VERT, G_TERRAIN_FRAG, surfUniforms({ uObjFlags: { value: 2 } }));
     const grassU = () => surfUniforms(uni('uPlayerPos', 'uGrassDist'));
     this.grass = mk(G_GRASS_VERT, G_GRASS_FRAG, grassU(), { side: THREE.DoubleSide });
-    this.lod = mk(G_LOD_VERT, G_LOD_FRAG, surfUniforms({ uLoadedMask: { value: null }, uMaskInfo: { value: V4() }, uHole: { value: V4() }, uHoleC: { value: V4() }, uNight: U.uNight, uFarShift: { value: 0 } }), { side: THREE.DoubleSide });
+    this.lod = mk(G_LOD_VERT, G_LOD_FRAG, surfUniforms({ uLoadedMask: { value: null }, uMaskInfo: { value: V4() }, uHole: { value: V4() }, uHoleC: { value: V4() }, uNight: U.uNight, uFade: { value: 1 }, uFarShift: { value: 0 } }), { side: THREE.DoubleSide });
     const shadowOpts = { side: THREE.DoubleSide, colorWrite: false };
     this.shadowOpaque = mk(G_VOXEL_VERT, G_SHADOW_FRAG, uni('uTime', 'uWind'), shadowOpts);
     this.shadowCutout = mk(G_VOXEL_VERT, G_SHADOW_CUTOUT_FRAG, uni('uTime', 'uWind', 'uExtraArr', 'uTexSize'), shadowOpts);
@@ -14584,7 +14586,7 @@ class World {
     this.lodMats = [WorldMats.lod.clone(), WorldMats.lod.clone(), WorldMats.lod.clone()]; this.lodMats.forEach((m, i) => { m.name = 'lod' + i; });
     for (const [i, m] of this.lodMats.entries()) {
       // the far ring sits a few metres lower, so wherever it overlaps a finer ring the finer surface wins
-      m.uniforms = surfUniforms({ uLoadedMask: { value: this.maskTex }, uMaskInfo: { value: V4(0, 0, 64, 1) }, uHole: { value: V4() }, uHoleC: { value: V4() }, uNight: U.uNight, uFarShift: { value: i === 0 ? -0.06 : i === 1 ? -1.6 : -4.5 } });
+      m.uniforms = surfUniforms({ uLoadedMask: { value: this.maskTex }, uMaskInfo: { value: V4(0, 0, 64, 1) }, uHole: { value: V4() }, uHoleC: { value: V4() }, uNight: U.uNight, uFade: { value: 1 }, uFarShift: { value: i === 0 ? -0.06 : i === 1 ? -1.6 : -4.5 } });
     }
     this.lodWaterMats = this.lodMats.map((m, i) => {
       const w = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, defines: { LOD_WATER: 1 }, vertexShader: G_WATER_VERT, fragmentShader: G_WATER_FRAG, side: THREE.DoubleSide, uniforms: Object.assign({}, Pipeline.waterMat.uniforms, { uLoadedMask: m.uniforms.uLoadedMask, uMaskInfo: m.uniforms.uMaskInfo, uHole: m.uniforms.uHole, uHoleC: m.uniforms.uHoleC }) });
@@ -15220,7 +15222,7 @@ class World {
     if (!Materials.avg.length) return;
     // BX: in fast flight the rings centre on where the camera will be in 2.5 s (at most 400 m ahead), so the tiles
     // ahead are requested before they come into view
-    if (this.fastSpeed > 35 && this._vx !== undefined) { const k = Math.min(2.5, 400 / this.fastSpeed); px += this._vx * k; pz += this._vz * k; }
+    if (this.fastSpeed > 35 && this._vx !== undefined) { const k = Math.min(3.5, 650 / this.fastSpeed); px += this._vx * k; pz += this._vz * k; } // BX: further ahead
     // BX perf: nothing to do while the camera stays in the same tiles and every tile is built
     const lk = Math.floor(px / 128) + ',' + Math.floor(pz / 128) + ',' + Math.floor(px / 512) + ',' + Math.floor(pz / 512) + ',' + Math.floor(px / 2048) + ',' + Math.floor(pz / 2048) + ',' + viewDist + ',' + Q.lodDist + ',' + Q.lodNear + ',' + Q.farDist;
     if (lk === this._lodKey && !this.lodPending && !this.lodInflight) return;
@@ -15235,7 +15237,7 @@ class World {
     let rectA = null, discB = null, pending = 0;
     // BX: one queue for all three rings, ordered by distance in metres (ahead of the view first), so the middle ring
     // is never starved by the near one in fast flight; far ring tiles count as nearer (each covers so much ground)
-    const fast = this.fastSpeed > 35, cap = fast ? Math.max(3, this.pool.workers.length) : Math.max(3, this.pool.workers.length - 2);
+    const fast = this.fastSpeed > 35, cap = fast ? Math.max(4, this.pool.workers.length + 1) : Math.max(3, this.pool.workers.length - 1);
     const scale = [1, 1, 0.45], st = [];
     const queue = [];
     for (let li = 0; li < 3; li++) {
@@ -15247,7 +15249,7 @@ class World {
         if (li >= 1 && dx * dx + dz * dz > (L.k + 0.6) ** 2) continue;
         // tiles behind the view direction count as farther, so fast flight fills the rings ahead first
         const d = Math.hypot(dx, dz), dot = d > 0 ? (dx * (this._ldx || 0) + dz * (this._ldz || 0)) / d : 1;
-        const e = Math.max(0, d - 0.7) * L.size * (1 + 0.7 * Math.max(0, -dot)) * scale[li];
+        const e = Math.max(0, d - 0.7) * L.size * (1 + 1.6 * Math.max(0, -dot) + 0.4 * Math.max(0, 0.5 - dot)) * scale[li]; // BX: behind you waits
         queue.push([e, li, tx + dx, tz + dz]);
         S.wanted.add((tx + dx) + ',' + (tz + dz));
       }
@@ -15288,6 +15290,9 @@ class World {
           const mesh = new THREE.Mesh(g, this.lodMats[li]);
           mesh.position.set(ax * L.size, 0, az * L.size); mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.matrixWorld.copy(mesh.matrix); mesh.matrixWorldAutoUpdate = false;
           mesh.renderOrder = li;
+          // BX: dissolve in (the coarser ring beneath still shows through until it is in)
+          const born = performance.now();
+          mesh.onBeforeRender = (r, s, c, g, mat) => { const f = Math.min(1, (performance.now() - born) / 550); mat.uniforms.uFade.value = f; mat.uniformsNeedUpdate = true; if (f >= 1) mesh.onBeforeRender = (r2, s2, c2, g2, m2) => { if (m2.uniforms.uFade.value !== 1) { m2.uniforms.uFade.value = 1; m2.uniformsNeedUpdate = true; } }; };
           Pipeline.scenes.lod.add(mesh);
           t.mesh = mesh;
         }).catch(() => { this.lodInflight--; if (li === 2) this.farInflight--; });
@@ -18575,7 +18580,7 @@ function vSwell(x, z, t, amp) {
 
 // the default cockpit window (see _camera): reach 2.6 m, a rounded window 0.55 by 0.42 of the screen a little above centre
 const V_CLIP = [2.6, 0.55, 0.42, 0.12];
-const V_PASS_KEYS = new Set(['Backquote', 'Tab', 'KeyK', 'Comma', 'KeyB', 'KeyN', 'Enter', 'Slash', 'Escape']);
+const V_PASS_KEYS = new Set(['Backquote', 'Tab', 'KeyM', 'KeyI', 'Comma', 'KeyB', 'KeyN', 'Enter', 'Slash', 'Escape']);
 // vehicles whose Shift and C mean up and down
 function vClimbs(def) { const p = def.phys; return p === 'heli' || p === 'jetpack' || p === 'airship' || p === 'lander' || p === 'rocket' || (p === 'boat' && def.hull && def.hull.sub); }
 // the ground height from the world generator where chunks have not loaded yet (aircraft fly on over them)
@@ -18996,7 +19001,7 @@ const VEH = {
     if (code === 'KeyE') { this.exit(); return true; }
     if (code === 'KeyV') { this.cycleView(); this.blend = { t: 0, dur: 0.3, pos: Pipeline.camera.position.clone(), quat: Pipeline.camera.quaternion.clone(), fov: Pipeline.camera.fov }; UI.toast(this.camMode === 'cockpit' ? 'Cockpit view' : this.camMode === 'open' ? 'Open view' : 'Outside view', 1.4); if (this.hintEl && !this.hintEl.classList.contains('off')) this.showHints(v, this.seated.seat); return true; }
     if (code === 'KeyH') { if (this.hintEl && !this.hintEl.classList.contains('off')) { this.hintT = 0; this.hintEl.classList.add('off'); } else this.showHints(v, this.seated.seat, true); return true; }
-    if (code === 'KeyM' && (v.def.phys === 'plane')) { this.flightMode = this.flightMode === 'arcade' ? 'mouse' : 'arcade'; v.state.arcGround = undefined; UI.toast(this.flightMode === 'arcade' ? 'Easy flying: the plane flies where the mouse points' : 'Realistic flying: real lift, drag and stalls (M for easy flying)', 3); return true; }
+    if (code === 'KeyO' && (v.def.phys === 'plane')) { this.flightMode = this.flightMode === 'arcade' ? 'mouse' : 'arcade'; v.state.arcGround = undefined; UI.toast(this.flightMode === 'arcade' ? 'Easy flying: the plane flies where the mouse points' : 'Realistic flying: real lift, drag and stalls (M for easy flying)', 3); return true; }
     if (code === 'KeyL') { v.lamps = v.lamps ? 0 : 1; return true; }
     if (/^Digit[1-9]$/.test(code)) { this.switchSeat(Number(code.slice(5)) - 1); return true; }
     if (v.phys.onKey && v.phys.onKey(v, code, this.seated.seat)) return true;
@@ -19531,7 +19536,13 @@ const VEH = {
         if (p.kind === 'bomb' || p.kind === 'shell') { const wl = waterSurface(world, p.pos.x, p.pos.z, p.pos.y, U.uTime.value); if (wl !== null && p.pos.y < wl && prev.y >= wl) { Effects.splash(world, V3(p.pos.x, wl, p.pos.z)); if (p.kind === 'bomb') { this.explode(V3(p.pos.x, wl - 0.5, p.pos.z), p.power * 0.7, p.src); this._killProj(i); continue; } } }
       }
       // visuals: tracer glows, rocket plume, smoke trails
-      if (p.kind === 'bullet') { for (let k = 0; k < 3; k++) Effects.parts.push({ type: 1, p: prev.clone().lerp(p.pos, k / 3), v: V3(), s: 0.05, grow: 0, c: [26, 14, 5], a: 1, life: 0.035, age: 0, rot: 0, g: 0 }); }
+      // BX: tracers big enough to see from the chase camera: the glow grows with distance from the camera and is
+      // strung along the path the round travelled this frame; bombs leave a thin smoke trail
+      if (p.kind === 'bullet') {
+        const cd = Pipeline.camera.position.distanceTo(p.pos), sz = clamp(0.05 + cd * 0.0035, 0.05, 0.9), n = clamp(Math.ceil(prev.distanceTo(p.pos) / Math.max(0.6, sz * 3)), 3, 14);
+        for (let k = 0; k < n; k++) Effects.parts.push({ type: 1, p: prev.clone().lerp(p.pos, k / n), v: V3(), s: sz, grow: 0, c: [30, 17, 6], a: 1, life: 0.05, age: 0, rot: 0, g: 0 });
+      }
+      else if (p.kind === 'bomb' && p.age > 0.15) { const cd = Pipeline.camera.position.distanceTo(p.pos); Effects.parts.push({ type: 0, p: p.pos.clone(), v: V3(), s: clamp(0.25 + cd * 0.004, 0.25, 1.4), grow: 0.9, c: Effects.litColor([0.5, 0.5, 0.5], [0, 0, 0, 1]), a: 0.45, life: 1.4, age: 0, rot: Math.random() * 6, g: 0 }); }
       else if (p.kind === 'shell') { Effects.parts.push({ type: 1, p: p.pos.clone(), v: V3(), s: 0.12, grow: 0, c: [30, 18, 6], a: 1, life: 0.04, age: 0, rot: 0, g: 0 }); }
       else if (p.kind === 'rocket' || p.kind === 'missile') { const back = p.vel.clone().normalize().multiplyScalar(-0.7); Effects.parts.push({ type: 1, p: p.pos.clone().add(back), v: V3(), s: 0.25, grow: 0.4, c: [40, 20, 6], a: 1, life: 0.06, age: 0, rot: 0, g: 0 }); Effects.parts.push({ type: 0, p: p.pos.clone().add(back), v: V3((Math.random() - 0.5) * 0.4, 0.3, (Math.random() - 0.5) * 0.4), s: 0.2, grow: 0.7, c: Effects.litColor([0.55, 0.53, 0.5], [0, 0, 0, 1]), a: 0.35, life: 2.5, age: 0, rot: Math.random() * 6, g: -0.1 }); }
       if (p.mesh) { p.mesh.position.copy(p.pos); const d = p.vel.clone().normalize(); p.mesh.quaternion.setFromUnitVectors(V3(0, 0, -1), d); p.mesh.updateMatrixWorld(); }
@@ -21064,7 +21075,7 @@ VPhys.plane = {
         else if (pull > 0) A.pitch = Math.max(A.pitch, 0.25);
         st.keyAimAt = A.pitch;
         const turn = c.ad !== undefined ? clamp(c.ad + c.lr, -1, 1) : c.st;
-        A.yaw = wrapA(A.yaw - turn * 1.5 * dt);
+        A.yaw = wrapA(A.yaw - turn * 2.1 * dt);
         // the aim may lead the nose by at most about 70 degrees: holding A or D used to wind it past 180, and the
         // plane then turned the short way round, the opposite way to the key
         { const lead = wrapA(A.yaw - v.yaw); if (Math.abs(lead) > 1.2) A.yaw = wrapA(v.yaw + Math.sign(lead) * 1.2); }
@@ -21235,7 +21246,7 @@ VPhys.plane = {
       const wantRoll = st.rollIn ? clamp(roll - st.rollIn * 1.6, -1.5, 1.5) : clamp(err * 2.0, -1.2, 1.2);
       st.rollV += (clamp((wantRoll - roll) * 4.5, -3.6, 3.6) - st.rollV) * k(9);
       roll += st.rollV * h;
-      const yawCap = (Math.abs(Math.sin(roll)) * 2.0 + 0.2) * ctrl, wantYawV = clamp(err * 3.2, -yawCap, yawCap);
+      const yawCap = (Math.abs(Math.sin(roll)) * 2.7 + 0.3) * ctrl, wantYawV = clamp(err * 3.6, -yawCap, yawCap); // BX: tighter turns
       st.yawV += (wantYawV - st.yawV) * k(7);
       yaw += st.yawV * h;
       // nose toward the aim; a slow plane cannot climb steeply (no surprise stalls)
@@ -21313,7 +21324,7 @@ VPhys.plane = {
   hudInfo(v) {
     const st = v.state, parts = [];
     parts.push('throttle <b>' + Math.round((st.thr || 0) * 100) + '%</b> (Shift C)');
-    parts.push((VEH.flightMode === 'arcade' ? 'easy flying' : VEH.flightMode === 'mouse' ? 'realistic' : 'classic') + ' (M)');
+    parts.push((VEH.flightMode === 'arcade' ? 'easy flying' : VEH.flightMode === 'mouse' ? 'realistic' : 'classic') + ' (O)');
     parts.push('gear ' + (st.gearDown ? 'down' : 'up') + ' (G)' + (st.flaps ? ' · flaps' : ''));
     if (st.stall) parts.push('<span class="vh-warn">STALL</span>');
     if (v.onGround && st.thr < 0.1) parts.push('W or Shift throttles up, S or the mouse up lifts off');
@@ -21636,7 +21647,7 @@ VPhys.wheeled = {
   init(v) {
     const d = v.def;
     // Blockfront pace: half again faster, quicker to accelerate, tanks pivot briskly (applied once per type)
-    if (!d._fast) { d._fast = true; d.vmax *= 1.5; d.power *= 1.65; if (d.turnRate) d.turnRate *= 1.8; }
+    if (!d._fast) { d._fast = true; d.vmax *= 1.5; d.power *= 1.65; if (d.turnRate) d.turnRate *= 2.4; } // BX: tighter turning (Henry)
     v.state.wheels = d.wheels.map((w) => ({ comp: d.susp * 0.4, prev: d.susp * 0.4, contact: false, spin: 0, steer: 0, pt: V3(), lastMark: null, id: 0, slip: 0 }));
     const n = d.wheels.length;
     d.kSpring = d.kSpring || (d.mass * 9.81 / (n * 0.4 * d.susp));
@@ -21670,7 +21681,7 @@ VPhys.wheeled = {
     const engineF = d.power * drive * fade * healthK;
     v.throttleState = lerp(v.throttleState, Math.abs(drive), 1 - Math.exp(-h * 6));
     // steering: less lock at speed
-    let lock = d.steer * 1.15 / (1 + Math.abs(speedF) * (d.steerFade !== undefined ? d.steerFade : 0.022));
+    let lock = d.steer * 1.45 / (1 + Math.abs(speedF) * (d.steerFade !== undefined ? d.steerFade * 0.7 : 0.015)); // BX: more lock, kept longer at speed
     // keep the turn under the lateral pull that would tip a tall vehicle (track over twice the centre height)
     if (!tracked && d.wheelBase && Math.abs(speedF) > 3) { const tipA = (d.trackW || 1.6) / (2 * Math.max(0.4, v.comL.y)) * 9.81 * 1.25; lock = Math.min(lock, Math.atan(tipA * d.wheelBase / (speedF * speedF))); }
     const nW = d.wheels.length, extra = d.stepLook !== undefined ? d.stepLook : Math.min(1.25, vStepH(d) * 0.6);
@@ -21825,7 +21836,7 @@ VPhys.tracked = VPhys.wheeled;
 VPhys.boat = {
   init(v) {
     const d = v.def, hl = d.hull;
-    if (!d._fast) { d._fast = true; d.vmax *= 1.5; d.power *= 1.7; d.turn *= 1.9; }
+    if (!d._fast) { d._fast = true; d.vmax *= 1.5; d.power *= 1.7; d.turn *= 2.5; } // BX: boats turn tighter
     const pts = [];
     const nl = hl.sub ? 7 : 5, nb = 3;
     for (let i = 0; i < nl; i++) for (let j = 0; j < nb; j++) {
@@ -22770,7 +22781,7 @@ Object.assign(VEH, {
   keyMap(v) {
     const d = v.def, ph = d.phys, stick = Settings.planeStick === false;
     if (ph === 'wheeled' || ph === 'tracked') return [['W S', 'drive, brake and reverse'], ['A D', ph === 'tracked' ? 'turn the hull' : 'steer'], ['Shift', 'boost'], ['Space', 'handbrake'], ['L', 'lights']];
-    if (ph === 'plane') return [['Mouse', VEH.flightMode === 'arcade' ? 'point where to fly' : 'steer toward the aim'], ['Shift / C', 'throttle up / down (hold)'], [stick ? 'W / S' : 'S / W', 'nose up / down (arrows too)'], ['A D', 'turn (side arrows too)'], ['Z X', 'roll'], [stick ? 'W' : 'S', 'on the runway at speed: take off'], ['Shift at full', 'afterburner (jets)'], ['Space', 'brakes'], ['G F', 'gear, flaps'], ['M', VEH.flightMode === 'arcade' ? 'realistic flying' : 'easy flying']];
+    if (ph === 'plane') return [['Mouse', VEH.flightMode === 'arcade' ? 'point where to fly' : 'steer toward the aim'], ['Shift / C', 'throttle up / down (hold)'], [stick ? 'W / S' : 'S / W', 'nose up / down (arrows too)'], ['A D', 'turn (side arrows too)'], ['Z X', 'roll'], [stick ? 'W' : 'S', 'on the runway at speed: take off'], ['Shift at full', 'afterburner (jets)'], ['Space', 'brakes'], ['G F', 'gear, flaps'], ['O', VEH.flightMode === 'arcade' ? 'realistic flying' : 'easy flying']];
     if (ph === 'heli') return [['Mouse', 'turn and aim'], ['W S', 'forward and back'], ['A D', 'slide sideways'], ['Shift', 'climb (Space too)'], ['C', 'descend']];
     if (ph === 'boat') return d.hull && d.hull.sub ? [['W S', 'throttle and reverse'], ['A D', 'rudder'], ['Shift', 'rise (Space too)'], ['C', 'dive'], ['F', 'surface']] : [['W S', 'throttle and reverse'], ['A D', 'rudder'], ['Shift', 'boost']];
     if (ph === 'rocket') return [['Space', 'ignite, then stage'], ['W S A D', 'steer the climb']];
@@ -33689,7 +33700,7 @@ const UI = {
     const p = el('div', 'panel wide', this.layer);
     el('h2', null, p, 'Controls');
     const g = el('div', 'keys', p);
-    for (const [k, d] of [['W A S D', 'move'], ['Mouse', 'look'], ['Space', 'jump · swim up · climb'], ['Shift / double-tap W', 'sprint'], ['C or left Ctrl', 'crouch (will not walk off ledges) · descend'], ['F or double Space', 'toggle flight (creative)'], ['Left mouse', 'mine · attack · fire'], ['Right mouse', 'place · use · eat · aim'], ['Middle mouse', 'pick block (creative)'], ['1 to 9 / wheel', 'hotbar: weapons and blocks'], ['R', 'reload'], ['E', 'inventory and crafting · enter or leave a vehicle'], ['H', 'vehicle menu (creative or cheats) · vehicle hints'], ['V', 'vehicle camera'], ['B', 'quartermaster shop'], [',', 'minimap on or off'], ['K', 'world map (travel from it in creative or with cheats)'], ['Tab (hold)', 'scoreboard in battles'], ['`', 'cheat console'], ['Q', 'drop one item'], ['F3', 'debug overlay'], ['F1', 'hide HUD'], ['J', 'cycle weather'], ['T (hold)', 'fast-forward time (creative)'], ['Esc', 'pause']]) { el('kbd', null, g, k); el('span', null, g, d); }
+    for (const [k, d] of [['W A S D', 'move'], ['Mouse', 'look'], ['Space', 'jump · swim up · climb'], ['Shift / double-tap W', 'sprint'], ['C or left Ctrl', 'crouch (will not walk off ledges) · descend'], ['F or double Space', 'toggle flight (creative)'], ['Left mouse', 'mine · attack · fire'], ['Right mouse', 'place · use · eat · aim'], ['Middle mouse', 'pick block (creative)'], ['1 to 9 / wheel', 'hotbar: weapons and blocks'], ['R', 'reload'], ['I', 'inventory and crafting'], ['E', 'get in or out of a vehicle'], ['H', 'vehicle menu (creative or cheats) · vehicle hints'], ['V', 'vehicle camera'], ['B', 'quartermaster shop'], [',', 'minimap on or off'], ['M', 'world map (travel from it in creative or with cheats)'], ['Tab (hold)', 'scoreboard in battles'], ['`', 'cheat console'], ['Q', 'drop one item'], ['F3', 'debug overlay'], ['F1', 'hide HUD'], ['J', 'cycle weather'], ['T (hold)', 'fast-forward time (creative)'], ['Esc', 'pause']]) { el('kbd', null, g, k); el('span', null, g, d); }
     // BX: vehicles, one line per class (from VEH.keyClasses, the same table the in vehicle hints use)
     if (window.VEH && VEH.keyClasses) { el('h3', null, p, 'Vehicles'); const gv = el('div', 'keys', p); for (const [k, d] of VEH.keyClasses()) { el('kbd', null, gv, k); el('span', null, gv, d); } }
     this.button(p, 'Back', back, 'primary');
@@ -33987,7 +33998,7 @@ const UI = {
     redrawn when the chunk is remeshed), then the visible chunks are composed into the map four times a second.
     Markers: the player, squadmates and allies, enemies a soldier could spot (close and in the line of sight),
     other online players with names, control points in team colours, vehicles, the area name and a compass.
-  WorldMap (window.WorldMap): K opens a full screen map of the continent (or the Moon). Mouse wheel zooms, drag pans.
+  WorldMap (window.WorldMap): M opens a full screen map of the continent (or the Moon). Mouse wheel zooms, drag pans.
     Tiles are made by the worker pool from the generator (colour and height), cached by level, drawn coarse first.
     Shows the areas with names, the player, online players, battle points. In creative or when cheats are allowed,
     click an area name to travel there (Areas.travel), or double click the map to teleport (Cheats.teleport).
@@ -34039,7 +34050,7 @@ const Minimap = {
     addEventListener('keydown', (e) => {
       if (e.repeat || !Game.player || (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA'))) return;
       if (e.code === 'Comma' && Game.state === 'playing') { this.setOn(!MapPrefs.on); UI.toast(MapPrefs.on ? 'Minimap on (Comma)' : 'Minimap off (Comma)', 1.6); }
-      else if (e.code === 'KeyK' && (Game.state === 'playing' || (Game.state === 'screen' && UI.screen === 'worldmap'))) { if (UI.screen === 'worldmap') WorldMap.close(); else WorldMap.open(); e.preventDefault(); }
+      else if (e.code === 'KeyM' && (Game.state === 'playing' || (Game.state === 'screen' && UI.screen === 'worldmap'))) { if (UI.screen === 'worldmap') WorldMap.close(); else WorldMap.open(); e.preventDefault(); }
     });
     this._layout();
   },
@@ -34237,7 +34248,7 @@ const WorldMap = {
     const head = el('div', null, root);
     head.style.cssText = 'position:absolute;left:0;top:0;right:0;padding:14px 130px 26px 18px;display:flex;align-items:baseline;gap:16px;pointer-events:none;text-shadow:0 1px 3px #000c;z-index:2;background:linear-gradient(rgba(10,14,18,.82),rgba(10,14,18,0));';
     el('div', null, head, Areas.isMoon ? 'The Moon' : 'The continent').style.cssText = 'font-size:22px;font-weight:500;';
-    this.hint = el('div', null, head, 'Wheel to zoom, drag to pan, K or Esc to close');
+    this.hint = el('div', null, head, 'Wheel to zoom, drag to pan, M or Esc to close');
     this.hint.style.cssText = 'font-size:13.5px;color:#c4ccd0;';
     this.travel = el('div', null, root);
     this.travel.style.cssText = 'position:absolute;inset:0;pointer-events:none;';
@@ -37196,7 +37207,7 @@ const Game = {
     this.setWeather('clear', true);
     this.starting = false;
     this.begin();
-    UI.hint.textContent = mode === 'survival' ? 'Punch a tree for logs · E to craft\nPlanks → sticks → Joiner’s Bench → tools\nTorches keep the night creatures away' : 'E opens the block palette · F toggles flight\nT fast-forwards time · J changes the weather';
+    UI.hint.textContent = mode === 'survival' ? 'Punch a tree for logs · I to craft\nPlanks → sticks → Joiner’s Bench → tools\nTorches keep the night creatures away' : 'I opens the block palette · F toggles flight\nT fast-forwards time · J changes the weather';
     UI.hint.style.opacity = 1; this.hintT = 22;
   },
   async continueGame() {
@@ -37489,7 +37500,7 @@ const Game = {
       const p = this.player;
       if (e.code === 'F3') { UI.debug = !UI.debug; e.preventDefault(); return; }
       if (e.code === 'F1') { this.hideHud = !this.hideHud; UI.setHUD(!this.hideHud && !!p); e.preventDefault(); return; }
-      if (this.state === 'screen') { if (e.code === 'KeyE' || e.code === 'Escape') { this.closeScreen(); e.preventDefault(); } return; }
+      if (this.state === 'screen') { if (e.code === 'KeyI' || e.code === 'KeyE' || e.code === 'Escape') { this.closeScreen(); e.preventDefault(); } return; }
       if (this.state === 'paused') { if (e.code === 'Escape') { if (UI.screen === 'pause') this.resume(); else UI.showPause(this); } return; }
       if (this.state !== 'playing' || !p) return;
       if (['Space', 'Tab', 'ControlLeft'].includes(e.code) || e.ctrlKey) e.preventDefault();
@@ -37497,7 +37508,7 @@ const Game = {
       p.keys.add(e.code);
       if (window.VEH && VEH.onKey(e.code, p)) return; // BX: E enters or leaves the nearest vehicle; seated keys go to it
       p.onKey(e.code, performance.now() / 1000);
-      if (e.code === 'KeyE') { p.keys.clear(); p.mouse.left = p.mouse.right = false; UI.openInventory(); }
+      if (e.code === 'KeyI') { p.keys.clear(); p.mouse.left = p.mouse.right = false; UI.openInventory(); }
       else if (/^Digit[1-9]$/.test(e.code)) p.selected = Number(e.code.slice(5)) - 1;
       else if (e.code === 'KeyQ') { const s = p.held; if (s) { Entities.spawnDrop(s.k, 1, p.eyePos().addScaledVector(p.lookDir(), 0.4), p.lookDir().multiplyScalar(5).add(V3(0, 1.4, 0)), 1.1, s.d); p.inventory.take(p.selected, 1); Viewmodel.swing(); } }
       else if (e.code === 'KeyJ') { const order = ['clear', 'cloudy', 'rain', 'storm']; this.setWeather(order[(order.indexOf(this.weather.kind) + 1) % 4], false); UI.toast('Weather turning ' + this.weather.kind); }
