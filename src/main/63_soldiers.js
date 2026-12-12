@@ -463,7 +463,7 @@ const Soldiers = {
   // where a remote figure's muzzle really is: the gun bone of the posed puppet
   _figureMuzzle(out = V3()) {
     const d = this.weapon; if (!d) return out.set(this.pos.x, this.pos.y + 1.3, this.pos.z);
-    const m = GK.build(d.model).muzzle, pu = this.puppet;
+    const m = GK.build(d.model, 1).muzzle, pu = this.puppet;
     out.set(-m[0], m[1], -m[2]).applyQuaternion(pu.gunQ).add(pu.gunP);
     const c = Math.cos(this.bodyYaw), sn = Math.sin(this.bodyYaw);
     return out.set(this.pos.x + c * out.x + sn * out.z, this.pos.y + out.y, this.pos.z - sn * out.x + c * out.z);

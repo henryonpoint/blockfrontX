@@ -67,7 +67,7 @@ const PeopleModels = {
     if (civ) { const C = [[0.72, 0.62, 0.48], [0.42, 0.5, 0.62], [0.62, 0.34, 0.3], [0.86, 0.84, 0.78]], T = [[0.26, 0.28, 0.36], [0.4, 0.34, 0.26], [0.22, 0.22, 0.24], [0.46, 0.42, 0.34]]; P.coat = C[variant % 4]; P.trousers = T[(variant + 1) % 4]; }
     // individual looks: skin, hair, build
     // the skin texture is already a warm skin tone, so the tint takes its warmth back out (else faces turn orange)
-    const skinC = this.SKIN[(variant * 5 + team * 3) % this.SKIN.length].map((v, i) => v * [0.92, 1.06, 1.2][i]), hairC = this.HAIR[(variant * 3 + team) % this.HAIR.length];
+    const skinC = this.SKIN[(variant * 5 + team * 3) % this.SKIN.length].map((v, i) => v * [0.88, 1.1, 1.32][i]), hairC = this.HAIR[(variant * 3 + team) % this.HAIR.length];
     const bulk = moon ? 1.28 : modern ? 1.05 : 1, broad = 0.96 + r() * 0.1;
     const cloth = (c, bone, x) => Object.assign({ layer: LAYER.cloth, color: c, rough: 0.95, metal: 0, uvScale: 2.4, bone }, x);
     const leath = (c, bone, x) => Object.assign({ layer: LAYER.leather, color: c, rough: 0.68, metal: 0, uvScale: 3.2, bone }, x);
@@ -296,10 +296,11 @@ const PeopleModels = {
         if (src.n) mbAppend(mb, src, m, PB.gun);
       }
     } else if (d) {
-      const gk = GK.build(d.model), m = this.gunMatrix(d, gk);
-      for (const part of [gk.body, gk.mag, gk.bolt, gk.extra]) if (part && part.n && !(part === gk.extra && gk.shield)) mbAppend(mb, part, m, PB.gun);
+      // the weapons kit's third person build (lighter detail, one merged model in the gun frame)
+      const tp = GK.thirdPerson(key), m = this.gunMatrix(d, tp.info);
+      if (tp.mb.n) mbAppend(mb, tp.mb, m, PB.gun);
       // the buckler rides on the left forearm
-      if (gk.shield) mbAppend(mb, gk.extra, gkMatrix(0.3, 1.04, 0.04, 0, Math.PI / 2 + 0.25, 0, 0.85), PB.faL);
+      if (tp.shield) mbAppend(mb, tp.shield, gkMatrix(0.3, 1.04, 0.04, 0, Math.PI / 2 + 0.25, 0, 0.85), PB.faL);
     }
     g = mb.geometry(true); g.computeBoundingSphere();
     this.gunCache.set(key, g);
@@ -308,7 +309,7 @@ const PeopleModels = {
   grips(key) {
     let G = this.gripCache.get(key);
     if (G) return G;
-    const d = WEAPONS[key], gk = d ? GK.build(d.model) : null;
+    const d = WEAPONS[key], gk = d ? GK.build(d.model, 1) : null;
     const flip = (p) => V3(-p[0], p[1], -p[2]);
     let hold = 'rifle';
     if (!d && key && key.startsWith('item:')) { G = { hold: 'item', rh: V3(), lh: null, sightY: 0.05, len: 0.3, heavy: false, tool: !!(ITEMS[key.slice(5)] && ITEMS[key.slice(5)].type === 'tool') }; this.gripCache.set(key, G); return G; }
