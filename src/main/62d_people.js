@@ -67,7 +67,7 @@ const PeopleModels = {
     if (civ) { const C = [[0.72, 0.62, 0.48], [0.42, 0.5, 0.62], [0.62, 0.34, 0.3], [0.86, 0.84, 0.78]], T = [[0.26, 0.28, 0.36], [0.4, 0.34, 0.26], [0.22, 0.22, 0.24], [0.46, 0.42, 0.34]]; P.coat = C[variant % 4]; P.trousers = T[(variant + 1) % 4]; }
     // individual looks: skin, hair, build
     // the skin texture is already a warm skin tone, so the tint takes its warmth back out (else faces turn orange)
-    const skinC = this.SKIN[(variant * 5 + team * 3) % this.SKIN.length].map((v, i) => v * [0.92, 1.06, 1.2][i]), hairC = this.HAIR[(variant * 3 + team) % this.HAIR.length];
+    const skinC = this.SKIN[(variant * 5 + team * 3) % this.SKIN.length].map((v, i) => v * [0.88, 1.1, 1.32][i]), hairC = this.HAIR[(variant * 3 + team) % this.HAIR.length];
     const bulk = moon ? 1.28 : modern ? 1.05 : 1, broad = 0.96 + r() * 0.1;
     const cloth = (c, bone, x) => Object.assign({ layer: LAYER.cloth, color: c, rough: 0.95, metal: 0, uvScale: 2.4, bone }, x);
     const leath = (c, bone, x) => Object.assign({ layer: LAYER.leather, color: c, rough: 0.68, metal: 0, uvScale: 3.2, bone }, x);
@@ -296,10 +296,11 @@ const PeopleModels = {
         if (src.n) mbAppend(mb, src, m, PB.gun);
       }
     } else if (d) {
-      const gk = GK.build(d.model), m = this.gunMatrix(d, gk);
-      for (const part of [gk.body, gk.mag, gk.bolt, gk.extra]) if (part && part.n && !(part === gk.extra && gk.shield)) mbAppend(mb, part, m, PB.gun);
+      // the weapons kit's third person build (lighter detail, one merged model in the gun frame)
+      const tp = GK.thirdPerson(key), m = this.gunMatrix(d, tp.info);
+      if (tp.mb.n) mbAppend(mb, tp.mb, m, PB.gun);
       // the buckler rides on the left forearm
-      if (gk.shield) mbAppend(mb, gk.extra, gkMatrix(0.3, 1.04, 0.04, 0, Math.PI / 2 + 0.25, 0, 0.85), PB.faL);
+      if (tp.shield) mbAppend(mb, tp.shield, gkMatrix(0.3, 1.04, 0.04, 0, Math.PI / 2 + 0.25, 0, 0.85), PB.faL);
     }
     g = mb.geometry(true); g.computeBoundingSphere();
     this.gunCache.set(key, g);
@@ -308,7 +309,7 @@ const PeopleModels = {
   grips(key) {
     let G = this.gripCache.get(key);
     if (G) return G;
-    const d = WEAPONS[key], gk = d ? GK.build(d.model) : null;
+    const d = WEAPONS[key], gk = d ? GK.build(d.model, 1) : null;
     const flip = (p) => V3(-p[0], p[1], -p[2]);
     let hold = 'rifle';
     if (!d && key && key.startsWith('item:')) { G = { hold: 'item', rh: V3(), lh: null, sightY: 0.05, len: 0.3, heavy: false, tool: !!(ITEMS[key.slice(5)] && ITEMS[key.slice(5)].type === 'tool') }; this.gripCache.set(key, G); return G; }
@@ -364,7 +365,7 @@ class Puppet {
     if (sp > 0.15) { const l = Math.hypot(st.vx, st.vz); this.dirX = lerp(this.dirX, st.vx / l, k(10)); this.dirZ = lerp(this.dirZ, st.vz / l, k(10)); }
     if (st.dead >= 0) { this._death(st, dt); this._skin(out); return; }
     // stride: one cycle is two steps; the phase follows distance so feet do not slide
-    const stride = lerp(1.15, 2.1, this.run) * (1 - this.crouch * 0.3);
+    const stride = lerp(1.15, 2.1, this.run) * (1 - this.crouch * 0.3) * (1 - Math.abs(this.dirX) * 0.5);
     if (sp > 0.05) this.phase = (this.phase + sp * dt / stride) % 1;
     // turning on the spot: small steps in place while the hips come round
     this.turnW = lerp(this.turnW || 0, clamp((Math.abs(st.turn || 0) - 0.5) / 2, 0, 1) * (1 - this.move) * (st.seated ? 0 : 1), k(6));
@@ -448,7 +449,7 @@ class Puppet {
     // yaw of the hips only, for foot and knee directions
     const fy = _pv[0].set(0, 0, 1).applyQuaternion(pelvisQ); const hipYaw = Math.atan2(fy.x, fy.z);
     qEuler(_pq[2], 0, hipYaw * 0.5, 0);
-    const stance = lerp(0.62, 0.38, this.run), stride = lerp(1.15, 2.1, this.run) * (1 - this.crouch * 0.3);
+    const stance = lerp(0.62, 0.38, this.run), stride = lerp(1.15, 2.1, this.run) * (1 - this.crouch * 0.3) * (1 - Math.abs(this.dirX) * 0.5);
     const lift = lerp(0.1, 0.22, this.run) * (1 - this.crouch * 0.4);
     const wide = 0.1 + this.crouch * 0.05;
     for (const side of [0, 1]) {
@@ -461,7 +462,9 @@ class Puppet {
       const tgt = _pv[4];
       const idle = side ? this.idleR : this.idleL;
       const Wt = Math.max(W, this.turnW * 0.7);
-      tgt.set(sx * wide + this.dirX * along * W + idle.x * 0 , 0.095 + up * Wt, this.dirZ * along * W + idle.z * (1 - W) + along * this.turnW * 0.08);
+      // sideways steps open the stance and shorten, so the feet never scissor through each other
+      const side2 = Math.abs(this.dirX), wideS = wide + side2 * 0.1 * W;
+      tgt.set(sx * wideS + this.dirX * along * W, 0.095 + up * Wt, this.dirZ * along * W + idle.z * (1 - W) + along * this.turnW * 0.08);
       tgt.x += (1 - W) * (idle.x - sx * wide) + shift * 0.02 * (1 - W);
       // feet tuck in the air, kick when swimming, rest forward when seated
       if (this.air > 0.01) tgt.lerp(_pv[5].set(sx * 0.12, 0.42 - side * 0.1, side ? -0.05 : 0.12), this.air * 0.8);
@@ -605,8 +608,9 @@ class Puppet {
       const ua = s > 0 ? PB.uaL : PB.uaR, fa = s > 0 ? PB.faL : PB.faR, th = s > 0 ? PB.thL : PB.thR, sh = s > 0 ? PB.shL : PB.shR;
       qEuler(lq[ua], -fwd * k2 * 1.6 - k1 * 0.4, 0, s * k2 * 0.7);
       qEuler(lq[fa], -0.6 * k2 - 0.3 * k1, 0, 0);
-      qEuler(lq[th], -k1 * (s > 0 ? 1.0 : 0.6) + fwd * k2 * 0.5, 0, s * 0.08);
-      qEuler(lq[sh], k1 * (s > 0 ? 1.5 : 1.1) * (1 - k2 * 0.5), 0, 0);
+      // the knees buckle first, then the legs lie out nearly straight with soft knees as the body lands
+      qEuler(lq[th], -k1 * (s > 0 ? 1.0 : 0.6) * (1 - k2) - k2 * (s > 0 ? 0.25 : 0.1), 0, s * (0.08 + k2 * 0.1));
+      qEuler(lq[sh], k1 * (s > 0 ? 1.5 : 1.1) * (1 - k2) + k2 * (s > 0 ? 0.45 : 0.2), 0, 0);
     }
     this._fk();
     this.gunP.copy(this.wp[PB.hdR]); qEuler(_pq[0], 1.45, 0, 0); this.gunQ.multiplyQuaternions(this.wq[PB.hdR], _pq[0]);
