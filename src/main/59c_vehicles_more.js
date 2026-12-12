@@ -490,8 +490,8 @@ VPhys.airship = {
       v.lightList = [{ x: b.x, y: b.y + 1, z: b.z, color: [1, 0.6, 0.25], power: 6, radius: 18, type: 1, held: true, flicker: 0.85 + Math.random() * 0.2 }];
     }
   },
-  hudInfo(v) { return v.def.balloon ? 'envelope ' + Math.round(v.state.heat * 100) + '% hot · hold Space for the burner · Shift vents' : 'W S engines · A D rudder · Space up · Shift down'; },
-  hints(v) { return v.def.balloon ? [['Space', 'burner (climb)'], ['Shift', 'vent (sink)'], ['', 'the wind carries you']] : [['W S', 'engines'], ['A D', 'rudder'], ['Space', 'climb'], ['Shift', 'descend']]; },
+  hudInfo(v) { return v.def.balloon ? 'envelope ' + Math.round(v.state.heat * 100) + '% hot · hold Shift for the burner · C vents' : 'W S engines · A D rudder · Shift up · C down'; },
+  hints(v) { return v.def.balloon ? [['Shift', 'burner (climb, Space too)'], ['C', 'vent (sink)'], ['', 'the wind carries you']] : [['W S', 'engines'], ['A D', 'rudder'], ['Shift', 'climb (Space too)'], ['C', 'descend']]; },
 };
 
 // ---------------------------------------------------------------- physics: jetpack
@@ -543,8 +543,8 @@ VPhys.jetpack = {
     }
     v.shakeEngine = v.driver === 'player' ? st.thr * 0.4 : 0;
   },
-  hudInfo(v) { const f = v.state.fuel / v.def.fuel; return 'fuel ' + Math.round(f * 100) + '%' + (f < 0.2 ? ' <span class="vh-warn">LOW</span>' : '') + ' · hold Space to fly · W S A D lean · refuels on the ground'; },
-  hints() { return [['Space', 'thrust (hold)'], ['W S A D', 'lean and fly'], ['Mouse', 'turn'], ['', 'fuel refills on the ground']]; },
+  hudInfo(v) { const f = v.state.fuel / v.def.fuel; return 'fuel ' + Math.round(f * 100) + '%' + (f < 0.2 ? ' <span class="vh-warn">LOW</span>' : '') + ' · hold Shift to fly · W S A D lean · refuels on the ground'; },
+  hints() { return [['Shift', 'thrust (hold, Space too)'], ['W S A D', 'lean and fly'], ['Mouse', 'turn'], ['', 'fuel refills on the ground']]; },
 };
 
 // ---------------------------------------------------------------- the new roster entries

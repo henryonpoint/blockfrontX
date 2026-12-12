@@ -95,6 +95,9 @@ function vSwell(x, z, t, amp) {
   return h - 0.02;
 }
 
+const V_PASS_KEYS = new Set(['Backquote', 'Tab', 'KeyK', 'Comma', 'KeyB', 'KeyN', 'Enter', 'Slash', 'Escape']);
+// vehicles whose Shift and C mean up and down
+function vClimbs(def) { const p = def.phys; return p === 'heli' || p === 'jetpack' || p === 'airship' || p === 'lander' || p === 'rocket' || (p === 'boat' && def.hull && def.hull.sub); }
 // the ground height from the world generator where chunks have not loaded yet (aircraft fly on over them)
 function vGenGround(world, x, z) {
   try { const g = world.gen; if (g && g.column) return Math.max(g.column(x, z, {}).h + 1, SEA + 1); } catch (e) { /* no generator */ }
@@ -517,9 +520,9 @@ const VEH = {
     if (code === 'KeyL') { v.lamps = v.lamps ? 0 : 1; return true; }
     if (/^Digit[1-9]$/.test(code)) { this.switchSeat(Number(code.slice(5)) - 1); return true; }
     if (v.phys.onKey && v.phys.onKey(v, code, this.seated.seat)) return true;
-    // every other key stays with the vehicle (no weather, dropping items or flying toggles while seated);
-    // the console key still reaches the cheat console
-    return code !== 'Backquote';
+    // every other key stays with the vehicle (no weather, dropping items or flying toggles while seated); the game's
+    // own screens still open: the console, the map, the minimap, scores, the shop, chat and the mode skip
+    return !V_PASS_KEYS.has(code);
   },
 
   // ---------------------------------------------------------------- per frame
@@ -599,8 +602,12 @@ const VEH = {
     c.ws = (K.has('KeyW') ? 1 : 0) - (K.has('KeyS') ? 1 : 0); c.ud = (K.has('ArrowUp') ? 1 : 0) - (K.has('ArrowDown') ? 1 : 0);
     c.ad = (K.has('KeyD') ? 1 : 0) - (K.has('KeyA') ? 1 : 0); c.lr = (K.has('ArrowRight') ? 1 : 0) - (K.has('ArrowLeft') ? 1 : 0);
     c.st = (K.has('KeyD') || K.has('ArrowRight') ? 1 : 0) - (K.has('KeyA') || K.has('ArrowLeft') ? 1 : 0);
-    c.up = K.has('Space') ? 1 : 0; c.down = K.has('KeyC') || K.has('ControlLeft') ? 1 : 0;
+    c.up = K.has('Space') ? 1 : 0; c.down = K.has('KeyC') ? 1 : 0;   // not Ctrl: Ctrl with W closes the browser tab
     c.boost = K.has('ShiftLeft') || K.has('ShiftRight') ? 1 : 0;
+    // one meaning per key in each class of vehicle (see VEH.keyMap): things that climb (helicopters, the jetpack,
+    // airships, balloons, landers, rockets, submarines) go up on Shift (or Space) and down on C (or Ctrl); planes
+    // throttle on Shift and C; cars and boats keep Shift for boost and Space for the brake
+    if (vClimbs(v.def)) { c.up = c.up || c.boost; c.boost = 0; }
     c.zx = (K.has('KeyX') ? 1 : 0) - (K.has('KeyZ') ? 1 : 0);
     c.aimYaw = this.aim.yaw; c.aimPitch = this.aim.pitch;
     vDir(c.aimYaw, c.aimPitch, c.aimDir);
