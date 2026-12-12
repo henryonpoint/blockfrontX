@@ -66,6 +66,14 @@ const GK = {
       feather: { color: [0.86, 0.84, 0.78], metal: 0, rough: 0.9 },
       redFeather: { color: [0.62, 0.16, 0.1], metal: 0, rough: 0.9 },
     };
+    // handling wear and grime so nothing reads as flat plastic: a soft blotchy variation in the finish, faces that
+    // look up catch a little polish, faces underneath sit darker
+    const wear = (o, k) => {
+      const c = o.color;
+      o.colorFn = (p, n) => { const v = rand01(Math.floor(p[0] * 28 + 500), Math.floor(p[1] * 28 + 500), Math.floor(p[2] * 28 + 500), 7) - 0.5, up = Math.max(0, n[1]) * k; return [c[0] * (1 + v * 0.1 + up), c[1] * (1 + v * 0.1 + up), c[2] * (1 + v * 0.09 + up)]; };
+      o.aoFn = (p, n) => 1 - Math.max(0, -n[1]) * 0.22;
+    };
+    for (const key of ['blued', 'worn', 'dark', 'walnut', 'beech', 'ash', 'polymer', 'tan', 'olive', 'olivePaint', 'bronze', 'leather', 'darkLeather', 'hullDark']) wear(this._M[key], key === 'polymer' || key === 'dark' ? 0.05 : 0.08);
     return this._M;
   },
   glow(c, e = 6) { return { color: c, emissive: e, rough: 0.3, metal: 0 }; },
@@ -313,7 +321,7 @@ const GK = {
       this.rbox(b, -0.02, 0.06, 0.085, 0.098, 0.026, M.polymer);
       for (const s of [-1, 1]) this.box(b, s * 0.0135, 0.118, -0.005, 0.002, 0.02, 0.012, M.polymer);
       this.box(b, 0, 0.14, -0.005, 0.015, 0.002, 0.012, M.polymer);
-      b.box([0, 0.118, -0.01], [0.0115, 0.018, 0.0008], { color: [0.12, 0.16, 0.18], rough: 0.04, metal: 0.5 });
+      for (const s of [-1, 1]) b.box([s * 0.0105, 0.118, -0.0125], [0.0012, 0.018, 0.0008], { color: [0.12, 0.16, 0.18], rough: 0.04, metal: 0.5 });
       b.ellipsoid([0, 0.118, -0.011], [0.0012, 0.0012, 0.0012], 6, 4, this.glow([1, 0.15, 0.08], 30));
       this.rbox(b, -0.34, -0.26, -0.06, 0.02, 0.026, M.polymer);
       P.mag = new ModelBuilder();

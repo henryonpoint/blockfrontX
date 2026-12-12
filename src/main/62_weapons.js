@@ -490,7 +490,7 @@ const Weapons = {
     const parts = [info.body, info.mag, info.bolt, info.extra].filter((p) => p && p.n && p !== (info.shield ? info.extra : null));
     const each = (f) => { for (const part of parts) { const P = part.pos; for (let i = 0; i < part.n; i++) f(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); } };
     let y = info.sightY, aperture = false;
-    each((px, py, pz) => { if (Math.abs(px - sx) < 0.004 && pz < info.sightZ + 0.03 && pz > info.sightZ - 0.07 && py > info.sightY + 0.003 && py < info.sightY + 0.06) aperture = true; });
+    each((px, py, pz) => { if (Math.abs(px - sx) < 0.03 && pz < info.sightZ + 0.03 && pz > info.sightZ - 0.07 && py > info.sightY + 0.003 && py < info.sightY + 0.045) aperture = true; });
     const iron = !aperture && !info.scope && !info.bow;
     if (iron) y += 0.004;
     const line0 = y;

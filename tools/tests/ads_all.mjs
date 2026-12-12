@@ -15,7 +15,7 @@ export default async ({ page, url, ready, run, shot, check, logs }) => {
   const keys = process.env.KEYS ? process.env.KEYS.split(',') : await run(`return Object.keys(A.WEAPONS)`);
   const out = {};
   for (const k of keys) {
-    const kind = await run(`A.Weapons.give('${k}', 0); G.player.selected = 0; G.player.mouse.right = false; return A.WEAPONS['${k}'].kind`);
+    const kind = await run(`A.Weapons.give('${k}', 0); const si = G.player.inventory.slots.findIndex((s) => s && s.k === '${k}'); G.player.selected = si >= 0 && si < 9 ? si : 0; G.player.mouse.right = false; return A.WEAPONS['${k}'].kind`);
     const until = async (js, ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await run(js)) return true; await page.waitForTimeout(300); } return false; };
     await until(`A.Effects && A.Effects.reset && A.Effects.reset(); return A.Weapons.curKey === '${k}' && A.Weapons.equipT >= 1`, 15000);
     await page.waitForTimeout(900);
