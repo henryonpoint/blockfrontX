@@ -704,6 +704,14 @@ function meshChunk(gen, cx, cz, nb, opts) {
         box(opaque, [x + 0.68, y + 1.03, z + 0.36], norm3([1, 0, 0.5]), Y, norm3([-0.5, 0, 1]), 0.18, 0.035, 0.05, LAYER.iron, 0, li, 255);
         box(opaque, [x + 0.34, y + 1.02, z + 0.66], norm3([1, 0, -0.35]), Y, norm3([0.35, 0, 1]), 0.2, 0.022, 0.03, LAYER.pine_planks, 0, li, 255);
         box(opaque, [x + 0.35, y + 0.31, z + 0.45], X, Y, Z, 0.16, 0.07, 0.12, LAYER.oak_bark, 0, li, 210);
+      } else if (id === B.sign) { // BX: a sign board, on a post or hung on the wall behind it; F points at the reader
+        const f = BED_DIR[meta & 3], F = [f[0], 0, f[1]], S = [f[1], 0, -f[0]], wall = (meta & 4) !== 0;
+        const at = (a, h, b) => [x + 0.5 + S[0] * a + F[0] * b, y + h, z + 0.5 + S[2] * a + F[2] * b];
+        const bz = wall ? -0.455 : 0, by = wall ? 0.5 : 0.78;
+        box(opaque, at(0, by, bz), S, Y, F, 0.46, 0.25, 0.04, LAYER.birch_planks, 0, li, 245); // pale board, so the words read
+        box(opaque, at(0, by + 0.25, bz), S, Y, F, 0.48, 0.02, 0.05, LAYER.pine_planks, 0, li, 230);
+        box(opaque, at(0, by - 0.25, bz), S, Y, F, 0.48, 0.02, 0.05, LAYER.pine_planks, 0, li, 215);
+        if (!wall) box(opaque, at(0, 0.27, 0), S, Y, F, 0.045, 0.27, 0.045, LAYER.oak_bark, 0, li, 215);
       } else if (id === B.bed) { // BX: one half of a bed; F runs from foot to head, S across
         const f = BED_DIR[meta & 3], head = (meta & 4) !== 0, F = [f[0], 0, f[1]], S = [f[1], 0, -f[0]];
         const at = (a, h, b) => [x + 0.5 + S[0] * a + F[0] * b, y + h, z + 0.5 + S[2] * a + F[2] * b];

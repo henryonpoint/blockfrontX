@@ -105,7 +105,7 @@ const Beds = {
     // host: count everyone in bed, tell them, and bring the morning once all are asleep for a moment
     if (online && NetSync.isHost) {
       for (const id of this.hostSleepers) if (id !== NET.myId && !NET.peers.has(id)) this.hostSleepers.delete(id);
-      const total = NET.peers.size + 1, asleep = this.hostSleepers.size;
+      const total = Math.max(1, NET.peers.size + (NET.peers.has(NET.myId) ? 0 : 1)), asleep = this.hostSleepers.size;
       if (asleep !== this.asleep || total !== this.total) { this.asleep = asleep; this.total = total; NET.send(BED_MSG.COUNT, new NetW(4).u8(asleep).u8(total), { reliable: true }); }
       this.hostT = asleep > 0 && asleep >= total && this.night() ? this.hostT + dt : 0;
       if (this.hostT > 2.5) { this.hostT = 0; this.morning(); }

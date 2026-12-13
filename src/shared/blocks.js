@@ -231,6 +231,8 @@ stairsOf('cobble_stairs', 'Fieldstone Stairs', 'cobble', { hardness: 1.9, tier: 
 stairsOf('stone_brick_stairs', 'Ashlar Stairs', 'stone_bricks', { hardness: 2.0, tier: 1 });
 stairsOf('brick_stairs', 'Brick Stairs', 'clay_bricks', { hardness: 1.8, tier: 1 });
 stairsOf('sandstone_stairs', 'Sandstone Stairs', 'sandstone', { hardness: 1.2, tier: 1 });
+// BX: a wooden sign you write on (meta & 3: which way the text faces, BED_DIR; meta & 4: hung on a wall)
+defBlock('sign', 'Sign', { kind: 'model', tex: ['oak_planks', 'oak_planks', 'oak_planks'], hardness: 0.6, tool: 'axe', sound: 'wood', use: 'sign', group: 'functional', solid: false, light: 0 });
 // BX: a thin glass pane for windows (meta & 1: 0 runs along x, 1 runs along z)
 defBlock('glass_pane', 'Glass Pane', { kind: 'pane', tex: 'glass', hardness: 0.3, tool: null, sound: 'glass', drop: 'glass_pane', group: 'building', light: 0 });
 defBlock('trapdoor', 'Plank Trapdoor', { kind: 'trapdoor', tex: 'pine_planks', hardness: 1.0, tool: 'axe', sound: 'wood', use: 'trapdoor', group: 'functional', light: 0 });

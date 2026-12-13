@@ -20,7 +20,7 @@ const Game = {
     if (this.world) this.world.dispose();
     if (window.VEH) VEH.reset(); // BX: vehicles belong to the world
     Entities.reset(); Creatures.reset(); Effects.reset();
-    this.world = null; this.player = null; this.chests.clear(); this.furnaces.clear();
+    this.world = null; this.player = null; this.chests.clear(); this.furnaces.clear(); if (window.Signs) Signs.clear();
   },
   createWorld(seed, features) {
     this.disposeWorld();
@@ -123,6 +123,7 @@ const Game = {
     await this.enterWorld(null, d);
     this.player = new Player(); this.player.load(d.player); this.mode = d.player.mode;
     this.time = d.time; this.day = d.day; this.stats = d.stats || this.stats;
+    if (window.Signs) Signs.load(d.signs);
     for (const [k, slots] of d.chests) { const inv = new Inventory(27); inv.load(slots); this.chests.set(k, inv); }
     for (const [k, f] of d.furnaces) { const inv = new Inventory(3); inv.load(f.slots); this.furnaces.set(k, { slots: inv.slots, burn: f.burn, burnMax: f.burnMax, progress: f.progress, lit: false }); }
     this.setWeather(d.weather || 'clear', true);
@@ -186,6 +187,7 @@ const Game = {
     const data = {
       v: 1, session: this.session, seed: this.world.seed, time: this.time, day: this.day, weather: this.weather.kind, stats: this.stats, player: this.player.serialize(), edits: this.world.serializeEdits(),
       chests: [...this.chests].map(([k, c]) => [k, c.serialize()]),
+      signs: window.Signs ? Signs.save() : [],
       furnaces: [...this.furnaces].map(([k, f]) => { const inv = new Inventory(3); inv.slots = f.slots; return [k, { slots: inv.serialize(), burn: f.burn, burnMax: f.burnMax, progress: f.progress }]; }),
     };
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); return true; } catch (e) { UI.toast('Could not save: browser storage is unavailable or full'); return false; }

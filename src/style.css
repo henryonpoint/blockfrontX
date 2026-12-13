@@ -159,3 +159,6 @@ kbd { justify-self: start; font-size: 12px; padding: 3px 9px; border-radius: 5px
 
 /* BX: recipe search */
 .book-search { width: 100%; box-sizing: border-box; margin: 0 0 8px; padding: 7px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.18); background: rgba(0,0,0,0.35); color: #fff; font: 14px system-ui, -apple-system, 'Segoe UI', sans-serif; }
+
+/* BX: sign text box */
+.sign-text { width: 360px; max-width: 80vw; box-sizing: border-box; padding: 10px 12px; margin: 6px 0 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: #b08a5a; font: 600 18px/1.35 system-ui, -apple-system, 'Segoe UI', sans-serif; text-align: center; resize: none; }

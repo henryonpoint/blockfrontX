@@ -198,6 +198,7 @@ function blockModel(mb, id, size = 1, tintRGB = null) {
   if (kind === KIND.stairs) { mb.box([0, -h / 2, 0], [h, h / 2, h], {}, undefined, faceOpts); mb.box([0, h / 2, -h / 2], [h, h / 2, h / 2], {}, undefined, faceOpts); return; } // BX
   if (kind === KIND.pane) { mb.box([0, 0, 0], [h, h, h * 0.08], {}, undefined, faceOpts); return; } // BX
   if (kind === KIND.trapdoor) { mb.box([0, -h * 0.82, 0], [h, h * 0.18, h], {}, undefined, faceOpts); for (const x of [-0.55, 0.55]) mb.box([x * h, -h * 0.62, h * 0.3], [h * 0.1, h * 0.03, h * 0.6], { layer: LAYER.iron }); return; }
+  if (id === B.sign) { mb.box([0, h * 0.25, 0], [h * 0.95, h * 0.5, h * 0.08], { layer: LAYER.birch_planks }); mb.box([0, -h * 0.6, 0], [h * 0.09, h * 0.42, h * 0.09], { layer: LAYER.oak_bark }); return; } // BX
   if (id === B.bed) { // BX
     mb.box([0, -h * 0.6, 0], [h * 0.56, h * 0.1, h], { layer: LAYER.oak_planks }); mb.box([0, -h * 0.34, 0], [h * 0.5, h * 0.17, h * 0.98], { layer: LAYER.wool });
     mb.box([0, -h * 0.31, -h * 0.2], [h * 0.53, h * 0.16, h * 0.8], { layer: LAYER.wool_red }); mb.box([0, -h * 0.1, h * 0.68], [h * 0.36, h * 0.08, h * 0.2], { layer: LAYER.wool });
