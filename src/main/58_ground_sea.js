@@ -261,6 +261,8 @@ VPhys.boat = {
       const m = v.mass / st.pts.length;
       const cs = d.keel || 2.2, cv = 2.6, cl = d.hullDrag || 0.18;
       const f = vT().set(-lv.x * cs * (1 + Math.abs(lv.x) * 0.3), -lv.y * cv, -lv.z * cl * (1 + Math.abs(lv.z) * 0.04)).multiplyScalar(m * frac).applyQuaternion(v.quat);
+      // BX: the keel's grip acts at the height of the centre of mass, so hard turns do not heel the boat over
+      if (!hl.sub) { const cy = v.toWorld(_v5.set(lp[0], v.comL.y, lp[2])); P.copy(cy); }
       v.addForceAt(f, P);
     }
     v.submerged = st.pts.length ? sub / st.pts.length : 0;
@@ -305,6 +307,23 @@ VPhys.boat = {
     } else if (v.submerged > 0.05) {
       // a little roll and pitch damping from the hull form
       v.addTorque(vT().copy(v.angVel).multiplyScalar(-v.mass * 0.6));
+      // BX: the hull rights itself (a wide flat hull is stable): pull the deck level whether or not the prop bites,
+      // and steady the yaw so turns do not spin the boat
+      // (scaled by the hull's inertia, so a light plank boat and a heavy launch settle alike, without rocking)
+      const kk = Math.min(1, v.submerged * 4), tilt = vT().copy(up).cross(VUP), wr = vT().copy(v.angVel); wr.y = 0;
+      v.addTorque(tilt.multiplyScalar(10 * kk / v.invI.x).addScaledVector(wr, -5 * kk / v.invI.x));
+      v.addTorque(vT().copy(VUP).multiplyScalar(-v.angVel.y * v.mass * 0.4));
+    }
+    // BX: a boat that still ends up on its side or upside down in the water rolls back upright after a moment
+    const wsC = !hl.sub && !st.inWater && up.y < 0.35 ? waterSurface(world, v.pos.x, v.pos.z, v.pos.y + 4, t) : null;
+    if (!hl.sub && (st.inWater || (wsC !== null && wsC > v.pos.y - 1.5))) {
+      if (!st.inWater && wsC !== null && v.pos.y < wsC - 0.3) v.vel.y = Math.max(v.vel.y, 0.8); // an upturned hull floats back up
+      st.flipT = up.y < 0.35 ? (st.flipT || 0) + h : 0;
+      if (st.flipT > 1.2) {
+        const yaw = Math.atan2(-fwd.x, -fwd.z), target = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0, 'YXZ'));
+        v.quat.slerp(target, Math.min(1, h * 2.5)); v.angVel.multiplyScalar(0.8);
+        if (up.y > 0.9) st.flipT = 0;
+      }
     }
     v.onGround = false;
     v.vel.addScaledVector(v.vel, -h * 0.02);

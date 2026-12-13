@@ -26,7 +26,7 @@ VModels.rowboat = () => {
   }
   return { vb, hull: { len: L, beam: B * 2, draft: 0.13, deckY: 0.25, box: false } };
 };
-VEH.define('rowboat', { name: 'Plank boat', blurb: 'a little wooden boat you can build', cat: 'ancient', model: VModels.rowboat, phys: 'boat', mass: 300, health: 90, power: 2600, vmax: 6.5, turn: 0.6, bank: 0.06, keel: 1.8, hullDrag: 0.12, sound: 'hooves', paint: [[0.72, 0.52, 0.32], [0.72, 0.52, 0.32], [0.72, 0.52, 0.32]], wear: 0.3, dirt: 0.2, ram: 0, ramSpeed: 9, com: [0, 0.25, 0],
+VEH.define('rowboat', { name: 'Plank boat', blurb: 'a little wooden boat you can build', cat: 'ancient', model: VModels.rowboat, phys: 'boat', mass: 300, health: 90, power: 2600, vmax: 5, turn: 0.6, bank: 0.06, keel: 1.8, hullDrag: 0.12, sound: 'hooves', paint: [[0.72, 0.52, 0.32], [0.72, 0.52, 0.32], [0.72, 0.52, 0.32]], wear: 0.3, dirt: 0.2, ram: 0, ramSpeed: 9, com: [0, 0.25, 0],
   seats: [{ role: 'rower', eye: [0, 1.35, 0.35], figure: [0, 0.32, 0.35], camDist: 6 }, { role: 'passenger', eye: [0, 1.3, -0.75], figure: [0, 0.3, -0.75] }],
   cam: { dist: 6, height: 2.2 } });
 
