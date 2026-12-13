@@ -172,6 +172,9 @@ kbd { justify-self: start; font-size: 12px; padding: 3px 9px; border-radius: 5px
 /* BX: recipe search */
 .book-search { width: 100%; box-sizing: border-box; margin: 0 0 8px; padding: 7px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.18); background: rgba(0,0,0,0.35); color: #fff; font: 14px system-ui, -apple-system, 'Segoe UI', sans-serif; }
 
+/* BX: sign text box */
+.sign-text { width: 360px; max-width: 80vw; box-sizing: border-box; padding: 10px 12px; margin: 6px 0 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: #b08a5a; font: 600 18px/1.35 system-ui, -apple-system, 'Segoe UI', sans-serif; text-align: center; resize: none; }
+
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js"}}</script>
 </head>
@@ -623,6 +626,8 @@ stairsOf('cobble_stairs', 'Fieldstone Stairs', 'cobble', { hardness: 1.9, tier: 
 stairsOf('stone_brick_stairs', 'Ashlar Stairs', 'stone_bricks', { hardness: 2.0, tier: 1 });
 stairsOf('brick_stairs', 'Brick Stairs', 'clay_bricks', { hardness: 1.8, tier: 1 });
 stairsOf('sandstone_stairs', 'Sandstone Stairs', 'sandstone', { hardness: 1.2, tier: 1 });
+// BX: a wooden sign you write on (meta & 3: which way the text faces, BED_DIR; meta & 4: hung on a wall)
+defBlock('sign', 'Sign', { kind: 'model', tex: ['oak_planks', 'oak_planks', 'oak_planks'], hardness: 0.6, tool: 'axe', sound: 'wood', use: 'sign', group: 'functional', solid: false, light: 0 });
 // BX: a thin glass pane for windows (meta & 1: 0 runs along x, 1 runs along z)
 defBlock('glass_pane', 'Glass Pane', { kind: 'pane', tex: 'glass', hardness: 0.3, tool: null, sound: 'glass', drop: 'glass_pane', group: 'building', light: 0 });
 defBlock('trapdoor', 'Plank Trapdoor', { kind: 'trapdoor', tex: 'pine_planks', hardness: 1.0, tool: 'axe', sound: 'wood', use: 'trapdoor', group: 'functional', light: 0 });
@@ -8947,6 +8952,14 @@ function meshChunk(gen, cx, cz, nb, opts) {
         box(opaque, [x + 0.68, y + 1.03, z + 0.36], norm3([1, 0, 0.5]), Y, norm3([-0.5, 0, 1]), 0.18, 0.035, 0.05, LAYER.iron, 0, li, 255);
         box(opaque, [x + 0.34, y + 1.02, z + 0.66], norm3([1, 0, -0.35]), Y, norm3([0.35, 0, 1]), 0.2, 0.022, 0.03, LAYER.pine_planks, 0, li, 255);
         box(opaque, [x + 0.35, y + 0.31, z + 0.45], X, Y, Z, 0.16, 0.07, 0.12, LAYER.oak_bark, 0, li, 210);
+      } else if (id === B.sign) { // BX: a sign board, on a post or hung on the wall behind it; F points at the reader
+        const f = BED_DIR[meta & 3], F = [f[0], 0, f[1]], S = [f[1], 0, -f[0]], wall = (meta & 4) !== 0;
+        const at = (a, h, b) => [x + 0.5 + S[0] * a + F[0] * b, y + h, z + 0.5 + S[2] * a + F[2] * b];
+        const bz = wall ? -0.455 : 0, by = wall ? 0.5 : 0.78;
+        box(opaque, at(0, by, bz), S, Y, F, 0.46, 0.25, 0.04, LAYER.birch_planks, 0, li, 245); // pale board, so the words read
+        box(opaque, at(0, by + 0.25, bz), S, Y, F, 0.48, 0.02, 0.05, LAYER.pine_planks, 0, li, 230);
+        box(opaque, at(0, by - 0.25, bz), S, Y, F, 0.48, 0.02, 0.05, LAYER.pine_planks, 0, li, 215);
+        if (!wall) box(opaque, at(0, 0.27, 0), S, Y, F, 0.045, 0.27, 0.045, LAYER.oak_bark, 0, li, 215);
       } else if (id === B.bed) { // BX: one half of a bed; F runs from foot to head, S across
         const f = BED_DIR[meta & 3], head = (meta & 4) !== 0, F = [f[0], 0, f[1]], S = [f[1], 0, -f[0]];
         const at = (a, h, b) => [x + 0.5 + S[0] * a + F[0] * b, y + h, z + 0.5 + S[2] * a + F[2] * b];
@@ -16560,6 +16573,7 @@ function blockModel(mb, id, size = 1, tintRGB = null) {
   if (kind === KIND.stairs) { mb.box([0, -h / 2, 0], [h, h / 2, h], {}, undefined, faceOpts); mb.box([0, h / 2, -h / 2], [h, h / 2, h / 2], {}, undefined, faceOpts); return; } // BX
   if (kind === KIND.pane) { mb.box([0, 0, 0], [h, h, h * 0.08], {}, undefined, faceOpts); return; } // BX
   if (kind === KIND.trapdoor) { mb.box([0, -h * 0.82, 0], [h, h * 0.18, h], {}, undefined, faceOpts); for (const x of [-0.55, 0.55]) mb.box([x * h, -h * 0.62, h * 0.3], [h * 0.1, h * 0.03, h * 0.6], { layer: LAYER.iron }); return; }
+  if (id === B.sign) { mb.box([0, h * 0.25, 0], [h * 0.95, h * 0.5, h * 0.08], { layer: LAYER.birch_planks }); mb.box([0, -h * 0.6, 0], [h * 0.09, h * 0.42, h * 0.09], { layer: LAYER.oak_bark }); return; } // BX
   if (id === B.bed) { // BX
     mb.box([0, -h * 0.6, 0], [h * 0.56, h * 0.1, h], { layer: LAYER.oak_planks }); mb.box([0, -h * 0.34, 0], [h * 0.5, h * 0.17, h * 0.98], { layer: LAYER.wool });
     mb.box([0, -h * 0.31, -h * 0.2], [h * 0.53, h * 0.16, h * 0.8], { layer: LAYER.wool_red }); mb.box([0, -h * 0.1, h * 0.68], [h * 0.36, h * 0.08, h * 0.2], { layer: LAYER.wool });
@@ -25777,6 +25791,7 @@ class Player {
     else if (use === 'furnace') UI.openFurnace(pos);
     else if (use === 'trapdoor') { game.world.setBlock(hit.x, hit.y, hit.z, hit.id | ((hit.meta ^ 4) << 8), { noPhysics: true }); Audio.play('door', 0.7); Viewmodel.swing(); }
     else if (use === 'bed') { if (window.Beds) Beds.use(hit); }
+    else if (use === 'sign') { if (window.Signs) Signs.use(hit); }
     else if (use === 'chest') { UI.openChest(pos); Entities.openChests.add(pos); Audio.play('chest', 0.8); }
     else if (use === 'door') {
       const y0 = (hit.meta & 8) ? hit.y - 1 : hit.y;
@@ -25818,6 +25833,10 @@ class Player {
       meta = id === B.trapdoor ? ((look + 2) & 3) | (high ? 8 : 0) : look | (high ? 4 : 0);
     }
     else if (id === B.glass_pane) meta = Math.abs(dir.x) > Math.abs(dir.z) ? 1 : 0; // BX: the pane faces you
+    else if (id === B.sign) { // BX: on a wall it hangs facing out; on the ground it stands on a post facing you
+      if (ny === 0) meta = BED_DIR.findIndex((d) => d[0] === nx && d[1] === nz) | 4;
+      else { const look = Math.abs(dir.x) > Math.abs(dir.z) ? (dir.x > 0 ? 3 : 1) : (dir.z > 0 ? 0 : 2); meta = (look + 2) & 3; if (!T_SOLID[below]) return false; }
+    }
     else if (id === B.bed) { // BX: the head goes one block further along the look direction, and needs room and floor
       meta = Math.abs(dir.x) > Math.abs(dir.z) ? (dir.x > 0 ? 3 : 1) : (dir.z > 0 ? 0 : 2);
       const hx = x + BED_DIR[meta][0], hz = z + BED_DIR[meta][1], hc = world.getId(hx, y, hz);
@@ -37102,7 +37121,7 @@ const Beds = {
     // host: count everyone in bed, tell them, and bring the morning once all are asleep for a moment
     if (online && NetSync.isHost) {
       for (const id of this.hostSleepers) if (id !== NET.myId && !NET.peers.has(id)) this.hostSleepers.delete(id);
-      const total = NET.peers.size + 1, asleep = this.hostSleepers.size;
+      const total = Math.max(1, NET.peers.size + (NET.peers.has(NET.myId) ? 0 : 1)), asleep = this.hostSleepers.size;
       if (asleep !== this.asleep || total !== this.total) { this.asleep = asleep; this.total = total; NET.send(BED_MSG.COUNT, new NetW(4).u8(asleep).u8(total), { reliable: true }); }
       this.hostT = asleep > 0 && asleep >= total && this.night() ? this.hostT + dt : 0;
       if (this.hostT > 2.5) { this.hostT = 0; this.morning(); }
@@ -37285,6 +37304,170 @@ const Villagers = {
 };
 window.Villagers = Villagers;
 BX.register({ name: 'villagers', init() { Villagers.init(); }, update(dt) { Villagers.update(dt); } });
+
+// ─── 79c_signs.js ───
+// ================================================================ BX: signs and dyes
+// A sign is a block (on a post, or hung on a wall) that you write up to four short lines on. Place one and a box
+// opens to type the text; right click it later to change it. Hold a dye and right click a sign to colour its text.
+// The words are drawn as small flat pieces on the board (one mesh for all the nearby signs), so they are lit like
+// everything else. Sign text is saved with the world, and online it goes through the host to everyone (message 52)
+// and the host sends every sign to a player who joins.
+
+const SIGN_LINES = 4, SIGN_CHARS = 18;
+const DYES = [
+  ['black', 'Black Dye', [0.06, 0.05, 0.05]], ['white', 'White Dye', [0.95, 0.95, 0.93]], ['red', 'Red Dye', [0.78, 0.1, 0.08]],
+  ['yellow', 'Yellow Dye', [0.95, 0.78, 0.1]], ['blue', 'Blue Dye', [0.1, 0.25, 0.8]], ['green', 'Green Dye', [0.12, 0.5, 0.14]],
+  ['orange', 'Orange Dye', [0.95, 0.45, 0.06]], ['purple', 'Purple Dye', [0.45, 0.14, 0.65]], ['pink', 'Pink Dye', [0.96, 0.5, 0.68]],
+  ['cyan', 'Cyan Dye', [0.1, 0.65, 0.72]], ['glow', 'Glow Ink', [1.0, 0.85, 0.45]],
+];
+for (const [k, name] of DYES) defItem('dye_' + k, name);
+// dyes from flowers and the like; mixing two dyes makes two of a new one
+shapeless(['flower_red'], 'dye_red', 2); shapeless(['flower_yellow'], 'dye_yellow', 2); shapeless(['flower_blue'], 'dye_blue', 2);
+shapeless(['flower_white'], 'dye_white', 2); shapeless(['coal'], 'dye_black', 2); shapeless(['cactus'], 'dye_green', 2); shapeless(['fern'], 'dye_green', 1);
+shapeless(['berries'], 'dye_purple', 1); shapeless(['dye_red', 'dye_yellow'], 'dye_orange', 2); shapeless(['dye_red', 'dye_blue'], 'dye_purple', 2);
+shapeless(['dye_red', 'dye_white'], 'dye_pink', 2); shapeless(['dye_blue', 'dye_green'], 'dye_cyan', 2); shapeless(['lantern_shard'], 'dye_glow', 2);
+shaped(['PPP', 'PPP', ' S '], { P: 'planks', S: 'stick' }, 'sign', 3);
+BOOK_FIND.dye_red = 'craft from an Emberbell (red flower)'; BOOK_FIND.dye_black = 'craft from coal';
+
+const SIGN_MSG = 52;
+const Signs = {
+  data: new Map(), // "x,y,z" -> { text, color }
+  _dirty: true, _mesh: null, _mat: null, _at: null, _sweepT: 0, editing: null,
+  clear() { this.data.clear(); this._dirty = true; },
+  save() { return [...this.data].map(([k, s]) => [k, s.text, s.color]); },
+  load(list) { this.clear(); for (const [k, t, c] of list || []) this.data.set(k, { text: this.clean(t), color: c | 0 }); },
+  clean(t) { return String(t || '').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').split('\n').slice(0, SIGN_LINES).map((l) => l.slice(0, SIGN_CHARS)).join('\n'); },
+  online() { return typeof NET !== 'undefined' && NET.active && typeof NetSync !== 'undefined'; },
+  // set a sign's text and colour here, and pass it on (clients to the host, the host to everyone)
+  set(key, text, color, fromNet) {
+    text = this.clean(text); color = clamp(color | 0, 0, DYES.length - 1);
+    this.data.set(key, { text, color }); this._dirty = true;
+    if (!this.online() || fromNet === 'host') return;
+    const [x, y, z] = key.split(',').map(Number), w = new NetW(64).f32(x).f32(y).f32(z).u8(color).str(text);
+    if (NetSync.isHost) NET.send(SIGN_MSG, w, { reliable: true }); else NET.send(SIGN_MSG, w, { to: 'host', reliable: true });
+  },
+  // right click on a sign: a dye in hand colours the text, anything else opens the text box
+  use(hit) {
+    const key = hit.x + ',' + hit.y + ',' + hit.z, p = Game.player, slot = p.inventory.slots[p.selected];
+    const cur = this.data.get(key) || { text: '', color: 0 };
+    if (slot && /^dye_/.test(slot.k)) {
+      const ci = DYES.findIndex((d) => 'dye_' + d[0] === slot.k);
+      if (ci >= 0 && ci !== cur.color) {
+        this.set(key, cur.text, ci);
+        if (p.mode !== 'creative') { slot.n--; if (slot.n <= 0) p.inventory.slots[p.selected] = null; }
+        Audio.play('cloth', 0.6); Viewmodel.swing(); BX.hud.message('Sign text is now ' + DYES[ci][1].replace(/ Dye| Ink/, '').toLowerCase());
+      }
+      return;
+    }
+    this.edit(key);
+  },
+  edit(key) {
+    const cur = this.data.get(key) || { text: '', color: 0 };
+    const panel = UI._openScreen('sign'); UI.container = []; UI.craftOut = null; UI.craftGrid = []; UI.bookList = null;
+    this.editing = key;
+    const col = el('div', 'col', panel); col.style.cssText = 'display:flex;flex-direction:column';
+    el('h2', null, col, 'Sign');
+    el('p', 'sub', col, 'Up to four lines. Hold a dye and right click the sign to colour the words.');
+    const ta = el('textarea', 'sign-text', col); ta.rows = SIGN_LINES; ta.maxLength = SIGN_LINES * (SIGN_CHARS + 1); ta.value = cur.text; ta.spellcheck = false;
+    const c = DYES[cur.color][2]; ta.style.color = `rgb(${c.map((v) => Math.round(v * 255)).join(',')})`;
+    ta.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' && ta.value.split('\n').length >= SIGN_LINES) e.preventDefault(); if (e.key === 'Escape') done(); });
+    ta.addEventListener('keyup', (e) => e.stopPropagation());
+    ta.addEventListener('input', () => { const t = this.clean(ta.value); if (t !== ta.value) { const pos = ta.selectionStart; ta.value = t; ta.selectionStart = ta.selectionEnd = Math.min(pos, t.length); } });
+    const done = () => { if (this.editing === key) { this.set(key, ta.value, (this.data.get(key) || cur).color); this.editing = null; } Game.closeScreen(); };
+    const row = el('div', null, col); row.style.cssText = 'display:flex;justify-content:flex-end'; const b = el('button', 'btn', row, 'Done'); b.type = 'button'; b.addEventListener('click', done);
+    setTimeout(() => ta.focus(), 30);
+    // closing the screen any other way still keeps what was typed
+    const prevClose = Game.closeScreen.bind(Game);
+    Game.closeScreen = (...a) => { Game.closeScreen = prevClose; if (this.editing === key) { this.set(key, ta.value, (this.data.get(key) || cur).color); this.editing = null; } return prevClose(...a); };
+  },
+  init() {
+    // a sign you just placed opens the text box
+    const o = Player.prototype.placeBlock;
+    Player.prototype.placeBlock = function (hit, item, game) {
+      const r = o.apply(this, arguments);
+      if (r && item && item.block === B.sign) {
+        let x = hit.x, y = hit.y, z = hit.z; const hd = BLOCKS[hit.id];
+        if (!(hd.replaceable && hit.id !== item.block)) { x += hit.nx; y += hit.ny; z += hit.nz; }
+        if ((game.world.getId(x, y, z) & 255) === B.sign) setTimeout(() => Signs.edit(x + ',' + y + ',' + z), 0);
+      }
+      return r;
+    };
+    if (typeof NET === 'undefined') return;
+    NET.on('msg:' + SIGN_MSG, (from, r) => {
+      const x = r.f32(), y = r.f32(), z = r.f32(), color = r.u8(), text = r.str(), key = x + ',' + y + ',' + z;
+      if (NetSync.isHost) this.set(key, text, color); // the host keeps it and tells everyone
+      else this.set(key, text, color, 'host');
+    });
+    NET.on('peerjoin', (p) => {
+      if (!NetSync.isHost || !p || p.id === NET.myId) return;
+      for (const [key, s] of this.data) { const [x, y, z] = key.split(',').map(Number); NET.send(SIGN_MSG, new NetW(64).f32(x).f32(y).f32(z).u8(s.color).str(s.text), { to: p.id, reliable: true }); }
+    });
+  },
+  update(dt) {
+    const w = Game.world, p = Game.player; if (!w || !p) return;
+    // a sign whose block is gone loses its words
+    if ((this._sweepT -= dt) <= 0) {
+      this._sweepT = 1;
+      for (const key of [...this.data.keys()]) { const [x, y, z] = key.split(',').map(Number); if (w.isLoaded(x, z) && (w.getId(x, y, z) & 255) !== B.sign) { this.data.delete(key); this._dirty = true; } }
+    }
+    if (!this._at || this._dirty || p.pos.distanceToSquared(this._at) > 256) this._build(p.pos);
+  },
+  // canvas text -> runs of lit pixels -> flat pieces on the board, for every sign within 72 m
+  _build(at) {
+    this._dirty = false; this._at = (this._at || at.clone()).copy(at);
+    if (this._mesh) { Pipeline.scenes.gbuf.remove(this._mesh); this._mesh.geometry.dispose(); this._mesh = null; }
+    const mb = new ModelBuilder(), W = 192, H = 96, BW = 0.84, BH = 0.42;
+    const cv = this._cv || (this._cv = document.createElement('canvas')); cv.width = W; cv.height = H;
+    const g = cv.getContext('2d', { willReadFrequently: true });
+    let n = 0;
+    for (const [key, s] of this.data) {
+      if (!s.text.trim()) continue;
+      const [x, y, z] = key.split(',').map(Number);
+      if ((x + 0.5 - at.x) ** 2 + (z + 0.5 - at.z) ** 2 > 72 * 72) continue;
+      const meta = Game.world.getMeta ? Game.world.getMeta(x, y, z) : (Game.world.getBlock(x, y, z) >> 8);
+      const f = BED_DIR[meta & 3], wall = (meta & 4) !== 0, F = [f[0], 0, f[1]], S = [f[1], 0, -f[0]];
+      const bz = (wall ? -0.455 : 0) + 0.045, by = wall ? 0.5 : 0.78;
+      const cx = x + 0.5 + F[0] * bz, cy = y + by, cz = z + 0.5 + F[2] * bz;
+      g.clearRect(0, 0, W, H); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      const lines = s.text.split('\n'); g.font = '600 19px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+      const lh = H / SIGN_LINES, y0 = H / 2 - (lines.length - 1) * lh / 2;
+      lines.forEach((l, i) => { let fs = 19; while (fs > 10 && g.measureText(l).width > W - 8) { fs--; g.font = `600 ${fs}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`; } g.fillText(l, W / 2, y0 + i * lh); g.font = '600 19px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'; });
+      const px = g.getImageData(0, 0, W, H).data, dye = DYES[s.color] || DYES[0];
+      const o = { color: dye[2], rough: 0.75, metal: 0, emissive: dye[0] === 'glow' ? 1.6 : 0 };
+      const put = (x0, x1, r0, r1) => { // pixel columns x0..x1, rows r0..r1 (inclusive)
+        const a0 = (x0 / W - 0.5) * BW, a1 = ((x1 + 1) / W - 0.5) * BW, h0 = (0.5 - (r1 + 1) / H) * BH, h1 = (0.5 - r0 / H) * BH;
+        const P = (a, h) => [cx + S[0] * a, cy + h, cz + S[2] * a];
+        mb.quad([P(a0, h0), P(a1, h0), P(a1, h1), P(a0, h1)], [[0, 0], [1, 0], [1, 1], [0, 1]], o, [F, F, F, F]);
+      };
+      // runs on each row, merged down while the same run continues on the next row
+      let open = new Map();
+      for (let r = 0; r <= H; r++) {
+        const next = new Map();
+        if (r < H) for (let c = 0; c < W; c++) { if (px[(r * W + c) * 4 + 3] < 110) continue; const c0 = c; while (c + 1 < W && px[(r * W + c + 1) * 4 + 3] >= 110) c++; const k = c0 * 1000 + c; next.set(k, open.has(k) ? open.get(k) : r); }
+        for (const [k, r0] of open) if (!next.has(k) || next.get(k) !== r0) put(Math.floor(k / 1000), k % 1000, r0, r - 1);
+        open = next;
+      }
+      n++;
+    }
+    this.count = n;
+    if (!n) return;
+    if (!this._mat) this._mat = makeModelMaterial();
+    this._mesh = new THREE.Mesh(mb.geometry(), this._mat); this._mesh.frustumCulled = false;
+    Pipeline.scenes.gbuf.add(this._mesh);
+  },
+  // the item pictures for dyes: a little cloth pouch of colour
+  itemModel(mb, key) {
+    if (!/^dye_/.test(key)) return false;
+    const d = DYES.find((q) => 'dye_' + q[0] === key); if (!d) return false;
+    const c = d[2], tie = [0.55, 0.42, 0.28];
+    mb.ellipsoid ? mb.ellipsoid([0, -0.08, 0], [0.32, 0.3, 0.32], 12, 8, { color: c, rough: 0.6, emissive: d[0] === 'glow' ? 1 : 0 }) : mb.box([0, -0.08, 0], [0.3, 0.28, 0.3], { color: c, rough: 0.6 });
+    mb.box([0, 0.24, 0], [0.12, 0.06, 0.12], { color: c, rough: 0.6 });
+    mb.box([0, 0.19, 0], [0.15, 0.03, 0.15], { color: tie, rough: 0.8 });
+    return true;
+  },
+};
+window.Signs = Signs;
+BX.register({ name: 'signs', init() { Signs.init(); }, update(dt) { Signs.update(dt); }, itemModel(mb, key) { return Signs.itemModel(mb, key); } });
 
 // ─── 80_audio.js ───
 // ================================================================ synthesised sound: every noise, call and echo is generated live
@@ -37505,7 +37688,7 @@ const Game = {
     if (this.world) this.world.dispose();
     if (window.VEH) VEH.reset(); // BX: vehicles belong to the world
     Entities.reset(); Creatures.reset(); Effects.reset();
-    this.world = null; this.player = null; this.chests.clear(); this.furnaces.clear();
+    this.world = null; this.player = null; this.chests.clear(); this.furnaces.clear(); if (window.Signs) Signs.clear();
   },
   createWorld(seed, features) {
     this.disposeWorld();
@@ -37608,6 +37791,7 @@ const Game = {
     await this.enterWorld(null, d);
     this.player = new Player(); this.player.load(d.player); this.mode = d.player.mode;
     this.time = d.time; this.day = d.day; this.stats = d.stats || this.stats;
+    if (window.Signs) Signs.load(d.signs);
     for (const [k, slots] of d.chests) { const inv = new Inventory(27); inv.load(slots); this.chests.set(k, inv); }
     for (const [k, f] of d.furnaces) { const inv = new Inventory(3); inv.load(f.slots); this.furnaces.set(k, { slots: inv.slots, burn: f.burn, burnMax: f.burnMax, progress: f.progress, lit: false }); }
     this.setWeather(d.weather || 'clear', true);
@@ -37671,6 +37855,7 @@ const Game = {
     const data = {
       v: 1, session: this.session, seed: this.world.seed, time: this.time, day: this.day, weather: this.weather.kind, stats: this.stats, player: this.player.serialize(), edits: this.world.serializeEdits(),
       chests: [...this.chests].map(([k, c]) => [k, c.serialize()]),
+      signs: window.Signs ? Signs.save() : [],
       furnaces: [...this.furnaces].map(([k, f]) => { const inv = new Inventory(3); inv.slots = f.slots; return [k, { slots: inv.serialize(), burn: f.burn, burnMax: f.burnMax, progress: f.progress }]; }),
     };
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); return true; } catch (e) { UI.toast('Could not save: browser storage is unavailable or full'); return false; }
