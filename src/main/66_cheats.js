@@ -156,7 +156,31 @@ const Cheats = {
       }
       if (best) { x = best[0]; z = best[1]; const t = waterTop(x, z); y = t + 0.875 + (def.spawnY || 0) * 0.2; }
     }
-    if (y === null) y = w.surfaceY(Math.floor(x), Math.floor(z)) + 1 + (def.spawnY || 0.5) + (phys === 'heli' || phys === 'plane' ? 0.2 : 0);
+    if (y === null) {
+      // BX: on land, find room for the whole vehicle: a patch about its size, near level, with no trees, walls or
+      // roofs in it, and set it down just above the highest ground there so no wheel starts inside a bump
+      const bb = (VEH.model(type) || {}).bbox, hx = bb ? Math.max(-bb.mn.x, bb.mx.x) : 2, hz = bb ? Math.max(-bb.mn.z, bb.mx.z) : 3;
+      const tall = (id) => T_KIND[id] === KIND.leaves || BLOCKS[id].axis || id === B.water;
+      const fit = (cx, cz) => {
+        if (!w.isLoaded(Math.floor(cx), Math.floor(cz))) return null;
+        const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw); let lo = 1e9, hi = -1e9;
+        for (let a = -hx; a <= hx + 0.01; a += Math.max(1, hx / 3)) for (let b = -hz; b <= hz + 0.01; b += Math.max(1, hz / 3)) {
+          const qx = Math.floor(cx + fz * a + fx * b), qz = Math.floor(cz - fx * a + fz * b);
+          if (!w.isLoaded(qx, qz)) return null;
+          const top = w.surfaceY(qx, qz), id = w.getId(qx, top, qz);
+          if (tall(id)) return null;
+          lo = Math.min(lo, top); hi = Math.max(hi, top);
+        }
+        return hi - lo <= (phys === 'plane' ? 2 : 3) ? hi : null;
+      };
+      let top = fit(x, z);
+      for (let r = 4; top === null && r <= 40; r += 4) for (let i = 0; i < 12 && top === null; i++) {
+        const a = (i / 12) * 6.283, qx = x + Math.cos(a) * r, qz = z + Math.sin(a) * r, t = fit(qx, qz);
+        if (t !== null) { top = t; x = qx; z = qz; }
+      }
+      if (top === null) top = w.surfaceY(Math.floor(x), Math.floor(z));
+      y = top + 1 + (def.spawnY || 0.5) + (phys === 'heli' || phys === 'plane' ? 0.35 : 0.15);
+    }
     return { x, y, z, yaw: p.yaw, water: phys === 'boat' && bd < 1e9 };
   },
   dropVehicle(type) {

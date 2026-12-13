@@ -733,6 +733,12 @@ const VEH = {
         }
         if (bestS === 1e9) { depth = topY - fy; n.set(0, 1, 0); }
       }
+      // BX: a plane rolling on its wheels rides up over low bumps instead of slamming into them (wing tips and the
+      // nose caught every one-block lump at take off speed and wrecked the plane)
+      if (def.phys === 'plane' && v.state.arcGround && !step) {
+        let top = by + topY; for (let yy = by + 1; yy < by + 3 && solidAt(world, wp.x, yy + 0.5, wp.z); yy++) top = yy + 1;
+        if (top - v.pos.y < 1.6) { n.set(0, 1, 0); depth = Math.max(0, top - wp.y); }
+      }
       const vn = pv.dot(n);
       const impact = -vn;
       // drive straight through weak blocks at speed

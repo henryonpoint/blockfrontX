@@ -247,6 +247,19 @@ VPhys.plane = {
       const turn = (clamp(err * 2, -1, 1) * 0.7 - (st.steerIn || 0) * 0.5) * clamp(st.spd / 8, 0.25, 1);
       const contacts = vGear(v, h, world, d.gear, { retracted: false, steer: 0, brake: 0, rolling: 0, mu: 0.9 });
       v.onGround = contacts > 0;
+      // BX: rough ground: the wheels ride up over steps and bumps (the springs alone cannot climb a block edge, so the
+      // plane stuck or tipped), and the wings stay near level while rolling
+      {
+        const gear = v.gearPts || d.gear; let need = -1e9;
+        for (const g of gear) {
+          const q = v.toWorld(_v4.set(g.x, 0, g.z), vT()); q.y = v.pos.y + 2.2;
+          const hit = vRay(world, q, _v5.set(0, -1, 0), 6);
+          if (hit) need = Math.max(need, q.y - hit.t - (g.y - g.r) + 0.02);
+        }
+        if (need > v.pos.y && need - v.pos.y < 2.2) { v.pos.y += Math.min(need - v.pos.y, h * 5); if (v.vel.y < 0) v.vel.y = 0; v.onGround = true; st.groundAge = 0; }
+        _e.setFromQuaternion(v.quat, 'YXZ');
+        if (Math.abs(_e.z) > 0.25 || Math.abs(_e.x) > 0.35) { _e.z = clamp(_e.z, -0.25, 0.25); _e.x = clamp(_e.x, -0.35, 0.35); v.quat.setFromEuler(_e); v.angVel.x *= 0.5; v.angVel.z *= 0.5; }
+      }
       _v4.set(f.x, 0, f.z).normalize();
       v.vel.x = _v4.x * st.spd; v.vel.z = _v4.z * st.spd;
       v.angVel.y = turn;
