@@ -87,13 +87,16 @@ const Worlds = {
   },
   // open a room that plays this saved world: same seed, area and mode, its edits, and your own place and things
   async hostOnline(id) {
-    const d = await this.get(id); if (!d) { UI.toast('That world could not be read'); return; }
+    let d = null; try { d = await this.get(id); } catch (e) { d = null; }
+    if (!d) { UI.toast('That world could not be read'); return; }
+    const s = d.session || {}, m = this.meta(id) || {};
     NetSync.resumeData = d; NetSync.resumeId = id;
+    // straight into a room for this world: its seed, area and mode; no new world form
     Lobby.open();
-    const s = d.session || {};
-    if (Lobby.form) Object.assign(Lobby.form, { area: s.area || 'heartlands', mode: d.player && d.player.mode === 'creative' ? 'creative' : 'survival', match: s.netMatch || 'sandbox' });
-    if (Lobby.render) Lobby.render();
-    UI.toast('Open a room and this world is what everyone plays');
+    Lobby.form = Object.assign(Lobby.form || { max: 8, pub: false, cheats: true }, { name: (m.name || 'My world').slice(0, 24), area: s.area || 'heartlands', mode: d.player && d.player.mode === 'creative' ? 'creative' : 'survival', match: s.netMatch && s.netMatch !== 'sandbox' ? s.netMatch : 'free' });
+    if (Lobby.form.max === undefined) Lobby.form.max = 8;
+    await Lobby.hostNow();
+    if (NET.active) UI.toast('Hosting ' + (m.name || 'your world') + ': everything you built comes with it. Press Start when your friends are in.');
   },
 };
 window.Worlds = Worlds;
