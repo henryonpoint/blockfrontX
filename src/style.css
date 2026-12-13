@@ -156,3 +156,6 @@ kbd { justify-self: start; font-size: 12px; padding: 3px 9px; border-radius: 5px
 .trade-get { color: #f1d38a; }
 .trade-btn { padding: 6px 14px; border-radius: 16px; border: 1px solid #ffffff40; background: #ffffff1a; color: inherit; font: inherit; cursor: pointer; }
 .trade-btn:disabled { opacity: 0.35; cursor: default; }
+
+/* BX: recipe search */
+.book-search { width: 100%; box-sizing: border-box; margin: 0 0 8px; padding: 7px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.18); background: rgba(0,0,0,0.35); color: #fff; font: 14px system-ui, -apple-system, 'Segoe UI', sans-serif; }

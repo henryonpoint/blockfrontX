@@ -330,6 +330,7 @@ class Player {
       const high = ny === -1 || (ny === 0 && hit.py !== undefined && hit.py - Math.floor(hit.py) > 0.5);
       meta = id === B.trapdoor ? ((look + 2) & 3) | (high ? 8 : 0) : look | (high ? 4 : 0);
     }
+    else if (id === B.glass_pane) meta = Math.abs(dir.x) > Math.abs(dir.z) ? 1 : 0; // BX: the pane faces you
     else if (id === B.bed) { // BX: the head goes one block further along the look direction, and needs room and floor
       meta = Math.abs(dir.x) > Math.abs(dir.z) ? (dir.x > 0 ? 3 : 1) : (dir.z > 0 ? 0 : 2);
       const hx = x + BED_DIR[meta][0], hz = z + BED_DIR[meta][1], hc = world.getId(hx, y, hz);

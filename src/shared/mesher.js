@@ -668,6 +668,11 @@ function meshChunk(gen, cx, cz, nb, opts) {
       continue;
     }
 
+    if (kind === 17) { // BX: a glass pane through the middle of the block, a slim frame on its edges
+      const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1], alongZ = (meta & 1) !== 0, T = 0.03, L = BLOCKS[id].layers;
+      box(glass, [x + 0.5, y + 0.5, z + 0.5], X, Y, Z, alongZ ? T : 0.5, 0.5, alongZ ? 0.5 : T, L[2], 0, li, 255);
+      continue;
+    }
     if (kind === 15 || kind === 16) { // BX: stairs and trapdoors
       const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1], d = BED_DIR[meta & 3], L = BLOCKS[id].layers;
       if (kind === 15) {

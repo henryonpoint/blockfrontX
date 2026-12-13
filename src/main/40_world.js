@@ -27,6 +27,7 @@ function collisionBoxes(id, meta) {
       const d = BED_DIR[meta & 3], up = (meta & 4) !== 0;
       return [up ? [0, 0.5, 0, 1, 1, 1] : [0, 0, 0, 1, 0.5, 1], [d[0] > 0 ? 0.5 : 0, up ? 0 : 0.5, d[1] > 0 ? 0.5 : 0, d[0] < 0 ? 0.5 : 1, up ? 0.5 : 1, d[1] < 0 ? 0.5 : 1]];
     }
+    case KIND.pane: return (meta & 1) ? [[0.44, 0, 0, 0.56, 1, 1]] : [[0, 0, 0.44, 1, 1, 0.56]]; // BX
     case KIND.trapdoor: { // BX
       const d = BED_DIR[meta & 3], t = 0.1875;
       if (!(meta & 4)) return (meta & 8) ? [[0, 1 - t, 0, 1, 1, 1]] : [[0, 0, 0, 1, t, 1]];

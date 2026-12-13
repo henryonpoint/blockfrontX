@@ -131,7 +131,7 @@ defBlock('ember_ore', 'Emberstone', { ...nat, tex: 'ember_ore', hardness: 3.0, t
 defBlock('bedrock', 'Deeprock', { ...nat, tex: 'bedrock', hardness: Infinity, drop: null });
 defBlock('obsidian', 'Obsidian', { ...nat, tex: 'obsidian', hardness: 6, tier: 4 });
 defBlock('thatch', 'Thatch', { tex: 'thatch', hardness: 0.6, tool: 'axe', sound: 'grass' });
-defBlock('glass', 'Glass Pane', { kind: 'glass', tex: 'glass', hardness: 0.35, tool: null, sound: 'glass', drop: null });
+defBlock('glass', 'Glass', { kind: 'glass', tex: 'glass', hardness: 0.35, tool: null, sound: 'glass', drop: null });
 defBlock('lamp', 'Hearth Lamp', { tex: 'lamp', hardness: 0.5, tool: null, sound: 'glass', emit: [13, 11, 8] });
 defBlock('torch', 'Torch', { kind: 'torch', solid: false, tex: 'charwood', hardness: 0.05, tool: null, sound: 'wood', emit: [13, 10, 6] });
 const crystalDef = (key, name, tex, emit) => defBlock(key, name, { ...nat, kind: 'crystal', solid: false, tex, hardness: 0.8, sound: 'glass', emit });
@@ -231,6 +231,8 @@ stairsOf('cobble_stairs', 'Fieldstone Stairs', 'cobble', { hardness: 1.9, tier: 
 stairsOf('stone_brick_stairs', 'Ashlar Stairs', 'stone_bricks', { hardness: 2.0, tier: 1 });
 stairsOf('brick_stairs', 'Brick Stairs', 'clay_bricks', { hardness: 1.8, tier: 1 });
 stairsOf('sandstone_stairs', 'Sandstone Stairs', 'sandstone', { hardness: 1.2, tier: 1 });
+// BX: a thin glass pane for windows (meta & 1: 0 runs along x, 1 runs along z)
+defBlock('glass_pane', 'Glass Pane', { kind: 'pane', tex: 'glass', hardness: 0.3, tool: null, sound: 'glass', drop: 'glass_pane', group: 'building', light: 0 });
 defBlock('trapdoor', 'Plank Trapdoor', { kind: 'trapdoor', tex: 'pine_planks', hardness: 1.0, tool: 'axe', sound: 'wood', use: 'trapdoor', group: 'functional', light: 0 });
 const STAIR_FROM = { oak_stairs: 'oak_planks', birch_stairs: 'birch_planks', pine_stairs: 'pine_planks', cobble_stairs: 'cobble', stone_brick_stairs: 'stone_bricks', brick_stairs: 'clay_bricks', sandstone_stairs: 'sandstone' };
 
@@ -238,7 +240,7 @@ const BLOCK_COUNT = BLOCKS.length;
 // fast lookup tables
 const T_OPAQUE = new Uint8Array(256), T_SOLID = new Uint8Array(256), T_LIGHT = new Uint8Array(256);
 const T_EMIT_R = new Uint8Array(256), T_EMIT_G = new Uint8Array(256), T_EMIT_B = new Uint8Array(256);
-const KIND = { air: 0, cube: 1, leaves: 2, cross: 3, water: 4, lava: 5, model: 6, torch: 7, glass: 8, slab: 9, door: 10, chest: 11, ladder: 12, crystal: 13, campfire: 14, stairs: 15, trapdoor: 16 };
+const KIND = { air: 0, cube: 1, leaves: 2, cross: 3, water: 4, lava: 5, model: 6, torch: 7, glass: 8, slab: 9, door: 10, chest: 11, ladder: 12, crystal: 13, campfire: 14, stairs: 15, trapdoor: 16, pane: 17 };
 const T_KIND = new Uint8Array(256);
 const T_AXIS = new Uint8Array(256);
 for (const b of BLOCKS) if (b.axis) T_AXIS[b.id] = 1;

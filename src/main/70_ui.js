@@ -2,6 +2,8 @@
 const el = (tag, cls, parent, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; if (parent) parent.appendChild(e); return e; };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+// BX: where to get things that are not crafted, for the recipe search
+const BOOK_FIND = { sand: 'dig it on beaches, riverbanks and in deserts (a shovel is quickest)', red_sand: 'dig it in the mesa badlands', gravel: 'dig it on riverbeds and beaches', clay: 'dig it on lake and river beds', cobble: 'mine stone with a pickaxe', oak_log: 'chop trees with a hatchet or by hand', wool: 'hunt Fleecebacks, the woolly grazers in grassland', raw_iron: 'mine iron ore with a stone pickaxe or better', raw_copper: 'mine copper ore with a stone pickaxe or better', raw_gold: 'mine gold ore with an iron pickaxe', coal: 'mine coal ore, or smelt a log', apple: 'drops from oak leaves', gold_ingot: 'smelt raw gold, or loot village chests' };
 const UI = {
   screen: null, cursor: null, container: null, craftGrid: [], craftSize: 2, craftOut: null, hotbarKey: '', debug: false, toastT: 0, nameT: 0, lastSel: -1, lastHeld: '', biomeT: 0, lastBiome: -1,
   init() {
@@ -257,12 +259,13 @@ const UI = {
     const stick = document.createElement('input'); stick.type = 'checkbox'; stick.checked = Settings.planeStick !== false; row('Planes: down arrow pulls the nose up', stick); // BX: flight stick pitch
     const mon = select([['off', 'None'], ['few', 'Few'], ['normal', 'Some'], ['many', 'Many (hard)']], Settings.monsters || 'normal'); row('Night creatures', mon); // BX
     const harm = select([['gentle', 'Gentle'], ['normal', 'Normal'], ['fierce', 'Fierce']], Settings.monsterHarm || 'normal'); row('Creature damage', harm);
+    const swim = document.createElement('input'); swim.type = 'checkbox'; swim.checked = !!Settings.monsterSwim; row('Night creatures can swim', swim); // BX
     const dyn = document.createElement('input'); dyn.type = 'checkbox'; dyn.checked = Settings.dynRes !== false; row('Dynamic resolution (holds 60 fps)', dyn); // BX
     const mm = document.createElement('input'); mm.type = 'checkbox'; mm.checked = typeof MapPrefs === 'undefined' || MapPrefs.on; row('Minimap (Comma)', mm); // BX map
     const mmr = document.createElement('input'); mmr.type = 'checkbox'; mmr.checked = typeof MapPrefs === 'undefined' || MapPrefs.rotate; row('Minimap turns with you (off: north up)', mmr); // BX map
     this.button(p, 'Apply and return', async () => {
       const changed = preset.value !== Settings.preset || rd !== Settings.renderDist || shadows.value !== Settings.shadows;
-      Settings.preset = preset.value; Settings.renderDist = rd; Settings.shadows = shadows.value; Settings.bob = bob.checked; Settings.planeStick = stick.checked; Settings.monsters = mon.value; Settings.monsterHarm = harm.value; /* BX */ Settings.dynRes = dyn.checked; Settings.save(); if (window.Minimap) { Minimap.setOn(mm.checked); Minimap.setRotate(mmr.checked); }
+      Settings.preset = preset.value; Settings.renderDist = rd; Settings.shadows = shadows.value; Settings.bob = bob.checked; Settings.planeStick = stick.checked; Settings.monsters = mon.value; Settings.monsterHarm = harm.value; Settings.monsterSwim = swim.checked; /* BX */ Settings.dynRes = dyn.checked; Settings.save(); if (window.Minimap) { Minimap.setOn(mm.checked); Minimap.setRotate(mmr.checked); }
       if (changed) await game.applyGraphics();
       back();
     }, 'primary');
@@ -420,13 +423,23 @@ const UI = {
     this._bookVersion = this._bookKey();
     const scroll = this.bookList.scrollTop;
     this.bookList.innerHTML = '';
-    const list = RECIPES.filter((r) => this._fits(r)).map((r) => [r, this._craftable(r)]).sort((a, b) => b[1] - a[1]);
+    // BX: the search box finds any recipe by what it makes or what goes in it, bench recipes included (marked), and
+    // also says how to get things that are not crafted (smelting, digging)
+    const q = (this.bookQ || '').trim().toLowerCase(), nm = (k) => (k === 'planks' ? 'planks' : k === 'logs' ? 'logs' : ((ITEMS[k] && ITEMS[k].name) || k).toLowerCase());
+    const hit = (r) => !q || nm(r.out).includes(q) || Object.keys(this._need(r)).some((k) => nm(k).includes(q));
+    const list = RECIPES.filter((r) => (q || this._fits(r)) && hit(r)).map((r) => [r, this._fits(r) && this._craftable(r)]).sort((a, b) => b[1] - a[1]);
+    if (q) {
+      const info = (key, text) => { const row = el('div', 'recipe locked', this.bookList); const img = el('img', null, row); img.src = Icons.get(key); const t = el('div', null, row); el('strong', null, t, (ITEMS[key] && ITEMS[key].name) || key); el('span', null, t, text); };
+      for (const [from, to] of Object.entries(SMELT)) if (ITEMS[from] && ITEMS[to] && (nm(to).includes(q) || nm(from).includes(q))) info(to, 'smelt ' + nm(from) + ' in a furnace');
+      for (const [k, text] of Object.entries(BOOK_FIND)) if (ITEMS[k] && nm(k).includes(q)) info(k, text);
+      if (!list.length && !this.bookList.children.length) el('p', 'sub', this.bookList, 'Nothing matches "' + q + '".');
+    }
     for (const [r, ok] of list) {
       const row = el('button', 'recipe' + (ok ? '' : ' locked'), this.bookList);
       const img = el('img', null, row); img.src = Icons.get(r.out);
       const txt = el('div', null, row);
       el('strong', null, txt, ITEMS[r.out].name + (r.n > 1 ? ' ×' + r.n : ''));
-      el('span', null, txt, Object.entries(this._need(r)).map(([k, n]) => n + ' ' + (k === 'planks' ? 'planks' : k === 'logs' ? 'logs' : ITEMS[k].name.toLowerCase())).join(', '));
+      el('span', null, txt, Object.entries(this._need(r)).map(([k, n]) => n + ' ' + (k === 'planks' ? 'planks' : k === 'logs' ? 'logs' : ITEMS[k].name.toLowerCase())).join(', ') + (this._fits(r) ? '' : '  (at a Joiner’s Bench)'));
       row.addEventListener('mousedown', (e) => { e.preventDefault(); if (ok) { Audio.play('click', 0.4); this.fillRecipe(r, e.shiftKey); } });
     }
     this.bookList.scrollTop = scroll;
@@ -449,6 +462,9 @@ const UI = {
     el('p', 'sub', row, size === 3 ? 'Shift-click the result to craft a full batch.' : 'Craft a Joiner’s Bench for the 3 × 3 grid.');
     this._playerGrid(left);
     el('h3', null, right, 'Recipes  ·  shift-click for a full batch');
+    const search = el('input', 'book-search', right); search.type = 'search'; search.placeholder = 'Search: glass, sand, bed...'; search.value = this.bookQ || ''; // BX
+    search.addEventListener('input', () => { this.bookQ = search.value; this._buildBook(); });
+    search.addEventListener('keydown', (e) => e.stopPropagation());
     this.bookList = el('div', 'book-list', right);
     this._buildBook(); this.refresh();
   },

@@ -592,6 +592,14 @@ const Creatures = {
       const wet = c.type !== 'reedstrider' && world.getId(ax, ay - 1, az) === B.water;
       if ((!ground || wet) && c.state !== 'flee') { c.vel.x = 0; c.vel.z = 0; c.timer = 0; c.state = 'idle'; }
     }
+    // BX: with "Night creatures swim" off (the default), walking night creatures stop at the water's edge, so a
+    // moat, a lake or a boat keeps you safe from them
+    const noSwim = S.hostile && !S.floating && !Settings.monsterSwim;
+    if (noSwim && c.state !== 'dying') {
+      const lx = Math.floor(c.pos.x + Math.sign(c.vel.x) * 0.7), lz = Math.floor(c.pos.z + Math.sign(c.vel.z) * 0.7), fy = Math.floor(c.pos.y + 0.1);
+      if (world.getId(lx, fy, Math.floor(c.pos.z)) === B.water || world.getId(lx, fy - 1, Math.floor(c.pos.z)) === B.water) c.vel.x = 0;
+      if (world.getId(Math.floor(c.pos.x), fy, lz) === B.water || world.getId(Math.floor(c.pos.x), fy - 1, lz) === B.water) c.vel.z = 0;
+    }
     if (S.floating) {
       let ground = null;
       for (let d = 0; d < 6; d++) if (T_SOLID[world.getId(Math.floor(c.pos.x), Math.floor(c.pos.y) - d, Math.floor(c.pos.z))]) { ground = Math.floor(c.pos.y) - d + 1; break; }
@@ -599,7 +607,11 @@ const Creatures = {
       if (c.state !== 'lunge') c.vel.y += ((want - c.pos.y) * 5 - c.vel.y) * (1 - Math.exp(-dt * 4));
     } else {
       c.vel.y -= (inWater ? 6 : 26) * dt;
-      if (inWater) { c.vel.y = Math.max(c.vel.y, -2); c.vel.y += 12 * dt; c.vel.x *= 0.94; c.vel.z *= 0.94; }
+      if (inWater && S.hostile && !Settings.monsterSwim && c.state !== 'dying') {
+        // BX: a night creature that ends up in the water cannot swim: it sinks and comes apart
+        c.vel.y = Math.max(c.vel.y, -3); c.vel.x *= 0.8; c.vel.z *= 0.8;
+        c.health -= dt * 6; c.hitT = 0.15; if (c.health <= 0) { c.state = 'dying'; c.stateT = 0; }
+      } else if (inWater) { c.vel.y = Math.max(c.vel.y, -2); c.vel.y += 12 * dt; c.vel.x *= 0.94; c.vel.z *= 0.94; }
     }
     const res = moveBody(world, c.pos, c.vel, dt, Math.min(S.w, 0.45), S.h, 0.6, c.onGround);
     c.onGround = res.ground;
