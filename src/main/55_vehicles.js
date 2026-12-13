@@ -134,7 +134,7 @@ class Vehicle {
     this.ai = null;
     this.sleep = 0; this.asleep = false; this.age = 0; this.lastGroundY = -1e9; this.flown = false; this.lastHitBy = null; this.onGround = false; this.submerged = 0;
     this.rpm = 0; this.load = 0; this.throttleState = 0; this.lamps = 0; this.gear = 1; this.ammo = {};
-    this.look = { light: V4(0, 0, 0, 1), paintA: V3(), paintB: V3(), paintC: V3(), wear: def.wear !== undefined ? def.wear : 0.45, dirt: def.dirt !== undefined ? def.dirt : 0.45, damage: 0, camo: def.camo || 0, trackL: 0, trackR: 0, seed: (this.id * 7.31) % 10, lamps: 0, hit: 0, exposed: 1, snow: 0 };
+    this.look = { light: V4(0, 0, 0, 1), paintA: V3(), paintB: V3(), paintC: V3(), wear: def.wear !== undefined ? def.wear : def.clean ? 0 : 0.32, dirt: def.dirt !== undefined ? def.dirt : def.clean ? 0.12 : 0.32, damage: 0, camo: def.clean ? -1 : def.camo || 0, trackL: 0, trackR: 0, seed: (this.id * 7.31) % 10, lamps: 0, hit: 0, exposed: 1, snow: 0 }; // BX: cleaner bodies; civilian cars a clean gloss
     const pal = (opts.paint || def.paint || [[0.32, 0.34, 0.22], [0.24, 0.22, 0.15], [0.12, 0.12, 0.1]]);
     this.look.paintA.fromArray(pal[0]); this.look.paintB.fromArray(pal[1] || pal[0]); this.look.paintC.fromArray(pal[2] || pal[0]);
     this.phys = VPhys[def.phys];
@@ -318,7 +318,7 @@ const VEH = {
     if (src.wheels && src.wheels.some((w) => w.road)) { const rv = new VB(); vRoadWheel(rv, 1); out.roadWheel = rv.build(); }
     if (src.wheels && src.wheels.length) {
       const wv = new VB();
-      if (src.wheelFn) src.wheelFn(wv); else if (src.meshWheels) meshWheelModel(wv, src.wheelR, src.wheelW); else if (!src.tracked) wheelModel(wv, src.wheelR || 0.4, src.wheelW || 0.25, {});
+      if (src.wheelFn) src.wheelFn(wv); else if (src.meshWheels) meshWheelModel(wv, src.wheelR, src.wheelW); else if (!src.tracked) wheelModel(wv, src.wheelR || 0.4, src.wheelW || 0.25, { style: def.rims || src.rims }); // BX: alloy rims on civilian cars
       out.wheel = wv.full.n ? wv.build() : null;
       def.wheelR = src.wheelR;
     }

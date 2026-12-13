@@ -211,7 +211,7 @@ VModels.barge = () => {
 };
 
 // ---------------------------------------------------------------- definitions
-VEH.define('suv', { name: 'Ranger utility vehicle', blurb: 'quick, four seats, roof gun', model: VModels.suv, phys: 'wheeled', mass: 2200, health: 520, armor: 0.85, susp: 0.26, power: 12000, vmax: 36, steer: 0.6, drag: 0.8, antiRoll: 2.6, grip: 1.35, ram: 1, ramSpeed: 3, sound: 'piston', idleHz: 30, topHz: 120, exhaust: [0.5, 0.5, 2.3], engine: [0, 1.2, -1.8], lampPos: [0, 1.1, -2.4], paint: [[0.3, 0.32, 0.3], [0.26, 0.27, 0.26], [0.2, 0.21, 0.2]], wear: 0.15, dirt: 0.25, clearance: 0.55, gears: 6, closed: true,
+VEH.define('suv', { clean: true, rims: 'alloy', name: 'Ranger utility vehicle', blurb: 'quick, four seats, roof gun', model: VModels.suv, phys: 'wheeled', mass: 2200, health: 520, armor: 0.85, susp: 0.26, power: 12000, vmax: 36, steer: 0.6, drag: 0.8, antiRoll: 2.6, grip: 1.35, ram: 1, ramSpeed: 3, sound: 'piston', idleHz: 30, topHz: 120, exhaust: [0.5, 0.5, 2.3], engine: [0, 1.2, -1.8], lampPos: [0, 1.1, -2.4], paint: [[0.3, 0.32, 0.3], [0.26, 0.27, 0.26], [0.2, 0.21, 0.2]], wear: 0.15, dirt: 0.25, clearance: 0.55, gears: 6, closed: true,
   seats: [{ role: 'driver', eye: [-0.42, 1.95, -0.25] }, { role: 'passenger', eye: [0.42, 1.95, -0.25] }, { role: 'passenger', eye: [-0.42, 1.95, 0.95] },
     { role: 'roof gunner', eye: [0, 2.85, 0.95], figure: [0, 1.9, 0.9], camDist: 7, turret: { yaw: 'gun', pitch: 'gun', rate: 3, minPitch: -0.3, maxPitch: 0.7 }, weapons: [MG('gun', [0, 0.065, -0.7], { label: 'roof MG', dmg: 10 })] }],
   cam: { dist: 7, height: 2.2 } });

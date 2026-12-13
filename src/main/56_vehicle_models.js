@@ -101,7 +101,9 @@ void main(){
   if (kind == 1 || kind == 12 || kind == 14) {
     // ---- painted metal: camouflage, panels, rivets, chipped edges, grime
     vec3 paint = uPaintA;
-    float camo = kind == 1 ? uWear.w : 0.0;
+    // BX: uWear.w below zero marks a clean civilian finish: a glossy coat, no rivets, chips or streaks
+    float clean = uWear.w < 0.0 ? 1.0 : 0.0;
+    float camo = kind == 1 ? max(uWear.w, 0.0) : 0.0;
     if (camo > 0.0) {
       float b1 = smoothstep(0.5, 0.535, fbm3(lp * 0.42 + seed * 1.7));
       float b2 = smoothstep(0.53, 0.565, fbm3(lp * 0.6 + vec3(5.3, 1.1, 2.7) + seed));
@@ -109,8 +111,8 @@ void main(){
     }
     if (kind == 12) paint = vec3(0.16, 0.17, 0.15);
     albedo = srgbToLin(paint) * vTint.rgb * (0.94 + (big - 0.5) * 0.22 + (fine - 0.5) * 0.06);
-    rough = 0.5 + (fine - 0.5) * 0.18 + big * 0.12;
-    metal = 0.0;
+    rough = mix(0.5 + (fine - 0.5) * 0.18 + big * 0.12, 0.2 + (fine - 0.5) * 0.04, clean);
+    metal = clean * 0.08;
     // panel seams and rivet rows follow the model's metre-scaled UVs
     float ps = vPaint.y > 0.0 ? vPaint.y : 1.0;
     vec2 g = vUv / vec2(ps * 1.15, ps * 0.8);
@@ -125,7 +127,8 @@ void main(){
     // and parts marked without panels (py < 0) get none
     seam *= clamp(seamW * 2.5 / max(max(fw.x, fw.y), 1e-4), 0.0, 1.0) * step(0.0, vPaint.y);
     float lineNear = 1.0 - smoothstep(0.0, 0.09, min(dl.x, dl.y));
-    if (vPaint.y >= 0.0 && kind != 14) {
+    seam *= 1.0 - clean * 0.8;
+    if (vPaint.y >= 0.0 && kind != 14 && clean < 0.5) {
       // rivets every ~9 cm a little in from each seam
       float rv = 0.0; vec2 rg = vec2(0.0);
       vec2 rs = vec2(0.09 / (ps * 1.15), 0.09 / (ps * 0.8));
@@ -141,13 +144,13 @@ void main(){
     albedo *= 1.0 - seam * 0.4; ao *= 1.0 - seam * 0.3; rough += seam * 0.15;
     // worn edges reveal primer, then bare steel
     float wearN = n3(lp * 9.0 + seed * 5.0) * 0.6 + n3(lp * 23.0) * 0.4;
-    float wearMask = smoothstep(0.6, 0.66, wearN + lineNear * 0.18 + (kind == 14 ? 0.1 : 0.0) - (1.0 - uWear.x) * 0.45);
-    float bare = smoothstep(0.66, 0.7, wearN + lineNear * 0.18 - (1.0 - uWear.x) * 0.45);
+    float wearMask = smoothstep(0.6, 0.66, wearN + lineNear * 0.18 + (kind == 14 ? 0.1 : 0.0) - (1.0 - uWear.x) * 0.45) * (1.0 - clean);
+    float bare = smoothstep(0.66, 0.7, wearN + lineNear * 0.18 - (1.0 - uWear.x) * 0.45) * (1.0 - clean);
     albedo = mix(albedo, srgbToLin(vec3(0.36, 0.2, 0.13)), wearMask * 0.8);
     albedo = mix(albedo, vec3(0.32, 0.31, 0.3), bare); metal = mix(metal, 0.85, bare); rough = mix(rough, 0.35, bare);
     // rain streaks run down from seams
     float streak = nz(vec2(lp.x * 3.1 + lp.z * 2.7, lp.y * 0.12 + seed)) * nz(vec2(lp.x * 9.0 - lp.z * 7.0, lp.y * 0.4));
-    albedo *= 1.0 - smoothstep(0.25, 0.55, streak) * 0.2 * uWear.y;
+    albedo *= 1.0 - smoothstep(0.25, 0.55, streak) * 0.2 * uWear.y * (1.0 - clean);
     grime = 1.0;
     if (kind == 14) { float tip = smoothstep(0.0, 0.02, vPaint.z); albedo = mix(albedo, srgbToLin(vec3(0.85, 0.65, 0.1)), tip); }
   } else if (kind == 2) {
@@ -370,7 +373,8 @@ class VB {
     if (!(this.detail || o.detail)) run(this.lod, this.paintLod);
   }
   // options: kind (VK), color, rough, metal, emissive, layer, py (panel size or style), detail
-  box(c, h, o = {}, axes) { this._wrap((mb) => mb.box(c, h, o, axes), o); return this; }
+  // BX: painted body panels get softly rounded edges (a hard box edge read as crude); thin trim stays sharp
+  box(c, h, o = {}, axes) { if (!axes && o.kind === VK.paint && Math.min(h[0], h[1], h[2]) >= 0.035 && !o.sharp) return this.bbox(c, h, Math.min(0.05, Math.min(h[0], h[1], h[2]) * 0.32), o); this._wrap((mb) => mb.box(c, h, o, axes), o); return this; }
   tube(pts, r, seg, o = {}, squash) { this._wrap((mb) => mb.tube(pts, r, seg, o, squash), o); return this; }
   ellipsoid(c, r, su, sv, o = {}, deform, axes) { this._wrap((mb) => mb.ellipsoid(c, r, su, sv, o, deform, axes), o); return this; }
   // a ring loft: rings is an array of arrays of [x,y,z] with equal counts, closed loops; caps close the ends
@@ -385,7 +389,7 @@ class VB {
   // lathe: profile of [r, z] pairs revolved around the local Z axis, then placed with c and rot
   lathe(profile, seg, o = {}, c = [0, 0, 0], rot) {
     const rs = profile.map(([r, z]) => { const ring = []; for (let s = 0; s < seg; s++) { const a = (s / seg) * Math.PI * 2; ring.push(xform([Math.cos(a) * r, Math.sin(a) * r, z], c, rot)); } return ring; });
-    return this.rings(rs, o, [profile[0][0] > 0.001, profile[profile.length - 1][0] > 0.001]);
+    return this.rings(rs, o, o.noCap ? [false, false] : [profile[0][0] > 0.001, profile[profile.length - 1][0] > 0.001]);
   }
   cyl(c, r, len, seg, o = {}, rot) { return this.lathe([[r, -len / 2], [r, len / 2]], seg, o, c, rot); }
   // flat decal quad: centre, normal, up hint, size, emblem id
@@ -509,18 +513,43 @@ function airfoil(x, z0, chord, t, y = 0, n = 9, twist = 0) {
   }
   return top.concat(bot.reverse().slice(1, -1));
 }
-// a tyre with tread and a pressed-steel or alloy rim, axle along X, centre at origin
+// BX: a tyre that reads as a tyre: a rounded carcass with a bulging sidewall, a raised bead line where it meets the
+// rim, a tread face with shoulder blocks; and a rim that reads as a wheel. style 'alloy' (civilian): five split spokes
+// in silver over a dark dish, a chrome cap; otherwise pressed steel: a painted dish with a bright lip, round lightening
+// holes, a hub and lug nuts. Axle along X, centre at origin; the outer face is +X.
 function wheelModel(vb, r, w, o = {}) {
-  const tr = r - 0.04, rr = r * (o.rim || 0.58);
-  const ty = { kind: VK.tyre, py: 0 }, tread = { kind: VK.tyre, py: 1 };
-  vb.lathe([[rr * 0.98, -w * 0.42], [r * 0.86, -w * 0.5], [tr, -w * 0.5]], 18, ty, [0, 0, 0], [0, Math.PI / 2, 0]);
-  vb.lathe([[tr, -w * 0.5], [r, -w * 0.38], [r, w * 0.38], [tr, w * 0.5]], 22, tread, [0, 0, 0], [0, Math.PI / 2, 0]);
-  vb.lathe([[tr, w * 0.5], [r * 0.86, w * 0.5], [rr * 0.98, w * 0.42]], 18, ty, [0, 0, 0], [0, Math.PI / 2, 0]);
-  const rim = o.rimOpt || { kind: VK.paint, py: -1 };
-  vb.lathe([[rr, -w * 0.4], [rr, w * 0.36], [rr * 0.62, w * 0.42], [rr * 0.3, w * 0.36], [0.001, w * 0.4]], 14, rim, [0, 0, 0], [0, Math.PI / 2, 0]);
-  vb.lathe([[rr, -w * 0.4], [rr * 0.5, -w * 0.3], [0.001, -w * 0.32]], 12, rim, [0, 0, 0], [0, Math.PI / 2, 0]);
-  if (!o.noBolts) for (let i = 0; i < (o.bolts || 6); i++) { const a = (i / (o.bolts || 6)) * Math.PI * 2; vb.cyl([w * 0.42, Math.cos(a) * rr * 0.42, Math.sin(a) * rr * 0.42], 0.018, 0.03, 6, { kind: VK.steel, color: [0.6, 0.58, 0.55], detail: true }, [0, Math.PI / 2, 0]); }
-  vb.cyl([w * 0.44, 0, 0], rr * 0.18, 0.04, 10, { kind: VK.steel, color: [0.5, 0.48, 0.45], detail: true }, [0, Math.PI / 2, 0]);
+  const rr = r * (o.rim || 0.6), hw = w / 2, R = [0, Math.PI / 2, 0], S = 30, O = [0, 0, 0];
+  const rub = { kind: VK.tyre, py: 0, noCap: true }, tread = { kind: VK.tyre, py: 1, noCap: true }; // noCap: no end discs, so the rim shows
+  const side = (s) => [[rr * 0.99, s * hw * 0.78], [rr * 1.06, s * hw * 0.9], [lerp(rr, r, 0.4), s * hw * 1.0], [lerp(rr, r, 0.72), s * hw * 1.0], [r * 0.965, s * hw * 0.9]];
+  vb.lathe(side(-1), S, rub, O, R);
+  vb.lathe([[r * 0.965, -hw * 0.9], [r * 0.995, -hw * 0.72], [r, -hw * 0.5], [r, hw * 0.5], [r * 0.995, hw * 0.72], [r * 0.965, hw * 0.9]], S, tread, O, R);
+  vb.lathe(side(1).reverse(), S, rub, O, R);
+  // both faces are finished alike (some vehicles mount every wheel the same way round), mirrored through x = 0
+  const alloy = o.style === 'alloy';
+  const lipC = alloy ? { kind: VK.steel, color: [0.78, 0.79, 0.8], metal: 0.95, rough: 0.22 } : { kind: VK.steel, color: [0.66, 0.65, 0.62], metal: 0.9, rough: 0.35 };
+  const dish = alloy ? { kind: VK.plain, color: [0.16, 0.16, 0.17], rough: 0.45, metal: 0.6 } : (o.rimOpt || { kind: VK.paint, py: -1 });
+  for (const sd of [1, -1]) {
+    const L = (prof) => (sd > 0 ? prof : prof.map(([rad, ax]) => [rad, -ax]).reverse());
+    // the bead line: a thin raised ring of rubber just outside the rim
+    vb.lathe(L([[rr * 1.1, hw * 0.93], [rr * 1.13, hw * 0.96], [rr * 1.16, hw * 0.93]]), S, { kind: VK.plain, color: [0.05, 0.05, 0.05], rough: 0.7 }, O, R);
+    // the rim lip (bright), then the dish stepping in toward the hub
+    vb.lathe(L([[rr * 1.02, hw * 0.8], [rr * 1.0, hw * 0.9], [rr * 0.92, hw * 0.9], [rr * 0.88, hw * 0.78]]), S, lipC, O, R);
+    vb.lathe(L([[rr * 0.88, hw * 0.78], [rr * 0.6, hw * 0.62], [rr * 0.3, hw * 0.66], [0.001, hw * 0.7]]), S, dish, O, R);
+    if (alloy) {
+      // five split spokes from the hub to the lip, slightly proud of the dish
+      for (let i = 0; i < 5; i++) for (const d of [-0.11, 0.11]) {
+        const a = (i / 5) * Math.PI * 2 + d, ca = Math.cos(a), sa = Math.sin(a);
+        vb.tube([[sd * hw * 0.74, ca * rr * 0.22, sa * rr * 0.22], [sd * hw * 0.8, ca * rr * 0.88, sa * rr * 0.88]], [rr * 0.07, rr * 0.05], 6, lipC);
+      }
+      vb.cyl([sd * hw * 0.78, 0, 0], rr * 0.2, hw * 0.12, 14, { kind: VK.steel, color: [0.85, 0.86, 0.88], metal: 1, rough: 0.15 }, [0, Math.PI / 2, 0]);
+    } else {
+      // round lightening holes in the dish, a hub, lug nuts
+      const nh = o.bolts && o.bolts > 6 ? 8 : 6;
+      for (let i = 0; i < nh; i++) { const a = (i / nh + 0.5 / nh) * Math.PI * 2; vb.cyl([sd * hw * 0.68, Math.cos(a) * rr * 0.62, Math.sin(a) * rr * 0.62], rr * 0.11, 0.012, 10, { kind: VK.plain, color: [0.03, 0.03, 0.03], rough: 0.8 }, [0, Math.PI / 2, 0]); }
+      vb.cyl([sd * hw * 0.76, 0, 0], rr * 0.24, hw * 0.16, 12, lipC, [0, Math.PI / 2, 0]);
+      if (!o.noBolts) for (let i = 0; i < (o.bolts || 6); i++) { const a = (i / (o.bolts || 6)) * Math.PI * 2; vb.cyl([sd * hw * 0.84, Math.cos(a) * rr * 0.32, Math.sin(a) * rr * 0.32], rr * 0.035, hw * 0.08, 6, { kind: VK.steel, color: [0.72, 0.7, 0.66], metal: 0.9, rough: 0.3, detail: true }, [0, Math.PI / 2, 0]); }
+    }
+  }
 }
 // seated crew figure in a field uniform, helmet and webbing; facing -Z, hip at origin
 function crewModel(vb, o = {}) {
