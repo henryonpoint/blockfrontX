@@ -227,6 +227,10 @@ const UI = {
     this.button(m, 'Settings', () => this.showSettings(game, () => this.showPause(game)));
     this.button(m, 'Controls', () => this.showControls(() => this.showPause(game)));
     this.button(m, 'Save world', () => { game.save(); this.toast('World saved'); game.resume(); });
+    // BX: open this world to friends: save it, and host a room on it (only when not already online)
+    if (window.Worlds && window.Lobby && Lobby.open && !(window.NET && NET.active)) this.button(m, 'Host this world online', async () => {
+      game.save(); const id = game.worldId; await new Promise((r) => setTimeout(r, 400)); game.showTitle(); Worlds.hostOnline(id);
+    });
     this.button(m, 'Save and quit to title', () => { game.save(); game.showTitle(); });
   },
   showControls(back) {
