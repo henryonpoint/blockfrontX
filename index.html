@@ -20630,14 +20630,15 @@ function wheelModel(vb, r, w, o = {}) {
   vb.lathe(side(1).reverse(), S, rub, O, R);
   // both faces are finished alike (some vehicles mount every wheel the same way round), mirrored through x = 0
   const alloy = o.style === 'alloy';
-  const lipC = alloy ? { kind: VK.steel, color: [0.78, 0.79, 0.8], metal: 0.95, rough: 0.22 } : { kind: VK.steel, color: [0.66, 0.65, 0.62], metal: 0.9, rough: 0.35 };
-  const dish = alloy ? { kind: VK.plain, color: [0.16, 0.16, 0.17], rough: 0.45, metal: 0.6 } : (o.rimOpt || { kind: VK.paint, py: -1 });
+  // painted silver rather than mirror metal: a mirror only reflects the dark wheel arch, so it read as a black disc
+  const lipC = alloy ? { kind: VK.plain, color: [0.8, 0.81, 0.83], metal: 0.25, rough: 0.3 } : { kind: VK.plain, color: [0.62, 0.61, 0.58], metal: 0.2, rough: 0.45 };
+  const dish = alloy ? { kind: VK.plain, color: [0.34, 0.35, 0.37], rough: 0.5, metal: 0.15 } : (o.rimOpt || { kind: VK.paint, py: -1 });
   for (const sd of [1, -1]) {
     const L = (prof) => (sd > 0 ? prof : prof.map(([rad, ax]) => [rad, -ax]).reverse());
     // the bead line: a thin raised ring of rubber just outside the rim
-    vb.lathe(L([[rr * 1.1, hw * 0.93], [rr * 1.13, hw * 0.96], [rr * 1.16, hw * 0.93]]), S, { kind: VK.plain, color: [0.05, 0.05, 0.05], rough: 0.7 }, O, R);
+    vb.lathe(L([[rr * 1.1, hw * 0.93], [rr * 1.13, hw * 0.96], [rr * 1.16, hw * 0.93]]), S, { kind: VK.plain, color: [0.05, 0.05, 0.05], rough: 0.7, noCap: true }, O, R); // noCap: a capped ring is a disc over the rim
     // the rim lip (bright), then the dish stepping in toward the hub
-    vb.lathe(L([[rr * 1.02, hw * 0.8], [rr * 1.0, hw * 0.9], [rr * 0.92, hw * 0.9], [rr * 0.88, hw * 0.78]]), S, lipC, O, R);
+    vb.lathe(L([[rr * 1.02, hw * 0.8], [rr * 1.0, hw * 0.9], [rr * 0.92, hw * 0.9], [rr * 0.88, hw * 0.78]]), S, Object.assign({ noCap: true }, lipC), O, R);
     vb.lathe(L([[rr * 0.88, hw * 0.78], [rr * 0.6, hw * 0.62], [rr * 0.3, hw * 0.66], [0.001, hw * 0.7]]), S, dish, O, R);
     if (alloy) {
       // five split spokes from the hub to the lip, slightly proud of the dish
@@ -20645,13 +20646,13 @@ function wheelModel(vb, r, w, o = {}) {
         const a = (i / 5) * Math.PI * 2 + d, ca = Math.cos(a), sa = Math.sin(a);
         vb.tube([[sd * hw * 0.74, ca * rr * 0.22, sa * rr * 0.22], [sd * hw * 0.8, ca * rr * 0.88, sa * rr * 0.88]], [rr * 0.07, rr * 0.05], 6, lipC);
       }
-      vb.cyl([sd * hw * 0.78, 0, 0], rr * 0.2, hw * 0.12, 14, { kind: VK.steel, color: [0.85, 0.86, 0.88], metal: 1, rough: 0.15 }, [0, Math.PI / 2, 0]);
+      vb.cyl([sd * hw * 0.78, 0, 0], rr * 0.2, hw * 0.12, 14, { kind: VK.plain, color: [0.88, 0.89, 0.9], metal: 0.35, rough: 0.25 }, [0, Math.PI / 2, 0]);
     } else {
       // round lightening holes in the dish, a hub, lug nuts
       const nh = o.bolts && o.bolts > 6 ? 8 : 6;
       for (let i = 0; i < nh; i++) { const a = (i / nh + 0.5 / nh) * Math.PI * 2; vb.cyl([sd * hw * 0.68, Math.cos(a) * rr * 0.62, Math.sin(a) * rr * 0.62], rr * 0.11, 0.012, 10, { kind: VK.plain, color: [0.03, 0.03, 0.03], rough: 0.8 }, [0, Math.PI / 2, 0]); }
       vb.cyl([sd * hw * 0.76, 0, 0], rr * 0.24, hw * 0.16, 12, lipC, [0, Math.PI / 2, 0]);
-      if (!o.noBolts) for (let i = 0; i < (o.bolts || 6); i++) { const a = (i / (o.bolts || 6)) * Math.PI * 2; vb.cyl([sd * hw * 0.84, Math.cos(a) * rr * 0.32, Math.sin(a) * rr * 0.32], rr * 0.035, hw * 0.08, 6, { kind: VK.steel, color: [0.72, 0.7, 0.66], metal: 0.9, rough: 0.3, detail: true }, [0, Math.PI / 2, 0]); }
+      if (!o.noBolts) for (let i = 0; i < (o.bolts || 6); i++) { const a = (i / (o.bolts || 6)) * Math.PI * 2; vb.cyl([sd * hw * 0.84, Math.cos(a) * rr * 0.32, Math.sin(a) * rr * 0.32], rr * 0.035, hw * 0.08, 6, { kind: VK.plain, color: [0.72, 0.7, 0.66], metal: 0.3, rough: 0.4, detail: true }, [0, Math.PI / 2, 0]); }
     }
   }
 }
