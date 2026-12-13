@@ -175,6 +175,16 @@ kbd { justify-self: start; font-size: 12px; padding: 3px 9px; border-radius: 5px
 /* BX: sign text box */
 .sign-text { width: 360px; max-width: 80vw; box-sizing: border-box; padding: 10px 12px; margin: 6px 0 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: #b08a5a; font: 600 18px/1.35 system-ui, -apple-system, 'Segoe UI', sans-serif; text-align: center; resize: none; }
 
+/* BX: worlds list */
+.worlds-list { display: flex; flex-direction: column; gap: 8px; max-height: 58vh; overflow: auto; margin: 10px 0 14px; }
+.world-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 10px; background: rgba(255,255,255,0.06); }
+.world-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.world-info b { font-size: 16px; }
+.world-info span { font-size: 12.5px; opacity: 0.75; }
+.world-btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.world-btns .btn { padding: 6px 12px; min-width: 0; }
+.world-foot { display: flex; gap: 8px; }
+
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js"}}</script>
 </head>
@@ -628,6 +638,10 @@ stairsOf('brick_stairs', 'Brick Stairs', 'clay_bricks', { hardness: 1.8, tier: 1
 stairsOf('sandstone_stairs', 'Sandstone Stairs', 'sandstone', { hardness: 1.2, tier: 1 });
 // BX: a wooden sign you write on (meta & 3: which way the text faces, BED_DIR; meta & 4: hung on a wall)
 defBlock('sign', 'Sign', { kind: 'model', tex: ['oak_planks', 'oak_planks', 'oak_planks'], hardness: 0.6, tool: 'axe', sound: 'wood', use: 'sign', group: 'functional', solid: false, light: 0 });
+// BX: fences join their neighbours and stand too tall to jump; a gate in a fence opens and closes (meta & 1: 0 spans
+// x, 1 spans z; meta & 4: open)
+defBlock('fence', 'Plank Fence', { kind: 'fence', tex: ['oak_planks', 'oak_planks', 'oak_planks'], hardness: 1.0, tool: 'axe', sound: 'wood', group: 'building', light: 0 });
+defBlock('fence_gate', 'Fence Gate', { kind: 'gate', tex: ['oak_planks', 'oak_planks', 'oak_planks'], hardness: 1.0, tool: 'axe', sound: 'wood', use: 'gate', group: 'building', light: 0 });
 // BX: a thin glass pane for windows (meta & 1: 0 runs along x, 1 runs along z)
 defBlock('glass_pane', 'Glass Pane', { kind: 'pane', tex: 'glass', hardness: 0.3, tool: null, sound: 'glass', drop: 'glass_pane', group: 'building', light: 0 });
 defBlock('trapdoor', 'Plank Trapdoor', { kind: 'trapdoor', tex: 'pine_planks', hardness: 1.0, tool: 'axe', sound: 'wood', use: 'trapdoor', group: 'functional', light: 0 });
@@ -637,7 +651,7 @@ const BLOCK_COUNT = BLOCKS.length;
 // fast lookup tables
 const T_OPAQUE = new Uint8Array(256), T_SOLID = new Uint8Array(256), T_LIGHT = new Uint8Array(256);
 const T_EMIT_R = new Uint8Array(256), T_EMIT_G = new Uint8Array(256), T_EMIT_B = new Uint8Array(256);
-const KIND = { air: 0, cube: 1, leaves: 2, cross: 3, water: 4, lava: 5, model: 6, torch: 7, glass: 8, slab: 9, door: 10, chest: 11, ladder: 12, crystal: 13, campfire: 14, stairs: 15, trapdoor: 16, pane: 17 };
+const KIND = { air: 0, cube: 1, leaves: 2, cross: 3, water: 4, lava: 5, model: 6, torch: 7, glass: 8, slab: 9, door: 10, chest: 11, ladder: 12, crystal: 13, campfire: 14, stairs: 15, trapdoor: 16, pane: 17, fence: 18, gate: 19 };
 const T_KIND = new Uint8Array(256);
 const T_AXIS = new Uint8Array(256);
 for (const b of BLOCKS) if (b.axis) T_AXIS[b.id] = 1;
@@ -8916,6 +8930,28 @@ function meshChunk(gen, cx, cz, nb, opts) {
       continue;
     }
 
+    if (kind === 18 || kind === 19) { // BX: fences (post, and rails to each neighbour) and gates
+      const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1], L = LAYER.oak_planks, P = LAYER.pine_planks;
+      const joins = (nx, nz) => { const n = get(x + nx, y, z + nz); return T_KIND[n] === 18 || T_KIND[n] === 19 || T_OPAQUE[n] === 1; };
+      if (kind === 18) {
+        box(opaque, [x + 0.5, y + 0.5, z + 0.5], X, Y, Z, 0.125, 0.5, 0.125, L, 0, li, 235, 1, P);
+        for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          if (!joins(nx, nz)) continue;
+          for (const h of [0.38, 0.8]) box(opaque, [x + 0.5 + nx * 0.31, y + h, z + 0.5 + nz * 0.31], X, Y, Z, nx ? 0.19 : 0.0625, 0.09, nz ? 0.19 : 0.0625, L, 0, li, 225);
+        }
+      } else {
+        const alongZ = (meta & 1) !== 0, open = (meta & 4) !== 0, A = alongZ ? Z : X, Cx = alongZ ? X : Z;
+        const at = (a, h, c) => [x + 0.5 + A[0] * a + Cx[0] * c, y + h, z + 0.5 + A[2] * a + Cx[2] * c];
+        for (const s of [-1, 1]) box(opaque, at(s * 0.44, 0.5, 0), A, Y, Cx, 0.06, 0.5, 0.08, L, 0, li, 235, 1, P);
+        if (!open) {
+          for (const h of [0.38, 0.8]) box(opaque, at(0, h, 0), A, Y, Cx, 0.38, 0.07, 0.05, L, 0, li, 230);
+          for (const a of [-0.2, 0, 0.2]) box(opaque, at(a, 0.59, 0), A, Y, Cx, 0.04, 0.27, 0.045, L, 0, li, 220);
+        } else for (const s of [-1, 1]) { // each half swung back against its post
+          for (const h of [0.38, 0.8]) box(opaque, at(s * 0.38, h, 0.2), A, Y, Cx, 0.045, 0.07, 0.19, L, 0, li, 225);
+        }
+      }
+      continue;
+    }
     if (kind === 17) { // BX: a glass pane through the middle of the block, a slim frame on its edges
       const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1], alongZ = (meta & 1) !== 0, T = 0.03, L = BLOCKS[id].layers;
       box(glass, [x + 0.5, y + 0.5, z + 0.5], X, Y, Z, alongZ ? T : 0.5, 0.5, alongZ ? 0.5 : T, L[2], 0, li, 255);
@@ -14658,6 +14694,8 @@ function collisionBoxes(id, meta) {
       return [up ? [0, 0.5, 0, 1, 1, 1] : [0, 0, 0, 1, 0.5, 1], [d[0] > 0 ? 0.5 : 0, up ? 0 : 0.5, d[1] > 0 ? 0.5 : 0, d[0] < 0 ? 0.5 : 1, up ? 0.5 : 1, d[1] < 0 ? 0.5 : 1]];
     }
     case KIND.pane: return (meta & 1) ? [[0.44, 0, 0, 0.56, 1, 1]] : [[0, 0, 0.44, 1, 1, 0.56]]; // BX
+    case KIND.fence: return [[0.375, 0, 0.375, 0.625, 1.5, 0.625]]; // BX: the post (aabbHits adds the rails from the neighbours)
+    case KIND.gate: return (meta & 4) ? [] : (meta & 1) ? [[0.4375, 0, 0, 0.5625, 1.5, 1]] : [[0, 0, 0.4375, 1, 1.5, 0.5625]]; // BX: too tall to jump; open, no box
     case KIND.trapdoor: { // BX
       const d = BED_DIR[meta & 3], t = 0.1875;
       if (!(meta & 4)) return (meta & 8) ? [[0, 1 - t, 0, 1, 1, 1]] : [[0, 0, 0, 1, t, 1]];
@@ -14673,6 +14711,7 @@ function pickBoxes(id, meta) {
     case KIND.torch: { const d = TORCH_DIR[meta & 7] || [0, 0]; return (meta & 7) ? [[0.35 - d[0] * 0.32, 0.18, 0.35 - d[1] * 0.32, 0.65 - d[0] * 0.32, 0.85, 0.65 - d[1] * 0.32]] : [[0.38, 0, 0.38, 0.62, 0.68, 0.62]]; }
     case KIND.ladder: { const d = LADDER_DIR[meta & 3]; return [[d[0] > 0 ? 0.82 : 0, 0, d[1] > 0 ? 0.82 : 0, d[0] < 0 ? 0.18 : 1, 1, d[1] < 0 ? 0.18 : 1]]; }
     case KIND.campfire: return [[0.05, 0, 0.05, 0.95, 0.45, 0.95]];
+    case KIND.gate: case KIND.fence: return [[0, 0, 0, 1, 1, 1]]; // BX: easy to click, open or shut
     default: return collisionBoxes(id, meta) || FULL_BOX;
   }
 }
@@ -16427,6 +16466,7 @@ shaped(['WWW', 'PPP'], { W: 'wool', P: 'planks' }, 'bed'); // BX: any planks
 for (const [k, m] of Object.entries(STAIR_FROM)) shaped(['M  ', 'MM ', 'MMM'], { M: m }, k, 4); // BX: stairs
 shaped(['PPP', 'PPP'], { P: 'planks' }, 'trapdoor', 2);
 shaped(['GGG', 'GGG'], { G: 'glass' }, 'glass_pane', 16); // BX: windows
+shaped(['PSP', 'PSP'], { P: 'planks', S: 'stick' }, 'fence', 3); shaped(['SPS', 'SPS'], { P: 'planks', S: 'stick' }, 'fence_gate', 1); // BX: pens and yards
 shaped(['PP', 'PP', 'PP'], { P: 'planks' }, 'door');
 shaped(['S S', 'SSS', 'S S'], { S: 'stick' }, 'ladder', 3);
 for (const t of TIERS) for (const [k, d] of Object.entries(TOOL_KINDS)) shaped(d.pattern, { M: t.mat, S: 'stick' }, t.key + '_' + k);
@@ -16573,6 +16613,8 @@ function blockModel(mb, id, size = 1, tintRGB = null) {
   if (kind === KIND.stairs) { mb.box([0, -h / 2, 0], [h, h / 2, h], {}, undefined, faceOpts); mb.box([0, h / 2, -h / 2], [h, h / 2, h / 2], {}, undefined, faceOpts); return; } // BX
   if (kind === KIND.pane) { mb.box([0, 0, 0], [h, h, h * 0.08], {}, undefined, faceOpts); return; } // BX
   if (kind === KIND.trapdoor) { mb.box([0, -h * 0.82, 0], [h, h * 0.18, h], {}, undefined, faceOpts); for (const x of [-0.55, 0.55]) mb.box([x * h, -h * 0.62, h * 0.3], [h * 0.1, h * 0.03, h * 0.6], { layer: LAYER.iron }); return; }
+  if (kind === KIND.fence) { mb.box([0, 0, 0], [h * 0.2, h, h * 0.2], { layer: LAYER.oak_planks }); for (const y of [-0.3, 0.5]) mb.box([0, y * h, 0], [h * 0.95, h * 0.11, h * 0.07], { layer: LAYER.oak_planks }); return; } // BX
+  if (kind === KIND.gate) { for (const x of [-0.85, 0.85]) mb.box([x * h, 0, 0], [h * 0.12, h, h * 0.12], { layer: LAYER.oak_planks }); for (const y of [-0.35, 0.55]) mb.box([0, y * h, 0], [h * 0.75, h * 0.1, h * 0.07], { layer: LAYER.oak_planks }); for (const x of [-0.35, 0, 0.35]) mb.box([x * h, 0.1 * h, 0], [h * 0.07, h * 0.42, h * 0.06], { layer: LAYER.oak_planks }); return; } // BX
   if (id === B.sign) { mb.box([0, h * 0.25, 0], [h * 0.95, h * 0.5, h * 0.08], { layer: LAYER.birch_planks }); mb.box([0, -h * 0.6, 0], [h * 0.09, h * 0.42, h * 0.09], { layer: LAYER.oak_bark }); return; } // BX
   if (id === B.bed) { // BX
     mb.box([0, -h * 0.6, 0], [h * 0.56, h * 0.1, h], { layer: LAYER.oak_planks }); mb.box([0, -h * 0.34, 0], [h * 0.5, h * 0.17, h * 0.98], { layer: LAYER.wool });
@@ -17897,12 +17939,25 @@ class Creature {
 }
 
 // ---------------------------------------------------------------- shared voxel collision for walking bodies
+window.__aabbHits = (...a) => aabbHits(...a); // for the play tests
+// BX: a fence's post and a rail to each neighbour it joins, all 1.5 high so nothing jumps it
+function fenceBoxes(world, x, y, z) {
+  const out = [[0.375, 0, 0.375, 0.625, 1.5, 0.625]];
+  for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const n = world.getId(x + nx, y, z + nz);
+    if (!(T_KIND[n] === KIND.fence || T_KIND[n] === KIND.gate || T_OPAQUE[n])) continue;
+    out.push([nx > 0 ? 0.5 : nx < 0 ? 0 : 0.4375, 0, nz > 0 ? 0.5 : nz < 0 ? 0 : 0.4375, nx > 0 ? 1 : nx < 0 ? 0.5 : 0.5625, 1.5, nz > 0 ? 1 : nz < 0 ? 0.5 : 0.5625]);
+  }
+  return out;
+}
 function aabbHits(world, x, y, z, hw, h) {
   const x0 = Math.floor(x - hw), x1 = Math.floor(x + hw), y0 = Math.floor(y), y1 = Math.floor(y + h - 0.001), z0 = Math.floor(z - hw), z1 = Math.floor(z + hw);
-  for (let by = y0 - 0; by <= y1; by++) for (let bz = z0; bz <= z1; bz++) for (let bx = x0; bx <= x1; bx++) {
+  // BX: one layer lower too, for fences and gates that stand half a block above their cell
+  for (let by = y0 - 1; by <= y1; by++) for (let bz = z0; bz <= z1; bz++) for (let bx = x0; bx <= x1; bx++) {
     const v = world.getBlock(bx, by, bz), id = v & 255;
     if (!T_SOLID[id]) continue;
-    const boxes = collisionBoxes(id, v >> 8);
+    if (by < y0 && T_KIND[id] !== KIND.fence && T_KIND[id] !== KIND.gate) continue;
+    const boxes = T_KIND[id] === KIND.fence ? fenceBoxes(world, bx, by, bz) : collisionBoxes(id, v >> 8);
     for (const b of boxes) if (x + hw > bx + b[0] && x - hw < bx + b[3] && y + h > by + b[1] && y < by + b[4] && z + hw > bz + b[2] && z - hw < bz + b[5]) return { bx, by, bz, top: by + b[4], bottom: by + b[1], box: b };
   }
   return null;
@@ -25792,6 +25847,7 @@ class Player {
     else if (use === 'trapdoor') { game.world.setBlock(hit.x, hit.y, hit.z, hit.id | ((hit.meta ^ 4) << 8), { noPhysics: true }); Audio.play('door', 0.7); Viewmodel.swing(); }
     else if (use === 'bed') { if (window.Beds) Beds.use(hit); }
     else if (use === 'sign') { if (window.Signs) Signs.use(hit); }
+    else if (use === 'gate') { game.world.setBlock(hit.x, hit.y, hit.z, hit.id | ((hit.meta ^ 4) << 8), { noPhysics: true }); Audio.play('door', 0.7); Viewmodel.swing(); } // BX
     else if (use === 'chest') { UI.openChest(pos); Entities.openChests.add(pos); Audio.play('chest', 0.8); }
     else if (use === 'door') {
       const y0 = (hit.meta & 8) ? hit.y - 1 : hit.y;
@@ -25832,7 +25888,7 @@ class Player {
       const high = ny === -1 || (ny === 0 && hit.py !== undefined && hit.py - Math.floor(hit.py) > 0.5);
       meta = id === B.trapdoor ? ((look + 2) & 3) | (high ? 8 : 0) : look | (high ? 4 : 0);
     }
-    else if (id === B.glass_pane) meta = Math.abs(dir.x) > Math.abs(dir.z) ? 1 : 0; // BX: the pane faces you
+    else if (id === B.glass_pane || id === B.fence_gate) meta = Math.abs(dir.x) > Math.abs(dir.z) ? 1 : 0; // BX: the pane faces you, the gate spans across your way
     else if (id === B.sign) { // BX: on a wall it hangs facing out; on the ground it stands on a post facing you
       if (ny === 0) meta = BED_DIR.findIndex((d) => d[0] === nx && d[1] === nz) | 4;
       else { const look = Math.abs(dir.x) > Math.abs(dir.z) ? (dir.x > 0 ? 3 : 1) : (dir.z > 0 ? 0 : 2); meta = (look + 2) & 3; if (!T_SOLID[below]) return false; }
@@ -34020,9 +34076,10 @@ const UI = {
     wm.style.marginBottom = '36px';
     const menu = el('div', 'menu', panel);
     const save = game.peekSave();
-    if (save) { const b = this.button(menu, 'Continue', () => game.continueGame(), 'primary'); el('small', null, b, `${save.mode}, day ${save.day}`); }
+    if (save) { const b = this.button(menu, 'Continue', () => game.continueGame(), 'primary'); el('small', null, b, `${save.name || ''}${save.name ? ', ' : ''}${save.mode}, day ${save.day}`); }
+    if (save && window.Worlds) this.button(menu, 'Your worlds', () => Worlds.show(game)); // BX: every world kept
     this.button(menu, 'New game', () => this.showNewGame(game), save ? '' : 'primary');
-    const mp = this.button(menu, 'Play online', () => { if (window.Lobby && Lobby.open) Lobby.open(); }, 'bxl-btn'); // bxl-btn: the lobby adds no second button
+    const mp = this.button(menu, 'Play online', () => { if (window.NetSync) NetSync.resumeData = null; if (window.Lobby && Lobby.open) Lobby.open(); }, 'bxl-btn'); // bxl-btn: the lobby adds no second button
     if (!(window.Lobby && Lobby.open)) { mp.disabled = true; mp.title = 'Multiplayer is not available in this build'; }
     this.button(menu, 'Settings', () => this.showSettings(game, () => this.showTitle(game)));
     this.button(menu, 'Controls', () => this.showControls(() => this.showTitle(game)));
@@ -35915,7 +35972,8 @@ const NetSync = {
     NET.setPhase('playing');
     NET._rosterDirty = true;
     NET.send(NS.START, new NetW().json({}), { reliable: true });
-    this.enterMatch({ seed: NET.room.seed, area: NET.room.area, mode: NET.room.mode, match: NET.room.match, cheats: this.cheatsAllowed, hseq: 0, edits: null });
+    const rd = this.resumeData; // BX: hosting a saved world: its edits come along
+    this.enterMatch({ seed: NET.room.seed, area: NET.room.area, mode: NET.room.mode, match: NET.room.match, cheats: this.cheatsAllowed, hseq: 0, edits: rd ? rd.edits : null });
     return true;
   },
   leave() {
@@ -35974,7 +36032,8 @@ const NetSync = {
     UI.showBusy('joining the match…');
     Game.createWorld(st.seed);
     if (st.edits) Game.world.loadEdits(st.edits);
-    Game.session = Object.assign(Game.session || {}, { online: true, area: st.area, match: this.isHost ? st.match : null, netMatch: st.match });
+    Game.session = Object.assign(Game.session || {}, { online: true, host: this.isHost, room: NET.code, area: st.area, match: this.isHost ? st.match : null, netMatch: st.match, world: 'earth' });
+    if (!(this.isHost && this.resumeData)) Game.worldId = Worlds.newId(); // BX: every online game is kept in the worlds list
     const [sx, sz] = this.spawnXZ(st.area, st.seed);
     await Game.enterWorld([sx, sz]);
     Game.mode = st.mode === 'creative' ? 'creative' : 'survival';
@@ -36952,7 +37011,7 @@ const Lobby = {
     const f = this.form;
     this.setMsg('Opening the room…');
     try {
-      const seed = (Math.random() * 0xffffffff) >>> 0;
+      const seed = NetSync.resumeData ? NetSync.resumeData.seed : (Math.random() * 0xffffffff) >>> 0; // BX: a saved world keeps its seed
       await NetSync.hostGame({ name: f.name.trim() || undefined, area: f.area, match: f.match, mode: f.mode, max: +f.max, pub: f.pub, cheats: f.cheats, seed });
       NET.setMe({ team: 1, ready: true });
       this.state = 'room'; this.msg = ''; this.renderRoom();
@@ -37760,6 +37819,7 @@ const Game = {
     if (this.starting) return; this.starting = true;
     const seed = this.seedFrom(seedText);
     this.state = 'loading';
+    this.worldId = Worlds.newId(); // BX: a world of its own in the list
     this.session = Object.assign({ area: 'heartlands', match: 'sandbox' }, session || {}); this.session.world = this.session.area === 'moon' ? 'moon' : 'earth'; // BX: area and match
     this.createWorld(seed, this.session.world === 'moon' ? { world: 'moon' } : undefined); // BX
     const [sx, sz] = this.findSpawn(this.world.gen, this.session.area); // BX
@@ -37781,11 +37841,16 @@ const Game = {
     UI.hint.textContent = mode === 'survival' ? 'Punch a tree for logs · I to craft\nPlanks → sticks → Joiner’s Bench → tools\nTorches keep the night creatures away' : 'I opens the block palette · F toggles flight\nT fast-forwards time · J changes the weather';
     UI.hint.style.opacity = 1; this.hintT = 22;
   },
-  async continueGame() {
+  async continueGame(id) {
     Audio.init();
-    const d = this.readSave(); if (!d || this.starting) return; this.starting = true;
+    if (this.starting) return;
+    // BX: any world from the list (the newest when none is named)
+    if (!id) { const w = Worlds.list()[0]; if (!w) return; id = w.id; }
+    let d = null; try { d = await Worlds.get(id); } catch (e) { d = null; }
+    if (!d || d.v !== 1) { UI.toast('That world could not be read'); return; }
+    this.starting = true; this.worldId = id;
     this.state = 'loading';
-    this.session = d.session || { area: 'heartlands', match: 'sandbox', world: 'earth' }; // BX: area and match
+    this.session = Object.assign({ area: 'heartlands', match: 'sandbox', world: 'earth' }, d.session || {}, { online: false }); // BX: area and match; played on your own now
     this.createWorld(d.seed, this.session.world === 'moon' ? { world: 'moon' } : undefined); // BX
     this.world.loadEdits(d.edits);
     await this.enterWorld(null, d);
@@ -37858,10 +37923,13 @@ const Game = {
       signs: window.Signs ? Signs.save() : [],
       furnaces: [...this.furnaces].map(([k, f]) => { const inv = new Inventory(3); inv.slots = f.slots; return [k, { slots: inv.serialize(), burn: f.burn, burnMax: f.burnMax, progress: f.progress }]; }),
     };
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); return true; } catch (e) { UI.toast('Could not save: browser storage is unavailable or full'); return false; }
+    if (!this.worldId) this.worldId = Worlds.newId();
+    if (this._unloading) { Worlds.saveNow(this.worldId, data); return true; }
+    Worlds.save(this.worldId, data).then((ok) => { if (!ok) UI.toast('Could not save: browser storage is unavailable or full'); });
+    return true;
   },
   readSave() { try { const d = JSON.parse(localStorage.getItem(SAVE_KEY)); return d && d.v === 1 ? d : null; } catch (e) { return null; } },
-  peekSave() { const d = this.readSave(); return d ? { mode: d.player.mode, day: d.day } : null; },
+  peekSave() { const w = Worlds.list()[0]; return w ? { mode: w.mode, day: w.day, name: w.name } : null; },
 
   // ---------------------------------------------------------------- weather and environment
   setWeather(kind, instant) {
@@ -38107,7 +38175,7 @@ const Game = {
     addEventListener('mousemove', (e) => { if (this.state === 'playing' && this.player && (document.pointerLockElement === canvas || this.testMode)) this.player.look(e.movementX || 0, e.movementY || 0); });
     addEventListener('wheel', (e) => { if (this.state === 'playing' && this.player) this.player.selected = (this.player.selected + (e.deltaY > 0 ? 1 : 8)) % 9; }, { passive: true });
     document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && this.state === 'playing' && !this.testMode && !BX.input.claimed && !(window.Battle && Battle.active && Battle.state === 'deploy')) this.pause(); }); // BX: overlays (shop, deploy screen) free the mouse without pausing
-    addEventListener('beforeunload', () => { if (this.player && this.state !== 'title') this.save(); });
+    addEventListener('beforeunload', () => { if (this.player && this.state !== 'title') { this._unloading = true; this.save(); this._unloading = false; } });
   },
 
   // ---------------------------------------------------------------- graphics settings
@@ -38138,6 +38206,120 @@ const Game = {
     UI.screen = prevScreen;
   },
 };
+
+// ─── 86_worlds.js ───
+// ================================================================ BX: every world kept, each one resumable
+// Each world you play (new games, and online games you host or join) has its own id and its own save, kept in the
+// browser's IndexedDB (room for big worlds; localStorage only held one). A small list of the worlds (name, area,
+// mode, day, when last played, online or not) sits in localStorage for the title screen. The old single save is
+// moved into the list the first time. Leaving the page writes the latest save to localStorage at once, because a
+// database write may not finish while the page closes; it is moved into the database on the next visit.
+
+const WORLDS_KEY = 'bfx.worlds', WORLDS_PENDING = 'bfx.worlds.pending';
+const AREA_TITLES = { heartlands: 'The Heartlands', harbor: 'Harbor City', ironcoast: 'Iron Coast', atoll: 'The Atoll', dynasty: 'The Sun Dynasty', frostspire: 'Frostspire', fareast: 'The Far East', moon: 'Selene Base' };
+const Worlds = {
+  _db: null,
+  db() {
+    if (this._db) return this._db;
+    this._db = new Promise((res, rej) => {
+      const r = indexedDB.open('blockfrontx', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('worlds');
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    });
+    return this._db;
+  },
+  async _tx(mode, fn) { const db = await this.db(); return new Promise((res, rej) => { const t = db.transaction('worlds', mode), st = t.objectStore('worlds'); const q = fn(st); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }); },
+  put(id, data) { return this._tx('readwrite', (s) => s.put(data, id)); },
+  get(id) { return this._tx('readonly', (s) => s.get(id)); },
+  del(id) { return this._tx('readwrite', (s) => s.delete(id)); },
+  list() { try { const l = JSON.parse(localStorage.getItem(WORLDS_KEY) || '[]'); return Array.isArray(l) ? l.sort((a, b) => (b.last || 0) - (a.last || 0)) : []; } catch (e) { return []; } },
+  _setList(l) { try { localStorage.setItem(WORLDS_KEY, JSON.stringify(l)); } catch (e) { /* storage unavailable */ } },
+  meta(id) { return this.list().find((w) => w.id === id) || null; },
+  newId() { return 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); },
+  // what the list shows for a save
+  describe(id, d, extra) {
+    const s = d.session || {}, old = this.meta(id) || {};
+    return Object.assign({ id, name: old.name || this.defaultName(s), created: old.created || Date.now() }, old, {
+      area: s.area || 'heartlands', match: s.netMatch || s.match || 'sandbox', mode: d.player && d.player.mode, day: d.day, last: Date.now(), online: !!s.online || !!old.online, host: !!s.host || !!old.host, room: s.room || old.room,
+    }, extra || {});
+  },
+  defaultName(s) { const n = (AREA_TITLES[s.area] || 'World') + (s.online ? ' (online)' : ''); const same = this.list().filter((w) => w.name.startsWith(n)).length; return same ? n + ' ' + (same + 1) : n; },
+  async save(id, d) {
+    const m = this.describe(id, d);
+    const l = this.list().filter((w) => w.id !== id); l.push(m); this._setList(l);
+    try { await this.put(id, d); return true; } catch (e) { console.warn('[worlds] could not save', e); return false; }
+  },
+  rename(id, name) { const l = this.list(); const w = l.find((q) => q.id === id); if (w) { w.name = String(name).slice(0, 40) || w.name; this._setList(l); } },
+  async remove(id) { this._setList(this.list().filter((w) => w.id !== id)); try { await this.del(id); } catch (e) { /* gone already */ } },
+  // the page is closing: a synchronous copy that the next visit files away
+  saveNow(id, d) { try { localStorage.setItem(WORLDS_PENDING, JSON.stringify({ id, d })); } catch (e) { /* too big for localStorage: the last autosave stands */ } const l = this.list().filter((w) => w.id !== id); l.push(this.describe(id, d)); this._setList(l); },
+  async init() {
+    try {
+      const p = JSON.parse(localStorage.getItem(WORLDS_PENDING) || 'null');
+      if (p && p.id && p.d) { await this.put(p.id, p.d); }
+      localStorage.removeItem(WORLDS_PENDING);
+    } catch (e) { /* keep it for next time */ }
+    // the single save from before becomes the first world in the list
+    try {
+      const old = localStorage.getItem(SAVE_KEY);
+      if (old && !localStorage.getItem('bfx.worlds.migrated')) {
+        const d = JSON.parse(old);
+        if (d && d.v === 1) { const id = this.newId(); await this.save(id, d); }
+        localStorage.setItem('bfx.worlds.migrated', '1');
+      }
+    } catch (e) { /* nothing to move */ }
+    if (Game.state === 'title' && UI.screen !== 'newgame') UI.showTitle(Game); // the list may have grown
+  },
+  // the title screen's list of worlds
+  show(game) {
+    UI._bxStyle && UI._bxStyle();
+    UI.screen = 'worlds'; UI.clearLayer(); UI.layer.classList.add('dim');
+    const p = el('div', 'panel bx-new worlds', UI.layer);
+    el('h2', null, p, 'Your worlds');
+    const list = this.list();
+    el('div', 'lead', p, list.length ? 'Every world you have played, newest first. Online worlds can be played on your own or hosted again.' : 'No worlds yet. Start a new game or play online and it will be kept here.');
+    const box = el('div', 'worlds-list', p);
+    for (const w of list) {
+      const row = el('div', 'world-row', box);
+      const t = el('div', 'world-info', row);
+      el('b', null, t, w.name);
+      const when = new Date(w.last || w.created || Date.now());
+      el('span', null, t, [AREA_TITLES[w.area] || w.area, w.mode === 'creative' ? 'creative' : 'survival', w.match && w.match !== 'sandbox' ? w.match : null, 'day ' + (w.day || 1), w.online ? (w.host ? 'online, you hosted' : 'online, joined') : null, when.toLocaleDateString() + ' ' + when.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })].filter(Boolean).join('  ·  '));
+      const b = el('div', 'world-btns', row);
+      UI.button(b, 'Play', () => game.continueGame(w.id), 'primary');
+      if (window.Lobby && Lobby.open) UI.button(b, 'Host online', () => this.hostOnline(w.id));
+      UI.button(b, 'Rename', () => { const n = prompt('Name this world', w.name); if (n && n.trim()) { this.rename(w.id, n.trim()); this.show(game); } });
+      const del = UI.button(b, 'Delete', () => { if (del.dataset.sure) { this.remove(w.id).then(() => this.show(game)); } else { del.dataset.sure = '1'; del.textContent = 'Delete for good?'; } });
+    }
+    const foot = el('div', 'world-foot', p);
+    UI.button(foot, 'New game', () => UI.showNewGame(game), list.length ? '' : 'primary');
+    UI.button(foot, 'Back', () => game.showTitle());
+  },
+  // open a room that plays this saved world: same seed, area and mode, its edits, and your own place and things
+  async hostOnline(id) {
+    const d = await this.get(id); if (!d) { UI.toast('That world could not be read'); return; }
+    NetSync.resumeData = d; NetSync.resumeId = id;
+    Lobby.open();
+    const s = d.session || {};
+    if (Lobby.form) Object.assign(Lobby.form, { area: s.area || 'heartlands', mode: d.player && d.player.mode === 'creative' ? 'creative' : 'survival', match: s.netMatch || 'sandbox' });
+    if (Lobby.render) Lobby.render();
+    UI.toast('Open a room and this world is what everyone plays');
+  },
+};
+window.Worlds = Worlds;
+
+// the host's room starts from the saved world, and once in, you are back where you were with your things
+BX.on('netstart', () => {
+  const d = NetSync.resumeData; if (!d || !NetSync.isHost) return;
+  NetSync.resumeData = null;
+  Game.worldId = NetSync.resumeId;
+  try {
+    Game.player.load(d.player); Game.mode = d.player.mode; Game.time = d.time; Game.day = d.day; Game.stats = d.stats || Game.stats;
+    if (window.Signs) Signs.load(d.signs);
+    for (const [k, slots] of d.chests || []) { const inv = new Inventory(27); inv.load(slots); Game.chests.set(k, inv); }
+  } catch (e) { console.warn('[worlds] could not restore the player', e); }
+});
+BX.register({ name: 'worlds', init() { Worlds.init(); } });
 
 // ─── 90_demo.js ───
 // ================================================================ cinematic: every frame is a pure function of time
