@@ -19471,6 +19471,12 @@ const VEH = {
         }
         if (bestS === 1e9) { depth = topY - fy; n.set(0, 1, 0); }
       }
+      // BX: a plane rolling on its wheels rides up over low bumps instead of slamming into them (wing tips and the
+      // nose caught every one-block lump at take off speed and wrecked the plane)
+      if (def.phys === 'plane' && v.state.arcGround && !step) {
+        let top = by + topY; for (let yy = by + 1; yy < by + 3 && solidAt(world, wp.x, yy + 0.5, wp.z); yy++) top = yy + 1;
+        if (top - v.pos.y < 1.6) { n.set(0, 1, 0); depth = Math.max(0, top - wp.y); }
+      }
       const vn = pv.dot(n);
       const impact = -vn;
       // drive straight through weak blocks at speed
@@ -21511,6 +21517,19 @@ VPhys.plane = {
       const turn = (clamp(err * 2, -1, 1) * 0.7 - (st.steerIn || 0) * 0.5) * clamp(st.spd / 8, 0.25, 1);
       const contacts = vGear(v, h, world, d.gear, { retracted: false, steer: 0, brake: 0, rolling: 0, mu: 0.9 });
       v.onGround = contacts > 0;
+      // BX: rough ground: the wheels ride up over steps and bumps (the springs alone cannot climb a block edge, so the
+      // plane stuck or tipped), and the wings stay near level while rolling
+      {
+        const gear = v.gearPts || d.gear; let need = -1e9;
+        for (const g of gear) {
+          const q = v.toWorld(_v4.set(g.x, 0, g.z), vT()); q.y = v.pos.y + 2.2;
+          const hit = vRay(world, q, _v5.set(0, -1, 0), 6);
+          if (hit) need = Math.max(need, q.y - hit.t - (g.y - g.r) + 0.02);
+        }
+        if (need > v.pos.y && need - v.pos.y < 2.2) { v.pos.y += Math.min(need - v.pos.y, h * 5); if (v.vel.y < 0) v.vel.y = 0; v.onGround = true; st.groundAge = 0; }
+        _e.setFromQuaternion(v.quat, 'YXZ');
+        if (Math.abs(_e.z) > 0.25 || Math.abs(_e.x) > 0.35) { _e.z = clamp(_e.z, -0.25, 0.25); _e.x = clamp(_e.x, -0.35, 0.35); v.quat.setFromEuler(_e); v.angVel.x *= 0.5; v.angVel.z *= 0.5; }
+      }
       _v4.set(f.x, 0, f.z).normalize();
       v.vel.x = _v4.x * st.spd; v.vel.z = _v4.z * st.spd;
       v.angVel.y = turn;
@@ -25552,6 +25571,30 @@ const Rowboat = {
   },
 };
 BX.register(Rowboat);
+
+// ─── 59h_upright.js ───
+// ================================================================ BX: vehicles come back onto their wheels
+// A car, tank or plane that ends up on its side or its roof on land (rough ground, a bad landing, a blast) and has
+// come to rest rolls back upright after two seconds, the way the boats already do on water. Only the vehicles this
+// machine runs the physics for (not other players' copies online).
+BX.register({
+  name: 'upright',
+  update(dt) {
+    if (!window.VEH || !VEH.list) return;
+    for (const v of VEH.list) {
+      const ph = v.def.phys;
+      if (v.dead || v.remote || !(ph === 'wheeled' || ph === 'tracked' || ph === 'plane')) continue;
+      const st = v.state, up = v.up(st._upV || (st._upV = new THREE.Vector3())).y;
+      const still = v.vel.lengthSq() < 4 && v.angVel.lengthSq() < 1;
+      st.tipT = up < 0.45 && still ? (st.tipT || 0) + dt : 0;
+      if (st.tipT > 2) {
+        const yaw = v.yaw !== undefined ? v.yaw : 0, q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0, 'YXZ'));
+        v.quat.slerp(q, Math.min(1, dt * 3)); v.angVel.set(0, 0, 0);
+        if (v.up(st._upV).y > 0.97) { v.quat.copy(q); v.pos.y += 0.6; v.vel.set(0, 0, 0); st.tipT = 0; if (v.asleep !== undefined) v.asleep = false; }
+      }
+    }
+  },
+});
 
 // ─── 60_player.js ───
 // ================================================================ first person controller, interaction and survival
@@ -32150,7 +32193,31 @@ const Cheats = {
       }
       if (best) { x = best[0]; z = best[1]; const t = waterTop(x, z); y = t + 0.875 + (def.spawnY || 0) * 0.2; }
     }
-    if (y === null) y = w.surfaceY(Math.floor(x), Math.floor(z)) + 1 + (def.spawnY || 0.5) + (phys === 'heli' || phys === 'plane' ? 0.2 : 0);
+    if (y === null) {
+      // BX: on land, find room for the whole vehicle: a patch about its size, near level, with no trees, walls or
+      // roofs in it, and set it down just above the highest ground there so no wheel starts inside a bump
+      const bb = (VEH.model(type) || {}).bbox, hx = bb ? Math.max(-bb.mn.x, bb.mx.x) : 2, hz = bb ? Math.max(-bb.mn.z, bb.mx.z) : 3;
+      const tall = (id) => T_KIND[id] === KIND.leaves || BLOCKS[id].axis || id === B.water;
+      const fit = (cx, cz) => {
+        if (!w.isLoaded(Math.floor(cx), Math.floor(cz))) return null;
+        const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw); let lo = 1e9, hi = -1e9;
+        for (let a = -hx; a <= hx + 0.01; a += Math.max(1, hx / 3)) for (let b = -hz; b <= hz + 0.01; b += Math.max(1, hz / 3)) {
+          const qx = Math.floor(cx + fz * a + fx * b), qz = Math.floor(cz - fx * a + fz * b);
+          if (!w.isLoaded(qx, qz)) return null;
+          const top = w.surfaceY(qx, qz), id = w.getId(qx, top, qz);
+          if (tall(id)) return null;
+          lo = Math.min(lo, top); hi = Math.max(hi, top);
+        }
+        return hi - lo <= (phys === 'plane' ? 2 : 3) ? hi : null;
+      };
+      let top = fit(x, z);
+      for (let r = 4; top === null && r <= 40; r += 4) for (let i = 0; i < 12 && top === null; i++) {
+        const a = (i / 12) * 6.283, qx = x + Math.cos(a) * r, qz = z + Math.sin(a) * r, t = fit(qx, qz);
+        if (t !== null) { top = t; x = qx; z = qz; }
+      }
+      if (top === null) top = w.surfaceY(Math.floor(x), Math.floor(z));
+      y = top + 1 + (def.spawnY || 0.5) + (phys === 'heli' || phys === 'plane' ? 0.35 : 0.15);
+    }
     return { x, y, z, yaw: p.yaw, water: phys === 'boat' && bd < 1e9 };
   },
   dropVehicle(type) {
