@@ -169,6 +169,9 @@ kbd { justify-self: start; font-size: 12px; padding: 3px 9px; border-radius: 5px
 .trade-btn { padding: 6px 14px; border-radius: 16px; border: 1px solid #ffffff40; background: #ffffff1a; color: inherit; font: inherit; cursor: pointer; }
 .trade-btn:disabled { opacity: 0.35; cursor: default; }
 
+/* BX: recipe search */
+.book-search { width: 100%; box-sizing: border-box; margin: 0 0 8px; padding: 7px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.18); background: rgba(0,0,0,0.35); color: #fff; font: 14px system-ui, -apple-system, 'Segoe UI', sans-serif; }
+
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js"}}</script>
 </head>
@@ -520,7 +523,7 @@ defBlock('ember_ore', 'Emberstone', { ...nat, tex: 'ember_ore', hardness: 3.0, t
 defBlock('bedrock', 'Deeprock', { ...nat, tex: 'bedrock', hardness: Infinity, drop: null });
 defBlock('obsidian', 'Obsidian', { ...nat, tex: 'obsidian', hardness: 6, tier: 4 });
 defBlock('thatch', 'Thatch', { tex: 'thatch', hardness: 0.6, tool: 'axe', sound: 'grass' });
-defBlock('glass', 'Glass Pane', { kind: 'glass', tex: 'glass', hardness: 0.35, tool: null, sound: 'glass', drop: null });
+defBlock('glass', 'Glass', { kind: 'glass', tex: 'glass', hardness: 0.35, tool: null, sound: 'glass', drop: null });
 defBlock('lamp', 'Hearth Lamp', { tex: 'lamp', hardness: 0.5, tool: null, sound: 'glass', emit: [13, 11, 8] });
 defBlock('torch', 'Torch', { kind: 'torch', solid: false, tex: 'charwood', hardness: 0.05, tool: null, sound: 'wood', emit: [13, 10, 6] });
 const crystalDef = (key, name, tex, emit) => defBlock(key, name, { ...nat, kind: 'crystal', solid: false, tex, hardness: 0.8, sound: 'glass', emit });
@@ -620,6 +623,8 @@ stairsOf('cobble_stairs', 'Fieldstone Stairs', 'cobble', { hardness: 1.9, tier: 
 stairsOf('stone_brick_stairs', 'Ashlar Stairs', 'stone_bricks', { hardness: 2.0, tier: 1 });
 stairsOf('brick_stairs', 'Brick Stairs', 'clay_bricks', { hardness: 1.8, tier: 1 });
 stairsOf('sandstone_stairs', 'Sandstone Stairs', 'sandstone', { hardness: 1.2, tier: 1 });
+// BX: a thin glass pane for windows (meta & 1: 0 runs along x, 1 runs along z)
+defBlock('glass_pane', 'Glass Pane', { kind: 'pane', tex: 'glass', hardness: 0.3, tool: null, sound: 'glass', drop: 'glass_pane', group: 'building', light: 0 });
 defBlock('trapdoor', 'Plank Trapdoor', { kind: 'trapdoor', tex: 'pine_planks', hardness: 1.0, tool: 'axe', sound: 'wood', use: 'trapdoor', group: 'functional', light: 0 });
 const STAIR_FROM = { oak_stairs: 'oak_planks', birch_stairs: 'birch_planks', pine_stairs: 'pine_planks', cobble_stairs: 'cobble', stone_brick_stairs: 'stone_bricks', brick_stairs: 'clay_bricks', sandstone_stairs: 'sandstone' };
 
@@ -627,7 +632,7 @@ const BLOCK_COUNT = BLOCKS.length;
 // fast lookup tables
 const T_OPAQUE = new Uint8Array(256), T_SOLID = new Uint8Array(256), T_LIGHT = new Uint8Array(256);
 const T_EMIT_R = new Uint8Array(256), T_EMIT_G = new Uint8Array(256), T_EMIT_B = new Uint8Array(256);
-const KIND = { air: 0, cube: 1, leaves: 2, cross: 3, water: 4, lava: 5, model: 6, torch: 7, glass: 8, slab: 9, door: 10, chest: 11, ladder: 12, crystal: 13, campfire: 14, stairs: 15, trapdoor: 16 };
+const KIND = { air: 0, cube: 1, leaves: 2, cross: 3, water: 4, lava: 5, model: 6, torch: 7, glass: 8, slab: 9, door: 10, chest: 11, ladder: 12, crystal: 13, campfire: 14, stairs: 15, trapdoor: 16, pane: 17 };
 const T_KIND = new Uint8Array(256);
 const T_AXIS = new Uint8Array(256);
 for (const b of BLOCKS) if (b.axis) T_AXIS[b.id] = 1;
@@ -8906,6 +8911,11 @@ function meshChunk(gen, cx, cz, nb, opts) {
       continue;
     }
 
+    if (kind === 17) { // BX: a glass pane through the middle of the block, a slim frame on its edges
+      const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1], alongZ = (meta & 1) !== 0, T = 0.03, L = BLOCKS[id].layers;
+      box(glass, [x + 0.5, y + 0.5, z + 0.5], X, Y, Z, alongZ ? T : 0.5, 0.5, alongZ ? 0.5 : T, L[2], 0, li, 255);
+      continue;
+    }
     if (kind === 15 || kind === 16) { // BX: stairs and trapdoors
       const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1], d = BED_DIR[meta & 3], L = BLOCKS[id].layers;
       if (kind === 15) {
@@ -11539,10 +11549,10 @@ const PRESETS = {
 };
 
 const Settings = {
-  preset: 'high', renderDist: 0, shadows: 'preset', dynRes: true, fov: 74, sensitivity: 1.0, volume: 0.8, dayLength: 20, bob: true, planeStick: true, monsters: 'normal', monsterHarm: 'normal', // BX: night creatures: how many (off, few, normal, many) and how hard they hit (gentle, normal, fierce)
+  preset: 'high', renderDist: 0, shadows: 'preset', dynRes: true, fov: 74, sensitivity: 1.0, volume: 0.8, dayLength: 20, bob: true, planeStick: true, monsters: 'normal', monsterHarm: 'normal', monsterSwim: false, // BX: night creatures: how many (off, few, normal, many) and how hard they hit (gentle, normal, fierce)
   // BX: planes: the down arrow pulls the nose up (a flight stick)
   load() { try { Object.assign(this, JSON.parse(localStorage.getItem('ashlar.settings') || '{}')); } catch (e) { /* storage unavailable */ } if (QS.get('preset') && PRESETS[QS.get('preset')]) this.preset = QS.get('preset'); },
-  save() { try { localStorage.setItem('ashlar.settings', JSON.stringify({ preset: this.preset, renderDist: this.renderDist, shadows: this.shadows, dynRes: this.dynRes, fov: this.fov, sensitivity: this.sensitivity, volume: this.volume, dayLength: this.dayLength, bob: this.bob, planeStick: this.planeStick, monsters: this.monsters, monsterHarm: this.monsterHarm })); } catch (e) { /* ignore */ } },
+  save() { try { localStorage.setItem('ashlar.settings', JSON.stringify({ preset: this.preset, renderDist: this.renderDist, shadows: this.shadows, dynRes: this.dynRes, fov: this.fov, sensitivity: this.sensitivity, volume: this.volume, dayLength: this.dayLength, bob: this.bob, planeStick: this.planeStick, monsters: this.monsters, monsterHarm: this.monsterHarm, monsterSwim: this.monsterSwim })); } catch (e) { /* ignore */ } },
 };
 Settings.load();
 let Q = Object.assign({}, PRESETS[DEMO ? 'ultra' : Settings.preset] || PRESETS.high);
@@ -14634,6 +14644,7 @@ function collisionBoxes(id, meta) {
       const d = BED_DIR[meta & 3], up = (meta & 4) !== 0;
       return [up ? [0, 0.5, 0, 1, 1, 1] : [0, 0, 0, 1, 0.5, 1], [d[0] > 0 ? 0.5 : 0, up ? 0 : 0.5, d[1] > 0 ? 0.5 : 0, d[0] < 0 ? 0.5 : 1, up ? 0.5 : 1, d[1] < 0 ? 0.5 : 1]];
     }
+    case KIND.pane: return (meta & 1) ? [[0.44, 0, 0, 0.56, 1, 1]] : [[0, 0, 0.44, 1, 1, 0.56]]; // BX
     case KIND.trapdoor: { // BX
       const d = BED_DIR[meta & 3], t = 0.1875;
       if (!(meta & 4)) return (meta & 8) ? [[0, 1 - t, 0, 1, 1, 1]] : [[0, 0, 0, 1, t, 1]];
@@ -16402,6 +16413,7 @@ shaped(['PPP', 'P P', 'PPP'], { P: 'planks' }, 'chest');
 shaped(['WWW', 'PPP'], { W: 'wool', P: 'planks' }, 'bed'); // BX: any planks
 for (const [k, m] of Object.entries(STAIR_FROM)) shaped(['M  ', 'MM ', 'MMM'], { M: m }, k, 4); // BX: stairs
 shaped(['PPP', 'PPP'], { P: 'planks' }, 'trapdoor', 2);
+shaped(['GGG', 'GGG'], { G: 'glass' }, 'glass_pane', 16); // BX: windows
 shaped(['PP', 'PP', 'PP'], { P: 'planks' }, 'door');
 shaped(['S S', 'SSS', 'S S'], { S: 'stick' }, 'ladder', 3);
 for (const t of TIERS) for (const [k, d] of Object.entries(TOOL_KINDS)) shaped(d.pattern, { M: t.mat, S: 'stick' }, t.key + '_' + k);
@@ -16546,6 +16558,7 @@ function blockModel(mb, id, size = 1, tintRGB = null) {
   };
   if (kind === KIND.slab) { mb.box([0, -h / 2, 0], [h, h / 2, h], {}, undefined, faceOpts); return; }
   if (kind === KIND.stairs) { mb.box([0, -h / 2, 0], [h, h / 2, h], {}, undefined, faceOpts); mb.box([0, h / 2, -h / 2], [h, h / 2, h / 2], {}, undefined, faceOpts); return; } // BX
+  if (kind === KIND.pane) { mb.box([0, 0, 0], [h, h, h * 0.08], {}, undefined, faceOpts); return; } // BX
   if (kind === KIND.trapdoor) { mb.box([0, -h * 0.82, 0], [h, h * 0.18, h], {}, undefined, faceOpts); for (const x of [-0.55, 0.55]) mb.box([x * h, -h * 0.62, h * 0.3], [h * 0.1, h * 0.03, h * 0.6], { layer: LAYER.iron }); return; }
   if (id === B.bed) { // BX
     mb.box([0, -h * 0.6, 0], [h * 0.56, h * 0.1, h], { layer: LAYER.oak_planks }); mb.box([0, -h * 0.34, 0], [h * 0.5, h * 0.17, h * 0.98], { layer: LAYER.wool });
@@ -18102,6 +18115,14 @@ const Creatures = {
       const wet = c.type !== 'reedstrider' && world.getId(ax, ay - 1, az) === B.water;
       if ((!ground || wet) && c.state !== 'flee') { c.vel.x = 0; c.vel.z = 0; c.timer = 0; c.state = 'idle'; }
     }
+    // BX: with "Night creatures swim" off (the default), walking night creatures stop at the water's edge, so a
+    // moat, a lake or a boat keeps you safe from them
+    const noSwim = S.hostile && !S.floating && !Settings.monsterSwim;
+    if (noSwim && c.state !== 'dying') {
+      const lx = Math.floor(c.pos.x + Math.sign(c.vel.x) * 0.7), lz = Math.floor(c.pos.z + Math.sign(c.vel.z) * 0.7), fy = Math.floor(c.pos.y + 0.1);
+      if (world.getId(lx, fy, Math.floor(c.pos.z)) === B.water || world.getId(lx, fy - 1, Math.floor(c.pos.z)) === B.water) c.vel.x = 0;
+      if (world.getId(Math.floor(c.pos.x), fy, lz) === B.water || world.getId(Math.floor(c.pos.x), fy - 1, lz) === B.water) c.vel.z = 0;
+    }
     if (S.floating) {
       let ground = null;
       for (let d = 0; d < 6; d++) if (T_SOLID[world.getId(Math.floor(c.pos.x), Math.floor(c.pos.y) - d, Math.floor(c.pos.z))]) { ground = Math.floor(c.pos.y) - d + 1; break; }
@@ -18109,7 +18130,11 @@ const Creatures = {
       if (c.state !== 'lunge') c.vel.y += ((want - c.pos.y) * 5 - c.vel.y) * (1 - Math.exp(-dt * 4));
     } else {
       c.vel.y -= (inWater ? 6 : 26) * dt;
-      if (inWater) { c.vel.y = Math.max(c.vel.y, -2); c.vel.y += 12 * dt; c.vel.x *= 0.94; c.vel.z *= 0.94; }
+      if (inWater && S.hostile && !Settings.monsterSwim && c.state !== 'dying') {
+        // BX: a night creature that ends up in the water cannot swim: it sinks and comes apart
+        c.vel.y = Math.max(c.vel.y, -3); c.vel.x *= 0.8; c.vel.z *= 0.8;
+        c.health -= dt * 6; c.hitT = 0.15; if (c.health <= 0) { c.state = 'dying'; c.stateT = 0; }
+      } else if (inWater) { c.vel.y = Math.max(c.vel.y, -2); c.vel.y += 12 * dt; c.vel.x *= 0.94; c.vel.z *= 0.94; }
     }
     const res = moveBody(world, c.pos, c.vel, dt, Math.min(S.w, 0.45), S.h, 0.6, c.onGround);
     c.onGround = res.ground;
@@ -25767,6 +25792,7 @@ class Player {
       const high = ny === -1 || (ny === 0 && hit.py !== undefined && hit.py - Math.floor(hit.py) > 0.5);
       meta = id === B.trapdoor ? ((look + 2) & 3) | (high ? 8 : 0) : look | (high ? 4 : 0);
     }
+    else if (id === B.glass_pane) meta = Math.abs(dir.x) > Math.abs(dir.z) ? 1 : 0; // BX: the pane faces you
     else if (id === B.bed) { // BX: the head goes one block further along the look direction, and needs room and floor
       meta = Math.abs(dir.x) > Math.abs(dir.z) ? (dir.x > 0 ? 3 : 1) : (dir.z > 0 ? 0 : 2);
       const hx = x + BED_DIR[meta][0], hz = z + BED_DIR[meta][1], hc = world.getId(hx, y, hz);
@@ -33792,6 +33818,8 @@ BX.register(HordeMode);
 const el = (tag, cls, parent, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; if (parent) parent.appendChild(e); return e; };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+// BX: where to get things that are not crafted, for the recipe search
+const BOOK_FIND = { sand: 'dig it on beaches, riverbanks and in deserts (a shovel is quickest)', red_sand: 'dig it in the mesa badlands', gravel: 'dig it on riverbeds and beaches', clay: 'dig it on lake and river beds', cobble: 'mine stone with a pickaxe', oak_log: 'chop trees with a hatchet or by hand', wool: 'hunt Fleecebacks, the woolly grazers in grassland', raw_iron: 'mine iron ore with a stone pickaxe or better', raw_copper: 'mine copper ore with a stone pickaxe or better', raw_gold: 'mine gold ore with an iron pickaxe', coal: 'mine coal ore, or smelt a log', apple: 'drops from oak leaves', gold_ingot: 'smelt raw gold, or loot village chests' };
 const UI = {
   screen: null, cursor: null, container: null, craftGrid: [], craftSize: 2, craftOut: null, hotbarKey: '', debug: false, toastT: 0, nameT: 0, lastSel: -1, lastHeld: '', biomeT: 0, lastBiome: -1,
   init() {
@@ -34047,12 +34075,13 @@ const UI = {
     const stick = document.createElement('input'); stick.type = 'checkbox'; stick.checked = Settings.planeStick !== false; row('Planes: down arrow pulls the nose up', stick); // BX: flight stick pitch
     const mon = select([['off', 'None'], ['few', 'Few'], ['normal', 'Some'], ['many', 'Many (hard)']], Settings.monsters || 'normal'); row('Night creatures', mon); // BX
     const harm = select([['gentle', 'Gentle'], ['normal', 'Normal'], ['fierce', 'Fierce']], Settings.monsterHarm || 'normal'); row('Creature damage', harm);
+    const swim = document.createElement('input'); swim.type = 'checkbox'; swim.checked = !!Settings.monsterSwim; row('Night creatures can swim', swim); // BX
     const dyn = document.createElement('input'); dyn.type = 'checkbox'; dyn.checked = Settings.dynRes !== false; row('Dynamic resolution (holds 60 fps)', dyn); // BX
     const mm = document.createElement('input'); mm.type = 'checkbox'; mm.checked = typeof MapPrefs === 'undefined' || MapPrefs.on; row('Minimap (Comma)', mm); // BX map
     const mmr = document.createElement('input'); mmr.type = 'checkbox'; mmr.checked = typeof MapPrefs === 'undefined' || MapPrefs.rotate; row('Minimap turns with you (off: north up)', mmr); // BX map
     this.button(p, 'Apply and return', async () => {
       const changed = preset.value !== Settings.preset || rd !== Settings.renderDist || shadows.value !== Settings.shadows;
-      Settings.preset = preset.value; Settings.renderDist = rd; Settings.shadows = shadows.value; Settings.bob = bob.checked; Settings.planeStick = stick.checked; Settings.monsters = mon.value; Settings.monsterHarm = harm.value; /* BX */ Settings.dynRes = dyn.checked; Settings.save(); if (window.Minimap) { Minimap.setOn(mm.checked); Minimap.setRotate(mmr.checked); }
+      Settings.preset = preset.value; Settings.renderDist = rd; Settings.shadows = shadows.value; Settings.bob = bob.checked; Settings.planeStick = stick.checked; Settings.monsters = mon.value; Settings.monsterHarm = harm.value; Settings.monsterSwim = swim.checked; /* BX */ Settings.dynRes = dyn.checked; Settings.save(); if (window.Minimap) { Minimap.setOn(mm.checked); Minimap.setRotate(mmr.checked); }
       if (changed) await game.applyGraphics();
       back();
     }, 'primary');
@@ -34210,13 +34239,23 @@ const UI = {
     this._bookVersion = this._bookKey();
     const scroll = this.bookList.scrollTop;
     this.bookList.innerHTML = '';
-    const list = RECIPES.filter((r) => this._fits(r)).map((r) => [r, this._craftable(r)]).sort((a, b) => b[1] - a[1]);
+    // BX: the search box finds any recipe by what it makes or what goes in it, bench recipes included (marked), and
+    // also says how to get things that are not crafted (smelting, digging)
+    const q = (this.bookQ || '').trim().toLowerCase(), nm = (k) => (k === 'planks' ? 'planks' : k === 'logs' ? 'logs' : ((ITEMS[k] && ITEMS[k].name) || k).toLowerCase());
+    const hit = (r) => !q || nm(r.out).includes(q) || Object.keys(this._need(r)).some((k) => nm(k).includes(q));
+    const list = RECIPES.filter((r) => (q || this._fits(r)) && hit(r)).map((r) => [r, this._fits(r) && this._craftable(r)]).sort((a, b) => b[1] - a[1]);
+    if (q) {
+      const info = (key, text) => { const row = el('div', 'recipe locked', this.bookList); const img = el('img', null, row); img.src = Icons.get(key); const t = el('div', null, row); el('strong', null, t, (ITEMS[key] && ITEMS[key].name) || key); el('span', null, t, text); };
+      for (const [from, to] of Object.entries(SMELT)) if (ITEMS[from] && ITEMS[to] && (nm(to).includes(q) || nm(from).includes(q))) info(to, 'smelt ' + nm(from) + ' in a furnace');
+      for (const [k, text] of Object.entries(BOOK_FIND)) if (ITEMS[k] && nm(k).includes(q)) info(k, text);
+      if (!list.length && !this.bookList.children.length) el('p', 'sub', this.bookList, 'Nothing matches "' + q + '".');
+    }
     for (const [r, ok] of list) {
       const row = el('button', 'recipe' + (ok ? '' : ' locked'), this.bookList);
       const img = el('img', null, row); img.src = Icons.get(r.out);
       const txt = el('div', null, row);
       el('strong', null, txt, ITEMS[r.out].name + (r.n > 1 ? ' ×' + r.n : ''));
-      el('span', null, txt, Object.entries(this._need(r)).map(([k, n]) => n + ' ' + (k === 'planks' ? 'planks' : k === 'logs' ? 'logs' : ITEMS[k].name.toLowerCase())).join(', '));
+      el('span', null, txt, Object.entries(this._need(r)).map(([k, n]) => n + ' ' + (k === 'planks' ? 'planks' : k === 'logs' ? 'logs' : ITEMS[k].name.toLowerCase())).join(', ') + (this._fits(r) ? '' : '  (at a Joiner’s Bench)'));
       row.addEventListener('mousedown', (e) => { e.preventDefault(); if (ok) { Audio.play('click', 0.4); this.fillRecipe(r, e.shiftKey); } });
     }
     this.bookList.scrollTop = scroll;
@@ -34239,6 +34278,9 @@ const UI = {
     el('p', 'sub', row, size === 3 ? 'Shift-click the result to craft a full batch.' : 'Craft a Joiner’s Bench for the 3 × 3 grid.');
     this._playerGrid(left);
     el('h3', null, right, 'Recipes  ·  shift-click for a full batch');
+    const search = el('input', 'book-search', right); search.type = 'search'; search.placeholder = 'Search: glass, sand, bed...'; search.value = this.bookQ || ''; // BX
+    search.addEventListener('input', () => { this.bookQ = search.value; this._buildBook(); });
+    search.addEventListener('keydown', (e) => e.stopPropagation());
     this.bookList = el('div', 'book-list', right);
     this._buildBook(); this.refresh();
   },
