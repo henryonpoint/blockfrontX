@@ -144,11 +144,11 @@ const Cheats = {
     const p = Game.player, w = Game.world, def = VEH.types[type], phys = def.phys;
     const d = p.lookDir(); d.y = 0; if (d.lengthSq() < 1e-4) d.set(0, 0, -1); d.normalize();
     const dist = phys === 'plane' ? 24 : phys === 'rocket' || phys === 'boat' ? 16 : 9;
-    let x = p.pos.x + d.x * dist, z = p.pos.z + d.z * dist, y = null;
+    let x = p.pos.x + d.x * dist, z = p.pos.z + d.z * dist, y = null, bd = 1e9; // BX: bd here, it was block scoped (boats threw)
     const waterTop = (qx, qz) => { for (let yy = WORLD_H - 1; yy > 0; yy--) { const id = w.getId(Math.floor(qx), yy, Math.floor(qz)); if (id === B.water) return yy; if (T_SOLID[id] && T_KIND[id] !== KIND.leaves) return -1; } return -1; };
     if (phys === 'boat') {
-      let best = null, bd = 1e9;
-      for (let r = 6; r <= 70; r += 6) for (let i = 0; i < 16; i++) {
+      let best = null;
+      for (let r = 6; r <= 120; r += 6) for (let i = 0; i < 16; i++) {
         const a = (i / 16) * 6.283, qx = p.pos.x + Math.cos(a) * r, qz = p.pos.z + Math.sin(a) * r;
         if (!w.isLoaded(Math.floor(qx), Math.floor(qz))) continue;
         let deep = true; for (const [ox, oz] of [[4, 0], [-4, 0], [0, 4], [0, -4]]) if (waterTop(qx + ox, qz + oz) < 0) deep = false;

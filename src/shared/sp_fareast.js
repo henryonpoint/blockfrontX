@@ -691,16 +691,32 @@ Object.assign(WorldGen.prototype, {
     const r = mulberry32(ihash(i, j, 0xfd, this.seed)), H = FX.CITY_H;
     const W = (u, v) => areaToWorld(a, u, v), D = (nu, nv) => [nu * a.dirX - nv * a.dirZ, nu * a.dirZ + nv * a.dirX];
     const faces = (b) => [[b.u1 + 0.5, (b.v0 + b.v1) / 2, 1, 0, b.v1 - b.v0], [b.u0 - 0.5, (b.v0 + b.v1) / 2, -1, 0, b.v1 - b.v0], [(b.u0 + b.u1) / 2, b.v1 + 0.5, 0, 1, b.u1 - b.u0], [(b.u0 + b.u1) / 2, b.v0 - 0.5, 0, -1, b.u1 - b.u0]];
-    const push = (u, y, v, nu, nv, w, h, kind) => { const [x, z] = W(u, v), n = D(nu, nv), t = D(-nv, nu); out.push({ p: [x, y, z], n, t, w, h, kind, col: Math.floor(r() * 8), seed: Math.floor(r() * 1e9) }); };
-    const C = FX.CROSS;
+    // BX: a sign on a building sits on its real facade at that height (round, tapered, twisted and stepped towers sit
+    // well inside their bounding box), and is left out where no facade is there, so nothing hangs in the air
+    const colC = new Map(), solidAt = (u, v, y) => {
+      u = Math.floor(u); v = Math.floor(v); const k = u + ',' + v;
+      let c = colC.get(k);
+      if (!c) { c = new Set(); const Lq = this.fxLot(Math.floor((u - 100) / 64), Math.floor(v / 64)); try { this.fxLotColumn(Lq, u, v, (yy, id) => { if (id) c.add(yy); else c.delete(yy); }); } catch (e) { /* columns outside a lot */ } colC.set(k, c); }
+      return c.has(Math.floor(y));
+    };
+    const onFace = (b, u, v, y, h, nu, nv) => {
+      if (y + h / 2 > b.top + 0.5) return null;
+      for (let d = 0; d < 30; d += 0.5) {
+        const uu = u - nu * (d + 0.7), vv = v - nv * (d + 0.7), bu = uu - nu * 0.8, bv = vv - nv * 0.8;
+        if (solidAt(bu, bv, y) && solidAt(bu, bv, y - h / 2 + 0.5) && solidAt(bu, bv, y + h / 2 - 0.5)) return [uu + nu * 0.4, vv + nv * 0.4];
+      }
+      return null;
+    };
+    const push = (u, y, v, nu, nv, w, h, kind, b) => { if (b) { const q = onFace(b, u, v, y, h, nu, nv); if (!q) { r(); r(); return; } u = q[0]; v = q[1]; } const [x, z] = W(u, v), n = D(nu, nv), t = D(-nv, nu); out.push({ p: [x, y, z], n, t, w, h, kind, col: Math.floor(r() * 8), seed: Math.floor(r() * 1e9) }); };
+    const C = FX.CROSS, ANY = { top: 1e9 };
     if (L.kind === 'alley') {
       const A = FX.ALLEY;
       for (let cu = 0; cu < 9; cu++) for (let cv = 0; cv < 13; cv++) {
         const u0 = A[0] + cu * 16 + 4, v0 = A[2] + cv * 14 + 3;
         if (u0 < L.u0 - 8 || u0 >= L.u1 + 8 || v0 < L.v0 - 8 || v0 >= L.v1 + 8 || u0 > A[1] - 4 || v0 > A[3] - 3) continue;
         const fl = 2 + Math.floor(mulberry32(ihash(cu, cv, 0xfc, this.seed))() * 5);
-        push(u0 - 0.6, H + 5.2, v0 + 5 + r() * 2, -1, 0, 3 + r() * 2, 1.2, 'small');
-        if (fl >= 3 && r() < 0.8) push(u0 - 1.1, H + 7 + fl * 1.2, v0 + 2 + r() * 6, -1, 0, 1.4, 4 + fl * 1.6, 'v');
+        push(u0 - 0.6, H + 5.2, v0 + 5 + r() * 2, -1, 0, 3 + r() * 2, 1.2, 'small', ANY);
+        if (fl >= 3 && r() < 0.8) push(u0 - 1.1, H + 7 + fl * 1.2, v0 + 2 + r() * 6, -1, 0, 1.4, 4 + fl * 1.6, 'v', ANY);
       }
       return out;
     }
@@ -709,23 +725,23 @@ Object.assign(WorldGen.prototype, {
       // BX: towers carry tall vertical advert screens high on their faces and neon banners at street level
       if (L.kind === 'tower') {
         const ns = b.top > H + 80 ? 2 + Math.floor(r() * 2) : 1;
-        for (let k = 0; k < ns; k++) { const [fu, fv, nu, nv, len] = fs[Math.floor(r() * 4)]; if (len < 12) continue; const off = (r() - 0.5) * (len - 12), y = H + 20 + r() * Math.max(10, b.top - H - 70); push(fu + (nv ? off : 0) + nu * 0.7, y + 18, fv + (nu ? off : 0) + nv * 0.7, nu, nv, 7 + r() * 4, 22 + r() * 18, r() < 0.5 ? 'screen' : 'v'); }
+        for (let k = 0; k < ns; k++) { const [fu, fv, nu, nv, len] = fs[Math.floor(r() * 4)]; if (len < 12) continue; const off = (r() - 0.5) * (len - 12), y = H + 20 + r() * Math.max(10, b.top - H - 70); push(fu + (nv ? off : 0) + nu * 0.7, y + 18, fv + (nu ? off : 0) + nv * 0.7, nu, nv, 7 + r() * 4, 22 + r() * 18, r() < 0.5 ? 'screen' : 'v', b); }
       }
       // giant screens on the faces looking onto the scramble crossing
       for (const [fu, fv, nu, nv, len] of fs) {
         const nearX = Math.hypot(fu + nu * 12 - C.u, fv + nv * 12 - C.v) < 60;
-        if (nearX && len > 16) { push(fu + nu * 0.6, H + 14 + r() * 6, fv + nv * 0.6, nu, nv, Math.min(len - 6, 24), 13, 'screen'); if (b.top > H + 60) push(fu + nu * 0.6, H + 34 + r() * 10, fv + nv * 0.6, nu, nv, Math.min(len - 10, 16), 9, 'screen'); }
+        if (nearX && len > 16) { push(fu + nu * 0.6, H + 14 + r() * 6, fv + nv * 0.6, nu, nv, Math.min(len - 6, 24), 13, 'screen', b); if (b.top > H + 60) push(fu + nu * 0.6, H + 34 + r() * 10, fv + nv * 0.6, nu, nv, Math.min(len - 10, 16), 9, 'screen', b); }
       }
       // vertical banners down the corners of the street faces
       const nb = b.top > H + 40 ? 3 + Math.floor(r() * 3) : 2 + Math.floor(r() * 2);
       for (let k = 0; k < nb; k++) {
         const [fu, fv, nu, nv, len] = fs[Math.floor(r() * 4)], off = (r() - 0.5) * (len - 6);
-        push(fu + (nv ? off : 0) + nu * 0.8, H + 8 + r() * 10, fv + (nu ? off : 0) + nv * 0.8, nu, nv, 2.2, 10 + r() * 14, 'v');
+        push(fu + (nv ? off : 0) + nu * 0.8, H + 8 + r() * 10, fv + (nu ? off : 0) + nv * 0.8, nu, nv, 2.2, 10 + r() * 14, 'v', b);
       }
       // a rooftop board on mid-rise buildings
       if (b.top < H + 140 && r() < 0.8) { const [fu, fv, nu, nv, len] = fs[Math.floor(r() * 4)]; push(fu - nu * 3, b.top + 4.5, fv - nv * 3, nu, nv, Math.min(len - 6, 18), 6, 'board'); }
       // shop signs along the ground floor
-      for (const [fu, fv, nu, nv, len] of fs) for (let q = 0; q < 2; q++) if (r() < 0.75) push(fu + (nv ? (r() - 0.5) * (len - 8) : 0) + nu * 0.3, H + 5.5, fv + (nu ? (r() - 0.5) * (len - 8) : 0) + nv * 0.3, nu, nv, 4 + r() * 4, 1.4, 'small');
+      for (const [fu, fv, nu, nv, len] of fs) for (let q = 0; q < 2; q++) if (r() < 0.75) push(fu + (nv ? (r() - 0.5) * (len - 8) : 0) + nu * 0.3, H + 5.5, fv + (nu ? (r() - 0.5) * (len - 8) : 0) + nv * 0.3, nu, nv, 4 + r() * 4, 1.4, 'small', b);
     }
     return out;
   },
