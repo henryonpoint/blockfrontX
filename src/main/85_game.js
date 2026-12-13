@@ -92,6 +92,7 @@ const Game = {
     if (this.starting) return; this.starting = true;
     const seed = this.seedFrom(seedText);
     this.state = 'loading';
+    this.worldId = Worlds.newId(); // BX: a world of its own in the list
     this.session = Object.assign({ area: 'heartlands', match: 'sandbox' }, session || {}); this.session.world = this.session.area === 'moon' ? 'moon' : 'earth'; // BX: area and match
     this.createWorld(seed, this.session.world === 'moon' ? { world: 'moon' } : undefined); // BX
     const [sx, sz] = this.findSpawn(this.world.gen, this.session.area); // BX
@@ -113,11 +114,16 @@ const Game = {
     UI.hint.textContent = mode === 'survival' ? 'Punch a tree for logs · I to craft\nPlanks → sticks → Joiner’s Bench → tools\nTorches keep the night creatures away' : 'I opens the block palette · F toggles flight\nT fast-forwards time · J changes the weather';
     UI.hint.style.opacity = 1; this.hintT = 22;
   },
-  async continueGame() {
+  async continueGame(id) {
     Audio.init();
-    const d = this.readSave(); if (!d || this.starting) return; this.starting = true;
+    if (this.starting) return;
+    // BX: any world from the list (the newest when none is named)
+    if (!id) { const w = Worlds.list()[0]; if (!w) return; id = w.id; }
+    let d = null; try { d = await Worlds.get(id); } catch (e) { d = null; }
+    if (!d || d.v !== 1) { UI.toast('That world could not be read'); return; }
+    this.starting = true; this.worldId = id;
     this.state = 'loading';
-    this.session = d.session || { area: 'heartlands', match: 'sandbox', world: 'earth' }; // BX: area and match
+    this.session = Object.assign({ area: 'heartlands', match: 'sandbox', world: 'earth' }, d.session || {}, { online: false }); // BX: area and match; played on your own now
     this.createWorld(d.seed, this.session.world === 'moon' ? { world: 'moon' } : undefined); // BX
     this.world.loadEdits(d.edits);
     await this.enterWorld(null, d);
@@ -190,10 +196,13 @@ const Game = {
       signs: window.Signs ? Signs.save() : [],
       furnaces: [...this.furnaces].map(([k, f]) => { const inv = new Inventory(3); inv.slots = f.slots; return [k, { slots: inv.serialize(), burn: f.burn, burnMax: f.burnMax, progress: f.progress }]; }),
     };
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); return true; } catch (e) { UI.toast('Could not save: browser storage is unavailable or full'); return false; }
+    if (!this.worldId) this.worldId = Worlds.newId();
+    if (this._unloading) { Worlds.saveNow(this.worldId, data); return true; }
+    Worlds.save(this.worldId, data).then((ok) => { if (!ok) UI.toast('Could not save: browser storage is unavailable or full'); });
+    return true;
   },
   readSave() { try { const d = JSON.parse(localStorage.getItem(SAVE_KEY)); return d && d.v === 1 ? d : null; } catch (e) { return null; } },
-  peekSave() { const d = this.readSave(); return d ? { mode: d.player.mode, day: d.day } : null; },
+  peekSave() { const w = Worlds.list()[0]; return w ? { mode: w.mode, day: w.day, name: w.name } : null; },
 
   // ---------------------------------------------------------------- weather and environment
   setWeather(kind, instant) {
@@ -439,7 +448,7 @@ const Game = {
     addEventListener('mousemove', (e) => { if (this.state === 'playing' && this.player && (document.pointerLockElement === canvas || this.testMode)) this.player.look(e.movementX || 0, e.movementY || 0); });
     addEventListener('wheel', (e) => { if (this.state === 'playing' && this.player) this.player.selected = (this.player.selected + (e.deltaY > 0 ? 1 : 8)) % 9; }, { passive: true });
     document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && this.state === 'playing' && !this.testMode && !BX.input.claimed && !(window.Battle && Battle.active && Battle.state === 'deploy')) this.pause(); }); // BX: overlays (shop, deploy screen) free the mouse without pausing
-    addEventListener('beforeunload', () => { if (this.player && this.state !== 'title') this.save(); });
+    addEventListener('beforeunload', () => { if (this.player && this.state !== 'title') { this._unloading = true; this.save(); this._unloading = false; } });
   },
 
   // ---------------------------------------------------------------- graphics settings

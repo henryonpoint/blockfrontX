@@ -291,6 +291,7 @@ class Player {
     else if (use === 'trapdoor') { game.world.setBlock(hit.x, hit.y, hit.z, hit.id | ((hit.meta ^ 4) << 8), { noPhysics: true }); Audio.play('door', 0.7); Viewmodel.swing(); }
     else if (use === 'bed') { if (window.Beds) Beds.use(hit); }
     else if (use === 'sign') { if (window.Signs) Signs.use(hit); }
+    else if (use === 'gate') { game.world.setBlock(hit.x, hit.y, hit.z, hit.id | ((hit.meta ^ 4) << 8), { noPhysics: true }); Audio.play('door', 0.7); Viewmodel.swing(); } // BX
     else if (use === 'chest') { UI.openChest(pos); Entities.openChests.add(pos); Audio.play('chest', 0.8); }
     else if (use === 'door') {
       const y0 = (hit.meta & 8) ? hit.y - 1 : hit.y;
@@ -331,7 +332,7 @@ class Player {
       const high = ny === -1 || (ny === 0 && hit.py !== undefined && hit.py - Math.floor(hit.py) > 0.5);
       meta = id === B.trapdoor ? ((look + 2) & 3) | (high ? 8 : 0) : look | (high ? 4 : 0);
     }
-    else if (id === B.glass_pane) meta = Math.abs(dir.x) > Math.abs(dir.z) ? 1 : 0; // BX: the pane faces you
+    else if (id === B.glass_pane || id === B.fence_gate) meta = Math.abs(dir.x) > Math.abs(dir.z) ? 1 : 0; // BX: the pane faces you, the gate spans across your way
     else if (id === B.sign) { // BX: on a wall it hangs facing out; on the ground it stands on a post facing you
       if (ny === 0) meta = BED_DIR.findIndex((d) => d[0] === nx && d[1] === nz) | 4;
       else { const look = Math.abs(dir.x) > Math.abs(dir.z) ? (dir.x > 0 ? 3 : 1) : (dir.z > 0 ? 0 : 2); meta = (look + 2) & 3; if (!T_SOLID[below]) return false; }

@@ -52,6 +52,7 @@ shaped(['WWW', 'PPP'], { W: 'wool', P: 'planks' }, 'bed'); // BX: any planks
 for (const [k, m] of Object.entries(STAIR_FROM)) shaped(['M  ', 'MM ', 'MMM'], { M: m }, k, 4); // BX: stairs
 shaped(['PPP', 'PPP'], { P: 'planks' }, 'trapdoor', 2);
 shaped(['GGG', 'GGG'], { G: 'glass' }, 'glass_pane', 16); // BX: windows
+shaped(['PSP', 'PSP'], { P: 'planks', S: 'stick' }, 'fence', 3); shaped(['SPS', 'SPS'], { P: 'planks', S: 'stick' }, 'fence_gate', 1); // BX: pens and yards
 shaped(['PP', 'PP', 'PP'], { P: 'planks' }, 'door');
 shaped(['S S', 'SSS', 'S S'], { S: 'stick' }, 'ladder', 3);
 for (const t of TIERS) for (const [k, d] of Object.entries(TOOL_KINDS)) shaped(d.pattern, { M: t.mat, S: 'stick' }, t.key + '_' + k);
@@ -198,6 +199,8 @@ function blockModel(mb, id, size = 1, tintRGB = null) {
   if (kind === KIND.stairs) { mb.box([0, -h / 2, 0], [h, h / 2, h], {}, undefined, faceOpts); mb.box([0, h / 2, -h / 2], [h, h / 2, h / 2], {}, undefined, faceOpts); return; } // BX
   if (kind === KIND.pane) { mb.box([0, 0, 0], [h, h, h * 0.08], {}, undefined, faceOpts); return; } // BX
   if (kind === KIND.trapdoor) { mb.box([0, -h * 0.82, 0], [h, h * 0.18, h], {}, undefined, faceOpts); for (const x of [-0.55, 0.55]) mb.box([x * h, -h * 0.62, h * 0.3], [h * 0.1, h * 0.03, h * 0.6], { layer: LAYER.iron }); return; }
+  if (kind === KIND.fence) { mb.box([0, 0, 0], [h * 0.2, h, h * 0.2], { layer: LAYER.oak_planks }); for (const y of [-0.3, 0.5]) mb.box([0, y * h, 0], [h * 0.95, h * 0.11, h * 0.07], { layer: LAYER.oak_planks }); return; } // BX
+  if (kind === KIND.gate) { for (const x of [-0.85, 0.85]) mb.box([x * h, 0, 0], [h * 0.12, h, h * 0.12], { layer: LAYER.oak_planks }); for (const y of [-0.35, 0.55]) mb.box([0, y * h, 0], [h * 0.75, h * 0.1, h * 0.07], { layer: LAYER.oak_planks }); for (const x of [-0.35, 0, 0.35]) mb.box([x * h, 0.1 * h, 0], [h * 0.07, h * 0.42, h * 0.06], { layer: LAYER.oak_planks }); return; } // BX
   if (id === B.sign) { mb.box([0, h * 0.25, 0], [h * 0.95, h * 0.5, h * 0.08], { layer: LAYER.birch_planks }); mb.box([0, -h * 0.6, 0], [h * 0.09, h * 0.42, h * 0.09], { layer: LAYER.oak_bark }); return; } // BX
   if (id === B.bed) { // BX
     mb.box([0, -h * 0.6, 0], [h * 0.56, h * 0.1, h], { layer: LAYER.oak_planks }); mb.box([0, -h * 0.34, 0], [h * 0.5, h * 0.17, h * 0.98], { layer: LAYER.wool });

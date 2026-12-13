@@ -160,9 +160,10 @@ const UI = {
     wm.style.marginBottom = '36px';
     const menu = el('div', 'menu', panel);
     const save = game.peekSave();
-    if (save) { const b = this.button(menu, 'Continue', () => game.continueGame(), 'primary'); el('small', null, b, `${save.mode}, day ${save.day}`); }
+    if (save) { const b = this.button(menu, 'Continue', () => game.continueGame(), 'primary'); el('small', null, b, `${save.name || ''}${save.name ? ', ' : ''}${save.mode}, day ${save.day}`); }
+    if (save && window.Worlds) this.button(menu, 'Your worlds', () => Worlds.show(game)); // BX: every world kept
     this.button(menu, 'New game', () => this.showNewGame(game), save ? '' : 'primary');
-    const mp = this.button(menu, 'Play online', () => { if (window.Lobby && Lobby.open) Lobby.open(); }, 'bxl-btn'); // bxl-btn: the lobby adds no second button
+    const mp = this.button(menu, 'Play online', () => { if (window.NetSync) NetSync.resumeData = null; if (window.Lobby && Lobby.open) Lobby.open(); }, 'bxl-btn'); // bxl-btn: the lobby adds no second button
     if (!(window.Lobby && Lobby.open)) { mp.disabled = true; mp.title = 'Multiplayer is not available in this build'; }
     this.button(menu, 'Settings', () => this.showSettings(game, () => this.showTitle(game)));
     this.button(menu, 'Controls', () => this.showControls(() => this.showTitle(game)));

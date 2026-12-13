@@ -360,12 +360,25 @@ class Creature {
 }
 
 // ---------------------------------------------------------------- shared voxel collision for walking bodies
+window.__aabbHits = (...a) => aabbHits(...a); // for the play tests
+// BX: a fence's post and a rail to each neighbour it joins, all 1.5 high so nothing jumps it
+function fenceBoxes(world, x, y, z) {
+  const out = [[0.375, 0, 0.375, 0.625, 1.5, 0.625]];
+  for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const n = world.getId(x + nx, y, z + nz);
+    if (!(T_KIND[n] === KIND.fence || T_KIND[n] === KIND.gate || T_OPAQUE[n])) continue;
+    out.push([nx > 0 ? 0.5 : nx < 0 ? 0 : 0.4375, 0, nz > 0 ? 0.5 : nz < 0 ? 0 : 0.4375, nx > 0 ? 1 : nx < 0 ? 0.5 : 0.5625, 1.5, nz > 0 ? 1 : nz < 0 ? 0.5 : 0.5625]);
+  }
+  return out;
+}
 function aabbHits(world, x, y, z, hw, h) {
   const x0 = Math.floor(x - hw), x1 = Math.floor(x + hw), y0 = Math.floor(y), y1 = Math.floor(y + h - 0.001), z0 = Math.floor(z - hw), z1 = Math.floor(z + hw);
-  for (let by = y0 - 0; by <= y1; by++) for (let bz = z0; bz <= z1; bz++) for (let bx = x0; bx <= x1; bx++) {
+  // BX: one layer lower too, for fences and gates that stand half a block above their cell
+  for (let by = y0 - 1; by <= y1; by++) for (let bz = z0; bz <= z1; bz++) for (let bx = x0; bx <= x1; bx++) {
     const v = world.getBlock(bx, by, bz), id = v & 255;
     if (!T_SOLID[id]) continue;
-    const boxes = collisionBoxes(id, v >> 8);
+    if (by < y0 && T_KIND[id] !== KIND.fence && T_KIND[id] !== KIND.gate) continue;
+    const boxes = T_KIND[id] === KIND.fence ? fenceBoxes(world, bx, by, bz) : collisionBoxes(id, v >> 8);
     for (const b of boxes) if (x + hw > bx + b[0] && x - hw < bx + b[3] && y + h > by + b[1] && y < by + b[4] && z + hw > bz + b[2] && z - hw < bz + b[5]) return { bx, by, bz, top: by + b[4], bottom: by + b[1], box: b };
   }
   return null;

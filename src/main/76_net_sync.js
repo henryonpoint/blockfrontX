@@ -48,7 +48,8 @@ const NetSync = {
     NET.setPhase('playing');
     NET._rosterDirty = true;
     NET.send(NS.START, new NetW().json({}), { reliable: true });
-    this.enterMatch({ seed: NET.room.seed, area: NET.room.area, mode: NET.room.mode, match: NET.room.match, cheats: this.cheatsAllowed, hseq: 0, edits: null });
+    const rd = this.resumeData; // BX: hosting a saved world: its edits come along
+    this.enterMatch({ seed: NET.room.seed, area: NET.room.area, mode: NET.room.mode, match: NET.room.match, cheats: this.cheatsAllowed, hseq: 0, edits: rd ? rd.edits : null });
     return true;
   },
   leave() {
@@ -107,7 +108,8 @@ const NetSync = {
     UI.showBusy('joining the match…');
     Game.createWorld(st.seed);
     if (st.edits) Game.world.loadEdits(st.edits);
-    Game.session = Object.assign(Game.session || {}, { online: true, area: st.area, match: this.isHost ? st.match : null, netMatch: st.match });
+    Game.session = Object.assign(Game.session || {}, { online: true, host: this.isHost, room: NET.code, area: st.area, match: this.isHost ? st.match : null, netMatch: st.match, world: 'earth' });
+    if (!(this.isHost && this.resumeData)) Game.worldId = Worlds.newId(); // BX: every online game is kept in the worlds list
     const [sx, sz] = this.spawnXZ(st.area, st.seed);
     await Game.enterWorld([sx, sz]);
     Game.mode = st.mode === 'creative' ? 'creative' : 'survival';

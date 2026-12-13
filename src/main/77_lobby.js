@@ -176,7 +176,7 @@ const Lobby = {
     const f = this.form;
     this.setMsg('Opening the room…');
     try {
-      const seed = (Math.random() * 0xffffffff) >>> 0;
+      const seed = NetSync.resumeData ? NetSync.resumeData.seed : (Math.random() * 0xffffffff) >>> 0; // BX: a saved world keeps its seed
       await NetSync.hostGame({ name: f.name.trim() || undefined, area: f.area, match: f.match, mode: f.mode, max: +f.max, pub: f.pub, cheats: f.cheats, seed });
       NET.setMe({ team: 1, ready: true });
       this.state = 'room'; this.msg = ''; this.renderRoom();

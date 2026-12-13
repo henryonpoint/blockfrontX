@@ -28,6 +28,8 @@ function collisionBoxes(id, meta) {
       return [up ? [0, 0.5, 0, 1, 1, 1] : [0, 0, 0, 1, 0.5, 1], [d[0] > 0 ? 0.5 : 0, up ? 0 : 0.5, d[1] > 0 ? 0.5 : 0, d[0] < 0 ? 0.5 : 1, up ? 0.5 : 1, d[1] < 0 ? 0.5 : 1]];
     }
     case KIND.pane: return (meta & 1) ? [[0.44, 0, 0, 0.56, 1, 1]] : [[0, 0, 0.44, 1, 1, 0.56]]; // BX
+    case KIND.fence: return [[0.375, 0, 0.375, 0.625, 1.5, 0.625]]; // BX: the post (aabbHits adds the rails from the neighbours)
+    case KIND.gate: return (meta & 4) ? [] : (meta & 1) ? [[0.4375, 0, 0, 0.5625, 1.5, 1]] : [[0, 0, 0.4375, 1, 1.5, 0.5625]]; // BX: too tall to jump; open, no box
     case KIND.trapdoor: { // BX
       const d = BED_DIR[meta & 3], t = 0.1875;
       if (!(meta & 4)) return (meta & 8) ? [[0, 1 - t, 0, 1, 1, 1]] : [[0, 0, 0, 1, t, 1]];
@@ -43,6 +45,7 @@ function pickBoxes(id, meta) {
     case KIND.torch: { const d = TORCH_DIR[meta & 7] || [0, 0]; return (meta & 7) ? [[0.35 - d[0] * 0.32, 0.18, 0.35 - d[1] * 0.32, 0.65 - d[0] * 0.32, 0.85, 0.65 - d[1] * 0.32]] : [[0.38, 0, 0.38, 0.62, 0.68, 0.62]]; }
     case KIND.ladder: { const d = LADDER_DIR[meta & 3]; return [[d[0] > 0 ? 0.82 : 0, 0, d[1] > 0 ? 0.82 : 0, d[0] < 0 ? 0.18 : 1, 1, d[1] < 0 ? 0.18 : 1]]; }
     case KIND.campfire: return [[0.05, 0, 0.05, 0.95, 0.45, 0.95]];
+    case KIND.gate: case KIND.fence: return [[0, 0, 0, 1, 1, 1]]; // BX: easy to click, open or shut
     default: return collisionBoxes(id, meta) || FULL_BOX;
   }
 }

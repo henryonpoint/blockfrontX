@@ -668,6 +668,28 @@ function meshChunk(gen, cx, cz, nb, opts) {
       continue;
     }
 
+    if (kind === 18 || kind === 19) { // BX: fences (post, and rails to each neighbour) and gates
+      const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1], L = LAYER.oak_planks, P = LAYER.pine_planks;
+      const joins = (nx, nz) => { const n = get(x + nx, y, z + nz); return T_KIND[n] === 18 || T_KIND[n] === 19 || T_OPAQUE[n] === 1; };
+      if (kind === 18) {
+        box(opaque, [x + 0.5, y + 0.5, z + 0.5], X, Y, Z, 0.125, 0.5, 0.125, L, 0, li, 235, 1, P);
+        for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          if (!joins(nx, nz)) continue;
+          for (const h of [0.38, 0.8]) box(opaque, [x + 0.5 + nx * 0.31, y + h, z + 0.5 + nz * 0.31], X, Y, Z, nx ? 0.19 : 0.0625, 0.09, nz ? 0.19 : 0.0625, L, 0, li, 225);
+        }
+      } else {
+        const alongZ = (meta & 1) !== 0, open = (meta & 4) !== 0, A = alongZ ? Z : X, Cx = alongZ ? X : Z;
+        const at = (a, h, c) => [x + 0.5 + A[0] * a + Cx[0] * c, y + h, z + 0.5 + A[2] * a + Cx[2] * c];
+        for (const s of [-1, 1]) box(opaque, at(s * 0.44, 0.5, 0), A, Y, Cx, 0.06, 0.5, 0.08, L, 0, li, 235, 1, P);
+        if (!open) {
+          for (const h of [0.38, 0.8]) box(opaque, at(0, h, 0), A, Y, Cx, 0.38, 0.07, 0.05, L, 0, li, 230);
+          for (const a of [-0.2, 0, 0.2]) box(opaque, at(a, 0.59, 0), A, Y, Cx, 0.04, 0.27, 0.045, L, 0, li, 220);
+        } else for (const s of [-1, 1]) { // each half swung back against its post
+          for (const h of [0.38, 0.8]) box(opaque, at(s * 0.38, h, 0.2), A, Y, Cx, 0.045, 0.07, 0.19, L, 0, li, 225);
+        }
+      }
+      continue;
+    }
     if (kind === 17) { // BX: a glass pane through the middle of the block, a slim frame on its edges
       const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1], alongZ = (meta & 1) !== 0, T = 0.03, L = BLOCKS[id].layers;
       box(glass, [x + 0.5, y + 0.5, z + 0.5], X, Y, Z, alongZ ? T : 0.5, 0.5, alongZ ? 0.5 : T, L[2], 0, li, 255);
