@@ -16,9 +16,10 @@ export default async ({ page, url, ready, run }) => {
   r = await hold(['ShiftLeft'], 2); ok('Shift raises the throttle', r.dthr > 0.2, JSON.stringify(r));
   r = await hold(['KeyC'], 2); ok('C lowers the throttle', r.dthr < -0.2, JSON.stringify(r));
   await hold(['ShiftLeft'], 2);
-  r = await hold(['KeyS'], 1.5); const up = r; ok('S lifts the nose', r.pitch > 0.15, JSON.stringify(r));
+  r = await hold(['KeyS'], 1.5); const up = r; ok('S lifts the nose', r.pitch > 0.15, JSON.stringify(r)); ok('S leaves the throttle alone', r.dthr === 0, JSON.stringify(r));
   r = await hold([], 4); ok('let go: it keeps the climb (holds attitude) and climbs smoothly', r.pitch > 0.1 && r.dy > 10 && r.flips <= 1, JSON.stringify(r));
-  r = await hold(['KeyW'], 2.5); ok('W lowers the nose', r.pitch < up.pitch - 0.2, JSON.stringify(r));
+  r = await hold(['KeyW'], 2.5); ok('W lowers the nose', r.pitch < up.pitch - 0.2, JSON.stringify(r)); ok('W leaves the throttle alone', r.dthr === 0, JSON.stringify(r));
+  r = await hold(['KeyW'], 2.5); ok('W keeps pushing into a steep dive', r.pitch < -0.8, JSON.stringify(r)); await hold(['KeyS'], 2.5);
   await hold(['KeyS'], 1.2); r = await hold(['KeyA'], 1); ok('A banks and turns left', r.dyaw > 0.15, JSON.stringify(r));
   r = await hold(['KeyD'], 1); ok('D banks and turns right', r.dyaw < -0.15, JSON.stringify(r));
 };
