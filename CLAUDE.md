@@ -30,6 +30,8 @@ The full brief is `prompt.md`. Read it.
 - Faces follow the reference pictures Henry gave (animated film heroes): eyes wide apart at mid head and mostly filled by a
   dark iris (never staring), low small nose, low small mouth, short tapered chin, thick brows, short strong neck. The
   mouth opens (`mouth`), the eyes glance about (`gaze`) and blink; all three travel in the light column of the bone texture.
+- Eyes, lids, lashes, brows, nose, lips and ears are real shapes at the near and middle detail levels; only the far head
+  has a painted face. Painted on features looked like stickers and Henry called them weird.
 - Motion must stay smooth: poses never snap. Use `pSpring`, `_fade` and the filtered weapon pose in `Puppet`, and check
   changes by measuring the largest jolt of any joint between frames, not only by looking.
 - Every pass only draws what it can see: `cullRegions` and `cullLod` in 40_world.js run before the main view and

@@ -194,7 +194,7 @@ Object.assign(PeopleModels, {
       if (!far && !modern) { for (let i = 0; i < 5; i++) { const y = 1.4 - i * (tunic ? 0.115 : 0.085); if (y > y0 + 0.02 && hi) mb.ellipsoid(T(0.02, y, off + 0.004), [0.0065, 0.0065, 0.003], 8, 4, at(civ ? mk(PK.leather, [0.6, 0.55, 0.45]) : O.steel, I.chest, { wf: torsoW })); } }
       if (!far) {
         // collar: two leaves that fold down and part at the throat
-        const n = hi ? 22 : 10, rows = [[], [], [], []], tall = modern ? 0.024 : 0, gap = modern ? 0.16 : openC ? 0.5 : 0.22;
+        const n = hi ? 22 : 10, rows = [[], [], [], []], tall = modern ? 0.024 : 0, gap = modern ? 0.03 : openC ? 0.42 : 0.12;
         for (let i = 0; i <= n; i++) { const a = lerp(gap, Math.PI * 2 - gap, i / n), fr = Math.pow(Math.max(0, Math.cos(a)), 2), dr = fr * (openC ? 0.03 : 0.012); rows[0].push(T(a, 1.487 - dr, 0.004)); rows[1].push(T(a, 1.536 + tall - dr * 0.6, 0.0075 + tall * 0.45)); rows[2].push(T(a, 1.53 + tall - dr * 0.7, 0.0155 + tall * 0.45)); const p = T(a, 1.482 - dr * 1.6, modern ? 0.012 : 0.02); rows[3].push(p); }
         mb.sheet(rows, Object.assign({}, O.coat, { wf: () => [I.chest, I.neck, 0.35], color: P.coat.map((v) => v * 0.96) }), false, true);
       }
@@ -272,7 +272,7 @@ Object.assign(PeopleModels, {
     // ================================================================ neck, head, hair, headgear, kit
     const C = { mb, O, P, T, at, mk, skinOf, pouch, strap, torsoW, lerpW, hi, far, seg, segT, fem, r, skinC, hairC, variant, team, era, tunic, r0: r() };
     const nk = pbSurf([[1.43, 0, -0.012, 0.074, 0.056, 0.068], [1.5, 0, -0.006, 0.069, 0.058, 0.066], [1.55, 0, -0.003, 0.066, 0.052, 0.064], [1.6, 0, 0, 0.064, 0.048, 0.062]], [fem ? 0.86 : 1, fem ? 0.9 : 1, fem ? 0.9 : 1]);
-    if (!moon) skinOf(nk, 1.43, 1.6, 7, seg, Object.assign({}, O.skin, { b: 0, ao: 0.82, wf: (p) => (p[1] < 1.515 ? lerpW(I.chest, I.neck, pbStep(1.45, 1.52)(p[1])) : lerpW(I.neck, I.head, pbStep(1.53, 1.6)(p[1]))) }), {});
+    if (!moon) skinOf(nk, 1.43, 1.6, 7, seg, Object.assign({}, O.skin, { b: 0, ao: 0.92, wf: (p) => (p[1] < 1.515 ? lerpW(I.chest, I.neck, pbStep(1.45, 1.52)(p[1])) : lerpW(I.neck, I.head, pbStep(1.53, 1.6)(p[1]))) }), {});
     this.headNew(C);
     if (ww2) this.kitWW2(C); else if (modern) this.kitModern(C);
     // the head, its hair and headgear grow about the top of the neck
@@ -300,31 +300,72 @@ Object.assign(PeopleModels, {
     const face = (x, y) => {
       // proportions of an animated hero: eyes wide apart at mid head, a low small nose, a low mouth and a short chin
       const ax = Math.abs(x), nT = fem ? 1.634 : 1.6265, mY = fem ? 1.6035 : 1.596, eX = fem ? 0.0365 : 0.0345, eY = fem ? 1.6745 : 1.6795;
-      const t = clamp((1.694 - y) / (1.694 - nT), 0, 1), ns = clamp((y - nT + 0.0095) / 0.009, 0, 1), nb = ns * ns * (3 - 2 * ns);
+      const t = clamp((1.694 - y) / (1.694 - nT), 0, 1), ns = clamp((y - nT + 0.011) / 0.0115, 0, 1), nb = ns * ns * (3 - 2 * ns);
       let d = brow * 0.005 * g(ax, y, 0.03, 1.7, 0.026, 0.0085) - (fem ? 0.0036 : 0.006) * g(ax, y, eX - 0.002, eY + 0.001, 0.019, 0.0125) + 0.0034 * g(ax, y, eX, eY - 0.001, 0.0145, 0.0105);
-      if (y < 1.7) d += nose * (fem ? lerp(0.0004, 0.0098, Math.pow(t, 2.2)) : lerp(0.0042, 0.0165, Math.pow(t, 1.15))) * Math.exp(-((x / (fem ? lerp(0.0062, 0.0078, t) : lerp(0.0052, 0.0076, t))) ** 2)) * nb;   // a straight, narrow bridge
-      d += nose * (fem ? 0.0022 : 0.0036) * g(ax, y, fem ? 0.0072 : 0.0092, nT - 0.0035, 0.0042, 0.0046);
-      d += cheek * (fem ? 0.0034 : 0.0022) * g(ax, y, 0.047, fem ? 1.645 : 1.651, 0.019, 0.015) - (fem ? 0 : 0.0028) * g(ax, y, 0.048, 1.612, 0.014, 0.018) + 0.0026 * g(ax, y, 0, mY, 0.024, 0.014);
-      d += lips * (0.0012 * g(ax, y, 0.003, mY + 0.0042, 0.0105, 0.003) + 0.0021 * g(ax, y, 0, mY - 0.0044, 0.0095, 0.0036)) - 0.0014 * g(ax, y, 0, mY, 0.015, 0.0013);
+      if (y < 1.7) d += nose * (fem ? lerp(0.0008, 0.0128, Math.pow(t, 1.9)) : lerp(0.0052, 0.0215, Math.pow(t, 1.1))) * Math.exp(-((x / (fem ? lerp(0.0062, 0.0078, t) : lerp(0.0052, 0.0076, t))) ** 2)) * nb;   // a straight, narrow bridge
+      d += nose * (fem ? 0.004 : 0.0068) * g(ax, y, fem ? 0.0078 : 0.0098, nT - 0.0032, 0.0038, 0.0048) + nose * (fem ? 0.0016 : 0.002) * g(ax, y, 0, nT + 0.0012, 0.0074, 0.0068);
+      d += cheek * (fem ? 0.0042 : 0.0034) * g(ax, y, 0.047, fem ? 1.645 : 1.651, 0.019, 0.015) - (fem ? 0 : 0.0028) * g(ax, y, 0.048, 1.612, 0.014, 0.018) + 0.0026 * g(ax, y, 0, mY, 0.024, 0.014);
+      d += lips * (0.0021 * g(ax, y, 0.0035, mY + 0.0036, 0.0105, 0.0029) + 0.0032 * g(ax, y, 0, mY - 0.0046, 0.0095, 0.0036)) - 0.0024 * g(ax, y, 0, mY, 0.017, 0.0014) - 0.0016 * g(ax, y, 0.0195, mY, 0.003, 0.004) - 0.0013 * g(ax, y, 0, mY + 0.0125, 0.0026, 0.0055);
       d += -0.0022 * g(ax, y, 0, mY - 0.0125, 0.014, 0.0045) + chin * (fem ? 0.0034 : 0.0052) * g(ax, y, 0, fem ? 1.5745 : 1.5695, fem ? 0.014 : 0.0175, 0.0095);
       return d;
     };
     const pt = (a, y, off = 0) => { const h = H(y), s = Math.sin(a), c = Math.cos(a), e = 2 / h[4], x = Math.sign(s) * Math.pow(Math.abs(s), e) * (h[1] + off); let z = 0.004 + Math.sign(c) * Math.pow(Math.abs(c), e) * ((c > 0 ? h[2] : h[3]) + off); if (c > 0.05) z += face(x, y) * clamp((c - 0.05) / 0.3, 0, 1); return [x, y, z]; };
     // rows and columns bunch up where the face is
     const ys = [], band = (a, b, n) => { for (let i = 0; i < n; i++) ys.push(lerp(a, b, i / n)); };
-    if (hi) { band(1.545, 1.58, 8); band(1.58, 1.645, 24); band(1.645, 1.71, 16); band(1.71, 1.79, 9); } else if (far) { band(1.545, 1.6, 2); band(1.6, 1.7, 4); band(1.7, 1.79, 3); } else { band(1.545, 1.58, 3); band(1.58, 1.71, 15); band(1.71, 1.79, 5); }
+    if (hi) { band(1.545, 1.58, 8); band(1.58, 1.645, 32); band(1.645, 1.71, 22); band(1.71, 1.79, 8); } else if (far) { band(1.545, 1.6, 2); band(1.6, 1.7, 4); band(1.7, 1.79, 3); } else { band(1.545, 1.58, 3); band(1.58, 1.71, 22); band(1.71, 1.79, 5); }
     ys.push(1.79, 1.7975);
-    const nc = hi ? 46 : far ? 10 : 24, az = []; for (let i = 0; i < nc; i++) { const u = i / nc * 2 - 1; az.push(-Math.PI * (far ? u : Math.sign(u) * (0.42 * Math.abs(u) + 0.58 * Math.pow(Math.abs(u), 2.4)))); }
-    const rows = ys.map((y) => az.map((a) => pt(a, y))); rows.push(rows[0].map(() => [0, 1.7995, 0]));
+    const nc = hi ? 76 : far ? 10 : 34, az = []; for (let i = 0; i < nc; i++) { const u = i / nc * 2 - 1; az.push(-Math.PI * (far ? u : Math.sign(u) * (0.3 * Math.abs(u) + 0.7 * Math.pow(Math.abs(u), 2.5)))); }
+    // where the skin is in front of (x, y)
+    const zf = (x, y) => { const h = H(y), q = Math.min(0.999, Math.abs(x) / h[1]); return pt(Math.sign(x) * Math.asin(Math.pow(q, h[4] / 2)), y)[2]; };
+    const EX = fem ? 0.0365 : 0.0345, EY = fem ? 1.6745 : 1.6795, EW = fem ? 0.0168 : 0.015, UP = fem ? 0.0098 : 0.0072, LO = fem ? 0.0074 : 0.0054;
+    // the lid line (e: along the eye, positive outward)
+    const lidU = (e) => { const x = e / EW, y = UP * (1 - Math.pow(Math.min(1, Math.abs(x)), fem ? 2.3 : 2.5)) + 0.0014 * x; return fem ? y : Math.min(y, 0.0056 + e * 0.15); }, lidL = (e) => -LO * (1 - Math.pow(Math.min(1, Math.abs(e / EW)), 2.2)) + 0.0014 * e / EW;
+    const sock = (x, y) => { const k = Math.hypot((Math.abs(x) - EX) / (EW + 0.0068), (y - EY) / (UP + 0.0062)); return far || k > 1 ? 0 : -0.009 * clamp((1 - k) / 0.22, 0, 1); };
+    const rows = ys.map((y) => az.map((a) => { const p = pt(a, y); if (p[2] > 0.04) p[2] += sock(p[0], y); return p; })); rows.push(rows[0].map(() => [0, 1.7995, 0]));
+    if (!far) for (const s of [1, -1]) {
+      const sl = (zf(EX + 0.012, EY) - zf(EX - 0.012, EY)) / 0.024, z0 = zf(EX, EY) - 0.0012;
+      // the eyeball bulges forward out of its socket and turns with the side of the face
+      const zb = (e, y) => z0 + sl * e * 0.9 - 0.0105 * (1 - Math.sqrt(1 - Math.min(0.96, (e / (EW * 1.28)) ** 2 + (y / 0.0172) ** 2)));
+      const bn = hi ? 14 : 8, ball = []; for (let j = 0; j <= bn; j++) { const row = []; for (let i = 0; i <= bn; i++) { const e = lerp(1, -1, i / bn) * EW * 1.1 * (s), y = lerp(-LO - 0.0025, UP + 0.0025, j / bn); row.push([s * EX + e, EY + y, zb(e * s, y)]); } ball.push(row); }
+      mb.sheet(ball, at(O.skin, I.head, { a: O.skin.a + 24, rough: 0.2 }), false, false);
+      // the lids: from the wet edge over a soft roll and out into the cheek and brow
+      const n = hi ? 30 : 16, prof = [[-0.0012, -0.0014, 0, 0], [0, 0.0016, 0, 0], [0.0009, 0.0029, 0, 0], [0.0026, 0.0034, 0, 0.12], [0.0044, 0.0022, 0.0003, 0.6], [0.0064, 0.001, 0.0004, 1], [0.01, 0, 0.0003, 1], [0.0125, 0, -0.0009, 1]], ring = prof.map(() => []);
+      for (let i = 0; i < n; i++) {
+        const f = i / n * Math.PI * 2, c = Math.cos(f), q = Math.sin(f), e = c * EW, y = q >= 0 ? lidU(e) : lidL(e), dx = c * 0.85, dy = q >= 0 ? Math.max(0.12, q) : q, dl = Math.hypot(dx, dy) || 1;
+        prof.forEach(([o, lift, sk, w], k) => { const e2 = e + dx / dl * o, y2 = y + dy / dl * o, up = q > 0 ? 1.15 : 0.7; ring[k].push([s * (EX + e2), EY + y2, lerp(zb(e2, y2) + lift * up, zf(EX + e2, EY + y2) + sk, w)]); });
+      }
+      const v0 = mb.n; mb.sheet(ring, at(O.skin, I.head, { b: 0 }), true, s > 0);
+      for (let k = 4; k < prof.length; k++) for (let i = 0; i <= n; i++) { // the outer rings take the face's own slope, so no edge shows
+        const v = (v0 + k * (n + 1) + i) * 3, x = mb.pos[v], y = mb.pos[v + 1], d = 0.0012, w = k === 4 ? 0.65 : 1, f = v3norm([(zf(x - d, y) - zf(x + d, y)) / (2 * d), (zf(x, y - d) - zf(x, y + d)) / (2 * d), 1]);
+        const m = v3norm([0, 1, 2].map((q) => lerp(mb.nrm[v + q], f[q], w))); for (let q = 0; q < 3; q++) mb.nrm[v + q] = m[q];
+      }
+      // lashes: a dark tapered line along the upper lid that runs a little past the corner
+      const lash = [], lr = [], ln = hi ? 12 : 7; for (let i = 0; i <= ln; i++) { const u = i / ln, e = lerp(-0.94, fem ? 1.13 : 1.0, u) * EW, y = (Math.abs(e) <= EW ? lidU(e) : lidU(EW) + (e - EW) * 0.9) + 0.0002; lash.push([s * (EX + e), EY + y, zb(Math.min(e, EW), y) + 0.0024]); lr.push((fem ? 0.0013 : 0.00095) * Math.pow(Math.sin(lerp(0.25, 2.75, u)), 0.6) * (0.65 + 0.5 * u)); }
+      mb.tube(lash, lr, hi ? 6 : 4, at(mk(PK.leather, [0.05, 0.035, 0.03], { rough: 0.7 }), I.head));
+      // brows: solid tapered shapes that sit on the brow bone
+      const m = hi ? 12 : 7, br = Array.from({ length: 5 }, () => []), mood = fem ? 0 : [0, 0.0022, 0.0042][(variant * 5 + team) % 3];
+      for (let i = 0; i <= m; i++) {
+        const u = i / m, x = lerp(fem ? 0.0165 : 0.0112, fem ? 0.0535 : 0.0545, u), y = fem ? 1.699 + 0.0062 * Math.sin(u * 2.25) : 1.6925 + 0.0115 * Math.sin(u * 1.8) + mood * (1 - u), w = (fem ? 0.0027 : 0.0045) * (1 - 0.8 * Math.pow(u, 2.6)) * Math.min(1, 0.55 + u * 5), z = (yy) => zf(x, yy);
+        [[-1, -0.0015], [-0.8, 0.0016], [0, 0.0032], [0.8, 0.0018], [1, -0.0015]].forEach(([k, d], j) => br[j].push([s * x, y + k * w, z(y + k * w) + d * (0.45 + 0.55 * w / 0.0045)]));
+      }
+      mb.sheet(br, at(O.hair, I.head, { color: C.hairC.map((v) => v * 0.62), rough: 0.8 }), false, s > 0);
+    }
     const wf = (p) => C.lerpW(I.neck, I.head, clamp((p[1] - 1.548) / 0.02, 0, 1));
-    mb.sheet(rows, Object.assign({}, O.skin, { wf, a: O.skin.a + 8 }), true);   // a over 8: this is the head, draw the face
-    if (!far) for (const s of [1, -1]) { const ea = [[Math.cos(0.35), 0, -s * Math.sin(0.35)], [0, 1, 0], [s * Math.sin(0.35), 0, Math.cos(0.35)]]; mb.ellipsoid([s * 0.083, 1.668, -0.008], [0.0105, 0.0315, 0.0225], hi ? 12 : 8, hi ? 10 : 6, at(O.skin, I.head, { b: 0 }), (d) => (d[1] < -0.3 ? 0.86 : 1) * (1 - 0.22 * Math.max(0, d[0] * s) * (Math.hypot(d[1], d[2]) < 0.75 ? 1 : 0)), ea); }
+    mb.sheet(rows, Object.assign({}, O.skin, { wf, a: O.skin.a + (far ? 8 : 16) }), true);   // a over 8: this is the head, draw the face
+    if (!far) for (const s of [1, -1]) { // an ear: a cupped shell with a rolled rim and a lobe
+      const nr = hi ? 6 : 4, na = hi ? 20 : 12, E = [], c0 = [s * (H(1.67)[1] * 0.99), 1.6695, -0.012], out = v3norm([s * 0.86, 0, 0.36]), fw = v3norm([-s * 0.36, 0, 0.86]);
+      const P2 = (rad, f, h) => { const cy = Math.sin(f), cz = Math.cos(f), wd = 0.0165 * (cy < 0 ? 1 + cy * 0.3 : 1 + cy * 0.12), z = cz * wd * rad - cy * 0.004, y = cy * 0.0285 * rad; return [c0[0] + fw[0] * z + out[0] * h, c0[1] + y, c0[2] + fw[2] * z + out[2] * h]; };
+      const pr = [[0.05, 0.0035], [0.42, 0.003], [0.68, 0.0065], [0.86, 0.0125], [1, 0.0115], [1.02, 0.005], [0.8, -0.008]];
+      for (const [rad, h] of pr) { const row = []; for (let i = 0; i < na; i++) { const f = i / na * Math.PI * 2, back = 0.5 - 0.5 * Math.cos(f); row.push(P2(rad, f, h * lerp(0.35, 1.1, back))); } E.push(row); }
+      mb.sheet(E, at(O.skin, I.head, { b: 0 }), true, s > 0);
+    }
     // ---- hair: a second skin over the skull that rises where the hairline says so
     const civ = era === 'civ', cap = civ && !fem && variant % 4 === 0, bareH = era === 'modern' && variant % 4 === 0, under = (!civ && !bareH) || cap, style = under ? (fem ? 'tail' : 'crop') : fem ? ['', 'long', '', 'bun', '', 'tail', '', 'long'][variant % 8] : bareH ? 'part' : ['part', '', 'crop', '', 'curly', '', 'recede', ''][variant % 8];
     const line = (a) => { const q = Math.abs(a); const L = [[0, 1.748], [0.5, 1.744], [0.85, 1.728], [1.12, 1.716], [1.24, 1.69], [1.42, fem ? 1.68 : 1.655], [1.58, 1.695], [1.85, 1.68], [2.1, 1.628], [3.2, 1.607]]; let i = 0; while (i < L.length - 2 && q > L[i + 1][0]) i++; let y = lerp(L[i][1], L[i + 1][1], clamp((q - L[i][0]) / (L[i + 1][0] - L[i][0]), 0, 1)); if (style === 'recede') y += 0.035 * clamp((1.2 - q) / 0.6, 0, 1); return y; };
     const th = { crop: 0.011, tied: 0.0075, part: 0.017, curly: 0.02, recede: 0.006, long: 0.019, bun: 0.014, tail: 0.014 }[style] || 0.006;
-    const hy = []; { const n = hi ? 26 : far ? 6 : 13; for (let i = 0; i <= n; i++) hy.push(lerp(1.6, 1.7975, i / n)); } const hc = hi ? 48 : far ? 10 : 24;
-    const hr = hy.map((y) => { const row = []; for (let i = 0; i < hc; i++) { const a = -(i / hc) * Math.PI * 2 + 1e-4, e = clamp((y - line(((a + Math.PI * 3) % (Math.PI * 2)) - Math.PI)) / 0.016, -1, 1), m = e > 0 ? e * e * (3 - 2 * e) : 0; let k = e <= 0 ? -0.007 : th * m; if (e > 0) { k += th * 0.35 * m * pbNoise(a * (style === 'curly' ? 9 : 3), y * (style === 'curly' ? 90 : 26), variant) + (style === 'part' ? 0.008 * clamp((y - 1.74) / 0.04, 0, 1) * Math.max(0, Math.sin(a + 0.4)) : 0); k = Math.max(k, 0.0015 * m); } const hp = pt(a, y, k); if (k > 0) hp[1] += k * clamp((y - 1.735) / 0.06, 0, 1) ** 2; row.push(hp); } return row; });
+    const hy = []; { const n = hi ? 26 : far ? 6 : 13; for (let i = 0; i <= n; i++) hy.push(lerp(1.6, 1.7975, i / n)); } const hc = hi ? 72 : far ? 10 : 24;
+    const hr = hy.map((y) => { const row = []; for (let i = 0; i < hc; i++) { const a = -(i / hc) * Math.PI * 2 + 1e-4, e = clamp((y - line(((a + Math.PI * 3) % (Math.PI * 2)) - Math.PI)) / 0.016, -1, 1), m = e > 0 ? e * e * (3 - 2 * e) : 0; let k = e <= 0 ? -0.007 + 0.024 * e : th * m;   // below the hairline it sinks well under the face
+      if (e > 0) { k += th * 0.35 * m * pbNoise(a * (style === 'curly' ? 9 : 3), y * (style === 'curly' ? 90 : 26), variant) + (style === 'part' ? 0.008 * clamp((y - 1.74) / 0.04, 0, 1) * Math.max(0, Math.sin(a + 0.4)) : 0); k = Math.max(k, 0.0015 * m); } const hp = pt(a, y, k); if (k > 0) hp[1] += k * clamp((y - 1.735) / 0.06, 0, 1) ** 2; row.push(hp); } return row; });
     hr.push(hr[0].map(() => [0, 1.7985 + th, 0]));
     mb.sheet(hr, at(O.hair, I.head), true);
     if (style === 'bun' || style === 'tied') mb.ellipsoid([0, style === 'bun' ? 1.735 : 1.635, style === 'bun' ? -0.122 : -0.098], [0.034, 0.03, 0.028], hi ? 14 : 7, hi ? 10 : 5, at(O.hair, I.head));
@@ -337,19 +378,27 @@ Object.assign(PeopleModels, {
     // ---- styled locks: tapered tufts swept off the crown, and a fringe; under a helmet only the loose ends show
     if (!far && style !== 'curly' && style !== 'recede') {
       const smooth = style === 'long' || style === 'bun' || style === 'tail';
-      const lock = (a, y, dir, len, w, lift) => { const p = pt(a, y, th * 0.4), n = v3norm([p[0], (p[1] - 1.7) * 1.1, p[2]]), f = v3norm(v3sub(dir, v3mul(n, v3dot(dir, n)))), q = (t, up) => v3add(v3add(p, v3mul(f, len * t)), v3mul(n, up)); mb.tube([q(-0.15, -0.006), q(0.2, lift * 0.8), q(0.55, lift), q(0.85, lift * 0.72), q(1.08, lift * 0.3)], [w * 0.7, w, w * 0.86, w * 0.5, w * 0.06], hi ? 7 : 4, at(O.hair, I.head), 0.5); };
+      const lock = (a, y, dir, len, w, lift, bend = 0) => {
+        const p = pt(a, y, th * 0.3), n = v3norm([p[0], (p[1] - 1.69) * 1.1, p[2]]), f = v3norm(v3sub(dir, v3mul(n, v3dot(dir, n)))), b = v3cross(n, f), R2 = hi ? 8 : 4, K = hi ? 8 : 4, L = [];
+        for (let i = 0; i <= R2; i++) {
+          const t = i / R2, pw = (0.72 + 0.28 * Math.sin(Math.PI * Math.min(1, t * 1.6))) * Math.pow(Math.max(0.0004, 1 - Math.pow(t, 1.9)), 0.8), up = lift * Math.sin(Math.PI * (0.08 + t * 0.62)) - 0.005 * (1 - t) * (1 - t), c = v3add(v3add(v3add(p, v3mul(f, len * (t - 0.12))), v3mul(n, up)), v3mul(b, bend * len * t * t)), row = [];
+          for (let k = 0; k <= K; k++) { const u = k / K * 2 - 1; row.push(v3add(v3add(c, v3mul(b, w * pw * u)), v3mul(n, w * pw * (0.4 * (1 - u * u) - 0.22 * u * u)))); }
+          L.push(row);
+        }
+        mb.sheet(L, at(O.hair, I.head), false, false);
+      };
       const side = variant % 2 ? 1 : -1, short = style === 'crop' || style === 'part';
       if (!under && !smooth) {
-        const R4 = hi ? [[1.735, 13], [1.757, 11], [1.776, 9], [1.79, 5]] : [[1.742, 9], [1.774, 7]];
+        const R4 = hi ? [[1.722, 12], [1.744, 11], [1.765, 9], [1.782, 7], [1.793, 4]] : [[1.742, 9], [1.774, 7]];
         for (const [y, n] of R4) for (let i = 0; i < n; i++) {
           const a = (i + 0.5 * ((y * 1000) & 1) + r() * 0.5) / n * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a); if (y < line(Math.atan2(sn, c)) + 0.004) continue;
           const front = c > 0.35;
-          const d = short ? (front ? [side * 0.75 + sn * 0.3, 0.55, 0.35] : [sn, -0.75, c * 0.9 - 0.25]) : [sn * 0.8, -0.8, c * 0.35 - 0.75];
-          lock(a, y, d, (short ? 0.042 : 0.05) * (0.85 + r() * 0.4), (short ? 0.0165 : 0.012) * (0.85 + r() * 0.3), (short ? (front ? 0.02 : 0.013) : 0.006) * (0.8 + r() * 0.5));
+          const d = short ? (front ? [side * 0.8 + sn * 0.35, 0.35, 0.45] : [sn * 0.8 + side * 0.35, -0.8, c * 0.7 - 0.35]) : [sn * 0.8, -0.8, c * 0.35 - 0.75];
+          lock(a, y, d, (short ? 0.064 : 0.05) * (0.8 + r() * 0.45), (short ? 0.017 : 0.013) * (0.8 + r() * 0.45), (short ? (front ? 0.019 : 0.0105) : 0.006) * (0.7 + r() * 0.7), (r() - 0.5) * 0.7);
         }
       }
       // the fringe falls to one side over the brow
-      if (!under || fem) for (const [a, l] of under ? [[0.75, 0.05], [-0.8, 0.044], [0.5, 0.034], [-1.2, 0.075], [1.22, 0.07]] : fem ? [[0.95, 0.075], [0.72, 0.055], [-0.62, 0.05], [-0.92, 0.075]] : [[0.62, 0.03], [0.34, 0.038], [0.06, 0.034], [-0.22, 0.03], [-0.5, 0.027]]) lock(a, line(a) + (under ? -0.004 : 0.008), [Math.sign(a) * (fem ? 0.55 : 0) + (fem ? 0 : -side * 0.6), -1, 0.25], l, under ? 0.0055 : fem ? 0.013 : 0.0125, under ? 0.004 : fem ? 0.004 : 0.007);
+      if (!under || fem) for (const [a, l] of under ? [[0.75, 0.05], [-0.8, 0.044], [0.5, 0.034], [-1.2, 0.075], [1.22, 0.07]] : fem ? [[0.95, 0.075], [0.72, 0.055], [-0.62, 0.05], [-0.92, 0.075]] : [[0.7, 0.036], [0.42, 0.048], [0.16, 0.042], [-0.14, 0.05], [-0.42, 0.036], [-0.68, 0.03]]) lock(a, line(a) + (under ? -0.004 : 0.008), [Math.sign(a) * (fem ? 0.55 : 0) + (fem ? 0 : -side * 0.6), -1, 0.25], l, under ? 0.0055 : fem ? 0.014 : 0.0165, under ? 0.004 : fem ? 0.004 : 0.007);
       if (!under) for (const s of [1, -1]) lock(s * 1.4, 1.7, [0, -1, 0.12], fem ? 0.07 : 0.03, 0.0085, 0.004);
     }
     // a full beard rises from the jaw the same way
@@ -513,8 +562,8 @@ const G_PEOPLE_FRAG = /* glsl */`
         ao *= 1.0 - fr * sat(0.34 * gs(p, vec2(0.0, nT - 0.0105), vec2(0.0125, 0.0032)) + 0.18 * gs(p, vec2(0.0, mY - 0.0115), vec2(0.012, 0.0035)));
         // painted form, so the nose and cheekbones read in any light
         float nk = wo ? 0.6 : 1.0; vec2 np = vec2(ax, q.y);
-        albedo *= mix(vec3(1.0), vec3(0.74, 0.62, 0.58), fr * nk * sat(gs(np, vec2(0.0118, nT + 0.001), vec2(0.0036, 0.0085)) * 0.75 + gs(np, vec2(0.0108, 1.668), vec2(0.0042, 0.018)) * 0.5 + gs(np, vec2(0.0, nT - 0.0098), vec2(0.0105, 0.0026)) * 0.8));
-        albedo *= 1.0 + fr * (0.16 * gs(np, vec2(0.0, nT + 0.0015), vec2(0.0042, 0.0048)) + 0.09 * nk * gs(np, vec2(0.0, 1.668), vec2(0.0032, 0.018)) + 0.07 * gs(np, vec2(0.044, 1.659), vec2(0.014, 0.006)));
+        albedo *= mix(vec3(1.0), vec3(0.74, 0.62, 0.58), fr * nk * sat(gs(np, vec2(0.0118, nT + 0.001), vec2(0.0036, 0.0085)) * 0.25 + gs(np, vec2(0.0108, 1.668), vec2(0.0042, 0.018)) * 0.12 + gs(np, vec2(0.0, nT - 0.0098), vec2(0.0105, 0.0026)) * 0.4));
+        albedo *= 1.0 + fr * (0.08 * gs(np, vec2(0.0, nT + 0.0015), vec2(0.0042, 0.0048)) + 0.04 * nk * gs(np, vec2(0.0, 1.668), vec2(0.0032, 0.018)) + 0.07 * gs(np, vec2(0.044, 1.659), vec2(0.014, 0.006)));
         albedo *= 1.0 - 0.55 * fr * gs(np, vec2(wo ? 0.0042 : 0.0055, nT - 0.0078), vec2(0.002, 0.0011));   // nostrils
         // beard shadow
         float bs = fr * smoothstep(1.645, 1.6, q.y + ax * -0.35 + 0.012) * (wo ? 0.0 : beard == 1.0 ? 0.6 : beard == 2.0 ? 0.85 : 0.16);
@@ -541,17 +590,19 @@ const G_PEOPLE_FRAG = /* glsl */`
         // brows: thick and dark. Men: low and straight, falling toward the nose. Women: a clean arch set higher
         float bx = (ax - (wo ? 0.0175 : 0.0115)) / (wo ? 0.037 : 0.0435), sb = sat(bx);
         float by = wo ? 1.6985 + 0.0065 * sin(sb * 2.25) : 1.691 + 0.0118 * sin(sb * 1.75), bw = (wo ? 0.0029 : 0.0046) * (1.0 - 0.78 * pow(sb, 2.4)) * (0.78 + 0.22 * smoothstep(0.0, 0.2, sb)); if (!wo && tm > 0.5) by += (tm > 1.5 ? 0.0042 : 0.002) * (1.0 - sb); by -= 0.002 * op * (1.0 - sb);
-        float eb = smoothstep(bw + aa * 0.8, bw - aa * 0.8, abs(q.y - by)) * smoothstep(-0.03, 0.03, bx) * smoothstep(1.03, 0.97, bx) * fr;
+        float part = floor(vUv.x / 8.0 + 0.01);   // 1: far head with a painted face, 2: sculpted head, 3: eyeball
+        float eb = (part < 1.5 ? 1.0 : 0.0) * smoothstep(bw + aa * 0.8, bw - aa * 0.8, abs(q.y - by)) * smoothstep(-0.03, 0.03, bx) * smoothstep(1.03, 0.97, bx) * fr;
         albedo = mix(albedo, hc * 0.55, eb * 0.95);
-        if (abs(ex) < 1.6 && abs(e.y) < 0.022 && fr > 0.0) {
+        float yL0 = yU; if (part > 2.5) { yU = mix(-LO * 1.15, 0.022, bl); yL = -0.02; open = smoothstep(-aa * 0.6, aa * 0.6, yU - e.y); }
+        if (part != 2.0 && abs(ex) < 1.6 && abs(e.y) < 0.022 && fr > 0.0) {
           vec2 ip = vec2(e.x + 0.0006 - gz * sign(q.x) * 0.0026, e.y - (wo ? 0.0009 : 0.0004)); float ir = length(ip);
           vec3 ic = iris < 0.5 ? vec3(0.13, 0.042, 0.01) : iris < 1.5 ? vec3(0.02, 0.075, 0.17) : iris < 2.5 ? vec3(0.045, 0.075, 0.018) : vec3(0.075, 0.025, 0.007);
           ic *= mix(0.3, 1.5, smoothstep(IR * 0.6, -IR, ip.y)); ic *= mix(1.0, 0.18, smoothstep(IR * 0.7, IR * 0.98, ir));
           vec3 ey = vec3(0.68, 0.655, 0.635) * (1.0 - 0.35 * pow(abs(ex), 3.0)); ey = mix(ey, ic, smoothstep(IR + aa * 0.6, IR - aa * 0.6, ir)); ey = mix(ey, vec3(0.003), smoothstep(IR * 0.6 + aa * 0.6, IR * 0.6 - aa * 0.6, ir));
-          ey *= mix(0.45, 1.0, smoothstep(0.0, 0.0036, yU - e.y));
+          ey *= mix(0.4, 1.0, smoothstep(0.0, 0.0038, yL0 - e.y));
           vec2 ch = vec2(q.x - sign(q.x) * EX + IR * 0.32 - gz * 0.0026, e.y - IR * 0.42);
           ey = mix(ey, vec3(0.95), sat(smoothstep(IR * 0.24 + aa * 0.5, IR * 0.24 - aa * 0.5, length(ch)) + 0.35 * smoothstep(IR * 0.13 + aa * 0.5, IR * 0.13 - aa * 0.5, length(ch + vec2(-IR * 0.62, IR * 0.8)))));
-          albedo = mix(albedo, ey, open); rough = mix(rough, 0.5, open); if (open > 0.5) { matClass = 0.0; h = 0.0; }
+          albedo = mix(albedo, ey, open); rough = mix(rough, part > 2.5 ? 0.22 : 0.5, open); if (open > 0.5) { matClass = 0.0; h = 0.0; }
           float lt = (wo ? 0.0023 : 0.0018) * (0.6 + 0.6 * sat(ex * 0.5 + 0.5)); float ls = smoothstep(lt + aa * 0.7, lt - aa * 0.7, abs(e.y - yU - lt * 0.5)) * smoothstep(wo ? 1.22 : 1.08, 1.0, ex) * step(-1.02, ex) * fr;
           albedo = mix(albedo, vec3(0.012, 0.007, 0.006), ls * 0.96);
           float ll = smoothstep(0.0007 + aa, 0.0002, abs(e.y - yL)) * step(abs(ex), 0.96) * fr; albedo *= 1.0 - 0.4 * ll;
@@ -576,7 +627,7 @@ const G_PEOPLE_FRAG = /* glsl */`
       albedo *= mix(vec3(1.0), vec3(0.85, 0.76, 0.64), smoothstep(0.12, 0.0, q.y) * 0.6);
     } else if (K == 4) {                                     // hair: strands that run down and back
       float an = atan(q.x, q.z + 0.02), st = texture(uNoiseTex, vec2(an * 5.0 + q.y * 0.8, q.y * 1.1 + q.z * 0.7)).a, s2 = texture(uNoiseTex, vec2(an * 15.0, q.y * 2.4)).b;
-      albedo *= 0.82 + st * 0.3 + s2 * 0.2; h += (st * 0.0008 + s2 * 0.0003) * f2; rough = 0.42 + st * 0.2; ao *= 0.85 + 0.15 * s2;
+      albedo *= 0.9 + st * 0.2 + s2 * 0.06; h += st * 0.00022 * f2; rough = 0.42 + st * 0.2; ao *= 0.85 + 0.15 * s2;
     } else if (K == 5) {                                     // webbing: woven rows of loops
       float row = fract(q.y / 0.0265), ln = smoothstep(0.0, 0.06 + mu * 20.0, row) * smoothstep(1.0, 0.94 - mu * 20.0, row); h += ln * 0.0016 * f2; albedo *= mix(0.72, 1.0, mix(1.0, ln, f2)) * (1.0 + g * 0.24);
       if (f1 > 0.0) { float tw = sin((w.x > w.z ? q.z : q.x) * 3000.0) * sin(q.y * 3000.0); albedo *= 1.0 + tw * 0.1 * f1; }
