@@ -26735,8 +26735,8 @@ const Viewmodel = {
     Pipeline.scenes.view.add(this.root);
     this.mat = makeModelMaterial({ viewmodel: true });
     this.skinMat = makeModelMaterial({ viewmodel: true, matClass: 3 });
-    this.arm = new THREE.Mesh(this._armGeometry(), this.skinMat);
-    this.sleeve = new THREE.Mesh(this._sleeveGeometry(), this.mat);
+    this.arm = new THREE.Mesh((this.gripPair = this._armPair(false))[0], this.skinMat);
+    this.sleeve = new THREE.Mesh(this.gripPair[1], this.mat);
     this.item = new THREE.Mesh(new THREE.BufferGeometry(), this.mat);
     const fg = new THREE.BufferGeometry();
     const pos = [], uv = [], idx = [];
@@ -26754,30 +26754,10 @@ const Viewmodel = {
     for (const m of [this.arm, this.sleeve, this.item]) { m.userData.light = this.light; perObjectLight(m); }
   },
   // hand closed around a grip at the origin; the grip axis runs along +Y, the forearm leaves toward the viewer
-  _armGeometry() {
-    const mb = new ModelBuilder();
-    const skin = { layer: LAYER.skin, color: [0.93, 0.86, 0.82], rough: 0.56, metal: 0, uvScale: 2.5 };
-    const nail = { color: [0.72, 0.52, 0.46], rough: 0.28, metal: 0 };
-    mb.tube([[0.036, -0.05, 0.03], [0.058, -0.082, 0.1], [0.082, -0.118, 0.175]], [0.036, 0.031, 0.035], 16, skin, 0.78);
-    mb.ellipsoid([0.034, -0.024, 0.014], [0.038, 0.056, 0.04], 18, 14, skin, (d) => 1 - Math.max(0, -d[0]) * 0.18);
-    // four fingers wrap around the front of the grip
-    for (let i = 0; i < 4; i++) {
-      const y = 0.012 - i * 0.0245, r = 0.0132 - i * 0.0006, reach = i === 3 ? 0.9 : 1;
-      const pts = [[0.04, y - 0.006, -0.008], [0.028, y, -0.036 * reach], [-0.003, y + 0.002, -0.042 * reach], [-0.029, y + 0.002, -0.022], [-0.027, y, 0.003]];
-      mb.tube(pts, [r * 1.12, r * 1.05, r, r * 0.92, r * 0.78], 10, skin);
-      mb.ellipsoid([0.032, y - 0.001, -0.033 * reach], [r * 1.08, r * 0.98, r * 1.08], 10, 8, skin);
-      mb.ellipsoid([-0.033, y + 0.001, -0.004], [r * 0.34, r * 0.52, r * 0.62], 8, 6, nail);
-    }
-    mb.tube([[0.032, -0.012, 0.03], [0.006, 0.018, 0.036], [-0.02, 0.04, 0.018], [-0.024, 0.047, -0.006]], [0.02, 0.016, 0.0135, 0.0105], 12, skin);
-    mb.ellipsoid([-0.034, 0.047, -0.001], [0.0045, 0.0075, 0.008], 8, 6, nail);
-    return mb.geometry();
-  },
-  _sleeveGeometry() {
-    const mb = new ModelBuilder();
-    mb.tube([[0.08, -0.116, 0.17], [0.105, -0.155, 0.25]], [0.043, 0.046], 16, { layer: LAYER.leather, color: [0.82, 0.74, 0.66], rough: 0.58, metal: 0, uvScale: 2.2 }, 0.84);
-    for (const f of [0.1, 0.9]) mb.tube([[0.08 + 0.025 * f, -0.116 - 0.039 * f, 0.17 + 0.08 * f], [0.0815 + 0.025 * f, -0.1185 - 0.039 * f, 0.175 + 0.08 * f]], [0.0475, 0.0478], 16, { layer: LAYER.iron, color: [0.62, 0.52, 0.34], metal: 0.9, rough: 0.4 }, 0.84);
-    mb.tube([[0.1, -0.147, 0.235], [0.135, -0.2, 0.33], [0.19, -0.27, 0.46], [0.25, -0.35, 0.62]], [0.052, 0.062, 0.074, 0.088], 16, { layer: LAYER.cloth, color: [0.62, 0.66, 0.58], rough: 0.95, metal: 0, uvScale: 2.6 }, 0.9);
-    return mb.geometry();
+  // [hand, sleeve]: the grip turns a little about the haft so the back of the hand shows; the fist points its knuckles forward
+  _armPair(fist) {
+    const cloth = new ModelBuilder(), skin = new ModelBuilder(); GK.handInto(cloth, 'ww2', fist ? [-0.22, -0.3, 0.93] : [0.58, -0.47, 0.66], fist ? 0.0085 : 0.017, 1, skin);
+    return [skin.geometry(), cloth.geometry()];
   },
   swing() { if (this.swingT > 0.55) this.swingT = 0; },
   mine() { this.mining = true; if (this.swingT >= 1) this.swingT = 0; },
@@ -26841,9 +26821,11 @@ const Viewmodel = {
     let x = 0.33, y = -0.275, z = -0.57, rx = -0.3, ry = 0.06, rz = 0.1;
     if (it && it.type === 'tool') { x = 0.34; y = -0.265; z = -0.6; rx = -0.52; rz = 0.1; if (it.tool === 'blade') { x = 0.37; y = -0.3; rx = -0.62; rz = -0.04; ry = -0.12; } }
     if (held && held.k === 'torch') { x = 0.34; y = -0.3; z = -0.6; rx = -0.18; rz = 0.1; }
-    if (empty) { x = 0.34; y = -0.31; z = -0.55; rx = -0.1; rz = 0.42; ry = 0.22; }
+    if (empty) { x = 0.25; y = -0.2; z = -0.56; rx = 0.12; rz = 1.15; ry = 0.18; }
+    // an empty hand closes into a loose fist; a held thing opens it
+    { const want = empty ? this.fistPair || (this.fistPair = this._armPair(true)) : this.gripPair; if (this.arm.geometry !== want[0]) { this.arm.geometry = want[0]; this.sleeve.geometry = want[1]; } this.arm.rotation.y = this.sleeve.rotation.y = empty ? 0 : -0.42; }
     x += this.sway.x + Math.cos(ph) * 0.017 * bob + Math.sin(t * 1.1) * 0.0028;
-    y += this.sway.y - Math.abs(Math.sin(ph)) * 0.017 * bob + Math.sin(t * 1.7) * 0.0042 - equip * 0.34 - player.landOff * -0.12;
+    y += this.sway.y - (0.5 - 0.5 * Math.cos(ph * 2)) * 0.019 * bob + Math.sin(t * 1.7) * 0.0042 - equip * 0.34 - player.landOff * -0.12;
     // strike arc
     const heavy = it && it.type === 'tool' && it.tool !== 'blade';
     x += -s1 * (empty ? 0.15 : 0.1); y += Math.sin(Math.sqrt(p) * Math.PI * 2) * 0.04 + s2 * (empty ? 0.07 : 0.015); z += -s2 * (empty ? 0.13 : 0.07);
@@ -27366,7 +27348,7 @@ const Weapons = {
       put(GK.hand(style, [0, 0.0, 0.03], [0, 1, 0], [1, 0, 0], [0.4, -0.3, 0.85], 0.012, 1), B.rarm);
     } else {
       const axis = rh.axisY ? [0, 1, 0] : rh.axisZ ? [0, 0, -1] : [0, Math.cos(rh.tilt), -Math.sin(rh.tilt)];
-      put(GK.hand(style, rh.p, axis, rh.axisZ ? [0, -0.4, 0] : [1, 0, 0], rh.axisZ ? [0.35, -0.55, 0.75] : [0.25, -0.6, 0.75], rh.axisZ ? 0.016 : 0.017, 1), B.rarm);
+      put(GK.hand(style, rh.p, axis, rh.axisZ ? [0, -0.4, 0] : [1, 0, 0], rh.axisZ ? [0.35, -0.55, 0.75] : [0.25, -0.6, 0.75], rh.axisZ ? 0.016 : 0.017, 1, false, d.kind === 'gun' && !rh.axisY && !rh.axisZ), B.rarm);
       const lh = info.lh;
       if (lh) {
         let L;
@@ -27445,7 +27427,7 @@ const Weapons = {
     if (d.heavy) { hx = 0.135; hy = -0.17; hz = -0.23; }
     if (d.model === 'minigun') { hx = 0.15; hy = -0.2; hz = -0.3; ry = 0.03; }
     if (info.shoulder) { const sl = this._adsLine(vm); hx = -sl.x + 0.075; hy = -sl.y - 0.075; hz = -sl.z - 0.04; ry = -0.02; rx = 0.03; }
-    if (melee) { hx = 0.19; hy = -0.24; hz = -0.38; rx = info.rh.axisZ ? 0.05 : 0.55; ry = info.rh.axisZ ? 0.12 : -0.15; rz = info.rh.axisZ ? 0 : -0.25; }
+    if (melee) { hx = info.rh.axisZ ? 0.19 : 0.2; hy = info.rh.axisZ ? -0.24 : -0.175; hz = info.rh.axisZ ? -0.38 : -0.52; rx = info.rh.axisZ ? 0.05 : 0.55; ry = info.rh.axisZ ? 0.12 : -0.15; rz = info.rh.axisZ ? 0 : -0.25; }
     if (thrown) { hx = 0.16; hy = -0.17; hz = -0.32; rx = 0.2; }
     if (info.bow) { hx = -0.12; hy = -0.1; hz = -0.5; rz = 0.42; ry = 0.12; }
     rx *= 1 - ae; ry *= 1 - ae; rz *= info.bow ? 1 - ae * 0.4 : 1 - ae;
@@ -27458,16 +27440,16 @@ const Weapons = {
     // ---- walking bob (a figure eight), idle breathing, landing
     const bob = Settings.bob ? player.bobAmt * (1 - ae * 0.88) : 0, ph = player.bobPhase * Math.PI;
     x += sx * (1 - ae * 0.6) + Math.cos(ph) * 0.011 * bob + Math.sin(t * 0.9) * 0.0016 * (1 - ae * 0.8);
-    y += sy * (1 - ae * 0.6) - Math.abs(Math.sin(ph)) * 0.011 * bob + Math.sin(t * 1.6) * 0.0022 * (1 - ae * 0.8) + player.landOff * 0.08;
+    y += sy * (1 - ae * 0.6) - (0.5 - 0.5 * Math.cos(ph * 2)) * 0.012 * bob + Math.sin(t * 1.6) * 0.0022 * (1 - ae * 0.8) + player.landOff * 0.08;
     rz += -sx * 1.6 + Math.cos(ph) * 0.012 * bob;
-    ry += sx * 1.2; rx += sy * 1.0 + Math.abs(Math.sin(ph)) * 0.01 * bob;
+    ry += sx * 1.2; rx += sy * 1.0 + (0.5 - 0.5 * Math.cos(ph * 2 - 0.6)) * 0.01 * bob;
     // ---- sprint carry: low, canted, muzzle down and in
     const spr = player.sprinting && Math.hypot(player.vel.x, player.vel.z) > 3 ? 1 : 0;
     this._spr = lerp(this._spr || 0, spr, 1 - Math.exp(-h * 8));
     const sp = this._spr * (1 - ae);
     if (info.bow) { x -= sp * 0.04; y -= sp * 0.05; rz += sp * 0.15; }
     else { x += sp * (info.pistol ? 0.0 : 0.01); y -= sp * 0.025; rx -= sp * (info.pistol ? 0.6 : 0.24); ry += sp * (info.pistol ? 0.1 : 0.55); rz += sp * 0.1; }
-    x += Math.cos(ph) * 0.018 * sp * bob; y -= Math.abs(Math.sin(ph)) * 0.02 * sp * bob;
+    x += Math.cos(ph) * 0.018 * sp * bob; y -= (0.5 - 0.5 * Math.cos(ph * 2)) * 0.022 * sp * bob;
     // ---- recoil
     const kickK = gunny ? 1 : 0.4;
     z += rcZ * 0.016 * kickK + this.kick * 0.3; rx += rcP * 0.018 * kickK + this.kick * 0.9; rz += rcR * 0.006; ry += rcY * 0.006 + this.kickYaw * 0.6; y += rcU * 0.01;
@@ -28537,6 +28519,57 @@ function gkEarClip(P) {
   return out;
 }
 
+// hands are lofted as continuous skins. Works for any builder that has vert() and quadIdx().
+const HandKit = {
+  curve(P, t) { // a smooth curve through points
+    const n = P.length - 1, f = clamp(t, 0, 1) * n, i = Math.min(n - 1, Math.floor(f)), u = f - i, a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], d = P[Math.min(n, i + 2)];
+    return [0, 1, 2].map((q) => 0.5 * (2 * b[q] + (c[q] - a[q]) * u + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * u * u + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * u * u * u));
+  },
+  val(V, t) { const n = V.length - 1, f = clamp(t, 0, 1) * n, i = Math.min(n - 1, Math.floor(f)), u = f - i, w = u * u * (3 - 2 * u); return V[i] * (1 - w) + V[i + 1] * w; },
+  // write rows as a closed skin whose normals face away from the centre line
+  skin(mb, rows, cen, o, tone) {
+    const j = rows.length >> 1, a = rows[j][0], b = rows[j][1], c = rows[Math.min(rows.length - 1, j + 1)][1], d = rows[Math.min(rows.length - 1, j + 1)][0], f = v3cross(v3sub(c, a), v3sub(d, b));
+    const v0 = mb.n, C = rows[0].length + 1; PeopleBuilder.prototype.sheet.call(mb, rows, o, true, v3dot(f, v3sub(a, cen[j])) < 0);
+    if (o.kind !== undefined) return;
+    // cloth and leather keep their weave the same size everywhere
+    if (o.layer !== undefined) { const r = v3len(v3sub(a, cen[j])), k = (o.uvScale || 1) * 1.6; let len = 0; for (let i = 1; i < cen.length; i++) len += v3len(v3sub(cen[i], cen[i - 1])); for (let v = v0; v < mb.n; v++) { mb.uv[v * 2] *= k * Math.max(0.15, r * 6.28); mb.uv[v * 2 + 1] *= k * Math.max(0.05, len); } }
+    // living skin: warmer over the joints and at the tips
+    if (tone) for (let v = v0; v < mb.n; v++) { const t = tone(Math.floor((v - v0) / C), ((v - v0) % C) / (C - 1)); mb.tint[v * 4] *= t[0]; mb.tint[v * 4 + 1] *= t[1]; mb.tint[v * 4 + 2] *= t[2]; }
+  },
+  // centre line P, half widths W along the axis, half depths D along the back direction
+  loft(mb, P, W, D, axis, back, o, x = {}) {
+    const n = x.rings || (P.length - 1) * 5, m = x.seg || 22, rows = [], cen = [], e = 2 / (x.sq || 2.2), g = x.grow || 0;
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, c = this.curve(P, t), T = v3norm(v3sub(this.curve(P, t + 0.02), this.curve(P, t - 0.02))), s = v3norm(v3sub(axis, v3mul(T, v3dot(axis, T)))); let u = v3cross(s, T); if (v3dot(u, back) < 0) u = v3mul(u, -1);
+      const w = this.val(W, t) + g, d = this.val(D, t) + g, row = [];
+      for (let k = 0; k < m; k++) { const a = k / m * Math.PI * 2, cs = Math.cos(a), sn = Math.sin(a), px = Math.sign(cs) * Math.pow(Math.abs(cs), e), py = Math.sign(sn) * Math.pow(Math.abs(sn), e), b = x.bump ? x.bump(t, px * w, sn, a) : 0; row.push(v3add(v3add(c, v3mul(s, px * (w + (x.rings ? b : 0)))), v3mul(u, py * d + (x.rings ? py * b : b)))); }
+      rows.push(row); cen.push(c);
+    }
+    if (x.warm) { // knuckles flush, the hollows between them and the creases of the wrist fall into shade
+      x.tone = (j, q) => { const t = clamp((j - 1) / n, 0, 1), a = q * Math.PI * 2, w = Math.sign(Math.cos(a)) * Math.pow(Math.abs(Math.cos(a)), e) * this.val(W, t), up = Math.max(0, Math.sin(a)); let kn = 0; for (const y of x.warm) kn += Math.exp(-(((w - y) / 0.0075) ** 2)); const z = Math.exp(-(((t - 0.12) / 0.09) ** 2)) * up, sh = 1 - 0.26 * z * (1 - Math.min(1, kn)) - 0.1 * Math.exp(-(((t - 0.79) / 0.018) ** 2)); const r = z * Math.min(1, kn) * 0.55; return [sh * (1 + 0.02 * r), sh * (1 - 0.15 * r), sh * (1 - 0.18 * r)]; };
+    }
+    // close both ends
+    rows.unshift(rows[0].map(() => cen[0])); rows.push(rows[0].map(() => cen[n])); cen.unshift(cen[0]); cen.push(cen[n]);
+    this.skin(mb, rows, cen, o, x.tone);
+  },
+  // the girth of a finger: full at its joints, slimmer between, rounded at the tip
+  girth(t, th) { const g = (c, w) => Math.exp(-(((t - c) / w) ** 2)); return (lerp(1.12, 0.88, t) + 0.075 * g(th ? 0.45 : 0.37, 0.06) + 0.06 * g(0.69, 0.055) - 0.035 * g(0.54, 0.07) + 0.05 * g(0.86, 0.06)) * (t > 0.9 ? Math.sqrt(Math.max(0, 1 - ((t - 0.9) / 0.1) ** 2)) : 1); },
+  finger(mb, P, r, o, x = {}) {
+    const t0 = x.from || 0, t1 = x.to || 1, n = x.rings || (t1 < 1 ? 7 : 26), m = x.seg || 14, rows = [], cen = [], F = [];
+    for (let i = 0; i <= n; i++) {
+      const u = i / n, t = t1 < 1 ? lerp(t0, t1, u) : lerp(t0, 1, u < 0.6 ? u / 0.6 * 0.82 : 0.82 + 0.18 * Math.sin((u - 0.6) / 0.4 * Math.PI / 2)), fr = this.frame(P, t, x), q = r * this.girth(t, x.thumb) + (x.grow || 0), row = [];
+      for (let k = 0; k < m; k++) { const a = k / m * Math.PI * 2, sn = Math.sin(a); row.push(v3add(v3add(fr.c, v3mul(fr.s, Math.cos(a) * q)), v3mul(fr.u, sn * q * (sn > 0 ? 0.9 : 0.98)))); }
+      rows.push(row); cen.push(fr.c); F.push(fr);
+    }
+    if (t1 < 1) { rows.push(rows[n].map(() => cen[n])); cen.push(cen[n]); }
+    this.skin(mb, rows, cen, o, x.warm ? (j, q) => { const t = Math.min(1, j / n), g = (c, w) => Math.exp(-(((t - c) / w) ** 2)), k = 0.55 * g(0.3, 0.08) + 0.5 * g(0.56, 0.07) + 0.75 * _ss(0.8, 1, t), sd = 1 - (x.thumb ? 0.16 : 0.42) * Math.pow(Math.abs(Math.cos(q * Math.PI * 2)), 3) * (1 - 0.4 * _ss(0.8, 1, t)), cr = 1 - 0.2 * (g(0.385, 0.012) + g(0.7, 0.012)) * Math.max(0, Math.sin(q * Math.PI * 2)); return [(1 + 0.02 * k) * sd * cr, (1 - 0.15 * k) * sd * cr * cr, (1 - 0.18 * k) * sd * cr * cr]; } : null);
+    if (x.nail && t1 === 1) { // a nail set into the back of the tip
+      const N = [], K = 6; for (let j = 0; j <= 5; j++) { const t = lerp(0.835, 0.962, j / 5), fr = this.frame(P, t, x), q = r * this.girth(t, x.thumb), w = 0.82 * Math.sqrt(Math.max(0.12, 1 - Math.pow(Math.abs(j / 5 * 2 - 1), 4))), row = []; for (let k = 0; k <= K; k++) { const a = (k / K * 2 - 1) * w, ed = Math.max(Math.abs(k / K * 2 - 1), Math.abs(j / 5 * 2 - 1)) > 0.99 ? -0.0008 : 0.0026; row.push(v3add(v3add(fr.c, v3mul(fr.s, Math.sin(a) * (q + ed))), v3mul(fr.u, Math.cos(a) * (q * 0.9 + ed)))); } N.push(row); }
+      const f = v3cross(v3sub(N[3][3], N[2][2]), v3sub(N[3][2], N[2][3])); PeopleBuilder.prototype.sheet.call(mb, N, x.nail, false, v3dot(f, this.frame(P, 0.9, x).u) < 0);
+    }
+  },
+  frame(P, t, x) { const c = this.curve(P, t), T = v3norm(v3sub(this.curve(P, Math.min(1, t + 0.02)), this.curve(P, Math.max(0, t - 0.02)))), s = v3norm(v3sub(x.axis, v3mul(T, v3dot(x.axis, T)))); let u = v3cross(s, T); if (v3dot(u, v3sub(c, x.mid)) < 0) u = v3mul(u, -1); return { c, s, u }; },
+};
 const GK = {
   cache: new Map(),
   lod: 0,
@@ -28872,47 +28905,62 @@ const GK = {
   // ---------------------------------------------------------------- hands: fingers wrapped around a bar on the local Y axis
   // palm on the +X side, fingers wrap around the front (-Z); armDir is the forearm direction in the same local frame.
   // Skin goes into skinMb when given (so bare hands get the skin shading and sleeves the cloth).
-  handInto(mb, style, armDir, rb = 0.017, team = 1, skinMb) {
-    const S = this.handStyle(style, team);
-    const k = rb / 0.017;
-    const skin = S.hand, hm = S.skin && skinMb ? skinMb : mb;
-    const ad = v3norm(armDir);
-    // palm and the heel of the hand
-    hm.ellipsoid([0.032 * k, -0.02, 0.012], [0.036, 0.054, 0.04], 16, 12, skin, (d) => 1 - Math.max(0, -d[0]) * 0.18);
-    const wrist = [0.04 * k + ad[0] * 0.03, -0.045 + ad[1] * 0.03, 0.025 + ad[2] * 0.03];
-    hm.tube([[0.03 * k, -0.03, 0.02], wrist, v3add(wrist, v3mul(ad, 0.05))], [0.034, 0.03, 0.033], 14, skin, 0.8);
+  // opt.trig: the index finger reaches for a trigger; opt.noSleeve: only the hand and wrist.
+  handInto(mb, style, armDir, rb = 0.017, team = 1, skinMb, opt = {}) {
+    const S = this.handStyle(style, team), k = rb / 0.017, ad = v3norm(armDir), bare = skinMb || mb, H = HandKit, Y = [0, 1, 0];
+    const gloved = !S.skin, back = gloved ? mb : bare, moon = style === 'moon';
+    // the back of the hand: from the knuckles over the palm and heel into the wrist, one skin
+    const heel = [0.041 * k + 0.001, -0.029, 0.047], wrist = v3add(heel, v3mul(ad, 0.034)), w2 = v3add(wrist, v3mul(ad, 0.05)), fy = [0.0165, -0.0065, -0.0295, -0.0505], fr = [0.0112, 0.0118, 0.0113, 0.0099];
+    const g = gloved ? 0.0022 : 0;
+    H.loft(back, [[0.0285 * k, -0.0165, -0.0225 - 0.006 * (k - 1)], [0.0375 * k, -0.0175, 0.0], [0.0405 * k, -0.021, 0.024], heel, wrist, w2], [0.039, 0.0455, 0.0435, 0.036, 0.0285, 0.029], [0.0075, 0.0145, 0.0185, 0.021, 0.0205, 0.0225], Y, [1, 0, 0], S.hand, { seg: 40, warm: S.skin ? fy.map((y) => -0.0165 - y) : null,
+      grow: g, sq: 2.7, bump: (t, w, up) => { let d = 0; if (up > 0) for (let i = 0; i < 4; i++) { const y = -0.0165 - fy[i], q = (w - (-y)) / 0.0072; d += Math.exp(-q * q) * (0.0066 * Math.exp(-(((t - 0.13) / 0.07) ** 2)) + 0.0016 * Math.exp(-(((t - 0.3) / 0.16) ** 2))); } return d * up; } });
+    // the ball of the thumb
+    back.ellipsoid([0.026 * k, -0.012, 0.03], [0.0185 + g, 0.027 + g, 0.0185 + g], 16, 12, S.hand);
+    const fingers = [];
     for (let i = 0; i < 4; i++) {
-      const y = 0.016 - i * 0.0235, r = 0.0125 - i * 0.0005, reach = i === 3 ? 0.9 : 1;
-      const pts = [[0.038 * k, y - 0.005, -0.006], [0.026 * k, y, -0.036 * reach * k], [-0.004 * k, y + 0.002, -0.043 * reach * k], [-0.03 * k, y + 0.002, -0.022 * k], [-0.028 * k, y, 0.002]];
-      hm.tube(pts, [r * 1.1, r * 1.04, r, r * 0.92, r * 0.8], 9, skin);
-      hm.ellipsoid([0.031 * k, y - 0.001, -0.034 * reach * k], [r * 1.06, r * 0.98, r * 1.06], 9, 7, skin);
-      if (S.nail) hm.ellipsoid([-0.034 * k, y + 0.001, -0.004], [r * 0.34, r * 0.5, r * 0.6], 7, 5, S.nail);
+      const y = fy[i], r = fr[i], e = [0.94, 1.03, 1, 0.88][i], f = rb + r * 0.92;
+      fingers.push(opt.trig && i === 0
+        ? [[0.036 * k, y - 0.002, -0.004], [0.033 * k, y + 0.003, -0.026], [0.025 * k, y + 0.008, -0.05], [0.006 * k, y + 0.0095, -0.062], [-0.01 * k, y + 0.009, -0.058]]
+        : [[0.036 * k, y - 0.003, 0.002], [0.0295 * k, y - 0.001, -f * 0.86], [0.004 * k, y + 0.001, -f * 1.1 * e], [-f * 0.8, y + 0.0015, -f * 0.66 * e], [-f * 0.95, y + 0.001, f * 0.28 * e]]);
     }
-    hm.tube([[0.03 * k, -0.01, 0.03], [0.005 * k, 0.02, 0.036 * k], [-0.02 * k, 0.04, 0.018 * k], [-0.024 * k, 0.046, -0.006]], [0.019, 0.016, 0.0132, 0.0102], 10, skin);
-    // glove knuckle seams and a wrist strap so gloves read as gear
-    if (!S.skin && style !== 'moon') { mb.tube([v3add(wrist, v3mul(ad, 0.0)), v3add(wrist, v3mul(ad, 0.025))], [0.036, 0.036], 14, S.strap || S.cuff, 0.82); }
-    // cuff, then the sleeve swelling toward the elbow
-    const c0 = v3add(wrist, v3mul(ad, 0.035)), c1 = v3add(wrist, v3mul(ad, 0.07));
-    mb.tube([c0, c1], [0.039, 0.042], 14, S.cuff, 0.86);
-    const s1 = v3add(wrist, v3mul(ad, 0.24)), s2 = v3add(wrist, v3mul(ad, 0.46)), s3 = v3add(wrist, v3mul(ad, 0.72));
-    mb.tube([v3add(wrist, v3mul(ad, 0.06)), s1, s2, s3], [0.046, 0.056, 0.066, 0.076], 14, S.sleeve, 0.88);
-    if (S.band) mb.tube([v3add(wrist, v3mul(ad, 0.3)), v3add(wrist, v3mul(ad, 0.36))], [0.06, 0.062], 14, S.band, 0.88);
-    if (S.bracer) mb.tube([v3add(wrist, v3mul(ad, 0.07)), v3add(wrist, v3mul(ad, 0.2))], [0.044, 0.05], 12, S.bracer, 0.86);
-    if (S.fold) for (const f of [0.15, 0.4]) mb.tube([v3add(wrist, v3mul(ad, f)), v3add(wrist, v3mul(ad, f + 0.02))], [0.058 + f * 0.03, 0.058 + f * 0.03], 14, S.sleeve, 0.88);
+    const thumb = [[0.029 * k, -0.012, 0.034], [0.017 * k, 0.012, 0.034 * k + 0.004], [-0.004 * k, 0.029, 0.029 * k + 0.002], [-0.021 * k, 0.0405, 0.013 * k], [-0.0255 * k, 0.046, -0.006]];
+    const dig = (path, r, th) => {
+      const o = { axis: th ? [0.35, 0.55, 0.75] : Y, mid: th ? [0.01, 0.0, -0.004] : [0, path[2][1], opt.trig && path === fingers[0] ? -0.02 : 0], thumb: th };
+      if (moon) { H.finger(mb, path, r * 1.16, S.hand, o); return; }
+      H.finger(bare, path, r, this.handStyle('ww2', team).hand, Object.assign({ from: gloved ? (th ? 0.47 : 0.35) : 0, warm: true, nail: { color: [0.9, 0.67, 0.56], rough: 0.32, metal: 0 } }, o));
+      // fingerless gloves: the first joint is covered, with a stitched edge
+      if (gloved) { const cut = th ? 0.52 : 0.4; H.finger(mb, path, r, S.hand, Object.assign({}, o, { to: cut, grow: 0.0021, rings: 12 })); H.finger(mb, path, r, S.strap || S.cuff, Object.assign({}, o, { from: cut - 0.05, to: cut, grow: 0.0031, rings: 3 })); }
+    };
+    fingers.forEach((f, i) => dig(f, fr[i], false)); dig(thumb, 0.0136, true);
+    if (gloved && !moon) {
+      // moulded guards on the knuckles and the back of the hand, and a wrist strap with its tab
+      const hard = { color: [0.15, 0.155, 0.16], rough: 0.5, metal: 0.05 };
+      for (let i = 0; i < 4; i++) mb.ellipsoid([0.0475 * k + 0.001, fy[i], -0.006], [0.0062, 0.0088, 0.0118], 12, 8, hard);
+      mb.ellipsoid([0.0585 * k - 0.0005, -0.02, 0.023], [0.0052, 0.0225, 0.0145], 14, 8, hard);
+      H.loft(mb, [v3add(wrist, v3mul(ad, -0.006)), v3add(wrist, v3mul(ad, 0.006)), v3add(wrist, v3mul(ad, 0.018))], [0.0325, 0.033, 0.0325], [0.0255, 0.026, 0.0258], Y, [1, 0, 0], S.strap || S.cuff, { grow: 0.002 });
+    }
+    if (opt.noSleeve) return { wrist, ad };
+    // the cuff, then a sleeve with real folds swelling toward the elbow
+    const at = (d) => v3add(wrist, v3mul(ad, d)), folds = (t, w, up, a) => 0.0028 * Math.sin(t * 46 + Math.sin(a) * 2.2 + 0.6 * Math.sin(a * 2 + 1)) * (1 - 0.35 * t) + 0.0016 * Math.sin(t * 23 - a * 1.4);
+    H.loft(mb, [at(0.03), at(0.036), at(0.06), at(0.066)], [0.033, 0.0385, 0.0405, 0.036], [0.029, 0.034, 0.036, 0.032], Y, [1, 0, 0], S.cuff, {});
+    H.loft(mb, [at(0.056), at(0.075), at(0.18), at(0.34), at(0.52), at(0.74)], [0.037, 0.0445, 0.0515, 0.06, 0.068, 0.077], [0.033, 0.04, 0.046, 0.053, 0.06, 0.068], Y, [1, 0, 0], S.sleeve, { bump: S.fold ? folds : null, rings: 34, seg: 26 });
+    if (S.band) H.loft(mb, [at(0.29), at(0.32), at(0.35)], [0.0615, 0.0625, 0.063], [0.0545, 0.0555, 0.056], Y, [1, 0, 0], S.band, { grow: 0.0032 });
+    if (S.bracer) H.loft(mb, [at(0.066), at(0.1), at(0.2)], [0.046, 0.0475, 0.054], [0.041, 0.043, 0.048], Y, [1, 0, 0], S.bracer, { grow: 0.002 });
+    return { wrist, ad };
   },
   handStyle(style, team) {
     const M = this.M;
     const tc = team === 2 ? [0.72, 0.36, 0.2] : [0.3, 0.5, 0.78];
-    const skin = { layer: LAYER.skin, color: [0.93, 0.84, 0.78], rough: 0.55, metal: 0, uvScale: 2.5 };
+    const skin = { color: [0.84, 0.57, 0.42], rough: 0.52, metal: 0 };
     const nail = { color: [0.74, 0.55, 0.48], rough: 0.28, metal: 0 };
     if (style === 'ancient') return { hand: skin, nail, cuff: M.darkLeather, sleeve: { layer: LAYER.cloth, color: [0.78, 0.7, 0.56], rough: 0.95, metal: 0, uvScale: 3 }, bracer: M.bronze, skin: true };
-    if (style === 'modern') return { hand: { layer: LAYER.leather, color: [0.24, 0.23, 0.21], rough: 0.7, metal: 0, uvScale: 5 }, cuff: M.polymer, strap: { layer: LAYER.cloth, color: [0.2, 0.2, 0.19], rough: 0.85, metal: 0, uvScale: 6 }, sleeve: { layer: LAYER.cloth, color: team === 2 ? [0.5, 0.44, 0.34] : [0.36, 0.4, 0.34], rough: 0.95, metal: 0, uvScale: 2.8 }, band: { layer: LAYER.cloth, color: tc, rough: 0.9, metal: 0, uvScale: 4 }, fold: true };
+    if (style === 'modern') return { hand: { layer: LAYER.cloth, color: [0.62, 0.57, 0.42], rough: 0.85, metal: 0, uvScale: 2.5 }, cuff: { layer: LAYER.cloth, color: [0.5, 0.47, 0.36], rough: 0.95, metal: 0, uvScale: 3 }, strap: { layer: LAYER.cloth, color: [0.3, 0.3, 0.27], rough: 0.85, metal: 0, uvScale: 6 }, sleeve: { layer: LAYER.cloth, color: team === 2 ? [0.5, 0.44, 0.34] : [0.36, 0.4, 0.34], rough: 0.95, metal: 0, uvScale: 2.8 }, band: { layer: LAYER.cloth, color: tc, rough: 0.9, metal: 0, uvScale: 4 }, fold: true };
     if (style === 'moon') return { hand: { layer: LAYER.cloth, color: [0.86, 0.86, 0.84], rough: 0.8, metal: 0, uvScale: 4 }, cuff: M.hullDark, sleeve: { layer: LAYER.cloth, color: [0.88, 0.88, 0.86], rough: 0.85, metal: 0, uvScale: 3 }, band: { layer: LAYER.cloth, color: tc, rough: 0.8, metal: 0, uvScale: 4 }, fold: true };
     return { hand: skin, nail, cuff: { layer: LAYER.cloth, color: team === 2 ? [0.4, 0.33, 0.25] : [0.3, 0.33, 0.27], rough: 0.95, metal: 0, uvScale: 3 }, sleeve: { layer: LAYER.cloth, color: team === 2 ? [0.46, 0.38, 0.28] : [0.36, 0.39, 0.3], rough: 0.95, metal: 0, uvScale: 2.6 }, band: { layer: LAYER.cloth, color: tc, rough: 0.9, metal: 0, uvScale: 4 }, fold: true, skin: true };
   },
   // a hand placed in the gun frame: pos, grip axis (local Y) and palm direction (local +X), forearm direction.
   // Returns { mb, skin, m }: mb holds the sleeve (and gloves), skin the bare skin when the style has it.
-  hand(style, pos, axis, palm, arm, rb, team, mirror) {
+  hand(style, pos, axis, palm, arm, rb, team, mirror, trig) {
     // mirror makes a left hand: the right hand geometry reflected across its local X
     const y = V3(...axis).normalize(), p0 = V3(...palm);
     const p = p0.addScaledVector(y, -p0.dot(y)).normalize();
@@ -28923,7 +28971,7 @@ const GK = {
     const a = V3(...arm).normalize();
     const local = [a.dot(x) * (mirror ? -1 : 1), a.dot(y), a.dot(z)];
     const mb = new ModelBuilder(), skin = new ModelBuilder();
-    this.handInto(mb, style, local, rb, team, skin);
+    this.handInto(mb, style, local, rb, team, skin, { trig });
     return { mb, skin, m };
   },
 
@@ -29085,7 +29133,7 @@ const _pG = { along: 0, up: 0, toe: 0 }, _ss = (a, b, x) => { const t = clamp((x
 function pGait(u, stance, A, lift, run) {
   const s = (u - stance) / (1 - stance), st = stance;
   if (u < stance) { _pG.along = (0.5 - u / stance) * A; _pG.up = 0; }
-  else { const m = -A * (1 - stance) / stance, s2 = s * s, s3 = s2 * s; _pG.along = -0.5 * A + A * (3 * s2 - 2 * s3) + m * (2 * s3 - 3 * s2 + s); _pG.up = lift * Math.pow(4 * s * (1 - s), 1.5) + run * 0.2 * Math.pow(Math.sin(Math.PI * Math.pow(s, 0.62)), 2); }
+  else { const m = -A * (1 - stance) / stance, s2 = s * s, s3 = s2 * s; _pG.along = -0.5 * A + A * (3 * s2 - 2 * s3) + m * (2 * s3 - 3 * s2 + s); _pG.up = lift * Math.pow(4 * s * (1 - s), 1.5) + run * 0.17 * Math.pow(Math.sin(Math.PI * Math.pow(s, 0.62)), 2); }
   const pk = 0.72 + run * 0.25, k0 = st * 0.55, k1 = st + 0.12 * (1 - st), k2 = st + 0.84 * (1 - st);
   _pG.toe = u < k0 ? -0.3 * (1 - _ss(0, st * 0.2, u)) : u < k1 ? pk * _ss(k0, k1, u) : lerp(pk, -0.3, _ss(k1, k2, u));
   _pG.up += _pG.toe > 0 ? Math.sin(_pG.toe) * 0.1 : -Math.sin(_pG.toe) * 0.045;   // the ankle rises as the foot rolls
@@ -29142,13 +29190,15 @@ class Puppet {
     // follow through: the body leans into a start, rocks back on a stop and banks into turns
     if (dt > 1e-4) {
       const az = clamp((st.vz - this.pvz) / dt, -14, 14), roll = clamp((st.turn || 0) * sp * 0.018, -0.22, 0.22) + clamp((st.vx - this.pvx) / dt, -14, 14) * 0.008;
-      pSpring(S, 0, st.seated ? 0 : clamp(az * 0.022, -0.2, 0.24), 9, 0.55, dt); pSpring(S, 2, st.seated ? 0 : roll, 8, 0.6, dt); pSpring(S, 6, clamp((st.turn || 0) * 0.09, -0.32, 0.32), 9, 0.6, dt);
+      pSpring(S, 0, st.seated ? 0 : clamp(az * 0.022, -0.2, 0.24), 8, 0.72, dt); pSpring(S, 2, st.seated ? 0 : roll, 7.5, 0.75, dt); pSpring(S, 6, clamp((st.turn || 0) * 0.09, -0.32, 0.32), 9, 0.6, dt);
       this.pvx = st.vx; this.pvz = st.vz;
     }
     if (sp > 0.15) { const l = Math.hypot(st.vx, st.vz); this.dirX = lerp(this.dirX, st.vx / l, k(10)); this.dirZ = lerp(this.dirZ, st.vz / l, k(10)); }
     if (st.dead >= 0) { this._death(st, dt); this._melt(dt); this.squash = 1; this._skin(out); return; }
     // stride: one cycle is two steps; the phase follows distance so feet do not slide
-    const stride = lerp(1.02, 2.0, this.run) * (1 - this.crouch * 0.3) * (1 - Math.abs(this.dirX) * 0.5);
+    // People lengthen their step as they speed up rather than just stepping faster. Everyone has their own pace.
+    this.spd = lerp(this.spd === undefined ? sp : this.spd, sp, k(9));
+    const stride = this.stride = clamp(0.76 + this.spd * 0.42, 0.9, 3.1) * (1 - this.crouch * 0.28) * (1 - Math.abs(this.dirX) * 0.32) * (0.96 + (this.seed * 7 % 10) * 0.008);
     if (sp > 0.05) this.phase = (this.phase + sp * dt / stride) % 1;
     // turning on the spot: small steps in place while the hips come round
     this.turnW = lerp(this.turnW || 0, clamp((Math.abs(st.turn || 0) - 0.5) / 2, 0, 1) * (1 - this.move) * (st.seated ? 0 : 1), k(6));
@@ -29157,18 +29207,19 @@ class Puppet {
     // ---- pelvis and spine
     const two = Math.PI * 2, ph = this.phase * two;
     const breath = Math.sin(this.t * 1.7 + this.seed) * (1 - W);
-    const shift = Math.sin(this.t * 0.35 + this.seed * 3) * (1 - W) * (1 - this.aim * 0.6);
+    const shift = Math.tanh(2.4 * Math.sin(this.t * 0.4 + this.seed * 3)) * 0.9 *   // weight rests on one leg, then moves to the other
+      (1 - W) * (1 - this.aim * 0.6);
     const lq = this.lq, lt = this.lt;
     for (let i = 0; i < PB_N; i++) { lq[i].identity(); lt[i].set(0, 0, 0); }
     // walking dips when both feet are down; running dips in the middle of each landing and floats between
-    const rn = this.run, bph = ph * 2 - rn * 2.2, bob = (0.032 + rn * 0.055) * W, drop = 0.018 + 0.008 * W + rn * 0.022 + this.crouch * 0.38 + rn * 0.045, lean = S[0], bank = S[2];
+    const rn = this.run, bph = ph * 2 - rn * 1.8, bob = (0.046 + rn * 0.02) * W, drop = 0.018 + 0.01 * W + rn * 0.034 + this.crouch * 0.38 + rn * 0.045, lean = S[0], bank = S[2];
     lt[PB.pelvis].set(Math.sin(ph) * 0.034 * W * (1 - rn * 0.45) + shift * 0.045 + bank * 0.12, -drop - bob * (0.5 + 0.5 * Math.cos(bph)) + this.land * 0.6 + breath * 0.004, lean * 0.1);
-    this.squash = st.seated ? 1 : 1 + clamp(this.land * 0.55, -0.12, 0.06) - Math.cos(bph) * 0.016 * rn * W;
+    this.squash = st.seated ? 1 : 1 + clamp(this.land * 0.55, -0.12, 0.06) - Math.cos(bph) * 0.006 * rn * W;
     const fwdLean = rn * 0.2 + this.sprint * 0.12 + this.crouch * 0.28 - W * 0.08 * clamp(-this.dirZ, 0, 1);
-    qEuler(lq[PB.pelvis], fwdLean * 0.3 + lean * 0.35, Math.sin(ph) * 0.17 * W, -Math.sin(ph) * 0.065 * W + shift * 0.04 - bank * 0.4);
+    qEuler(lq[PB.pelvis], fwdLean * 0.3 + lean * 0.35, Math.sin(ph) * 0.13 * W, -Math.sin(ph) * 0.05 * W + shift * 0.05 - bank * 0.4);
     const pitch = this.pitch, aim = this.aim, calm = 1 - aim * 0.6;
     // aiming bends the spine toward the target; a flinch twists away from the hit; the chest swings against the hips
-    qEuler(lq[PB.spine], fwdLean * 0.45 + lean * 0.4 - pitch * 0.38 * (0.3 + aim * 0.7) - breath * 0.016 - this.flinchS * 0.16, -Math.sin(ph) * 0.18 * W * calm + this.flinchS * this.flinchX * 0.35, Math.sin(ph) * 0.05 * W * calm - shift * 0.035 - bank * 0.35);
+    qEuler(lq[PB.spine], fwdLean * 0.45 + lean * 0.4 - pitch * 0.38 * (0.3 + aim * 0.7) - breath * 0.016 - this.flinchS * 0.16, -Math.sin(ph) * 0.14 * W * calm + this.flinchS * this.flinchX * 0.35, Math.sin(ph) * 0.05 * W * calm - shift * 0.035 - bank * 0.35);
     qEuler(lq[PB.chest], fwdLean * 0.25 + lean * 0.3 - pitch * 0.36 * (0.3 + aim * 0.7) - breath * 0.028 + Math.sin(bph - 0.7) * 0.025 * W, -0.12 * aim - Math.sin(ph - 0.35) * 0.09 * W * calm, Math.sin(ph - 0.3) * 0.04 * W * calm);
     const headComp = -fwdLean + pitch * 0.74 * (0.3 + aim * 0.7) - lean * 0.6;
     qEuler(lq[PB.neck], -pitch * 0.45 + headComp * 0.45, 0.06 * aim, bank * 0.3);
@@ -29235,7 +29286,7 @@ class Puppet {
     // yaw of the hips only, for foot and knee directions
     const fy = _pv[0].set(0, 0, 1).applyQuaternion(pelvisQ); const hipYaw = Math.atan2(fy.x, fy.z);
     qEuler(_pq[2], 0, hipYaw * 0.5, 0);
-    const stance = lerp(0.62, 0.37, this.run), stride = lerp(1.02, 2.0, this.run) * (1 - this.crouch * 0.3) * (1 - Math.abs(this.dirX) * 0.5);
+    const stride = this.stride, stance = Math.min(0.64, (0.84 - this.crouch * 0.24) / stride), push = 0.06 * W * (1 - this.run * 0.4) * this.dirZ;   // the back foot stays longer than the front one leads
     const lift = lerp(0.1, 0.17, this.run) * (1 - this.crouch * 0.4);
     const wide = 0.1 + this.crouch * 0.05;
     for (const side of [0, 1]) {
@@ -29248,14 +29299,14 @@ class Puppet {
       const Wt = Math.max(W, this.turnW * 0.7);
       // sideways steps open the stance and shorten, so the feet never scissor through each other
       const side2 = Math.abs(this.dirX), wideS = wide + side2 * 0.1 * W;
-      tgt.set(sx * wideS + this.dirX * along * W, 0.095 + up * Wt, this.dirZ * along * W + idle.z * (1 - W) + along * this.turnW * 0.08);
+      tgt.set(sx * wideS + this.dirX * along * W, 0.095 + up * Wt, this.dirZ * along * W - push + idle.z * (1 - W) + along * this.turnW * 0.08);
       tgt.x += (1 - W) * (idle.x - sx * wide) + shift * 0.02 * (1 - W);
       // feet tuck in the air, kick when swimming, rest forward when seated
       if (this.air > 0.01) tgt.lerp(_pv[5].set(sx * 0.12, 0.42 - side * 0.1, side ? -0.05 : 0.12), this.air * 0.8);
       if (this.swim > 0.01) tgt.lerp(_pv[5].set(sx * 0.12, 0.62 + Math.sin(this.t * 6 + side * 3) * 0.12, -0.75), this.swim);
       if (this.seat > 0.01) tgt.lerp(_pv[5].set(sx * 0.15, 0.12, 0.42), this.seat);
       if (this.crouch > 0.5 && W < 0.6 && side === 1) tgt.lerp(_pv[5].set(-0.14, 0.095, -0.22), _ss(0.5, 1, this.crouch) * _ss(0.6, 0, W));
-      const footQ = qEuler(_pq[3], toe * W - this.seat * 0.2, hipYaw, 0);
+      const footQ = qEuler(_pq[3], toe * W - this.seat * 0.2, hipYaw + sx * lerp(0.24, 0.09, W) * (1 - this.seat), 0);   // toes turn out a little
       const knee = _pv[6].set(Math.sin(hipYaw) + sx * 0.12, 0, Math.cos(hipYaw));
       const hinge = _pv[7].set(1, 0, 0).applyQuaternion(_pq[2]);
       const hingeCopy = V3copy(_pHinge, hinge), kneeCopy = V3copy(_pKnee, knee), tgtCopy = V3copy(_pTgt, tgt);
@@ -29387,7 +29438,7 @@ class Puppet {
   _armFK(ua, fa, hd, s, ph, W) {
     const wp = this.wp, wq = this.wq, chQ = wq[PB.chest], chP = wp[PB.chest];
     // the forearm and hand trail the shoulder by a beat, like a loose chain
-    const o = ph + (s > 0 ? Math.PI : 0), amp = (0.48 + this.run * 0.5) * W, swing = Math.sin(o) * amp, late = Math.sin(o - 0.55) * amp, idle = (1 - W) * Math.sin(this.t * 0.9 + this.seed + s) * 0.03;
+    const o = ph + (s > 0 ? Math.PI : 0), amp = (0.4 + this.run * 0.42) * W, swing = Math.sin(o) * amp, late = Math.sin(o - 0.55) * amp, idle = (1 - W) * Math.sin(this.t * 0.9 + this.seed + s) * 0.03;
     qEuler(_pq[0], -swing - this.run * 0.2 * W - this.crouch * 0.3 + idle - this.sp[0] * 0.8, 0, s * (0.15 + this.run * 0.1 - this.land * 1.5) + this.sp[2] * 0.6);
     wq[ua].multiplyQuaternions(chQ, _pq[0]);
     wp[ua].set(PB_PIV[ua][0] - PB_PIV[PB.chest][0], PB_PIV[ua][1] - PB_PIV[PB.chest][1], 0).applyQuaternion(chQ).add(chP);
@@ -29709,8 +29760,18 @@ Object.assign(PeopleModels, {
       if (far) mb.rbox([X + m * 0.014, 0.842, 0.006], [0.015, 0.03, 0.034], 0.01, h, undefined, 2);
       else {
         const curl = [0.35, 1.05, 1.65], fl = [[-0.028, 0.029, 0.0076], [-0.009, 0.034, 0.0084], [0.0105, 0.036, 0.0087], [0.029, 0.033, 0.0085]];
-        for (const [z, len, rad] of fl) { let p = [X + m * 0.004, 0.866, z * hk + 0.004]; const pts = [p]; for (let k = 0; k < 3; k++) { const l = len * [1, 0.72, 0.56][k] * hk; p = [p[0] + m * Math.sin(curl[k]) * l, p[1] - Math.cos(curl[k]) * l, p[2]]; pts.push(p); } mb.tube(pts, [rad * 1.02 * hk, rad * hk, rad * 0.95 * hk, rad * 0.8 * hk], hi ? 9 : 5, bareF); if (modern) { mb.tube([pts[0], v3add(v3mul(pts[0], 0.15), v3mul(pts[1], 0.85))], [rad * 1.22 * hk, rad * 1.2 * hk], hi ? 9 : 5, h); if (hi) mb.rbox(v3add(pts[0], [-m * 0.011 * hk, 0.004, 0]), [0.004, 0.012, 0.0085], 0.004, at(mk(PK.shell, [0.1, 0.1, 0.11], { rough: 0.5 }), hd), undefined, 2); } }
-        mb.tube([[X + m * 0.002, 0.93, 0.026 * hk], [X + m * 0.012, 0.9, 0.046 * hk], [X + m * 0.026, 0.876, 0.05 * hk], [X + m * 0.036, 0.858, 0.045 * hk]], [0.0125 * hk, 0.0115 * hk, 0.0098 * hk, 0.0078 * hk], hi ? 8 : 5, h);
+        const nail = moon || !hi ? null : at(mk(PK.leather, skinC.map((v) => Math.min(1, v * 1.12 + 0.05)), { rough: 0.35 }), hd), sg = hi ? 10 : 6, rg = hi ? 13 : 7;
+        for (const [z, len, rad] of fl) {
+          let p = [X + m * 0.003, 0.872, z * hk + 0.004]; const pts = [p]; for (let k = 0; k < 3; k++) { const l = len * [1.1, 0.74, 0.58][k] * hk; p = [p[0] + m * Math.sin(curl[k]) * l, p[1] - Math.cos(curl[k]) * l, p[2] * (1 - 0.05 * k)]; pts.push(p); }
+          const F = { axis: [0, 0, 1], mid: [X + m * 0.05, 0.87, p[2]], seg: sg, rings: rg, nail };
+          HandKit.finger(mb, pts, rad * hk * 1.02, bareF, modern ? Object.assign({ from: 0.34 }, F) : F);
+          if (modern) { HandKit.finger(mb, pts, rad * hk * 1.02, h, Object.assign({}, F, { to: 0.4, grow: 0.0018 * hk, rings: hi ? 4 : 2 })); if (hi) mb.rbox(v3add(pts[0], [-m * 0.0125 * hk, 0.002, 0]), [0.0042, 0.012, 0.0085], 0.004, at(mk(PK.shell, [0.1, 0.1, 0.11], { rough: 0.5 }), hd), undefined, 2); }
+          else if (hi) mb.ellipsoid([X - m * 0.011 * hk, 0.872, z * hk + 0.004], [0.0055 * hk, 0.009 * hk, 0.0075 * hk], 8, 6, h);   // knuckles
+        }
+        // the ball of the thumb and the thumb
+        mb.ellipsoid([X + m * 0.0085 * hk, 0.912, 0.022 * hk], [0.0125 * hk, 0.0245 * hk, 0.0155 * hk], hi ? 12 : 7, hi ? 9 : 5, h);
+        HandKit.finger(mb, [[X + m * 0.004, 0.928, 0.026 * hk], [X + m * 0.013, 0.902, 0.043 * hk], [X + m * 0.026, 0.878, 0.0485 * hk], [X + m * 0.037, 0.857, 0.045 * hk]], 0.0106 * hk, modern ? bareF : h, { axis: [0.5 * m, 0.3, -0.8], mid: [X + m * 0.04, 0.9, 0.02], thumb: true, seg: sg, rings: rg, nail, from: modern ? 0.44 : 0 });
+        if (modern) HandKit.finger(mb, [[X + m * 0.004, 0.928, 0.026 * hk], [X + m * 0.013, 0.902, 0.043 * hk], [X + m * 0.026, 0.878, 0.0485 * hk], [X + m * 0.037, 0.857, 0.045 * hk]], 0.0106 * hk, h, { axis: [0.5 * m, 0.3, -0.8], mid: [X + m * 0.04, 0.9, 0.02], thumb: true, seg: sg, rings: 4, to: 0.5, grow: 0.0018 * hk });
       }
     }
     // ================================================================ neck, head, hair, headgear, kit
@@ -29746,8 +29807,8 @@ Object.assign(PeopleModels, {
       const ax = Math.abs(x), nT = fem ? 1.634 : 1.6265, mY = fem ? 1.6035 : 1.596, eX = fem ? 0.0365 : 0.0345, eY = fem ? 1.6745 : 1.6795;
       const t = clamp((1.694 - y) / (1.694 - nT), 0, 1), ns = clamp((y - nT + 0.011) / 0.0115, 0, 1), nb = ns * ns * (3 - 2 * ns);
       let d = brow * 0.005 * g(ax, y, 0.03, 1.7, 0.026, 0.0085) - (fem ? 0.0036 : 0.006) * g(ax, y, eX - 0.002, eY + 0.001, 0.019, 0.0125) + 0.0034 * g(ax, y, eX, eY - 0.001, 0.0145, 0.0105);
-      if (y < 1.7) d += nose * (fem ? lerp(0.0008, 0.0128, Math.pow(t, 1.9)) : lerp(0.0052, 0.0215, Math.pow(t, 1.1))) * Math.exp(-((x / (fem ? lerp(0.0062, 0.0078, t) : lerp(0.0052, 0.0076, t))) ** 2)) * nb;   // a straight, narrow bridge
-      d += nose * (fem ? 0.004 : 0.0068) * g(ax, y, fem ? 0.0078 : 0.0098, nT - 0.0032, 0.0038, 0.0048) + nose * (fem ? 0.0016 : 0.002) * g(ax, y, 0, nT + 0.0012, 0.0074, 0.0068);
+      if (y < 1.7) d += nose * (fem ? lerp(0.0012, 0.0152, Math.pow(t, 1.8)) : lerp(0.0064, 0.0258, Math.pow(t, 1.1))) * Math.exp(-((x / (fem ? lerp(0.0064, 0.0088, t) : lerp(0.006, 0.0092, t))) ** 2)) * nb;   // a straight, narrow bridge
+      d += nose * (fem ? 0.0048 : 0.0082) * g(ax, y, fem ? 0.0088 : 0.0118, nT - 0.003, 0.0043, 0.0054) + nose * (fem ? 0.0022 : 0.003) * g(ax, y, 0, nT + 0.0012, fem ? 0.0078 : 0.0088, 0.0074);
       d += cheek * (fem ? 0.0042 : 0.0034) * g(ax, y, 0.047, fem ? 1.645 : 1.651, 0.019, 0.015) - (fem ? 0 : 0.0028) * g(ax, y, 0.048, 1.612, 0.014, 0.018) + 0.0026 * g(ax, y, 0, mY, 0.024, 0.014);
       if (!fem) { // a soldier's planes: jaw corners, a level chin with a hint of a cleft, a heavy brow, flat cheeks under strong cheekbones
         d += 0.0048 * g(ax, y, 0.0145, 1.5605, 0.0125, 0.0085) - 0.0014 * g(ax, y, 0, 1.5605, 0.003, 0.006) + 0.003 * g(ax, y, 0.034, 1.7035, 0.028, 0.0062);
@@ -29766,9 +29827,9 @@ Object.assign(PeopleModels, {
     const nc = hi ? 76 : far ? 10 : 34, az = []; for (let i = 0; i < nc; i++) { const u = i / nc * 2 - 1; az.push(-Math.PI * (far ? u : Math.sign(u) * (0.3 * Math.abs(u) + 0.7 * Math.pow(Math.abs(u), 2.5)))); }
     // where the skin is in front of (x, y)
     const zf = (x, y) => { const h = H(y), q = Math.min(0.999, Math.abs(x) / h[1]); return pt(Math.sign(x) * Math.asin(Math.pow(q, h[4] / 2)), y)[2]; };
-    const EX = fem ? 0.0365 : 0.0345, EY = fem ? 1.6745 : 1.6795, EW = fem ? 0.0168 : 0.015, UP = fem ? 0.0098 : 0.0072, LO = fem ? 0.0074 : 0.0054;
+    const EX = fem ? 0.0365 : 0.0345, EY = fem ? 1.6745 : 1.6795, EW = fem ? 0.0174 : 0.016, UP = fem ? 0.0103 : 0.0082, LO = fem ? 0.0077 : 0.006;
     // the lid line (e: along the eye, positive outward)
-    const lidU = (e) => { const x = e / EW, y = UP * (1 - Math.pow(Math.min(1, Math.abs(x)), fem ? 2.3 : 2.5)) + 0.0014 * x; return fem ? y : Math.min(y, 0.0056 + e * 0.15); }, lidL = (e) => -LO * (1 - Math.pow(Math.min(1, Math.abs(e / EW)), 2.2)) + 0.0014 * e / EW;
+    const lidU = (e) => { const x = e / EW, y = UP * (1 - Math.pow(Math.min(1, Math.abs(x)), fem ? 2.3 : 2.5)) + 0.0014 * x; return fem ? y : Math.min(y, 0.0066 + e * 0.15); }, lidL = (e) => -LO * (1 - Math.pow(Math.min(1, Math.abs(e / EW)), 2.2)) + 0.0014 * e / EW;
     const sock = (x, y) => { const k = Math.hypot((Math.abs(x) - EX) / (EW + 0.0068), (y - EY) / (UP + 0.0062)); return far || k > 1 ? 0 : -0.009 * clamp((1 - k) / 0.22, 0, 1); };
     const rows = ys.map((y) => az.map((a) => { const p = pt(a, y); if (p[2] > 0.04) p[2] += sock(p[0], y); return p; })); rows.push(rows[0].map(() => [0, 1.7995, 0]));
     if (!far) for (const s of [1, -1]) {
@@ -29783,18 +29844,18 @@ Object.assign(PeopleModels, {
         const f = i / n * Math.PI * 2, c = Math.cos(f), q = Math.sin(f), e = c * EW, y = q >= 0 ? lidU(e) : lidL(e), dx = c * 0.85, dy = q >= 0 ? Math.max(0.12, q) : q, dl = Math.hypot(dx, dy) || 1;
         prof.forEach(([o, lift, sk, w], k) => { const e2 = e + dx / dl * o, y2 = y + dy / dl * o, up = q > 0 ? 1.15 : 0.7; ring[k].push([s * (EX + e2), EY + y2, lerp(zb(e2, y2) + lift * up, zf(EX + e2, EY + y2) + sk, w)]); });
       }
-      const v0 = mb.n; mb.sheet(ring, at(O.skin, I.head, { b: 0 }), true, s > 0);
+      const v0 = mb.n; mb.sheet(ring, at(O.skin, I.head, { a: O.skin.a + 32 }), true, s > 0);
       for (let k = 4; k < prof.length; k++) for (let i = 0; i <= n; i++) { // the outer rings take the face's own slope, so no edge shows
         const v = (v0 + k * (n + 1) + i) * 3, x = mb.pos[v], y = mb.pos[v + 1], d = 0.0012, w = k === 4 ? 0.65 : 1, f = v3norm([(zf(x - d, y) - zf(x + d, y)) / (2 * d), (zf(x, y - d) - zf(x, y + d)) / (2 * d), 1]);
         const m = v3norm([0, 1, 2].map((q) => lerp(mb.nrm[v + q], f[q], w))); for (let q = 0; q < 3; q++) mb.nrm[v + q] = m[q];
       }
       // lashes: a dark tapered line along the upper lid that runs a little past the corner
-      const lash = [], lr = [], ln = hi ? 12 : 7; for (let i = 0; i <= ln; i++) { const u = i / ln, e = lerp(-0.94, fem ? 1.13 : 1.0, u) * EW, y = (Math.abs(e) <= EW ? lidU(e) : lidU(EW) + (e - EW) * 0.9) + 0.0002; lash.push([s * (EX + e), EY + y, zb(Math.min(e, EW), y) + 0.0024]); lr.push((fem ? 0.0013 : 0.00095) * Math.pow(Math.sin(lerp(0.25, 2.75, u)), 0.6) * (0.65 + 0.5 * u)); }
+      const lash = [], lr = [], ln = hi ? 12 : 7; for (let i = 0; i <= ln; i++) { const u = i / ln, e = lerp(-0.94, fem ? 1.13 : 1.0, u) * EW, y = (Math.abs(e) <= EW ? lidU(e) : lidU(EW) + (e - EW) * 0.9) + 0.0002; lash.push([s * (EX + e), EY + y, zb(Math.min(e, EW), y) + 0.0024]); lr.push((fem ? 0.0016 : 0.00135) * Math.pow(Math.sin(lerp(0.25, 2.75, u)), 0.6) * (0.65 + 0.5 * u)); }
       mb.tube(lash, lr, hi ? 6 : 4, at(mk(PK.leather, [0.05, 0.035, 0.03], { rough: 0.7 }), I.head));
       // brows: solid tapered shapes that sit on the brow bone
       const m = hi ? 12 : 7, br = Array.from({ length: 5 }, () => []), mood = fem ? 0 : [0, 0.0014, 0.0028][(variant * 5 + team) % 3];
       for (let i = 0; i <= m; i++) {
-        const u = i / m, x = lerp(fem ? 0.0165 : 0.0112, fem ? 0.0535 : 0.0545, u), y = fem ? 1.699 + 0.0062 * Math.sin(u * 2.25) : 1.6925 + 0.0088 * Math.sin(u * 1.75) + mood * (1 - u), w = (fem ? 0.0027 : 0.005) * (1 - (fem ? 0.8 : 0.66) * Math.pow(u, 2.6)) * Math.min(1, 0.55 + u * 5), z = (yy) => zf(x, yy);
+        const u = i / m, x = lerp(fem ? 0.0165 : 0.0112, fem ? 0.0535 : 0.0545, u), y = fem ? 1.699 + 0.0062 * Math.sin(u * 2.25) : 1.6925 + 0.0088 * Math.sin(u * 1.75) + mood * (1 - u), w = (fem ? 0.0032 : 0.0053) * (1 - (fem ? 0.8 : 0.66) * Math.pow(u, 2.6)) * Math.min(1, 0.55 + u * 5), z = (yy) => zf(x, yy);
         [[-1, -0.0015], [-0.8, 0.0016], [0, 0.0032], [0.8, 0.0018], [1, -0.0015]].forEach(([k, d], j) => br[j].push([s * x, y + k * w, z(y + k * w) + d * (0.45 + 0.55 * w / 0.0045)]));
       }
       mb.sheet(br, at(O.hair, I.head, { color: C.hairC.map((v) => v * 0.62), rough: 0.8 }), false, s > 0);
@@ -30011,10 +30072,10 @@ const G_PEOPLE_FRAG = /* glsl */`
         ao *= 1.0 - fr * sat(0.34 * gs(p, vec2(0.0, nT - 0.0105), vec2(0.0125, 0.0032)) + 0.18 * gs(p, vec2(0.0, mY - 0.0115), vec2(0.012, 0.0035)));
         // painted form, so the nose and cheekbones read in any light
         float nk = wo ? 0.6 : 1.0; vec2 np = vec2(ax, q.y);
-        albedo *= mix(vec3(1.0), vec3(0.74, 0.62, 0.58), fr * nk * sat(gs(np, vec2(0.0118, nT + 0.001), vec2(0.0036, 0.0085)) * 0.25 + gs(np, vec2(0.0108, 1.668), vec2(0.0042, 0.018)) * 0.12 + gs(np, vec2(0.0, nT - 0.0098), vec2(0.0105, 0.0026)) * 0.4));
+        albedo *= mix(vec3(1.0), vec3(0.74, 0.62, 0.58), fr * nk * sat(gs(np, vec2(0.0118, nT + 0.001), vec2(0.0036, 0.0085)) * 0.12 + gs(np, vec2(0.0108, 1.668), vec2(0.0042, 0.018)) * 0.12 + gs(np, vec2(0.0, nT - 0.0098), vec2(0.0105, 0.0026)) * 0.4));
         albedo *= 1.0 + fr * (0.08 * gs(np, vec2(0.0, nT + 0.0015), vec2(0.0042, 0.0048)) + 0.04 * nk * gs(np, vec2(0.0, 1.668), vec2(0.0032, 0.018)) + 0.07 * gs(np, vec2(0.044, 1.659), vec2(0.014, 0.006)));
         if (!wo) { float cb = q.y - 1.6555 + (0.055 - ax) * 0.25; albedo *= mix(vec3(1.0), vec3(0.8, 0.72, 0.69), 0.55 * exp(-pow((cb + 0.021) / 0.014, 2.0)) * exp(-pow((ax - 0.05) / 0.013, 2.0))); albedo *= 1.0 + 0.1 * exp(-pow(cb / 0.005, 2.0)) * smoothstep(0.028, 0.042, ax); }
-        albedo *= 1.0 - 0.55 * fr * gs(np, vec2(wo ? 0.0042 : 0.0055, nT - 0.0078), vec2(0.002, 0.0011));   // nostrils
+        albedo *= 1.0 - 0.55 * fr * gs(np, vec2(wo ? 0.0048 : 0.0066, nT - 0.0082), vec2(0.002, 0.0011));   // nostrils
         // beard shadow
         float bs = fr * smoothstep(1.645, 1.6, q.y + ax * -0.35 + 0.012) * (wo ? 0.0 : beard == 1.0 ? 0.85 : beard == 2.0 ? 0.9 : 0.42);
         bs *= 1.0 - 0.8 * gs(p, vec2(0.0, mY), vec2(0.018, 0.007));
@@ -30033,9 +30094,9 @@ const G_PEOPLE_FRAG = /* glsl */`
         albedo = mix(albedo, base * vec3(0.3, 0.13, 0.11), 0.75 * ml);
         // the eyes: wide apart, almond shaped, a large dark iris that touches both lids so they never stare, a heavy lash line
         float EX = wo ? 0.0365 : 0.0345, EY = wo ? 1.6745 : 1.6795;
-        vec2 e = vec2(ax - EX, q.y - EY); float W = wo ? 0.0172 : 0.0152, UP = wo ? 0.0096 : 0.0068, LO = wo ? 0.0076 : 0.0054, IR = wo ? 0.0091 : 0.007;
+        vec2 e = vec2(ax - EX, q.y - EY); float W = wo ? 0.0176 : 0.0161, UP = wo ? 0.0102 : 0.0079, LO = wo ? 0.0078 : 0.006, IR = wo ? 0.0095 : 0.0079;
         float gzi = floor(vSkFx.z * 0.5 + 0.001), gz = gzi / 4.0 - 1.0, bl = 1.0 - clamp(vSkFx.z - gzi * 2.0, 0.0, 1.0), ex = e.x / W;
-        float yU = (UP * (1.0 - pow(abs(ex), wo ? 2.3 : 2.6)) + 0.0014 * ex) * bl - LO * 0.8 * (1.0 - bl) * (1.0 - ex * ex); if (!wo) yU = min(yU, 0.0052 + e.x * 0.16 + 0.2 * (1.0 - bl)); float yL = -LO * (1.0 - pow(abs(ex), 2.2)) + 0.0014 * ex;
+        float yU = (UP * (1.0 - pow(abs(ex), wo ? 2.3 : 2.6)) + 0.0014 * ex) * bl - LO * 0.8 * (1.0 - bl) * (1.0 - ex * ex); if (!wo) yU = min(yU, 0.0062 + e.x * 0.16 + 0.2 * (1.0 - bl)); float yL = -LO * (1.0 - pow(abs(ex), 2.2)) + 0.0014 * ex;
         float open = smoothstep(-aa * 0.6, aa * 0.6, min(yU - e.y, e.y - yL)) * step(abs(ex), 1.0) * fr;
         // brows: thick and dark. Men: low and straight, falling toward the nose. Women: a clean arch set higher
         float bx = (ax - (wo ? 0.0175 : 0.0115)) / (wo ? 0.037 : 0.0435), sb = sat(bx);
@@ -30043,8 +30104,14 @@ const G_PEOPLE_FRAG = /* glsl */`
         float part = floor(vUv.x / 8.0 + 0.01);   // 1: far head with a painted face, 2: sculpted head, 3: eyeball
         float eb = (part < 1.5 ? 1.0 : 0.0) * smoothstep(bw + aa * 0.8, bw - aa * 0.8, abs(q.y - by)) * smoothstep(-0.03, 0.03, bx) * smoothstep(1.03, 0.97, bx) * fr;
         albedo = mix(albedo, hc * 0.55, eb * 0.95);
-        float yL0 = yU; if (part > 2.5) { yU = mix(-LO * 1.15, 0.022, bl); yL = -0.02; open = smoothstep(-aa * 0.6, aa * 0.6, yU - e.y); }
-        if (part != 2.0 && abs(ex) < 1.6 && abs(e.y) < 0.022 && fr > 0.0) {
+        // the skin darkens softly around the eye, most in the fold above it and at the outer corner, with a fine lash line below
+        if (part > 1.5 && part != 3.0) {
+          float sh = gs(vec2(e.x - 0.001, e.y - 0.0045), vec2(0.0), vec2(W * 1.3, 0.0085)) * 0.6 + gs(vec2(e.x - 0.002, e.y + LO + 0.0012), vec2(0.0), vec2(W * 1.05, 0.0042)) * 0.4;
+          albedo *= mix(vec3(1.0), wo ? vec3(0.56, 0.4, 0.38) : vec3(0.52, 0.41, 0.38), sat(sh) * fr);
+          if (part > 3.5) { float dl = abs(e.y - yL), du = abs(e.y - yU); albedo *= 1.0 - (0.72 * smoothstep(0.0021, 0.0004, dl) * smoothstep(-1.0, 0.1, ex) + 0.6 * smoothstep(0.0024, 0.0006, du)) * step(abs(ex), 1.06); }
+        }
+        float yL0 = yU; if (part == 3.0) { yU = mix(-LO * 1.15, 0.022, bl); yL = -0.02; open = smoothstep(-aa * 0.6, aa * 0.6, yU - e.y); }
+        if ((part < 1.5 || part == 3.0) && abs(ex) < 1.6 && abs(e.y) < 0.022 && fr > 0.0) {
           vec2 ip = vec2(e.x + 0.0006 - gz * sign(q.x) * 0.0026, e.y - (wo ? 0.0009 : 0.0004)); float ir = length(ip);
           vec3 ic = iris < 0.5 ? vec3(0.13, 0.042, 0.01) : iris < 1.5 ? vec3(0.02, 0.075, 0.17) : iris < 2.5 ? vec3(0.045, 0.075, 0.018) : vec3(0.075, 0.025, 0.007);
           ic *= mix(0.3, 1.5, smoothstep(IR * 0.6, -IR, ip.y)); ic *= mix(1.0, 0.18, smoothstep(IR * 0.7, IR * 0.98, ir));
@@ -30052,7 +30119,7 @@ const G_PEOPLE_FRAG = /* glsl */`
           ey *= mix(0.4, 1.0, smoothstep(0.0, 0.0038, yL0 - e.y));
           vec2 ch = vec2(q.x - sign(q.x) * EX + IR * 0.32 - gz * 0.0026, e.y - IR * 0.42);
           ey = mix(ey, vec3(0.95), sat(smoothstep(IR * 0.24 + aa * 0.5, IR * 0.24 - aa * 0.5, length(ch)) + 0.35 * smoothstep(IR * 0.13 + aa * 0.5, IR * 0.13 - aa * 0.5, length(ch + vec2(-IR * 0.62, IR * 0.8)))));
-          albedo = mix(albedo, ey, open); rough = mix(rough, part > 2.5 ? 0.22 : 0.5, open); if (open > 0.5) { matClass = 0.0; h = 0.0; }
+          albedo = mix(albedo, ey, open); rough = mix(rough, part == 3.0 ? 0.22 : 0.5, open); if (open > 0.5) { matClass = 0.0; h = 0.0; }
           float lt = (wo ? 0.0023 : 0.0018) * (0.6 + 0.6 * sat(ex * 0.5 + 0.5)); float ls = smoothstep(lt + aa * 0.7, lt - aa * 0.7, abs(e.y - yU - lt * 0.5)) * smoothstep(wo ? 1.22 : 1.08, 1.0, ex) * step(-1.02, ex) * fr;
           albedo = mix(albedo, vec3(0.012, 0.007, 0.006), ls * 0.96);
           float ll = smoothstep(0.0007 + aa, 0.0002, abs(e.y - yL)) * step(abs(ex), 0.96) * fr; albedo *= 1.0 - 0.4 * ll;
@@ -31443,7 +31510,7 @@ class Soldier {
   // ---------------------------------------------------------------- movement: an AABB walker with no allocation
   physics(dt, wishX, wishZ, speed, jump) {
     const w = Game.world, gs = window.VEH ? VEH.gravityScale : 1;
-    const k = 1 - Math.exp(-dt * (this.onGround ? 10 : 1.5));
+    const k = 1 - Math.exp(-dt * (this.onGround ? 7.5 : 1.5));   // people take a moment to get going and to stop
     this.vel.x += (wishX * speed - this.vel.x) * k; this.vel.z += (wishZ * speed - this.vel.z) * k;
     const inWater = w.getId(Math.floor(this.pos.x), Math.floor(this.pos.y + 0.4), Math.floor(this.pos.z)) === B.water;
     if (inWater) { this.vel.y = Math.max(this.vel.y - 6 * dt, -2) + 10 * dt; this.vel.x *= 0.92; this.vel.z *= 0.92; }
