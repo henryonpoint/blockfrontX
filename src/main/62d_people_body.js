@@ -217,7 +217,7 @@ Object.assign(PeopleModels, {
       const lf = bare ? null : foldOf(0.0115, variant * 5.3 + s * 2 + team, [[0.5, 0.07, 1], [lo + 0.05, 0.05, 1.3], [0.88, 0.06, 0.7]]);
       // trousers bloused over the boot top for soldiers, straight for civilians
       const blouse = (a, y) => (lf ? lf(a, y) : 0) + (ww2 || modern ? 0.024 * Math.exp(-(((y - bootTop - 0.04) / 0.036) ** 2)) + 0.007 * Math.exp(-(((y - bootTop - 0.12) / 0.025) ** 2)) : 0);
-      skinOf(L, lo, dress ? 0.5 : bare ? 0.74 : 0.985, 26, seg, Object.assign({}, bare ? O.skin : O.trou, { wf, b: bare ? 0 : O.trou.b }), { fold: bare ? null : blouse, lo: bare ? undefined : -0.018, capHi: 0.012 });
+      skinOf(L, lo, dress ? 0.5 : bare ? 0.655 : 0.985, 26, seg, Object.assign({}, bare ? O.skin : O.trou, { wf, b: bare ? 0 : O.trou.b }), { fold: bare ? null : blouse, lo: bare ? undefined : -0.018, capHi: 0.012 });
       if (ancient) {
         const g = Object.assign({}, O.bronze, { wf }); skinOf(L, 0.16, 0.47, 12, seg, g, { off: 0.008, lo: 0, hi: 0, fold: far ? null : (a, y) => Math.max(0, Math.cos(a)) * 0.006 * Math.exp(-(((y - 0.36) / 0.12) ** 2)) });
         if (!far) mb.rbox(L(0, 0.49, 0.006), [0.036, 0.034, 0.012], 0.01, at(O.bronze, shb), undefined, 3);
@@ -259,6 +259,14 @@ Object.assign(PeopleModels, {
       if (modern && !far) { const sp = team === 2 ? O.coat : mk(PK.cloth, P.coat.map((v) => v * 1.25), { a: 0.4 }); pouch(A, s * Math.PI / 2, 1.225, [0.032, 0.036, 0.01], sp, ua, { off: 0.011, r: 0.006, flap: sp }); skinOf(A, 1.09, 1.118, 2, seg, Object.assign({}, O.web, { wf }), { off: 0.0105, lo: 0, hi: 0, fold: sf }); }
       // the hand: a palm, four fingers in a relaxed grip, and a thumb
       const glove = modern ? mk(PK.leather, P.gear.map((v) => v * 0.8), { rough: 0.7 }) : moon ? mk(PK.suit, [0.7, 0.7, 0.7], { rough: 0.7 }) : null, h = at(glove || Object.assign({}, O.skin, { b: 0 }), hd), hk = (glove ? 1.08 : 1) * (moon ? 1.16 : fem ? 1.08 : 1.2), bareF = modern ? at(Object.assign({}, O.skin, { b: 0 }), hd) : h, X = 0.2225 * s, m = -s;
+      if (team && !far) { // soldiers: the very hands that hold the guns, modelled closed on a grip (right) and under a stock (left)
+        const G = PeopleModels.handRest(s), T0 = new PeopleBuilder(), q0 = HandKit.q; HandKit.q = hi ? 0.68 : 0.4;
+        const S = { hand: h, skin: !glove, bare: moon ? h : bareF, nail2: hi ? at(mk(PK.leather, skinC.map((v) => Math.min(1, v * 1.12 + 0.05)), { rough: 0.35 }), hd) : null, strap: at(mk(PK.leather, P.gear.map((v) => v * 0.62), { rough: 0.6 }), hd), hard: at(mk(PK.shell, [0.1, 0.1, 0.11], { rough: 0.5 }), hd) }; S.cuff = S.strap;
+        try { GK.handInto(T0, moon ? 'moon' : modern ? 'modern' : 'ww2', G.ad, 0.017, 1, T0, { S, trig: s < 0, sup: s > 0 ? G.sup : null, noSleeve: true }); } finally { HandKit.q = q0; }
+        const n0 = mb.n; mbAppend(mb, T0, G.mesh);
+        for (let i = n0; i < mb.n; i++) { const w = lerpW(fa, hd, pbStep(0.985, 0.945)(mb.pos[i * 3 + 1])); mb.bone[i * 4] = w[0]; mb.bone[i * 4 + 1] = w[1]; mb.bone[i * 4 + 2] = w[2]; mb.bone[i * 4 + 3] = 0; }
+        continue;
+      }
       const PmS = pbSurf([[0.862, X + m * 0.004, 0.004, 0.0125, 0.038, 0.038, 2.8], [0.885, X + m * 0.002, 0.005, 0.0145, 0.039, 0.037, 2.7], [0.915, X, 0.005, 0.0165, 0.034, 0.033, 2.5], [0.94, X, 0.004, 0.019, 0.026, 0.026, 2.2], [0.965, X, 0.004, 0.021, 0.026, 0.026, 2.1]], [hk, hk, hk]);
       skinOf(PmS, 0.862, 0.965, 7, hi ? 14 : seg, Object.assign({}, h, { wf: (p) => lerpW(fa, hd, pbStep(0.96, 0.925)(p[1])) }), { capLo: 0.006 });
       if (modern && !far) skinOf(PmS, 0.935, 0.962, 2, seg, at(mk(PK.leather, P.gear.map((v) => v * 0.62), { rough: 0.6 }), hd), { off: 0.006, lo: 0, hi: 0 });

@@ -477,23 +477,7 @@ const Weapons = {
     const gun = new ModelBuilder(), skin = new ModelBuilder();
     for (const [part, bone] of [[info.body, B.body], [info.mag, B.mag], [info.bolt, B.bolt], [info.extra, B.extra]]) if (part && part.n) mbAppend(gun, part, I, bone);
     const put = (H, bone) => { mbAppend(gun, H.mb, H.m, bone); if (H.skin.n) mbAppend(skin, H.skin, H.m, bone); };
-    const rh = info.rh;
-    if (info.bow) {
-      put(GK.hand(style, [0, 0, 0], [0, 1, 0], [-1, 0, 0.3], [-0.45, -0.35, 0.8], 0.019, 1, true), B.larm);
-      put(GK.hand(style, [0, 0.0, 0.03], [0, 1, 0], [1, 0, 0], [0.4, -0.3, 0.85], 0.012, 1), B.rarm);
-    } else {
-      const axis = rh.axisY ? [0, 1, 0] : rh.axisZ ? [0, 0, -1] : [0, Math.cos(rh.tilt), -Math.sin(rh.tilt)];
-      put(GK.hand(style, rh.p, axis, rh.axisZ ? [0, -0.4, 0] : [1, 0, 0], rh.axisZ ? [0.35, -0.55, 0.75] : [0.25, -0.6, 0.75], rh.axisZ ? 0.016 : 0.017, 1, false, d.kind === 'gun' && !rh.axisY && !rh.axisZ), B.rarm);
-      const lh = info.lh;
-      if (lh) {
-        let L;
-        if (lh.top) L = GK.hand(style, lh.p, [1, 0, 0], [0, 1, 0], [-0.45, -0.25, 0.85], 0.012, 1, true);
-        else if (lh.support) L = GK.hand(style, [lh.p[0] - 0.03, lh.p[1] - 0.006, lh.p[2] + 0.014], [0, Math.cos(rh.tilt), -Math.sin(rh.tilt)], [0.55, 0, 0.8], [-0.55, -0.5, 0.65], 0.016, 1, true);
-        else if (lh.vertical) L = GK.hand(style, lh.p, [0, 1, 0.05], [-0.4, 0, 0.9], [-0.4, -0.55, 0.75], lh.r || 0.018, 1, true);
-        else L = GK.hand(style, lh.p, [0, 0, -1], [0, -1, 0.15], [-0.35, -0.55, 0.75], lh.r || (lh.pump ? 0.022 : 0.02), 1, true);
-        put(L, B.larm);
-      }
-    }
+    const H = GK.holds(info, d.kind === 'gun'); put(GK.hand(style, H.r, 1), B.rarm); if (H.l) put(GK.hand(style, H.l, 1), B.larm);
     const mk = (mb, mat) => { if (!mb || !mb.n) return null; const m = new THREE.Mesh(mb.geometry(true), mat); m.frustumCulled = false; m.userData.light = this.light; perObjectLight(m); group.add(m); return m; };
     vm = { key, d, info, group, mesh: mk(gun, this.gunMat), skinMesh: mk(skin, this.skinMat), bones: Array.from({ length: 6 }, () => new THREE.Matrix4()) };
     const f = new THREE.Mesh(this.flashGeo, this.flashMat || this.gunMat); f.frustumCulled = false; f.visible = false; f.userData.light = this.light; perObjectLight(f);

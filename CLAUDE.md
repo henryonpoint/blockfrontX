@@ -37,7 +37,9 @@ The full brief is `prompt.md`. Read it.
 - Motion must stay smooth: poses never snap. Use `pSpring`, `_fade` and the filtered weapon pose in `Puppet`, and check
   changes by measuring the largest jolt of any joint between frames, not only by looking.
 - Hands (yours and the soldiers') come from `HandKit` in 62c_gunkit.js: lofted fingers with joints, nails and knuckles, and
-  fingerless gloves in the modern era. Step length grows with speed (`stride` in `Puppet`): about 120 steps a minute
+  fingerless gloves in the modern era. `GK.holds` measures each gun where it is held (`section`) and fits the hands to it:
+  palm under the stock, thumb along the near side, fingers up the far side. Soldiers use the same frames (`handRest`,
+  `hold`), so their hands always sit on the gun. Judge hands zoomed in, never from small pictures. Step length grows with speed (`stride` in `Puppet`): about 120 steps a minute
   walking and 200 running, with planted feet that never slide.
 - Every pass only draws what it can see: `cullRegions` and `cullLod` in 40_world.js run before the main view and
   before each shadow layer. Anything new that is drawn in the world needs the same treatment.

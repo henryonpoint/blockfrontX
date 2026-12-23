@@ -74,20 +74,41 @@ const PeopleModels = {
   },
   // BX perf: the same weapon with a fraction of the triangles, for people far away
   gunFar(key) { this.farCache = this.farCache || new Map(); let g = this.farCache.get(key); if (!g) { g = this.gun(key); if (g.index && g.index.count > 600) g = clusterLod(g, 0.035); this.farCache.set(key, g); } return g; },
+  // the soldiers' hands at rest: right (s -1) closed on a grip, left (s 1) under a stock. mesh places the hand model on
+  // the arm, inv takes a point on the resting body back into the frame of the grip.
+  handRest(s) {
+    this._hr = this._hr || {}; if (this._hr[s]) return this._hr[s];
+    const HS = 1.13, sup = { hb: 0.025, hw: 0.024, a: 0.52 }, h = s < 0 ? { p: [0, 0, 0], axis: [0, 0.949, -0.315], palm: [1, 0, 0], arm: [0.25, -0.6, 0.75] } : { p: [0, 0, 0], axis: [-Math.sin(sup.a), 0, -Math.cos(sup.a)], palm: [0, -1, 0], arm: [-0.42, -0.62, 0.7], mirror: true };
+    const ad = GK.frame(h).ad, w = GK.handInto(new ModelBuilder(), 'ww2', ad, 0.017, 1, null, { sup: s > 0 ? sup : null, noSleeve: true }).wrist;
+    // the forearm runs up, the back of the hand faces out, the thumb forward
+    const e1 = V3(...ad).normalize(), e2 = V3(1, 0, 0); e2.addScaledVector(e1, -e2.dot(e1)).normalize(); const e3 = V3().crossVectors(e1, e2);
+    const L = new THREE.Matrix4().makeBasis(e1, e2, e3).transpose(), W = new THREE.Matrix4().makeBasis(V3(0, 1, 0), V3(-1, 0, 0), V3(0, 0, 1)), M = W.multiply(L);
+    const wp = V3(...w).multiplyScalar(HS).applyMatrix4(M); M.premultiply(new THREE.Matrix4().makeTranslation(-0.2215 - wp.x, 0.955 - wp.y, 0.003 - wp.z)); if (s > 0) M.premultiply(new THREE.Matrix4().makeScale(-1, 1, 1));
+    return (this._hr[s] = { ad, sup, mesh: M.clone().multiply(new THREE.Matrix4().makeScale(HS, HS, HS)), inv: M.clone().invert() });
+  },
+  // how a hand bone sits on a weapon: its turn and the place of its joint, in the soldier's gun frame (barrel along +Z)
+  hold(h, s) {
+    if (!h) return null;
+    const K = new THREE.Matrix4().makeRotationY(Math.PI).multiply(GK.frame(h).m).multiply(this.handRest(s).inv), q = new THREE.Quaternion().setFromRotationMatrix(K);
+    return { q, p: V3(...PB_PIV[s < 0 ? PB.hdR : PB.hdL]).applyMatrix4(K) };
+  },
   grips(key) {
     let G = this.gripCache.get(key);
     if (G) return G;
-    const d = WEAPONS[key], gk = d ? GK.build(d.model, 1) : null;
-    const flip = (p) => V3(-p[0], p[1], -p[2]);
+    const d = WEAPONS[key], gk = d ? GK.build(d.model, 1) : null, flip = (p) => V3(-p[0], p[1], -p[2]);
+    if (!d && key && key.startsWith('item:')) {
+      const it = ITEMS[key.slice(5)], tool = !!(it && it.type === 'tool'), a = tool ? 1.15 : 0.2;
+      G = { hold: 'item', rh: V3(), lh: null, sightY: 0.05, len: 0.3, heavy: false, tool, r: this.hold({ p: [0, 0, 0], axis: [0, Math.cos(a), -Math.sin(a)], palm: [1, 0, 0], arm: [0.25, -0.6, 0.75] }, -1), l: null }; this.gripCache.set(key, G); return G;
+    }
     let hold = 'rifle';
-    if (!d && key && key.startsWith('item:')) { G = { hold: 'item', rh: V3(), lh: null, sightY: 0.05, len: 0.3, heavy: false, tool: !!(ITEMS[key.slice(5)] && ITEMS[key.slice(5)].type === 'tool') }; this.gripCache.set(key, G); return G; }
     if (!d) hold = 'none';
     else if (gk.bow) hold = 'bow';
     else if (d.kind === 'melee') hold = gk.rh.axisZ ? 'spear' : 'melee';
     else if (d.kind === 'throw' || d.kind === 'c4') hold = 'throw';
     else if (gk.pistol) hold = 'pistol';
-    G = { hold, rh: gk ? flip(gk.rh.p) : V3(), lh: gk && gk.lh ? flip(gk.lh.p) : null, sightY: gk ? gk.sightY : 0.1, len: gk ? gk.len : 1, heavy: !!(d && d.heavy) };
-    if (hold === 'spear') G.lh = V3(0, 0, 0.45);
+    G = { hold, rh: gk ? flip(gk.rh.p) : V3(), lh: gk && gk.lh ? flip(gk.lh.p) : null, sightY: gk ? gk.sightY : 0.1, len: gk ? gk.len : 1, heavy: !!(d && d.heavy), r: null, l: null };
+    if (gk) { const H = GK.holds(gk, d.kind === 'gun'); G.r = this.hold(H.r, -1); G.l = this.hold(H.l, 1); }
+    if (hold === 'spear') { G.lh = V3(0, 0, 0.45); G.l = this.hold({ p: [0, 0, -0.42], axis: [-0.5, 0, -0.87], palm: [0, -1, 0], arm: [-0.42, -0.62, 0.7], mirror: true }, 1); }
     if (hold === 'bow') G.lh = V3(0, 0, -0.02);
     this.gripCache.set(key, G);
     return G;
@@ -194,15 +215,17 @@ class Puppet {
     this.squash = st.seated ? 1 : 1 + clamp(this.land * 0.55, -0.12, 0.06) - Math.cos(bph) * 0.006 * rn * W;
     const fwdLean = rn * 0.2 + this.sprint * 0.12 + this.crouch * 0.28 - W * 0.08 * clamp(-this.dirZ, 0, 1);
     qEuler(lq[PB.pelvis], fwdLean * 0.3 + lean * 0.35, Math.sin(ph) * 0.13 * W, -Math.sin(ph) * 0.05 * W + shift * 0.05 - bank * 0.4);
+    // a rifle is aimed with the left shoulder forward: the chest turns away, the head and the gun stay on the target
+    const blade = this.blade = this.aim * (hold === 'rifle' ? 0.55 : hold === 'bow' ? 0.7 : 0.14);
     const pitch = this.pitch, aim = this.aim, calm = 1 - aim * 0.6;
     // aiming bends the spine toward the target; a flinch twists away from the hit; the chest swings against the hips
-    qEuler(lq[PB.spine], fwdLean * 0.45 + lean * 0.4 - pitch * 0.38 * (0.3 + aim * 0.7) - breath * 0.016 - this.flinchS * 0.16, -Math.sin(ph) * 0.14 * W * calm + this.flinchS * this.flinchX * 0.35, Math.sin(ph) * 0.05 * W * calm - shift * 0.035 - bank * 0.35);
-    qEuler(lq[PB.chest], fwdLean * 0.25 + lean * 0.3 - pitch * 0.36 * (0.3 + aim * 0.7) - breath * 0.028 + Math.sin(bph - 0.7) * 0.025 * W, -0.12 * aim - Math.sin(ph - 0.35) * 0.09 * W * calm, Math.sin(ph - 0.3) * 0.04 * W * calm);
+    qEuler(lq[PB.spine], fwdLean * 0.45 + lean * 0.4 - pitch * 0.38 * (0.3 + aim * 0.7) - breath * 0.016 - this.flinchS * 0.16, -Math.sin(ph) * 0.14 * W * calm + this.flinchS * this.flinchX * 0.35 - blade * 0.45, Math.sin(ph) * 0.05 * W * calm - shift * 0.035 - bank * 0.35);
+    qEuler(lq[PB.chest], fwdLean * 0.25 + lean * 0.3 - pitch * 0.36 * (0.3 + aim * 0.7) - breath * 0.028 + Math.sin(bph - 0.7) * 0.025 * W, -blade * 0.55 - Math.sin(ph - 0.35) * 0.09 * W * calm, Math.sin(ph - 0.3) * 0.04 * W * calm);
     const headComp = -fwdLean + pitch * 0.74 * (0.3 + aim * 0.7) - lean * 0.6;
-    qEuler(lq[PB.neck], -pitch * 0.45 + headComp * 0.45, 0.06 * aim, bank * 0.3);
+    qEuler(lq[PB.neck], -pitch * 0.45 + headComp * 0.45, blade * 0.45, bank * 0.3);
     // idle: the head drifts and looks about now and then; turning leads with the head; the head nods a beat behind the body
     const look = (1 - W) * (1 - aim) * (Math.sin(this.t * 0.23 + this.seed) * 0.26 + Math.sin(this.t * 0.61 + this.seed * 2) * 0.1), tilt = (1 - W) * (1 - aim) * Math.sin(this.t * 0.31 + this.seed * 5) * 0.07;
-    qEuler(lq[PB.head], -pitch * 0.55 + headComp * 0.55 + this.flinchS * 0.25 + Math.sin(bph - 1.3) * 0.04 * W * calm, 0.08 * aim + look + S[6] + Math.sin(ph - 0.5) * 0.08 * W * calm, 0.1 * aim + tilt + bank * 0.35);
+    qEuler(lq[PB.head], -pitch * 0.55 + headComp * 0.55 + (hold === 'rifle' ? 0.07 * aim : 0) + this.flinchS * 0.25 + Math.sin(bph - 1.3) * 0.04 * W * calm, blade * 0.55 + look + S[6] + Math.sin(ph - 0.5) * 0.08 * W * calm, 0.13 * aim + tilt + bank * 0.35);
     // swimming lays the body out and seated folds the hips
     if (this.swim > 0.01) { _pq[0].copy(lq[PB.pelvis]); qEuler(_pq[1], 1.25 * this.swim, 0, 0); lq[PB.pelvis].copy(_pq[0]).slerp(_pq[1], this.swim); lt[PB.pelvis].y -= this.swim * 0.6; }
     if (this.seat > 0.01) lt[PB.pelvis].y -= this.seat * 0.42;
@@ -317,15 +340,16 @@ class Puppet {
     } else {
       // rifles: shouldered when aiming, low ready while moving, carried across the chest when sprinting
       const heavy = G.heavy ? 0.04 : 0;
-      const pA = _pv[5].set(-0.07, 0.235 - G.sightY - heavy, 0.36), pL = _pv[6].set(-0.11, -0.05, 0.34), pS = _pv[7].set(-0.02, -0.02, 0.22);
+      const pA = _pv[5].set(-0.066, 0.315 - G.sightY - heavy, 0.3), pL = _pv[6].set(-0.06, -0.1, 0.305), pS = _pv[7].set(-0.06, -0.1, 0.29);
       P.copy(pL).multiplyScalar(low).addScaledVector(pA, aim).addScaledVector(pS, spr);
-      qEuler(_pq[0], -pitch * 0.26, 0.02, 0); qEuler(_pq[1], 0.28, 0.42, 0.12); qEuler(_pq[2], -0.45, 0.95, -0.35);
+      qEuler(_pq[0], -pitch * 0.26, 0, 0); qEuler(_pq[1], 0.32, 0.98, 0.12); qEuler(_pq[2], -0.28, 1.0, -0.2);
       q.copy(_pq[1]).slerp(_pq[2], spr / Math.max(1e-3, spr + low)).slerp(_pq[0], aim);
       // walking sway at low ready
       P.y += Math.sin(ph * 2) * 0.01 * W * low; P.x += Math.sin(ph) * 0.012 * W * low;
     }
     if (st.reload >= 0 && (G.hold === 'rifle' || G.hold === 'pistol')) { const r = Math.sin(st.reload * Math.PI); P.y -= r * 0.06; P.z -= r * 0.05; qEuler(_pq[3], r * 0.25, r * 0.15, r * 0.55); q.multiply(_pq[3]); }
     if (st.throwT >= 0 && G.hold !== 'throw') { P.set(-0.05, -0.18, 0.25); qEuler(q, 0.7, 0.6, 0); }
+    if (this.blade > 0.001) { _pq[3].setFromAxisAngle(_pY, this.blade); P.applyQuaternion(_pq[3]); q.premultiply(_pq[3]); }
     // the weapon has weight: it glides from pose to pose, and recoil lands on top of that
     { const f = this._gInit ? 1 - Math.exp(-st.dt * (st.swing >= 0 || st.throwT >= 0 ? 21 : lerp(13, 20, aim))) : 1; this._gInit = true; P.copy(this.gP.lerp(P, f)); q.copy(this.gQ.slerp(q, f)); }
     if (this.kick > 0.004) { P.z -= this.kick * 0.06; P.y += this.kick * 0.012; _pq[3].setFromAxisAngle(_pX, -this.kick * 0.12); q.multiply(_pq[3]); }
@@ -352,11 +376,7 @@ class Puppet {
     this._gunPose(st, ph, W, breath);
     const gq = this.gunQ, gp = this.gunP;
     // the right hand on the grip, palm wrapped, fingers forward
-    const rT = _pTgt.copy(G.rh).applyQuaternion(gq).add(gp);
-    // BX: the palm lies against the grip and the wrist sits behind it; a haft is held across the palm
-    const haft = G.hold === 'melee' || G.hold === 'spear' || G.hold === 'item', tilt = haft ? -0.6 : -1.3;
-    qEuler(_pq[0], tilt, 0, 0); const rQ = _pq[1].multiplyQuaternions(gq, _pq[0]);
-    rT.add(_pv[5].set(-0.02, 0.066, 0).applyQuaternion(rQ));
+    const rQ = _pq[1].multiplyQuaternions(gq, G.r.q), rT = _pTgt.copy(G.r.p).applyQuaternion(gq).add(gp);
     // throwing: the right arm comes over the top instead
     if (st.throwT >= 0) this.thr = st.throwT;
     this.thw = lerp(this.thw, st.throwT >= 0 ? 1 : 0, 1 - Math.exp(-dt * (st.throwT >= 0 ? 13 : 9)));
@@ -371,31 +391,22 @@ class Puppet {
       const chQ = wq[PB.chest], chP = wp[PB.chest];
       const string = _pv[5].set(0, 0, -0.02).applyQuaternion(gq).add(gp);
       const anchor = _pv[6].set(-0.06, 0.26, 0.06).applyQuaternion(chQ).add(chP);
-      rT.lerpVectors(string, anchor, clamp(st.draw * this.aim, 0, 1));
+      rT.addScaledVector(anchor.sub(string), clamp(st.draw * this.aim, 0, 1));
     }
     this._ik(PB.uaR, PB.faR, PB.hdR, V3copy(_pT2, rT), PB_LEN.ua, PB_LEN.fa, _pv[0].set(1, 0, 0).applyQuaternion(wq[PB.chest]), _pv[1].set(-0.7, -1, -0.4).applyQuaternion(wq[PB.chest]), rQ);
     // the left hand supports the weapon (or the bow grip), or reaches for a fresh magazine
-    let lT;
-    if (G.hold === 'bow') lT = _pT2.copy(gp);
-    else if (G.lh) lT = _pT2.copy(G.lh).applyQuaternion(gq).add(gp);
-    else if (G.hold === 'pistol' || G.hold === 'throw') lT = _pT2.copy(G.rh).add(_pv[5].set(0.03, -0.04, 0.02)).applyQuaternion(gq).add(gp);
-    else lT = null;
-    if (G.hold === 'melee' || (G.hold === 'throw' && st.throwT < 0) || (G.hold === 'pistol' && this.aim < 0.4)) lT = null;
+    const L = G.l && !(G.hold === 'melee' || G.hold === 'item' || (G.hold === 'throw' && st.throwT < 0) || (G.hold === 'pistol' && this.aim < 0.4)) ? G.l : null;
+    const lT = L ? _pT2.copy(L.p).applyQuaternion(gq).add(gp) : null, shL = wp[PB.uaL];
+    if (lT && (G.hold === 'rifle' || G.hold === 'spear')) { // a fore end out of reach: the hand rides back along the weapon to where the arm can hold it
+      const ax = _pv[5].set(0, 0, 1).applyQuaternion(gq), d = _pv[6].subVectors(lT, shL), along = d.dot(ax), off2 = Math.max(0, d.lengthSq() - along * along), R0 = 0.535, reach = Math.sqrt(Math.max(0.0004, R0 * R0 - off2)); if (along > reach) lT.addScaledVector(ax, reach - along);
+    }
     if (st.reload >= 0 && lT) {
       const r = st.reload, chQ = wq[PB.chest], chP = wp[PB.chest];
       const mag = _pv[5].set(0, -0.12, 0.15).applyQuaternion(gq).add(gp), pouch = _pv[6].set(0.12, -0.34, 0.14).applyQuaternion(chQ).add(chP);
-      if (r < 0.25) lT.lerp(mag, smooth01(r / 0.25)); else if (r < 0.5) lT.copy(mag).lerp(pouch, smooth01((r - 0.25) / 0.25)); else if (r < 0.75) lT.copy(pouch).lerp(mag, smooth01((r - 0.5) / 0.25)); else lT.copy(mag).lerp(_pv[7].copy(G.lh || G.rh).applyQuaternion(gq).add(gp), smooth01((r - 0.75) / 0.25));
+      if (r < 0.25) lT.lerp(mag, smooth01(r / 0.25)); else if (r < 0.5) lT.copy(mag).lerp(pouch, smooth01((r - 0.25) / 0.25)); else if (r < 0.75) lT.copy(pouch).lerp(mag, smooth01((r - 0.5) / 0.25)); else lT.copy(mag).lerp(_pv[7].copy(L.p).applyQuaternion(gq).add(gp), smooth01((r - 0.75) / 0.25));
     }
     if (lT) {
-      if (G.hold === 'rifle' && st.reload < 0) {
-        // a fore end out of reach: the hand slides back along the weapon to where the arm can hold it
-        const sh = wp[PB.uaL], ax = _pv[5].set(0, 0, 1).applyQuaternion(gq); for (let i = 0; i < 14 && lT.distanceTo(sh) > 0.5; i++) lT.addScaledVector(ax, -0.022);
-      }
-      // BX: the left palm cradles the weapon from below, fingers across to the far side
-      const lQ = _pq[2].multiplyQuaternions(gq, _pLH);
-      if (G.hold === 'rifle' || G.hold === 'bow') lT.add(_pv[5].set(0.02, 0.07, 0).applyQuaternion(lQ));
-      else if (G.hold === 'pistol') lT.add(_pv[5].set(0.02, 0.05, 0).applyQuaternion(lQ));
-
+      const lQ = _pq[2].multiplyQuaternions(gq, L.q);
       // remember the hold in the chest's own frame, so the hand can also let go of it gently
       const iq = _pq[0].copy(wq[PB.chest]).invert(); const f = this.lw > 0.02 ? 1 - Math.exp(-dt * 20) : 1; this.lP.lerp(lT.sub(wp[PB.chest]).applyQuaternion(iq), f); this.lQ.slerp(_pq[1].multiplyQuaternions(iq, lQ), f);
     }
@@ -405,6 +416,7 @@ class Puppet {
     if (this.lw > 0.003) {
       const w = this.lw > 0.995 ? 1 : this.lw, chQ = wq[PB.chest];
       const t = _pT2.copy(this.lP).applyQuaternion(chQ).add(wp[PB.chest]).lerp(wp[PB.hdL], 1 - w), hq = _pq[2].multiplyQuaternions(chQ, this.lQ).slerp(wq[PB.hdL], 1 - w);
+      { const d = _pv[5].subVectors(t, wp[PB.uaL]), far = clamp(d.length() - 0.44, 0, 0.07) * w; wp[PB.uaL].addScaledVector(d.normalize(), far); }   // the shoulder follows a long reach
       this._ik(PB.uaL, PB.faL, PB.hdL, t, PB_LEN.ua, PB_LEN.fa, _pv[0].set(1, 0, 0).applyQuaternion(chQ), _pv[1].set(lerp(0.15, 0.7, w), -1, lerp(-1, -0.4, w)).applyQuaternion(chQ), hq);
     }
     // the weapon bone
