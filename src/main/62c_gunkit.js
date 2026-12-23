@@ -65,6 +65,57 @@ function gkEarClip(P) {
   return out;
 }
 
+// hands are lofted as continuous skins. Works for any builder that has vert() and quadIdx().
+const HandKit = {
+  curve(P, t) { // a smooth curve through points
+    const n = P.length - 1, f = clamp(t, 0, 1) * n, i = Math.min(n - 1, Math.floor(f)), u = f - i, a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], d = P[Math.min(n, i + 2)];
+    return [0, 1, 2].map((q) => 0.5 * (2 * b[q] + (c[q] - a[q]) * u + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * u * u + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * u * u * u));
+  },
+  val(V, t) { const n = V.length - 1, f = clamp(t, 0, 1) * n, i = Math.min(n - 1, Math.floor(f)), u = f - i, w = u * u * (3 - 2 * u); return V[i] * (1 - w) + V[i + 1] * w; },
+  // write rows as a closed skin whose normals face away from the centre line
+  skin(mb, rows, cen, o, tone) {
+    const j = rows.length >> 1, a = rows[j][0], b = rows[j][1], c = rows[Math.min(rows.length - 1, j + 1)][1], d = rows[Math.min(rows.length - 1, j + 1)][0], f = v3cross(v3sub(c, a), v3sub(d, b));
+    const v0 = mb.n, C = rows[0].length + 1; PeopleBuilder.prototype.sheet.call(mb, rows, o, true, v3dot(f, v3sub(a, cen[j])) < 0);
+    if (o.kind !== undefined) return;
+    // cloth and leather keep their weave the same size everywhere
+    if (o.layer !== undefined) { const r = v3len(v3sub(a, cen[j])), k = (o.uvScale || 1) * 1.6; let len = 0; for (let i = 1; i < cen.length; i++) len += v3len(v3sub(cen[i], cen[i - 1])); for (let v = v0; v < mb.n; v++) { mb.uv[v * 2] *= k * Math.max(0.15, r * 6.28); mb.uv[v * 2 + 1] *= k * Math.max(0.05, len); } }
+    // living skin: warmer over the joints and at the tips
+    if (tone) for (let v = v0; v < mb.n; v++) { const t = tone(Math.floor((v - v0) / C), ((v - v0) % C) / (C - 1)); mb.tint[v * 4] *= t[0]; mb.tint[v * 4 + 1] *= t[1]; mb.tint[v * 4 + 2] *= t[2]; }
+  },
+  // centre line P, half widths W along the axis, half depths D along the back direction
+  loft(mb, P, W, D, axis, back, o, x = {}) {
+    const n = x.rings || (P.length - 1) * 5, m = x.seg || 22, rows = [], cen = [], e = 2 / (x.sq || 2.2), g = x.grow || 0;
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, c = this.curve(P, t), T = v3norm(v3sub(this.curve(P, t + 0.02), this.curve(P, t - 0.02))), s = v3norm(v3sub(axis, v3mul(T, v3dot(axis, T)))); let u = v3cross(s, T); if (v3dot(u, back) < 0) u = v3mul(u, -1);
+      const w = this.val(W, t) + g, d = this.val(D, t) + g, row = [];
+      for (let k = 0; k < m; k++) { const a = k / m * Math.PI * 2, cs = Math.cos(a), sn = Math.sin(a), px = Math.sign(cs) * Math.pow(Math.abs(cs), e), py = Math.sign(sn) * Math.pow(Math.abs(sn), e), b = x.bump ? x.bump(t, px * w, sn, a) : 0; row.push(v3add(v3add(c, v3mul(s, px * (w + (x.rings ? b : 0)))), v3mul(u, py * d + (x.rings ? py * b : b)))); }
+      rows.push(row); cen.push(c);
+    }
+    if (x.warm) { // knuckles flush, the hollows between them and the creases of the wrist fall into shade
+      x.tone = (j, q) => { const t = clamp((j - 1) / n, 0, 1), a = q * Math.PI * 2, w = Math.sign(Math.cos(a)) * Math.pow(Math.abs(Math.cos(a)), e) * this.val(W, t), up = Math.max(0, Math.sin(a)); let kn = 0; for (const y of x.warm) kn += Math.exp(-(((w - y) / 0.0075) ** 2)); const z = Math.exp(-(((t - 0.12) / 0.09) ** 2)) * up, sh = 1 - 0.26 * z * (1 - Math.min(1, kn)) - 0.1 * Math.exp(-(((t - 0.79) / 0.018) ** 2)); const r = z * Math.min(1, kn) * 0.55; return [sh * (1 + 0.02 * r), sh * (1 - 0.15 * r), sh * (1 - 0.18 * r)]; };
+    }
+    // close both ends
+    rows.unshift(rows[0].map(() => cen[0])); rows.push(rows[0].map(() => cen[n])); cen.unshift(cen[0]); cen.push(cen[n]);
+    this.skin(mb, rows, cen, o, x.tone);
+  },
+  // the girth of a finger: full at its joints, slimmer between, rounded at the tip
+  girth(t, th) { const g = (c, w) => Math.exp(-(((t - c) / w) ** 2)); return (lerp(1.12, 0.88, t) + 0.075 * g(th ? 0.45 : 0.37, 0.06) + 0.06 * g(0.69, 0.055) - 0.035 * g(0.54, 0.07) + 0.05 * g(0.86, 0.06)) * (t > 0.9 ? Math.sqrt(Math.max(0, 1 - ((t - 0.9) / 0.1) ** 2)) : 1); },
+  finger(mb, P, r, o, x = {}) {
+    const t0 = x.from || 0, t1 = x.to || 1, n = x.rings || (t1 < 1 ? 7 : 26), m = x.seg || 14, rows = [], cen = [], F = [];
+    for (let i = 0; i <= n; i++) {
+      const u = i / n, t = t1 < 1 ? lerp(t0, t1, u) : lerp(t0, 1, u < 0.6 ? u / 0.6 * 0.82 : 0.82 + 0.18 * Math.sin((u - 0.6) / 0.4 * Math.PI / 2)), fr = this.frame(P, t, x), q = r * this.girth(t, x.thumb) + (x.grow || 0), row = [];
+      for (let k = 0; k < m; k++) { const a = k / m * Math.PI * 2, sn = Math.sin(a); row.push(v3add(v3add(fr.c, v3mul(fr.s, Math.cos(a) * q)), v3mul(fr.u, sn * q * (sn > 0 ? 0.9 : 0.98)))); }
+      rows.push(row); cen.push(fr.c); F.push(fr);
+    }
+    if (t1 < 1) { rows.push(rows[n].map(() => cen[n])); cen.push(cen[n]); }
+    this.skin(mb, rows, cen, o, x.warm ? (j, q) => { const t = Math.min(1, j / n), g = (c, w) => Math.exp(-(((t - c) / w) ** 2)), k = 0.55 * g(0.3, 0.08) + 0.5 * g(0.56, 0.07) + 0.75 * _ss(0.8, 1, t), sd = 1 - (x.thumb ? 0.16 : 0.42) * Math.pow(Math.abs(Math.cos(q * Math.PI * 2)), 3) * (1 - 0.4 * _ss(0.8, 1, t)), cr = 1 - 0.2 * (g(0.385, 0.012) + g(0.7, 0.012)) * Math.max(0, Math.sin(q * Math.PI * 2)); return [(1 + 0.02 * k) * sd * cr, (1 - 0.15 * k) * sd * cr * cr, (1 - 0.18 * k) * sd * cr * cr]; } : null);
+    if (x.nail && t1 === 1) { // a nail set into the back of the tip
+      const N = [], K = 6; for (let j = 0; j <= 5; j++) { const t = lerp(0.835, 0.962, j / 5), fr = this.frame(P, t, x), q = r * this.girth(t, x.thumb), w = 0.82 * Math.sqrt(Math.max(0.12, 1 - Math.pow(Math.abs(j / 5 * 2 - 1), 4))), row = []; for (let k = 0; k <= K; k++) { const a = (k / K * 2 - 1) * w, ed = Math.max(Math.abs(k / K * 2 - 1), Math.abs(j / 5 * 2 - 1)) > 0.99 ? -0.0008 : 0.0026; row.push(v3add(v3add(fr.c, v3mul(fr.s, Math.sin(a) * (q + ed))), v3mul(fr.u, Math.cos(a) * (q * 0.9 + ed)))); } N.push(row); }
+      const f = v3cross(v3sub(N[3][3], N[2][2]), v3sub(N[3][2], N[2][3])); PeopleBuilder.prototype.sheet.call(mb, N, x.nail, false, v3dot(f, this.frame(P, 0.9, x).u) < 0);
+    }
+  },
+  frame(P, t, x) { const c = this.curve(P, t), T = v3norm(v3sub(this.curve(P, Math.min(1, t + 0.02)), this.curve(P, Math.max(0, t - 0.02)))), s = v3norm(v3sub(x.axis, v3mul(T, v3dot(x.axis, T)))); let u = v3cross(s, T); if (v3dot(u, v3sub(c, x.mid)) < 0) u = v3mul(u, -1); return { c, s, u }; },
+};
 const GK = {
   cache: new Map(),
   lod: 0,
@@ -400,47 +451,62 @@ const GK = {
   // ---------------------------------------------------------------- hands: fingers wrapped around a bar on the local Y axis
   // palm on the +X side, fingers wrap around the front (-Z); armDir is the forearm direction in the same local frame.
   // Skin goes into skinMb when given (so bare hands get the skin shading and sleeves the cloth).
-  handInto(mb, style, armDir, rb = 0.017, team = 1, skinMb) {
-    const S = this.handStyle(style, team);
-    const k = rb / 0.017;
-    const skin = S.hand, hm = S.skin && skinMb ? skinMb : mb;
-    const ad = v3norm(armDir);
-    // palm and the heel of the hand
-    hm.ellipsoid([0.032 * k, -0.02, 0.012], [0.036, 0.054, 0.04], 16, 12, skin, (d) => 1 - Math.max(0, -d[0]) * 0.18);
-    const wrist = [0.04 * k + ad[0] * 0.03, -0.045 + ad[1] * 0.03, 0.025 + ad[2] * 0.03];
-    hm.tube([[0.03 * k, -0.03, 0.02], wrist, v3add(wrist, v3mul(ad, 0.05))], [0.034, 0.03, 0.033], 14, skin, 0.8);
+  // opt.trig: the index finger reaches for a trigger; opt.noSleeve: only the hand and wrist.
+  handInto(mb, style, armDir, rb = 0.017, team = 1, skinMb, opt = {}) {
+    const S = this.handStyle(style, team), k = rb / 0.017, ad = v3norm(armDir), bare = skinMb || mb, H = HandKit, Y = [0, 1, 0];
+    const gloved = !S.skin, back = gloved ? mb : bare, moon = style === 'moon';
+    // the back of the hand: from the knuckles over the palm and heel into the wrist, one skin
+    const heel = [0.041 * k + 0.001, -0.029, 0.047], wrist = v3add(heel, v3mul(ad, 0.034)), w2 = v3add(wrist, v3mul(ad, 0.05)), fy = [0.0165, -0.0065, -0.0295, -0.0505], fr = [0.0112, 0.0118, 0.0113, 0.0099];
+    const g = gloved ? 0.0022 : 0;
+    H.loft(back, [[0.0285 * k, -0.0165, -0.0225 - 0.006 * (k - 1)], [0.0375 * k, -0.0175, 0.0], [0.0405 * k, -0.021, 0.024], heel, wrist, w2], [0.039, 0.0455, 0.0435, 0.036, 0.0285, 0.029], [0.0075, 0.0145, 0.0185, 0.021, 0.0205, 0.0225], Y, [1, 0, 0], S.hand, { seg: 40, warm: S.skin ? fy.map((y) => -0.0165 - y) : null,
+      grow: g, sq: 2.7, bump: (t, w, up) => { let d = 0; if (up > 0) for (let i = 0; i < 4; i++) { const y = -0.0165 - fy[i], q = (w - (-y)) / 0.0072; d += Math.exp(-q * q) * (0.0066 * Math.exp(-(((t - 0.13) / 0.07) ** 2)) + 0.0016 * Math.exp(-(((t - 0.3) / 0.16) ** 2))); } return d * up; } });
+    // the ball of the thumb
+    back.ellipsoid([0.026 * k, -0.012, 0.03], [0.0185 + g, 0.027 + g, 0.0185 + g], 16, 12, S.hand);
+    const fingers = [];
     for (let i = 0; i < 4; i++) {
-      const y = 0.016 - i * 0.0235, r = 0.0125 - i * 0.0005, reach = i === 3 ? 0.9 : 1;
-      const pts = [[0.038 * k, y - 0.005, -0.006], [0.026 * k, y, -0.036 * reach * k], [-0.004 * k, y + 0.002, -0.043 * reach * k], [-0.03 * k, y + 0.002, -0.022 * k], [-0.028 * k, y, 0.002]];
-      hm.tube(pts, [r * 1.1, r * 1.04, r, r * 0.92, r * 0.8], 9, skin);
-      hm.ellipsoid([0.031 * k, y - 0.001, -0.034 * reach * k], [r * 1.06, r * 0.98, r * 1.06], 9, 7, skin);
-      if (S.nail) hm.ellipsoid([-0.034 * k, y + 0.001, -0.004], [r * 0.34, r * 0.5, r * 0.6], 7, 5, S.nail);
+      const y = fy[i], r = fr[i], e = [0.94, 1.03, 1, 0.88][i], f = rb + r * 0.92;
+      fingers.push(opt.trig && i === 0
+        ? [[0.036 * k, y - 0.002, -0.004], [0.033 * k, y + 0.003, -0.026], [0.025 * k, y + 0.008, -0.05], [0.006 * k, y + 0.0095, -0.062], [-0.01 * k, y + 0.009, -0.058]]
+        : [[0.036 * k, y - 0.003, 0.002], [0.0295 * k, y - 0.001, -f * 0.86], [0.004 * k, y + 0.001, -f * 1.1 * e], [-f * 0.8, y + 0.0015, -f * 0.66 * e], [-f * 0.95, y + 0.001, f * 0.28 * e]]);
     }
-    hm.tube([[0.03 * k, -0.01, 0.03], [0.005 * k, 0.02, 0.036 * k], [-0.02 * k, 0.04, 0.018 * k], [-0.024 * k, 0.046, -0.006]], [0.019, 0.016, 0.0132, 0.0102], 10, skin);
-    // glove knuckle seams and a wrist strap so gloves read as gear
-    if (!S.skin && style !== 'moon') { mb.tube([v3add(wrist, v3mul(ad, 0.0)), v3add(wrist, v3mul(ad, 0.025))], [0.036, 0.036], 14, S.strap || S.cuff, 0.82); }
-    // cuff, then the sleeve swelling toward the elbow
-    const c0 = v3add(wrist, v3mul(ad, 0.035)), c1 = v3add(wrist, v3mul(ad, 0.07));
-    mb.tube([c0, c1], [0.039, 0.042], 14, S.cuff, 0.86);
-    const s1 = v3add(wrist, v3mul(ad, 0.24)), s2 = v3add(wrist, v3mul(ad, 0.46)), s3 = v3add(wrist, v3mul(ad, 0.72));
-    mb.tube([v3add(wrist, v3mul(ad, 0.06)), s1, s2, s3], [0.046, 0.056, 0.066, 0.076], 14, S.sleeve, 0.88);
-    if (S.band) mb.tube([v3add(wrist, v3mul(ad, 0.3)), v3add(wrist, v3mul(ad, 0.36))], [0.06, 0.062], 14, S.band, 0.88);
-    if (S.bracer) mb.tube([v3add(wrist, v3mul(ad, 0.07)), v3add(wrist, v3mul(ad, 0.2))], [0.044, 0.05], 12, S.bracer, 0.86);
-    if (S.fold) for (const f of [0.15, 0.4]) mb.tube([v3add(wrist, v3mul(ad, f)), v3add(wrist, v3mul(ad, f + 0.02))], [0.058 + f * 0.03, 0.058 + f * 0.03], 14, S.sleeve, 0.88);
+    const thumb = [[0.029 * k, -0.012, 0.034], [0.017 * k, 0.012, 0.034 * k + 0.004], [-0.004 * k, 0.029, 0.029 * k + 0.002], [-0.021 * k, 0.0405, 0.013 * k], [-0.0255 * k, 0.046, -0.006]];
+    const dig = (path, r, th) => {
+      const o = { axis: th ? [0.35, 0.55, 0.75] : Y, mid: th ? [0.01, 0.0, -0.004] : [0, path[2][1], opt.trig && path === fingers[0] ? -0.02 : 0], thumb: th };
+      if (moon) { H.finger(mb, path, r * 1.16, S.hand, o); return; }
+      H.finger(bare, path, r, this.handStyle('ww2', team).hand, Object.assign({ from: gloved ? (th ? 0.47 : 0.35) : 0, warm: true, nail: { color: [0.9, 0.67, 0.56], rough: 0.32, metal: 0 } }, o));
+      // fingerless gloves: the first joint is covered, with a stitched edge
+      if (gloved) { const cut = th ? 0.52 : 0.4; H.finger(mb, path, r, S.hand, Object.assign({}, o, { to: cut, grow: 0.0021, rings: 12 })); H.finger(mb, path, r, S.strap || S.cuff, Object.assign({}, o, { from: cut - 0.05, to: cut, grow: 0.0031, rings: 3 })); }
+    };
+    fingers.forEach((f, i) => dig(f, fr[i], false)); dig(thumb, 0.0136, true);
+    if (gloved && !moon) {
+      // moulded guards on the knuckles and the back of the hand, and a wrist strap with its tab
+      const hard = { color: [0.15, 0.155, 0.16], rough: 0.5, metal: 0.05 };
+      for (let i = 0; i < 4; i++) mb.ellipsoid([0.0475 * k + 0.001, fy[i], -0.006], [0.0062, 0.0088, 0.0118], 12, 8, hard);
+      mb.ellipsoid([0.0585 * k - 0.0005, -0.02, 0.023], [0.0052, 0.0225, 0.0145], 14, 8, hard);
+      H.loft(mb, [v3add(wrist, v3mul(ad, -0.006)), v3add(wrist, v3mul(ad, 0.006)), v3add(wrist, v3mul(ad, 0.018))], [0.0325, 0.033, 0.0325], [0.0255, 0.026, 0.0258], Y, [1, 0, 0], S.strap || S.cuff, { grow: 0.002 });
+    }
+    if (opt.noSleeve) return { wrist, ad };
+    // the cuff, then a sleeve with real folds swelling toward the elbow
+    const at = (d) => v3add(wrist, v3mul(ad, d)), folds = (t, w, up, a) => 0.0028 * Math.sin(t * 46 + Math.sin(a) * 2.2 + 0.6 * Math.sin(a * 2 + 1)) * (1 - 0.35 * t) + 0.0016 * Math.sin(t * 23 - a * 1.4);
+    H.loft(mb, [at(0.03), at(0.036), at(0.06), at(0.066)], [0.033, 0.0385, 0.0405, 0.036], [0.029, 0.034, 0.036, 0.032], Y, [1, 0, 0], S.cuff, {});
+    H.loft(mb, [at(0.056), at(0.075), at(0.18), at(0.34), at(0.52), at(0.74)], [0.037, 0.0445, 0.0515, 0.06, 0.068, 0.077], [0.033, 0.04, 0.046, 0.053, 0.06, 0.068], Y, [1, 0, 0], S.sleeve, { bump: S.fold ? folds : null, rings: 34, seg: 26 });
+    if (S.band) H.loft(mb, [at(0.29), at(0.32), at(0.35)], [0.0615, 0.0625, 0.063], [0.0545, 0.0555, 0.056], Y, [1, 0, 0], S.band, { grow: 0.0032 });
+    if (S.bracer) H.loft(mb, [at(0.066), at(0.1), at(0.2)], [0.046, 0.0475, 0.054], [0.041, 0.043, 0.048], Y, [1, 0, 0], S.bracer, { grow: 0.002 });
+    return { wrist, ad };
   },
   handStyle(style, team) {
     const M = this.M;
     const tc = team === 2 ? [0.72, 0.36, 0.2] : [0.3, 0.5, 0.78];
-    const skin = { layer: LAYER.skin, color: [0.93, 0.84, 0.78], rough: 0.55, metal: 0, uvScale: 2.5 };
+    const skin = { color: [0.84, 0.57, 0.42], rough: 0.52, metal: 0 };
     const nail = { color: [0.74, 0.55, 0.48], rough: 0.28, metal: 0 };
     if (style === 'ancient') return { hand: skin, nail, cuff: M.darkLeather, sleeve: { layer: LAYER.cloth, color: [0.78, 0.7, 0.56], rough: 0.95, metal: 0, uvScale: 3 }, bracer: M.bronze, skin: true };
-    if (style === 'modern') return { hand: { layer: LAYER.leather, color: [0.24, 0.23, 0.21], rough: 0.7, metal: 0, uvScale: 5 }, cuff: M.polymer, strap: { layer: LAYER.cloth, color: [0.2, 0.2, 0.19], rough: 0.85, metal: 0, uvScale: 6 }, sleeve: { layer: LAYER.cloth, color: team === 2 ? [0.5, 0.44, 0.34] : [0.36, 0.4, 0.34], rough: 0.95, metal: 0, uvScale: 2.8 }, band: { layer: LAYER.cloth, color: tc, rough: 0.9, metal: 0, uvScale: 4 }, fold: true };
+    if (style === 'modern') return { hand: { layer: LAYER.cloth, color: [0.62, 0.57, 0.42], rough: 0.85, metal: 0, uvScale: 2.5 }, cuff: { layer: LAYER.cloth, color: [0.5, 0.47, 0.36], rough: 0.95, metal: 0, uvScale: 3 }, strap: { layer: LAYER.cloth, color: [0.3, 0.3, 0.27], rough: 0.85, metal: 0, uvScale: 6 }, sleeve: { layer: LAYER.cloth, color: team === 2 ? [0.5, 0.44, 0.34] : [0.36, 0.4, 0.34], rough: 0.95, metal: 0, uvScale: 2.8 }, band: { layer: LAYER.cloth, color: tc, rough: 0.9, metal: 0, uvScale: 4 }, fold: true };
     if (style === 'moon') return { hand: { layer: LAYER.cloth, color: [0.86, 0.86, 0.84], rough: 0.8, metal: 0, uvScale: 4 }, cuff: M.hullDark, sleeve: { layer: LAYER.cloth, color: [0.88, 0.88, 0.86], rough: 0.85, metal: 0, uvScale: 3 }, band: { layer: LAYER.cloth, color: tc, rough: 0.8, metal: 0, uvScale: 4 }, fold: true };
     return { hand: skin, nail, cuff: { layer: LAYER.cloth, color: team === 2 ? [0.4, 0.33, 0.25] : [0.3, 0.33, 0.27], rough: 0.95, metal: 0, uvScale: 3 }, sleeve: { layer: LAYER.cloth, color: team === 2 ? [0.46, 0.38, 0.28] : [0.36, 0.39, 0.3], rough: 0.95, metal: 0, uvScale: 2.6 }, band: { layer: LAYER.cloth, color: tc, rough: 0.9, metal: 0, uvScale: 4 }, fold: true, skin: true };
   },
   // a hand placed in the gun frame: pos, grip axis (local Y) and palm direction (local +X), forearm direction.
   // Returns { mb, skin, m }: mb holds the sleeve (and gloves), skin the bare skin when the style has it.
-  hand(style, pos, axis, palm, arm, rb, team, mirror) {
+  hand(style, pos, axis, palm, arm, rb, team, mirror, trig) {
     // mirror makes a left hand: the right hand geometry reflected across its local X
     const y = V3(...axis).normalize(), p0 = V3(...palm);
     const p = p0.addScaledVector(y, -p0.dot(y)).normalize();
@@ -451,7 +517,7 @@ const GK = {
     const a = V3(...arm).normalize();
     const local = [a.dot(x) * (mirror ? -1 : 1), a.dot(y), a.dot(z)];
     const mb = new ModelBuilder(), skin = new ModelBuilder();
-    this.handInto(mb, style, local, rb, team, skin);
+    this.handInto(mb, style, local, rb, team, skin, { trig });
     return { mb, skin, m };
   },
 

@@ -483,7 +483,7 @@ const Weapons = {
       put(GK.hand(style, [0, 0.0, 0.03], [0, 1, 0], [1, 0, 0], [0.4, -0.3, 0.85], 0.012, 1), B.rarm);
     } else {
       const axis = rh.axisY ? [0, 1, 0] : rh.axisZ ? [0, 0, -1] : [0, Math.cos(rh.tilt), -Math.sin(rh.tilt)];
-      put(GK.hand(style, rh.p, axis, rh.axisZ ? [0, -0.4, 0] : [1, 0, 0], rh.axisZ ? [0.35, -0.55, 0.75] : [0.25, -0.6, 0.75], rh.axisZ ? 0.016 : 0.017, 1), B.rarm);
+      put(GK.hand(style, rh.p, axis, rh.axisZ ? [0, -0.4, 0] : [1, 0, 0], rh.axisZ ? [0.35, -0.55, 0.75] : [0.25, -0.6, 0.75], rh.axisZ ? 0.016 : 0.017, 1, false, d.kind === 'gun' && !rh.axisY && !rh.axisZ), B.rarm);
       const lh = info.lh;
       if (lh) {
         let L;
@@ -562,7 +562,7 @@ const Weapons = {
     if (d.heavy) { hx = 0.135; hy = -0.17; hz = -0.23; }
     if (d.model === 'minigun') { hx = 0.15; hy = -0.2; hz = -0.3; ry = 0.03; }
     if (info.shoulder) { const sl = this._adsLine(vm); hx = -sl.x + 0.075; hy = -sl.y - 0.075; hz = -sl.z - 0.04; ry = -0.02; rx = 0.03; }
-    if (melee) { hx = 0.19; hy = -0.24; hz = -0.38; rx = info.rh.axisZ ? 0.05 : 0.55; ry = info.rh.axisZ ? 0.12 : -0.15; rz = info.rh.axisZ ? 0 : -0.25; }
+    if (melee) { hx = info.rh.axisZ ? 0.19 : 0.2; hy = info.rh.axisZ ? -0.24 : -0.175; hz = info.rh.axisZ ? -0.38 : -0.52; rx = info.rh.axisZ ? 0.05 : 0.55; ry = info.rh.axisZ ? 0.12 : -0.15; rz = info.rh.axisZ ? 0 : -0.25; }
     if (thrown) { hx = 0.16; hy = -0.17; hz = -0.32; rx = 0.2; }
     if (info.bow) { hx = -0.12; hy = -0.1; hz = -0.5; rz = 0.42; ry = 0.12; }
     rx *= 1 - ae; ry *= 1 - ae; rz *= info.bow ? 1 - ae * 0.4 : 1 - ae;
@@ -575,16 +575,16 @@ const Weapons = {
     // ---- walking bob (a figure eight), idle breathing, landing
     const bob = Settings.bob ? player.bobAmt * (1 - ae * 0.88) : 0, ph = player.bobPhase * Math.PI;
     x += sx * (1 - ae * 0.6) + Math.cos(ph) * 0.011 * bob + Math.sin(t * 0.9) * 0.0016 * (1 - ae * 0.8);
-    y += sy * (1 - ae * 0.6) - Math.abs(Math.sin(ph)) * 0.011 * bob + Math.sin(t * 1.6) * 0.0022 * (1 - ae * 0.8) + player.landOff * 0.08;
+    y += sy * (1 - ae * 0.6) - (0.5 - 0.5 * Math.cos(ph * 2)) * 0.012 * bob + Math.sin(t * 1.6) * 0.0022 * (1 - ae * 0.8) + player.landOff * 0.08;
     rz += -sx * 1.6 + Math.cos(ph) * 0.012 * bob;
-    ry += sx * 1.2; rx += sy * 1.0 + Math.abs(Math.sin(ph)) * 0.01 * bob;
+    ry += sx * 1.2; rx += sy * 1.0 + (0.5 - 0.5 * Math.cos(ph * 2 - 0.6)) * 0.01 * bob;
     // ---- sprint carry: low, canted, muzzle down and in
     const spr = player.sprinting && Math.hypot(player.vel.x, player.vel.z) > 3 ? 1 : 0;
     this._spr = lerp(this._spr || 0, spr, 1 - Math.exp(-h * 8));
     const sp = this._spr * (1 - ae);
     if (info.bow) { x -= sp * 0.04; y -= sp * 0.05; rz += sp * 0.15; }
     else { x += sp * (info.pistol ? 0.0 : 0.01); y -= sp * 0.025; rx -= sp * (info.pistol ? 0.6 : 0.24); ry += sp * (info.pistol ? 0.1 : 0.55); rz += sp * 0.1; }
-    x += Math.cos(ph) * 0.018 * sp * bob; y -= Math.abs(Math.sin(ph)) * 0.02 * sp * bob;
+    x += Math.cos(ph) * 0.018 * sp * bob; y -= (0.5 - 0.5 * Math.cos(ph * 2)) * 0.022 * sp * bob;
     // ---- recoil
     const kickK = gunny ? 1 : 0.4;
     z += rcZ * 0.016 * kickK + this.kick * 0.3; rx += rcP * 0.018 * kickK + this.kick * 0.9; rz += rcR * 0.006; ry += rcY * 0.006 + this.kickYaw * 0.6; y += rcU * 0.01;

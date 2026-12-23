@@ -36,6 +36,9 @@ The full brief is `prompt.md`. Read it.
   has a painted face. Painted on features looked like stickers and Henry called them weird.
 - Motion must stay smooth: poses never snap. Use `pSpring`, `_fade` and the filtered weapon pose in `Puppet`, and check
   changes by measuring the largest jolt of any joint between frames, not only by looking.
+- Hands (yours and the soldiers') come from `HandKit` in 62c_gunkit.js: lofted fingers with joints, nails and knuckles, and
+  fingerless gloves in the modern era. Step length grows with speed (`stride` in `Puppet`): about 120 steps a minute
+  walking and 200 running, with planted feet that never slide.
 - Every pass only draws what it can see: `cullRegions` and `cullLod` in 40_world.js run before the main view and
   before each shadow layer. Anything new that is drawn in the world needs the same treatment.
 - Uploads to the GPU are spread over frames (one attribute of a region at a time). Do not merge them back.

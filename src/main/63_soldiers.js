@@ -146,7 +146,7 @@ class Soldier {
   // ---------------------------------------------------------------- movement: an AABB walker with no allocation
   physics(dt, wishX, wishZ, speed, jump) {
     const w = Game.world, gs = window.VEH ? VEH.gravityScale : 1;
-    const k = 1 - Math.exp(-dt * (this.onGround ? 10 : 1.5));
+    const k = 1 - Math.exp(-dt * (this.onGround ? 7.5 : 1.5));   // people take a moment to get going and to stop
     this.vel.x += (wishX * speed - this.vel.x) * k; this.vel.z += (wishZ * speed - this.vel.z) * k;
     const inWater = w.getId(Math.floor(this.pos.x), Math.floor(this.pos.y + 0.4), Math.floor(this.pos.z)) === B.water;
     if (inWater) { this.vel.y = Math.max(this.vel.y - 6 * dt, -2) + 10 * dt; this.vel.x *= 0.92; this.vel.z *= 0.92; }

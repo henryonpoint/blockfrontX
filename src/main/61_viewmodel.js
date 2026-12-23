@@ -41,8 +41,8 @@ const Viewmodel = {
     Pipeline.scenes.view.add(this.root);
     this.mat = makeModelMaterial({ viewmodel: true });
     this.skinMat = makeModelMaterial({ viewmodel: true, matClass: 3 });
-    this.arm = new THREE.Mesh(this._armGeometry(), this.skinMat);
-    this.sleeve = new THREE.Mesh(this._sleeveGeometry(), this.mat);
+    this.arm = new THREE.Mesh((this.gripPair = this._armPair(false))[0], this.skinMat);
+    this.sleeve = new THREE.Mesh(this.gripPair[1], this.mat);
     this.item = new THREE.Mesh(new THREE.BufferGeometry(), this.mat);
     const fg = new THREE.BufferGeometry();
     const pos = [], uv = [], idx = [];
@@ -60,30 +60,10 @@ const Viewmodel = {
     for (const m of [this.arm, this.sleeve, this.item]) { m.userData.light = this.light; perObjectLight(m); }
   },
   // hand closed around a grip at the origin; the grip axis runs along +Y, the forearm leaves toward the viewer
-  _armGeometry() {
-    const mb = new ModelBuilder();
-    const skin = { layer: LAYER.skin, color: [0.93, 0.86, 0.82], rough: 0.56, metal: 0, uvScale: 2.5 };
-    const nail = { color: [0.72, 0.52, 0.46], rough: 0.28, metal: 0 };
-    mb.tube([[0.036, -0.05, 0.03], [0.058, -0.082, 0.1], [0.082, -0.118, 0.175]], [0.036, 0.031, 0.035], 16, skin, 0.78);
-    mb.ellipsoid([0.034, -0.024, 0.014], [0.038, 0.056, 0.04], 18, 14, skin, (d) => 1 - Math.max(0, -d[0]) * 0.18);
-    // four fingers wrap around the front of the grip
-    for (let i = 0; i < 4; i++) {
-      const y = 0.012 - i * 0.0245, r = 0.0132 - i * 0.0006, reach = i === 3 ? 0.9 : 1;
-      const pts = [[0.04, y - 0.006, -0.008], [0.028, y, -0.036 * reach], [-0.003, y + 0.002, -0.042 * reach], [-0.029, y + 0.002, -0.022], [-0.027, y, 0.003]];
-      mb.tube(pts, [r * 1.12, r * 1.05, r, r * 0.92, r * 0.78], 10, skin);
-      mb.ellipsoid([0.032, y - 0.001, -0.033 * reach], [r * 1.08, r * 0.98, r * 1.08], 10, 8, skin);
-      mb.ellipsoid([-0.033, y + 0.001, -0.004], [r * 0.34, r * 0.52, r * 0.62], 8, 6, nail);
-    }
-    mb.tube([[0.032, -0.012, 0.03], [0.006, 0.018, 0.036], [-0.02, 0.04, 0.018], [-0.024, 0.047, -0.006]], [0.02, 0.016, 0.0135, 0.0105], 12, skin);
-    mb.ellipsoid([-0.034, 0.047, -0.001], [0.0045, 0.0075, 0.008], 8, 6, nail);
-    return mb.geometry();
-  },
-  _sleeveGeometry() {
-    const mb = new ModelBuilder();
-    mb.tube([[0.08, -0.116, 0.17], [0.105, -0.155, 0.25]], [0.043, 0.046], 16, { layer: LAYER.leather, color: [0.82, 0.74, 0.66], rough: 0.58, metal: 0, uvScale: 2.2 }, 0.84);
-    for (const f of [0.1, 0.9]) mb.tube([[0.08 + 0.025 * f, -0.116 - 0.039 * f, 0.17 + 0.08 * f], [0.0815 + 0.025 * f, -0.1185 - 0.039 * f, 0.175 + 0.08 * f]], [0.0475, 0.0478], 16, { layer: LAYER.iron, color: [0.62, 0.52, 0.34], metal: 0.9, rough: 0.4 }, 0.84);
-    mb.tube([[0.1, -0.147, 0.235], [0.135, -0.2, 0.33], [0.19, -0.27, 0.46], [0.25, -0.35, 0.62]], [0.052, 0.062, 0.074, 0.088], 16, { layer: LAYER.cloth, color: [0.62, 0.66, 0.58], rough: 0.95, metal: 0, uvScale: 2.6 }, 0.9);
-    return mb.geometry();
+  // [hand, sleeve]: the grip turns a little about the haft so the back of the hand shows; the fist points its knuckles forward
+  _armPair(fist) {
+    const cloth = new ModelBuilder(), skin = new ModelBuilder(); GK.handInto(cloth, 'ww2', fist ? [-0.22, -0.3, 0.93] : [0.58, -0.47, 0.66], fist ? 0.0085 : 0.017, 1, skin);
+    return [skin.geometry(), cloth.geometry()];
   },
   swing() { if (this.swingT > 0.55) this.swingT = 0; },
   mine() { this.mining = true; if (this.swingT >= 1) this.swingT = 0; },
@@ -147,9 +127,11 @@ const Viewmodel = {
     let x = 0.33, y = -0.275, z = -0.57, rx = -0.3, ry = 0.06, rz = 0.1;
     if (it && it.type === 'tool') { x = 0.34; y = -0.265; z = -0.6; rx = -0.52; rz = 0.1; if (it.tool === 'blade') { x = 0.37; y = -0.3; rx = -0.62; rz = -0.04; ry = -0.12; } }
     if (held && held.k === 'torch') { x = 0.34; y = -0.3; z = -0.6; rx = -0.18; rz = 0.1; }
-    if (empty) { x = 0.34; y = -0.31; z = -0.55; rx = -0.1; rz = 0.42; ry = 0.22; }
+    if (empty) { x = 0.25; y = -0.2; z = -0.56; rx = 0.12; rz = 1.15; ry = 0.18; }
+    // an empty hand closes into a loose fist; a held thing opens it
+    { const want = empty ? this.fistPair || (this.fistPair = this._armPair(true)) : this.gripPair; if (this.arm.geometry !== want[0]) { this.arm.geometry = want[0]; this.sleeve.geometry = want[1]; } this.arm.rotation.y = this.sleeve.rotation.y = empty ? 0 : -0.42; }
     x += this.sway.x + Math.cos(ph) * 0.017 * bob + Math.sin(t * 1.1) * 0.0028;
-    y += this.sway.y - Math.abs(Math.sin(ph)) * 0.017 * bob + Math.sin(t * 1.7) * 0.0042 - equip * 0.34 - player.landOff * -0.12;
+    y += this.sway.y - (0.5 - 0.5 * Math.cos(ph * 2)) * 0.019 * bob + Math.sin(t * 1.7) * 0.0042 - equip * 0.34 - player.landOff * -0.12;
     // strike arc
     const heavy = it && it.type === 'tool' && it.tool !== 'blade';
     x += -s1 * (empty ? 0.15 : 0.1); y += Math.sin(Math.sqrt(p) * Math.PI * 2) * 0.04 + s2 * (empty ? 0.07 : 0.015); z += -s2 * (empty ? 0.13 : 0.07);
