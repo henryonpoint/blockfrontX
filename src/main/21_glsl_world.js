@@ -418,7 +418,7 @@ void main(){
     crack = max(crack, chipped * 0.45);
     ao *= 1.0 - crack * 0.7;
     vec2 tilt = vec2(dFdx(crack), dFdy(crack));
-    N = normalize(N - (normalize(dpx) * tilt.x + normalize(dpy) * tilt.y) * 1.4);
+    N = normalize(N - (dpx * inversesqrt(max(dot(dpx, dpx), 1e-12)) * tilt.x + dpy * inversesqrt(max(dot(dpy, dpy), 1e-12)) * tilt.y) * 1.4);
   }
 
   // emission
@@ -619,7 +619,7 @@ void main(){
     rough = 0.09 + sat(dist / 1800.0) * 0.14; matClass = 6.0;
   } else {
     // the same materials as the near blocks, projected along the dominant axis
-    vec3 face = abs(normalize(cross(dpx, dpy)));
+    vec3 fc_ = cross(dpx, dpy); float fl_ = dot(fc_, fc_); vec3 face = fl_ > 1e-18 ? abs(fc_) * inversesqrt(fl_) : abs(Ng); // slivers a pixel wide have no slope of their own
     vec2 p, gx, gy; vec3 T, Bt;
     if (face.y > 0.6) { p = vWorld.xz; gx = dpx.xz; gy = dpy.xz; T = vec3(1, 0, 0); Bt = vec3(0, 0, 1); }
     else if (face.x > face.z) { p = vWorld.zy; gx = dpx.zy; gy = dpy.zy; T = vec3(0, 0, 1); Bt = vec3(0, 1, 0); }

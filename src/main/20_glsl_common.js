@@ -45,6 +45,7 @@ layout(location = 2) out vec4 gL;
 layout(location = 3) out vec4 gM;
 // matClass: 0 standard, 1 foliage, 2 snow, 3 skin/fur, 4 ice/crystal, 5 lava, 6 distant water
 void writeG(vec3 albedo, float ao, vec3 N, float rough, float metal, vec4 light, float emissive, float matClass, float face, float extra, float flags){
+  if (!(dot(N, N) > 1e-8 && dot(N, N) < 1e8)) N = vec3(0.0, 1.0, 0.0); // one broken normal would spread as a black dot
   gA = vec4(sqrt(sat(albedo)), sat(ao));
   gN = vec4(octEncode(N), sat(rough), sat(metal));
   gL = vec4(sqrt(sat(light.rgb)), sat(light.a));

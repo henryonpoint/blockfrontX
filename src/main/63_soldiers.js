@@ -78,7 +78,7 @@ class Soldier {
     this.light = V4(0, 0, 0, 1);
     this.brain = null;
     this.lastHitBy = null; this.lastHitT = -99;
-    this.variant = (this.id * 7 + team * 3) % 4; this.bodyEra = this.civilian ? 'civ' : this.era; this.lod = 0;
+    this.variant = (this.id * 7 + team * 3) % (o.civilian ? 8 : 4); this.bodyEra = this.civilian ? 'civ' : this.era; this.lod = 0;
     this.puppet = new Puppet(this.id);
     this.st = { vx: 0, vz: 0, speed: 0, crouch: false, aim: 0, pitch: 0, onGround: true, inWater: false, seated: false, fire: 0, reload: -1, throwT: -1, swing: -1, draw: 0, hit: 0, hitSide: 0, dead: -1, fallDir: 0, grips: null };
     this._buildMesh();
@@ -245,6 +245,8 @@ class Soldier {
 // space, light, hit and wetness). One geometry per era holds the bodies of every team, one holds every gun in use;
 // each instance names its part, so all soldiers draw in two calls (bodies, guns) plus one per shadow cascade.
 const _crewFlip = new THREE.Quaternion().setFromAxisAngle(V3(0, 1, 0), Math.PI), _sbOne = V3(1, 1, 1), _sbSphere = new THREE.Sphere(), _sbM = new THREE.Matrix4(), _sbW = new THREE.Matrix4(), _sbFr = new THREE.Frustum(), _sbPV = new THREE.Matrix4();
+// everyone blinks now and then, each on their own clock; the eyes close in death
+const blink = (s) => { if (s.dead) return s.deadT > 0.5 ? 1 : 0; const t = (Game.clock + s.id * 1.37) % (2.6 + (s.id % 5) * 0.7); return t < 0.14 ? Math.sin(t / 0.14 * Math.PI) : 0; };
 const SoldierBatch = {
   cap: 0, tex: null, data: null, mat: null, shadowMat: null, groups: new Map(), W: PB_N * 3 + 2,
   frustum() {
@@ -260,7 +262,7 @@ const SoldierBatch = {
     this.tex = new THREE.DataTexture(this.data, this.W, cap, THREE.RGBAFormat, THREE.FloatType);
     this.tex.magFilter = this.tex.minFilter = THREE.NearestFilter; this.tex.needsUpdate = true;
     if (!this.mat) {
-      this.mat = makeModelMaterial({ skinned: true, instSkin: true, matClass: 0, skLightCol: PB_N * 3 });
+      this.mat = makeModelMaterial({ skinned: true, instSkin: true, people: true, matClass: 0, skLightCol: PB_N * 3 });
       this.mat.uniforms.uBoneTex = { value: this.tex };
       this.shadowMat = makeModelShadowMaterial({ skinned: true, instSkin: true, skLightCol: PB_N * 3 }, this.mat.uniforms);
       this.mat.name = 'soldiers'; this.shadowMat.name = 'soldierShadow';
@@ -281,7 +283,7 @@ const SoldierBatch = {
   _part(gk, variant, make) {
     let g = this.groups.get(gk);
     if (!g) {
-      g = { variants: [], index: new Map(), geo: null, shadowGeo: null, cap: 0, n: 0, sn: 0, mesh: null, shadow: null, gun: gk === 'gun' };
+      g = { variants: [], index: new Map(), geo: null, shadowGeo: null, cap: 0, n: 0, sn: 0, mesh: null, shadow: null, gun: gk.startsWith('gun|') };
       this.groups.set(gk, g);
     }
     let i = g.index.get(variant);
@@ -333,14 +335,15 @@ const SoldierBatch = {
       }
       o = (row * W + PB_N * 3) * 4;
       const L = u.uLight.value; D[o] = L.x; D[o + 1] = L.y; D[o + 2] = L.z; D[o + 3] = L.w;
-      D[o + 4] = u.uHit.value; D[o + 5] = u.uWetness.value; D[o + 6] = 0; D[o + 7] = 0;
-      // near (full detail) figures batch per variant so no instance pays for another's vertices; far ones batch per era
-      // and team with the variants as parts; shadows always use the light detail level; all guns share one batch
+      D[o + 4] = u.uHit.value; D[o + 5] = u.uWetness.value; D[o + 6] = blink(s); D[o + 7] = 0;
+      // BX perf: one batch per body and per gun type. (Variants and guns used to share a batch, and then every soldier paid
+      // for the vertices of every gun and body in it: 60 soldiers with 10 kinds of gun cost half a million triangles.)
+      // Shadows always use the lightest detail level.
       const era = s.bodyEra || s.era, team = s.team, v = s.variant || 0, lod = s.lod || 0;
-      if (s.mesh.visible) { const pi = this._part('body|' + era + '|' + team + '|' + lod + (lod ? '' : '|' + v), v, () => PeopleModels.body(era, team, v, lod)), g = this._pg; g.rows[g.n] = row; g.parts[g.n] = pi; g.n++; }
-      if (s.shadow.visible) { const pi = this._part('body|' + era + '|' + team + '|1', v, () => PeopleModels.body(era, team, v, 1)), g = this._pg; g.srows[g.sn] = row; g.sparts[g.sn] = pi; g.sn++; }
+      if (s.mesh.visible) { const pi = this._part('body|' + era + '|' + team + '|' + lod + '|' + v, v, () => PeopleModels.body(era, team, v, lod)), g = this._pg; g.rows[g.n] = row; g.parts[g.n] = pi; g.n++; }
+      if (s.shadow.visible) { const pi = this._part('body|' + era + '|' + team + '|2|' + v, v, () => PeopleModels.body(era, team, v, 2)), g = this._pg; g.srows[g.sn] = row; g.sparts[g.sn] = pi; g.sn++; }
       if (s.gunKey && (WEAPONS[s.gunKey] || s.gunKey.startsWith('item:')) && !s.civilian) {
-        const k = s.gunKey, pi = this._part('gun', k, () => PeopleModels.gun(k)), g = this._pg;
+        const k = s.gunKey, lite = (s.lod || 0) === 2, mkg = lite ? () => PeopleModels.gunFar(k) : () => PeopleModels.gun(k), pi = this._part('gun|' + k + (lite ? '|far' : ''), k, mkg), g = this._pg;
         if (s.mesh.visible) { g.rows[g.n] = row; g.parts[g.n] = pi; g.n++; }
         if (s.shadow.visible) { g.srows[g.sn] = row; g.sparts[g.sn] = pi; g.sn++; }
       }
@@ -516,7 +519,7 @@ const Soldiers = {
   update(dt) {
     const cam = Pipeline.camera.position, t = Game.clock, w = Game.world;
     if (!w) return;
-    this.animN++;
+    this.animN++; const zoom = Math.tan(Pipeline.camera.fov * Math.PI / 360) / 0.7536;
     const fr = SoldierBatch.frustum();
     const all = this._all; all.length = 0;
     for (const s of this.list) all.push(s);
@@ -533,7 +536,8 @@ const Soldiers = {
       // smooth facing
       let dy = s.yaw - s.bodyYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); const turn = dy * (1 - Math.exp(-dt * 10)); s.bodyYaw += turn; s._turn = lerp(s._turn || 0, turn / Math.max(dt, 1e-3), 1 - Math.exp(-dt * 8));
       // animation level of detail: full rate near, half and quarter further out, a frozen pose very far; dying always runs
-      s.lod = d > 32 ? 1 : 0;
+      // body detail follows the size on screen, so a scope brings the detail back
+      const dz = d * zoom; s.lod = dz > 24 ? 2 : dz > 8 ? 1 : 0;
       const every = s.dead ? 1 : !onScreen ? 4 : d > 110 ? 0 : d > 60 ? 4 : d > 28 ? 2 : 1;
       s._animAcc = (s._animAcc || 0) + dt;
       if (!s._posed || (every && (this.animN + s.id) % every === 0)) { s.animate(Math.min(0.2, s._animAcc)); s._animAcc = 0; s._posed = true; }

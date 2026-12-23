@@ -301,7 +301,9 @@ void main(){
     float dw = max(${(SEA + 0.875).toFixed(3)} - wp.y, 0.0);
     waterAtt = exp(-dw * vec3(0.22, 0.075, 0.055));
     vec2 cu = wp.xz + L.xz / max(L.y, 0.3) * dw;
-    float c1 = texture(uNoiseTex, cu / 7.3 + uTime * vec2(0.021, 0.013)).g, c2 = texture(uNoiseTex, cu / 5.1 - uTime * vec2(0.017, 0.026)).g;
+    // the detail level comes from distance: beside dry pixels the automatic one is undefined and gave black dots
+    float cLod = log2(max(dist * uPixelAngle / max(V.y, 0.15) * float(textureSize(uNoiseTex, 0).x) / 6.0, 1.0));
+    float c1 = textureLod(uNoiseTex, cu / 7.3 + uTime * vec2(0.021, 0.013), cLod).g, c2 = textureLod(uNoiseTex, cu / 5.1 - uTime * vec2(0.017, 0.026), cLod).g;
     float web = min(c1, c2);
     caustic = vec3(0.45) + web * 3.6 * exp(-dw * 0.1) * vec3(0.9, 1.0, 0.95);
   }

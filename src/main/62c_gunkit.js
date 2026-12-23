@@ -81,7 +81,7 @@ const GK = {
       steel: { layer: L.iron, color: [0.72, 0.73, 0.75], metal: 1, rough: 0.22, uvScale: 3 },
       edge: { layer: L.iron, color: [0.84, 0.85, 0.87], metal: 1, rough: 0.16, uvScale: 3 },
       bore: { color: [0.02, 0.02, 0.022], metal: 0.5, rough: 0.6 },
-      walnut: { layer: L.oak_planks, color: [0.72, 0.45, 0.28], metal: 0, rough: 0.36, uvScale: 2.4 },
+      walnut: { layer: L.oak_planks, color: [0.52, 0.38, 0.29], metal: 0, rough: 0.36, uvScale: 1.3 },
       beech: { layer: L.birch_planks, color: [0.84, 0.6, 0.4], metal: 0, rough: 0.42, uvScale: 2.4 },
       ash: { layer: L.pine_planks, color: [0.92, 0.82, 0.62], metal: 0, rough: 0.6, uvScale: 2.6 },
       bakelite: { layer: L.leather, color: [0.3, 0.16, 0.1], metal: 0, rough: 0.34, uvScale: 5 },

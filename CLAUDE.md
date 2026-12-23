@@ -22,6 +22,17 @@ The full brief is `prompt.md`. Read it.
 - Say plainly what was tested and how. Do not claim a look was checked unless the picture was seen.
 - Commit as Henry `<henry@consultonpoint.com>` and end commit messages with the Co-Authored-By line for Claude.
 
+## People and drawing cost
+
+- People are animated film hero style: big head, large eyes, strong brows, chunky hair, broad shoulders, thick boots,
+  clean faction colours. All of it is generated in `62d_people_body.js` (three detail levels, one batch per variant).
+  Colour detail is painted per pixel in the shader from the resting position, so it costs no textures.
+- Every pass only draws what it can see: `cullRegions` and `cullLod` in 40_world.js run before the main view and
+  before each shadow layer. Anything new that is drawn in the world needs the same treatment.
+- Uploads to the GPU are spread over frames (one attribute of a region at a time). Do not merge them back.
+- In the lighting shader never use plain `texture()` inside an `if`: at the edge the detail level is undefined and
+  gives black dots. Use `textureLod`.
+
 ## Layout
 
 - `src/shared/*.js`: worker side (noise, blocks, world generation, mesher, level of detail, texture synthesis).

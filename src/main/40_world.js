@@ -92,7 +92,7 @@ class World {
   dispose() {
     this.disposed = true;
     for (const c of this.chunks.values()) this._freeMeshes(c);
-    this._job = null;
+    this._dropJob();
     for (const reg of this.sreg.values()) this._clearRegion(reg);
     this.sreg.clear();
     for (const m of this.lod) { for (const t of m.values()) this._freeLod(t); m.clear(); }
@@ -273,6 +273,7 @@ class World {
       }
     }
     // meshing: urgent rebuilds first, then nearest
+    let tries = 0; // BX perf: chunks still waiting for a neighbour are only looked at near the front of the queue
     for (const r of this.ring) {
       if (r.d > viewDist + 0.5) continue;
       const c = this.chunks.get(r.k);
@@ -281,8 +282,9 @@ class World {
       if (!c.meshed) missing++;
       if (c.pending) continue;
       if ((this.meshInflight >= maxMesh || this.results.length > 24) && !c.urgent) continue;
+      if (tries > 40 && !c.urgent) continue;
       const nb = this._neighbors(c);
-      if (!nb) continue;
+      if (!nb) { tries++; continue; }
       const behind = r.d > 2 && (r.dx * dirx + r.dz * dirz) / r.d < -0.2 ? r.d * 0.8 : 0;
       this._requestMesh(c, nb, c.urgent ? -100 + r.d : 100 + r.d + behind);
     }
@@ -322,10 +324,12 @@ class World {
     }).catch(() => { this.meshInflight--; c.pending = false; });
   }
   applyPending(budget) {
-    let n = 0;
-    while (this.results.length && n < budget) {
+    // BX perf: about 40 thousand vertices of new chunks per frame at most (always at least one chunk), so a run of heavy
+    // forest or city chunks does not arrive in one long frame
+    let n = 0, v = 0;
+    while (this.results.length && n < budget && (n === 0 || v < 40000 || budget > 8)) {
       const [c, r] = this.results.shift();
-      if (this.chunks.get(c.key) === c) { c.pending = false; this._applyMesh(c, r); n++; }
+      if (this.chunks.get(c.key) === c) { c.pending = false; this._applyMesh(c, r); n++; for (const k of ['opaque', 'deep', 'cutout', 'water', 'glass']) if (r[k]) v += r[k].n; }
     }
     if (this.maskDirty) this._updateMask();
     if (this.rainDirty) this._updateRain();
@@ -381,6 +385,8 @@ class World {
     return ipos;
   }
   updateGrass(camPos) {
+    // BX perf: grass and cave visibility change slowly: every third frame is plenty
+    this._gf = (this._gf || 0) + 1; if (!DEMO && this._gf % 3 && this._gf > 3) { this.updateRegions(); return; }
     // thin distant chunks by drawing a prefix of the shuffled instance list
     const D = Q.grassDist;
     for (const c of this.chunks.values()) {
@@ -477,7 +483,7 @@ class World {
   _stepJob(now, budget = 48000) {
     const J = this._job, reg = J.reg;
     // a member that changed since the job started (remesh, edit, left the view) restarts the region later
-    for (const [c, parts] of J.list) if (c.parts !== parts || !this._regionOk(c, now) || this.chunks.get(c.key) !== c) { this._job = null; reg.dirtyT = now; return; }
+    for (const [c, parts] of J.list) if (c.parts !== parts || !this._regionOk(c, now) || this.chunks.get(c.key) !== c) { this._dropJob(); reg.dirtyT = now; return; }
     let left = budget;
     while (J.ki < J.kinds.length && left > 0) {
       const K = J.kinds[J.ki];
@@ -488,12 +494,29 @@ class World {
           if (a === 0) { for (let i = 0, o = K.v0 * 3; i < n * 3; i += 3, o += 3) { da[o] = sa[i] + ox; da[o + 1] = sa[i + 1]; da[o + 2] = sa[i + 2] + oz; } }
           else da.set(sa.subarray(0, n * w), K.v0 * w);
         }
-        K.entries.push({ c, start: K.v0 / 4 * 6, count: n / 4 * 6, hidden: false });
+        const bb = src.boundingBox; K.entries.push({ c, start: K.v0 / 4 * 6, count: n / 4 * 6, hidden: false, box: new THREE.Box3(V3(c.cx * 16 - 1.2, bb.min.y, c.cz * 16 - 1.2), V3(c.cx * 16 + 17.2, bb.max.y, c.cz * 16 + 17.2)) });
         K.v0 += n; K.mi++; left -= n;
       }
       if (K.mi >= K.mem.length) J.ki++;
     }
     if (J.ki < J.kinds.length) return;
+    // BX perf: send the new buffers to the GPU one vertex attribute per frame, through a mesh that draws nothing, so the
+    // swap below has nothing left to upload (a dense city block is 20 MB: a visible hitch in one frame)
+    if (budget < 1e9 && J.kinds.length) {
+      J.wi = J.wi || 0;
+      while (J.wi < J.kinds.length) {
+        const KJ = J.kinds[J.wi];
+        if (!KJ.geo) {
+          KJ.geo = this._regionGeo(KJ); KJ.rest = REGION_ATTR.map(([name]) => [name, KJ.geo.attributes[name]]); for (const [name] of KJ.rest) KJ.geo.deleteAttribute(name);
+          if (J.warm && J.warm.parent) J.warm.parent.remove(J.warm);
+          J.warm = new THREE.Mesh(KJ.geo, [WorldMats.terrain]); J.warm.frustumCulled = false; J.warm.matrixAutoUpdate = false; J.warm.matrixWorldAutoUpdate = false; Pipeline.scenes.gbuf.add(J.warm);
+        }
+        let sent = 0; while (KJ.rest.length && (sent === 0 || sent + KJ.rest[0][1].array.byteLength < 1.5e6)) { const [name, a] = KJ.rest.shift(); KJ.geo.setAttribute(name, a); sent += a.array.byteLength; }
+        if (sent) return;
+        J.wi++;
+      }
+      if (J.warm) { J.warm.parent && J.warm.parent.remove(J.warm); J.warm = null; }
+    }
     // every slice copied: swap the region over in one go
     this._job = null;
     this._clearRegion(reg);
@@ -506,11 +529,8 @@ class World {
       glass: [[Pipeline.glassMat, S.glass, 0]],
     };
     for (const KJ of J.kinds) {
-      const g = new THREE.BufferGeometry();
-      REGION_ATTR.forEach(([name, , n], a) => g.setAttribute(name, new THREE.BufferAttribute(KJ.arrs[a], n, name === 'aNrm' || name === 'aLight' || name === 'aTint')));
-      g.setIndex(quadIndex(KJ.verts / 4)); g.setDrawRange(0, KJ.verts / 4 * 6);
-      g.boundingBox = new THREE.Box3(V3(-1.2, KJ.minY, -1.2), V3(65.2, KJ.maxY, 65.2)); g.boundingSphere = new THREE.Sphere(); g.boundingBox.getBoundingSphere(g.boundingSphere);
-      const K = { geo: g, meshes: [], members: new Map(), order: KJ.entries };
+      const g = KJ.geo || this._regionGeo(KJ);
+      const K = { geo: g, meshes: [], members: new Map(), order: KJ.entries, box: new THREE.Box3(V3(reg.rx * 64 - 1.2, KJ.minY, reg.rz * 64 - 1.2), V3(reg.rx * 64 + 65.2, KJ.maxY, reg.rz * 64 + 65.2)) };
       for (const e of KJ.entries) K.members.set(e.c, e);
       for (const [mat, scene, order] of PASSES[KJ.kind]) {
         const m = new THREE.Mesh(g, [mat]);
@@ -527,6 +547,55 @@ class World {
       const all = Object.keys(c.parts).every((k) => reg.kinds[k] && reg.kinds[k].members.has(c));
       if (all) { c.region = reg; reg.members.push(c); }
       else { for (const K of Object.values(reg.kinds)) { const e = K.members.get(c); if (e) { e.hidden = true; this._regionGroups(K); } } this._soloShow(c); }
+    }
+  }
+  _regionGeo(KJ) {
+    const g = new THREE.BufferGeometry();
+    REGION_ATTR.forEach(([name, , n], a) => g.setAttribute(name, new THREE.BufferAttribute(KJ.arrs[a], n, name === 'aNrm' || name === 'aLight' || name === 'aTint')));
+    g.setIndex(quadIndex(KJ.verts / 4)); g.setDrawRange(0, KJ.verts / 4 * 6);
+    g.boundingBox = new THREE.Box3(V3(-1.2, KJ.minY, -1.2), V3(65.2, KJ.maxY, 65.2)); g.boundingSphere = new THREE.Sphere(); g.boundingBox.getBoundingSphere(g.boundingSphere);
+    return g;
+  }
+  _dropJob() { const J = this._job; this._job = null; if (!J) return; if (J.warm && J.warm.parent) J.warm.parent.remove(J.warm); for (const K of J.kinds) if (K.geo) { K.geo.index = null; K.geo.dispose(); } }
+  // ---------------------------------------------------------------- BX perf: skip what a view cannot see
+  // Regions and distant tiles are big, so parts of them lie off screen, and most of a region lies outside a small shadow
+  // cascade. Before each pass the draw ranges are cut down to the chunks (or 32 to 256 m blocks) the view touches.
+  // Close to the camera the chunks also draw nearest first, so the costly ground shading behind them is skipped.
+  cullRegions(fr, kinds, cam) {
+    if (DEMO) return;
+    for (const reg of this.sreg.values()) for (const kind of kinds) {
+      const K = reg.kinds[kind]; if (!K || !fr.intersectsBox(K.box)) continue;
+      const g = K.geo; g.clearGroups();
+      const near = cam && K.box.distanceToPoint(cam) < 24;
+      if (near) {
+        const L = this._cl || (this._cl = []); L.length = 0;
+        for (const e of K.order) if (!e.hidden && fr.intersectsBox(e.box)) { e.d = e.box.distanceToPoint(cam); L.push(e); }
+        L.sort((a, b) => a.d - b.d);
+        for (const e of L) g.addGroup(e.start, e.count, 0);
+        continue;
+      }
+      let run = -1, end = 0;
+      for (const e of K.order) {
+        if (!e.hidden && fr.intersectsBox(e.box)) { if (run < 0) run = e.start; end = e.start + e.count; }
+        else if (run >= 0) { g.addGroup(run, end - run, 0); run = -1; }
+      }
+      if (run >= 0) g.addGroup(run, end - run, 0);
+    }
+  }
+  cullLod(fr) {
+    for (let li = 0; li < 3; li++) for (const t of this.lod[li].values()) {
+      const m = t.mesh; if (!m || !m.visible || !t.blocks) continue;
+      const g = m.geometry; if (!fr.intersectsSphere(_cullS.copy(g.boundingSphere).applyMatrix4(m.matrixWorld))) continue;
+      g.clearGroups();
+      const bl = t.blocks, bs = t.blockSize, nb = Math.round(t.size / bs), ox = t.ax * t.size, oz = t.az * t.size; let run = -1, end = 0;
+      for (let b = 0; b < nb * nb; b++) {
+        const n = bl[b * 4 + 1]; if (!n) continue;
+        const s = bl[b * 4]; let vis = !(t.hid && t.hid[b]);
+        if (vis) { const x = ox + (b % nb) * bs, z = oz + Math.floor(b / nb) * bs; _cullB.min.set(x - 8, bl[b * 4 + 2] - 1, z - 8); _cullB.max.set(x + bs + 8, bl[b * 4 + 3] + 1, z + bs + 8); vis = fr.intersectsBox(_cullB); }
+        // a short gap costs less to draw than another draw call
+        if (vis) { if (run >= 0 && s - end > 300) { g.addGroup(run * 6, (end - run) * 6, 0); run = -1; } if (run < 0) run = s; end = s + n; }
+      }
+      if (run >= 0) g.addGroup(run * 6, (end - run) * 6, 0);
     }
   }
   _regionHasChunks(reg) {
@@ -605,6 +674,17 @@ class World {
           for (let j = c0z; j <= c1z && covered; j++) for (let i = c0x; i <= c1x; i++) if (!M[j * 64 + i]) { covered = false; break; }
         }
         if (t.mesh) t.mesh.visible = !covered;
+        if (t.blocks && !covered) {
+          // the same test per block, with a margin for trees that reach over the block's edge
+          const bs = t.blockSize, nb = Math.round(size / bs), hid = t.hid || (t.hid = new Uint8Array(nb * nb));
+          for (let b = 0; b < nb * nb; b++) {
+            const bx0 = ax * size + (b % nb) * bs - 7, bz0 = az * size + Math.floor(b / nb) * bs - 7, bx1 = bx0 + bs + 14, bz1 = bz0 + bs + 14;
+            let h = li === 1 && hole.z > hole.x && bx0 > hole.x && bz0 > hole.y && bx1 < hole.z && bz1 < hole.w;
+            if (li === 2 && hc.w > 0.5) { const r2 = hc.z * hc.z, q = (x, z) => (x - hc.x) ** 2 + (z - hc.y) ** 2 < r2; h = q(bx0, bz0) && q(bx1, bz0) && q(bx0, bz1) && q(bx1, bz1); }
+            if (!h && li < 2) { const i0 = Math.floor(bx0 / 16) - ox, i1 = Math.floor(bx1 / 16) - ox, j0 = Math.floor(bz0 / 16) - oz, j1 = Math.floor(bz1 / 16) - oz; h = i0 >= 0 && j0 >= 0 && i1 < 64 && j1 < 64; for (let j = j0; j <= j1 && h; j++) for (let i = i0; i <= i1; i++) if (!M[j * 64 + i]) { h = false; break; } }
+            hid[b] = h ? 1 : 0;
+          }
+        }
         if (t.water) t.water.visible = !covered;
       }
     }
@@ -673,7 +753,7 @@ class World {
       const H = new Float32Array(n * n), C = new Uint8Array(n * n * 3);
       for (const [ti, tj, r] of parts) for (let j = 0; j < T; j++) for (let i = 0; i < T; i++) {
         const src = j * T + i, dst = (tj * T + j) * n + ti * T + i;
-        H[dst] = r.g ? r.g[src] : r.h[src]; // BX: ground only, no buildings C[dst * 3] = r.rgb[src * 3]; C[dst * 3 + 1] = r.rgb[src * 3 + 1]; C[dst * 3 + 2] = r.rgb[src * 3 + 2];
+        H[dst] = r.g ? r.g[src] : r.h[src]; /* BX: ground only, no buildings */ C[dst * 3] = r.rgb[src * 3]; C[dst * 3 + 1] = r.rgb[src * 3 + 1]; C[dst * 3 + 2] = r.rgb[src * 3 + 2];
       }
       this._buildBackdrop(x0, z0, step, n, H, C);
       this.bdCenter = [cx, cz];
@@ -718,7 +798,9 @@ class World {
     // BX perf: nothing to do while the camera stays in the same tiles and every tile is built
     const lk = Math.floor(px / 128) + ',' + Math.floor(pz / 128) + ',' + Math.floor(px / 512) + ',' + Math.floor(pz / 512) + ',' + Math.floor(px / 2048) + ',' + Math.floor(pz / 2048) + ',' + viewDist + ',' + Q.lodDist + ',' + Q.lodNear + ',' + Q.farDist;
     if (lk === this._lodKey && !this.lodPending && !this.lodInflight) return;
-    this._lodKey = lk;
+    // while tiles stream in, look again when one arrives or 8 times a second, not every frame (it sorts hundreds of tiles)
+    const lnow = performance.now(); if (lk === this._lodKey && !this._lodWake && lnow - (this._lodT || 0) < 120 && this.lodInflight) return;
+    this._lodT = lnow; this._lodWake = false; this._lodKey = lk;
     const levels = [
       { size: 128, cell: 2, k: Math.ceil((viewDist * 16 + Q.lodNear) / 128) },
       { size: 512, cell: 6.4, k: Math.ceil(Q.lodDist / 512) },
@@ -756,7 +838,7 @@ class World {
         store.set(key, t);
         this.lodInflight++; if (li === 2) this.farInflight = (this.farInflight || 0) + 1;
         this.pool.run({ type: 'lod', tx: ax, tz: az, size: L.size, cell: L.cell, colors: Materials.avg }, (fast ? 60 : 150) + e / 20).then((r) => {
-          this.lodInflight--; if (li === 2) this.farInflight--;
+          this.lodInflight--; this._lodWake = true; if (li === 2) this.farInflight--;
           if (this.disposed || store.get(key) !== t) return;
           t.ready = true;
           const m = r.mesh;
@@ -779,7 +861,8 @@ class World {
           g.setIndex(quadIndex(m.n / 4)); g.setDrawRange(0, m.n / 4 * 6);
           g.boundingBox = new THREE.Box3(V3(0, m.minY - 1, 0), V3(L.size, m.maxY + 1, L.size));
           g.boundingSphere = new THREE.Sphere(); g.boundingBox.getBoundingSphere(g.boundingSphere);
-          const mesh = new THREE.Mesh(g, this.lodMats[li]);
+          const mesh = new THREE.Mesh(g, m.blocks ? [this.lodMats[li]] : this.lodMats[li]);
+          if (m.blocks) { t.blocks = m.blocks; t.blockSize = m.blockSize; t.size = L.size; t.ax = ax; t.az = az; t.hid = null; g.addGroup(0, m.n / 4 * 6, 0); this._lodCount = -1; }
           mesh.position.set(ax * L.size, 0, az * L.size); mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.matrixWorld.copy(mesh.matrix); mesh.matrixWorldAutoUpdate = false;
           mesh.renderOrder = li;
           // BX: dissolve in (the coarser ring beneath still shows through until it is in)
@@ -787,7 +870,7 @@ class World {
           mesh.onBeforeRender = (r, s, c, g, mat) => { const f = Math.min(1, (performance.now() - born) / 550); mat.uniforms.uFade.value = f; mat.uniformsNeedUpdate = true; if (f >= 1) mesh.onBeforeRender = (r2, s2, c2, g2, m2) => { if (m2.uniforms.uFade.value !== 1) { m2.uniforms.uFade.value = 1; m2.uniformsNeedUpdate = true; } }; };
           Pipeline.scenes.lod.add(mesh);
           t.mesh = mesh;
-        }).catch(() => { this.lodInflight--; if (li === 2) this.farInflight--; });
+        }).catch(() => { this.lodInflight--; this._lodWake = true; if (li === 2) this.farInflight--; });
       }
       if (!t.ready) { st[li].complete = false; if (li < 2) pending++; } // the far ring never holds up loading
     }
@@ -852,6 +935,7 @@ class World {
     for (const k in o) { const m = new Map(), a = o[k]; for (let i = 0; i < a.length; i += 2) m.set(a[i], a[i + 1]); this.edits.set(k, m); }
   }
 }
+const _cullB = new THREE.Box3(), _cullS = new THREE.Sphere();
 const T_EMIT_ANY = (id) => !!BLOCKS[id].emit;
 // BX: the backdrop height field (see World._updateBackdrop): sunk 3 m, cut away over loaded chunks
 const G_BACKDROP_VERT = /* glsl */`

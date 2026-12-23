@@ -330,5 +330,18 @@ function meshLOD(gen, tx, tz, size, cell, colors) {
   }
   const waterOut = water.out();
   if (!pos.length) return waterOut ? { n: 0, water: waterOut, minY: SEA, maxY: SEA + 1 } : null;
-  return { water: waterOut, n: pos.length / 3, pos: new Float32Array(pos), nrm: new Int8Array(nrm), col: new Uint8Array(col), uv: new Uint8Array(uv), minY, maxY };
+  // BX perf: the quads are sorted into square blocks (32, 64 or 256 m), so the renderer can skip the blocks that are off
+  // screen or hidden under loaded chunks instead of drawing the whole tile. blocks: [first quad, quads, min y, max y] each.
+  const bs = size <= 128 ? 32 : size <= 512 ? 64 : 256, nb = size / bs, quads = pos.length / 12, cnt = new Uint32Array(nb * nb + 1), at = new Uint16Array(quads);
+  for (let q = 0; q < quads; q++) { const o = q * 12, cx = (pos[o] + pos[o + 3] + pos[o + 6] + pos[o + 9]) / 4, cz = (pos[o + 2] + pos[o + 5] + pos[o + 8] + pos[o + 11]) / 4; const b = clamp(Math.floor(cz / bs), 0, nb - 1) * nb + clamp(Math.floor(cx / bs), 0, nb - 1); at[q] = b; cnt[b + 1]++; }
+  for (let b = 0; b < nb * nb; b++) cnt[b + 1] += cnt[b];
+  const outP = new Float32Array(pos.length), Nn = new Int8Array(nrm.length), Cc = new Uint8Array(col.length), Uu = new Uint8Array(uv.length), next = cnt.slice(), blocks = new Float32Array(nb * nb * 4);
+  for (let b = 0; b < nb * nb; b++) { blocks[b * 4] = cnt[b]; blocks[b * 4 + 1] = cnt[b + 1] - cnt[b]; blocks[b * 4 + 2] = 1e9; blocks[b * 4 + 3] = -1e9; }
+  for (let q = 0; q < quads; q++) {
+    const b = at[q], d = next[b]++;
+    for (let i = 0; i < 12; i++) { outP[d * 12 + i] = pos[q * 12 + i]; if (i % 3 === 1) { const y = pos[q * 12 + i]; if (y < blocks[b * 4 + 2]) blocks[b * 4 + 2] = y; if (y > blocks[b * 4 + 3]) blocks[b * 4 + 3] = y; } }
+    for (let i = 0; i < 16; i++) { Nn[d * 16 + i] = nrm[q * 16 + i]; Cc[d * 16 + i] = col[q * 16 + i]; }
+    for (let i = 0; i < 8; i++) Uu[d * 8 + i] = uv[q * 8 + i];
+  }
+  return { water: waterOut, n: pos.length / 3, pos: outP, nrm: Nn, col: Cc, uv: Uu, minY, maxY, blocks, blockSize: bs };
 }

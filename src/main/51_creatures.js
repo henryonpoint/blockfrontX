@@ -303,6 +303,7 @@ function speciesModel(type) {
 
 const _m4a = new THREE.Matrix4(), _m4b = new THREE.Matrix4(), _eu = new THREE.Euler();
 let _creatureSerial = 1;
+const _cSph = new THREE.Sphere(), _cV = V3();
 class Creature {
   constructor(type, x, y, z, seed) {
     this.type = type; this.spec = SPECIES[type]; this.id = _creatureSerial++;
@@ -315,14 +316,19 @@ class Creature {
     const g = new THREE.InstancedBufferGeometry();
     for (const k of Object.keys(sm.geo.attributes)) g.setAttribute(k, sm.geo.attributes[k]);
     g.setIndex(sm.geo.index);
-    const iShell = new Float32Array(shells + 1); for (let i = 0; i <= shells; i++) iShell[i] = shells ? i / shells : 0;
+    const iShell = new Float32Array(shells + 1); { // BX perf: the skin, the outermost layer, then the ones between, so drawing only the first few still reaches the full length
+      const ord = [0]; if (shells) { ord.push(shells); for (let st = shells / 2; ord.length <= shells; st /= 2) for (let v = st; v < shells; v += st) { const q = Math.round(v); if (!ord.includes(q)) ord.push(q); } } ord.slice(0, shells + 1).forEach((q, i) => { iShell[i] = shells ? q / shells : 0; }); }
     g.setAttribute('iShell', new THREE.InstancedBufferAttribute(iShell, 1));
     g.instanceCount = shells + 1;
     this.geo = g;
     this.mat = makeModelMaterial({ skinned: true, matClass: this.spec.hostile ? 0 : 3 });
     this.mat.uniforms.uShellLen.value = this.spec.shell;
     this.shadowMat = makeModelShadowMaterial({ skinned: true }, this.mat.uniforms);
-    this.mesh = new THREE.Mesh(g, this.mat); this.shadow = new THREE.Mesh(g, this.shadowMat);
+    // BX perf: a light body for far away and for shadows (fur casts no visible shadow of its own)
+    const lg = sm.lod || (sm.lod = clusterLod(sm.geo, Math.max(0.03, this.spec.h * 0.045)));
+    const light = () => { const q = new THREE.InstancedBufferGeometry(); for (const k of Object.keys(lg.attributes)) q.setAttribute(k, lg.attributes[k]); q.setIndex(lg.index); q.setAttribute('iShell', g.attributes.iShell); q.instanceCount = 1; return q; };
+    this.shells = shells + 1; this.far = light(); this.shadowGeo = light();
+    this.mesh = new THREE.Mesh(g, this.mat); this.shadow = new THREE.Mesh(this.shadowGeo, this.shadowMat);
     for (const m of [this.mesh, this.shadow]) { m.frustumCulled = false; }
     Pipeline.scenes.gbuf.add(this.mesh); Pipeline.scenes.shadow.add(this.shadow);
     const n = this.R.bones.length;
@@ -330,7 +336,9 @@ class Creature {
   }
   dispose() {
     Pipeline.scenes.gbuf.remove(this.mesh); Pipeline.scenes.shadow.remove(this.shadow);
-    this.mat.dispose(); this.shadowMat.dispose(); this.geo.dispose();
+    this.mat.dispose(); this.shadowMat.dispose();
+    // BX perf: the model's buffers are shared with every other animal of its kind: let go of them, do not free them
+    for (const g of [this.geo, this.far, this.shadowGeo]) { for (const k of Object.keys(g.attributes)) if (k !== 'iShell') g.deleteAttribute(k); g.index = null; g.dispose(); }
   }
   // forward kinematics straight into the skinning uniforms
   updateBones(t) {
@@ -503,6 +511,7 @@ const Creatures = {
       this.spawnT -= dt;
       if (this.spawnT <= 0) { this.spawnT = 1.1; this.trySpawn(world, player, U.uNight.value); }
     }
+    const fr = SoldierBatch.frustum();
     for (let i = this.list.length - 1; i >= 0; i--) {
       const c = this.list[i];
       const dp = c.pos.distanceTo(player.pos);
@@ -512,8 +521,12 @@ const Creatures = {
       this.think(c, dt, game, dp);
       const l = world.getLight(Math.floor(c.pos.x), c.pos.y + c.spec.h * 0.6, Math.floor(c.pos.z));
       c.light.x = lerp(c.light.x, l[0], 0.12); c.light.y = lerp(c.light.y, l[1], 0.12); c.light.z = lerp(c.light.z, l[2], 0.12); c.light.w = lerp(c.light.w, l[3], 0.12);
-      c.updateBones(t); c.syncMesh();
-      const vis = dp < Q.viewDist * 16; c.mesh.visible = vis; c.shadow.visible = vis && dp < 48;
+      // BX perf: off screen animals are not drawn, and the fur thins out with distance (ten layers up close, one far away)
+      const vis = dp < Q.viewDist * 16, on = vis && fr.intersectsSphere(_cSph.set(_cV.set(c.pos.x, c.pos.y + c.spec.h * 0.5, c.pos.z), c.spec.h * 1.4 + 0.6));
+      c.mesh.visible = on; c.shadow.visible = vis && dp < 48;
+      if (on || c.shadow.visible) { c.updateBones(t); c.syncMesh(); }
+      const far = dp > 26; c.mesh.geometry = far ? c.far : c.geo;
+      c.mesh.geometry.instanceCount = c.shells === 1 ? 1 : far ? (dp > 45 ? 1 : 2) : Math.max(3, Math.ceil(c.shells * clamp(1.25 - dp / 22, 0.3, 1)));
       if (c.state === 'dying' && c.stateT > 1.4) {
         for (const [k, lo, hi] of c.spec.drops) { const n = lo + Math.floor(Math.random() * (hi - lo + 1)); if (n > 0) Entities.spawnDrop(k, n, V3(c.pos.x, c.pos.y + 0.6, c.pos.z)); }
         c.dispose(); this.list.splice(i, 1);

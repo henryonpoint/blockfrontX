@@ -155,12 +155,14 @@ const Pipeline = {
       rt.viewport.set((c & 1) * res, (c >> 1) * res, res, res); rt.scissor.copy(rt.viewport); rt.scissorTest = true;
       renderer.setRenderTarget(rt);
       renderer.clear(false, true, false);
+      if (Game.world) Game.world.cullRegions(this._frustum(this.shadowCams[c]), ['opaque', 'cutout']); // BX perf
       renderer.render(this.scenes.shadow, this.shadowCams[c]);
       if (c === 0 && Q.grass >= 0.7) renderer.render(this.scenes.shadowNear, this.shadowCams[c]);
     }
     this.shadowAge++;
   },
 
+  _frustum(cam) { const f = this._fr || (this._fr = new THREE.Frustum()), m = this._frM || (this._frM = new THREE.Matrix4()); return f.setFromProjectionMatrix(m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); },
   setLights(list) {
     // keep the most influential emitters within the budget
     const cp = this.camera.position, fwd = (this._fwd || (this._fwd = V3())).set(0, 0, -1).applyQuaternion(this.camera.quaternion);
@@ -217,6 +219,7 @@ const Pipeline = {
     const rt = this.rt, r = renderer, cam = this.camera;
     r.setClearColor(0x000000, 0);
     r.setRenderTarget(rt.gbuf); r.clear(true, true, false);
+    if (Game.world) { const fr = this._frustum(cam); Game.world.cullRegions(fr, ['opaque', 'cutout'], cam.position); Game.world.cullRegions(fr, ['water', 'glass']); Game.world.cullLod(fr); } // BX perf
     r.render(this.scenes.gbuf, cam);
     r.render(this.scenes.lod, cam);
     if (opts.viewmodel && this.scenes.view.children.length) r.render(this.scenes.view, this.vmCamera);

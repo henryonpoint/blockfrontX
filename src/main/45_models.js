@@ -128,6 +128,23 @@ class ModelBuilder {
   }
 }
 
+// BX perf: a light copy of a model for far away and for shadows: vertices that fall in the same small cell (and belong to
+// the same bone and material) become one, and the triangles that collapse are dropped
+function clusterLod(geo, cell) {
+  const A = geo.attributes, P = A.position.array, N = A.normal.array, B = A.aBone && A.aBone.array, M = A.aMat && A.aMat.array, I = geo.index.array, map = new Map(), to = new Uint32Array(A.position.count), keep = [];
+  for (let i = 0; i < to.length; i++) {
+    const n = i * 3, d = Math.abs(N[n]) > Math.abs(N[n + 1]) ? (Math.abs(N[n]) > Math.abs(N[n + 2]) ? 0 : 2) : Math.abs(N[n + 1]) > Math.abs(N[n + 2]) ? 1 : 2;
+    const k = Math.round(P[n] / cell) + ',' + Math.round(P[n + 1] / cell) + ',' + Math.round(P[n + 2] / cell) + ',' + (B ? B[i * 4] : 0) + ',' + (M ? M[i * 4] : 0) + ',' + d + (N[n + d] > 0 ? 'p' : 'n');
+    let j = map.get(k); if (j === undefined) { j = keep.length; keep.push(i); map.set(k, j); } to[i] = j;
+  }
+  const g = new THREE.BufferGeometry(), idx = [];
+  const near = (a, b) => { const x = keep[a] * 3, y = keep[b] * 3; return (P[x] - P[y]) ** 2 + (P[x + 1] - P[y + 1]) ** 2 + (P[x + 2] - P[y + 2]) ** 2 < 1e-10; };
+  for (let i = 0; i < I.length; i += 3) { const a = to[I[i]], b = to[I[i + 1]], c = to[I[i + 2]]; if (a !== b && b !== c && a !== c && !near(a, b) && !near(b, c) && !near(a, c)) idx.push(a, b, c); }
+  for (const k of Object.keys(A)) { const s = A[k].itemSize, src = A[k].array, out = new Float32Array(keep.length * s); keep.forEach((i, j) => { for (let q = 0; q < s; q++) out[j * s + q] = src[i * s + q]; }); g.setAttribute(k, new THREE.BufferAttribute(out, s)); }
+  g.setIndex(idx); g.boundingSphere = geo.boundingSphere; g.boundingBox = geo.boundingBox;
+  return g;
+}
+
 const G_MODEL_VERT = /* glsl */`
 precision highp float;
 in vec4 aMat; in vec4 aTint;
@@ -137,6 +154,9 @@ in float iShell;
 uniform mat4 uBones[24];
 uniform float uShellLen;
 out float vShell; out float vFur; out vec3 vRest;
+#endif
+#ifdef PEOPLE
+out vec3 vRestN;
 #endif
 #ifdef INST_SKIN
 // BX perf: instanced skinning. Each instance reads its world space bone matrices (3 rows each), light and hit/wet
@@ -164,6 +184,9 @@ void main(){
   vMat = aMat; vTint = aTint; vUv = uv;
 #ifdef SKINNED
   vRest = position;
+#ifdef PEOPLE
+  vRestN = normal;
+#endif
   float w = aBone.z;
 #ifdef INST_SKIN
   int row = int(iRow + 0.5);
@@ -204,6 +227,9 @@ in vec3 vWorld; in vec3 vNormal; in vec2 vUv; in vec4 vMat; in vec4 vTint;
 #ifdef SKINNED
 in float vShell; in float vFur; in vec3 vRest;
 #endif
+#ifdef PEOPLE
+in vec3 vRestN;
+#endif
 #ifdef USE_INSTANCING
 in vec4 vInstLight;
 #endif
@@ -212,6 +238,9 @@ in vec4 vSkLight; in vec4 vSkFx;
 #endif
 ${G_COMMON}
 ${G_GBUF}
+#ifdef PEOPLE
+//PEOPLE_FN
+#endif
 void main(){
 #ifdef INST_SKIN
   float hitV = vSkFx.x, wetV = vSkFx.y;
@@ -226,6 +255,10 @@ void main(){
   float metal = max(vMat.z, 0.0);
   float ao = vTint.a;
   float emis = 0.0;
+  float matClass = uMatClass;
+#ifdef PEOPLE
+//PEOPLE_BODY
+#endif
   if (vMat.x >= 0.0) {
     vec3 c = vec3(vUv, floor(vMat.x + 0.5));
     vec4 a = texture(uAlbedoArr, c), nr = texture(uNormalArr, c), ex = texture(uExtraArr, c);
@@ -242,7 +275,6 @@ void main(){
     vec2 tn = nr.xy * 2.0 - 1.0;
     N = normalize(N + (T * inv * tn.x + Bt * inv * tn.y) * 0.8);
   } else emis = vMat.w;
-  float matClass = uMatClass;
   float extra = 1.0;
 #ifdef SKINNED
   if (vFur > 0.0001) {
@@ -258,7 +290,7 @@ void main(){
     ao *= 0.62 + 0.38 * sqrt(vShell + 0.08);
     N = normalize(N + (hash33(cell) - 0.5) * 0.55);
     rough = 0.82; matClass = 3.0;
-  } else if (matClass == 3.0) {
+  } else if (matClass == 3.0 && vMat.x > -1.5) {
     // skin, scale and feather grain
     float g = hash13(floor(vRest * 150.0));
     float g2 = texture(uNoiseTex, vRest.xz * 1.7 + vRest.y * 1.3).a;
@@ -335,10 +367,11 @@ function makeModelMaterial(opts = {}) {
   if (opts.skinned) defines.SKINNED = 1;
   if (opts.instSkin) { defines.INST_SKIN = 1; defines.SK_LCOL = opts.skLightCol || 36; } // BX perf: instanced skinning (needs uBoneTex)
   if (opts.viewmodel) defines.VIEWMODEL = 1;
+  if (opts.people) defines.PEOPLE = 1; // BX: per pixel skin, cloth and gear (62d_people_body.js)
   const u = modelUniforms(opts.skinned ? { uBones: { value: Array.from({ length: 24 }, () => new THREE.Matrix4()) }, uShellLen: { value: 0 } } : {});
   if (opts.viewmodel) u.uObjFlags.value = 3;
   if (opts.matClass !== undefined) u.uMatClass.value = opts.matClass;
-  return new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: G_MODEL_VERT, fragmentShader: G_MODEL_FRAG, uniforms: u, defines, side: THREE.DoubleSide });
+  return new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: G_MODEL_VERT, fragmentShader: opts.people ? G_MODEL_FRAG.replace('//PEOPLE_FN', () => G_PEOPLE_FN).replace('//PEOPLE_BODY', () => G_PEOPLE_FRAG) : G_MODEL_FRAG, uniforms: u, defines, side: THREE.DoubleSide });
 }
 function makeModelShadowMaterial(opts = {}, shared) {
   const defines = {};

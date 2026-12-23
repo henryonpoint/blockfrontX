@@ -67,9 +67,9 @@ const Neon = {
     if (c) return c;
     const mb = new ModelBuilder();
     for (const s of gen.fxSignsLot(i, j)) if (lite) this._signLite(mb, s); else this._sign(mb, s);
-    c = { pos: mb.pos, nrm: mb.nrm, uv: mb.uv, mat: mb.mat, tint: mb.tint, idx: mb.idx, n: mb.n };
+    c = { pos: new Float32Array(mb.pos), nrm: new Float32Array(mb.nrm), uv: new Float32Array(mb.uv), mat: new Float32Array(mb.mat), tint: new Float32Array(mb.tint), idx: new Uint32Array(mb.idx), n: mb.n };
     this._cache.set(key, c);
-    if (this._cache.size > 400) this._cache.delete(this._cache.keys().next().value);
+    if (this._cache.size > 1600) this._cache.delete(this._cache.keys().next().value);
     return c;
   },
   // the skyline's lit floors, drawn only after dusk and only from up high
@@ -112,6 +112,8 @@ const Neon = {
     const near = new Set(w.gen.fxSignLots(p.x, p.z, this.R).map((l) => l.key));
     const keys = lots.map((l) => l.key + (near.has(l.key) ? '' : 'L')).join(';');
     if (keys === this._keys) { if (this._mesh) this._mesh.visible = true; return; }
+    // BX perf: new lots are built a few milliseconds at a time; the old signs stay up until the whole set is ready
+    const t0 = performance.now(); for (const l of lots) { if (performance.now() - t0 > 2.5) { this._t = 0; if (this._mesh) this._mesh.visible = true; return; } this._lot(w.gen, l.i, l.j, !near.has(l.key)); }
     this._keys = keys;
     const parts = lots.map((l) => this._lot(w.gen, l.i, l.j, !near.has(l.key))).filter((c) => c.n);
     let nv = 0, ni = 0; for (const c of parts) { nv += c.n; ni += c.idx.length; }
