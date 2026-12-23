@@ -8,7 +8,10 @@
 //  9 lamp (emissive when lights are on)            10 bare worn steel
 //  11 wooden deck                                  12 interior paint (no camo, light wear)
 //  13 heat-blued exhaust metal                     14 rotor or propeller blade (paint with yellow tips)
-const VK = { plain: 0, paint: 1, tyre: 2, trackL: 3, trackR: 4, canvas: 5, darkglass: 6, gauge: 7, decal: 8, lamp: 9, steel: 10, deck: 11, interior: 12, exhaust: 13, blade: 14 };
+//  15 modern jet skin (aPaint.y: 0 fuselage, 1 wing, 2 fin, 3 plain surface, +4 for saw-toothed stealth panels;
+//     zw = span and chord on a surface)            16 inside of a jet pipe (glows with uTrack.x)
+//  17 cockpit screen (aPaint.y = page, zw = uv)
+const VK = { plain: 0, paint: 1, tyre: 2, trackL: 3, trackR: 4, canvas: 5, darkglass: 6, gauge: 7, decal: 8, lamp: 9, steel: 10, deck: 11, interior: 12, exhaust: 13, blade: 14, skin: 15, burner: 16, screen: 17 };
 
 const G_VEH_VERT = /* glsl */`
 precision highp float;
@@ -121,11 +124,19 @@ void main(){
     vec2 f = fract(g + vec2(jit.y, 0.0) * step(0.5, fract(cell.y * 0.5)));
     vec2 fw = fwidth(g) * 1.2;
     vec2 dl = min(f, 1.0 - f);
-    float seamW = 0.012 / ps;
-    float seam = 1.0 - smoothstep(seamW, seamW + max(fw.x, fw.y) + 0.002, min(dl.x / 1.15, dl.y / 0.8));
-    // a seam thinner than a pixel only darkens by the share of the pixel it covers (no wire-grid look far away),
+    // a fine gap of about 8 mm, not a painted stripe; thinner than a pixel it only darkens by the share it covers,
     // and parts marked without panels (py < 0) get none
-    seam *= clamp(seamW * 2.5 / max(max(fw.x, fw.y), 1e-4), 0.0, 1.0) * step(0.0, vPaint.y);
+    vec2 sw = vec2(0.0042) / vec2(ps * 1.15, ps * 0.8);
+    vec2 sl = (1.0 - smoothstep(sw * 0.6, sw + fw * 0.75, dl)) * min(vec2(1.0), sw * 2.6 / max(fw, vec2(1e-5)));
+    float seam = max(sl.x, sl.y) * step(0.0, vPaint.y);
+    // the plate edges either side of the gap turn away, so one side catches the light
+    if (vPaint.y >= 0.0) {
+      vec2 lip = (1.0 - smoothstep(vec2(0.0), sw * 3.5, dl)) * (1.0 - smoothstep(sw * 0.5, sw * 2.5, fw));
+      bump += vec2(f.x < 0.5 ? -lip.x : lip.x, f.y < 0.5 ? -lip.y : lip.y) * 0.55 * (1.0 - clean * 0.4);
+    }
+    // each plate has its own slight tone and lies a touch out of true, so big flat sides do not read as plastic
+    float plate = hash12(cell + floor(seed * 13.0));
+    if (vPaint.y >= 0.0 && clean < 0.5) { albedo *= 0.955 + plate * 0.09; bump += (vec2(plate, fract(plate * 7.3)) - 0.5) * 0.035; }
     float lineNear = 1.0 - smoothstep(0.0, 0.09, min(dl.x, dl.y));
     seam *= 1.0 - clean * 0.8;
     if (vPaint.y >= 0.0 && kind != 14 && clean < 0.5) {
@@ -141,7 +152,7 @@ void main(){
       if (d2 < rr && 1.0 - d2 / rr > rv) { rv = 1.0 - d2 / rr; rg = q2; }
       if (max(fw.x, fw.y) < 0.04) { bump += normalize(rg + 1e-5) * rv * 0.55; albedo *= 1.0 + rv * 0.12; ao *= 1.0 - (1.0 - rv) * step(0.001, rv) * 0.2; }
     }
-    albedo *= 1.0 - seam * 0.4; ao *= 1.0 - seam * 0.3; rough += seam * 0.15;
+    albedo *= 1.0 - seam * 0.62; ao *= 1.0 - seam * 0.45; rough += seam * 0.15;
     // worn edges reveal primer, then bare steel
     float wearN = n3(lp * 9.0 + seed * 5.0) * 0.6 + n3(lp * 23.0) * 0.4;
     float wearMask = smoothstep(0.6, 0.66, wearN + lineNear * 0.18 + (kind == 14 ? 0.1 : 0.0) - (1.0 - uWear.x) * 0.45) * (1.0 - clean);
@@ -152,6 +163,16 @@ void main(){
     float streak = nz(vec2(lp.x * 3.1 + lp.z * 2.7, lp.y * 0.12 + seed)) * nz(vec2(lp.x * 9.0 - lp.z * 7.0, lp.y * 0.4));
     albedo *= 1.0 - smoothstep(0.25, 0.55, streak) * 0.2 * uWear.y * (1.0 - clean);
     grime = 1.0;
+    // edges: where the surface bends hard (bevels, lips, corners) paint is rubbed lighter and polished
+    float bend = length(fwidth(vNormal)) / max(length(fwidth(vWorld)), 1e-5);
+    float edge = smoothstep(7.0, 26.0, bend) * (1.0 - smoothstep(0.012, 0.05, length(fwidth(vWorld))));
+    if (kind == 1) { albedo = mix(albedo, albedo * 1.55 + 0.012, edge * (clean > 0.5 ? 0.12 : 0.35 + 0.5 * uWear.x * smoothstep(0.35, 0.6, fine))); rough -= edge * 0.1; }
+    if (clean > 0.5) {
+      // a car's coat: fine metal flake under a deep gloss
+      float flake = hash12(floor(lp.xz * 700.0) + floor(lp.y * 700.0) * 17.0);
+      metal = 0.28; rough = 0.1 + fine * 0.03 + seam * 0.3;
+      albedo *= 1.0 + (flake - 0.5) * 0.22 * (1.0 - smoothstep(0.001, 0.004, length(fwidth(lp))));
+    }
     if (kind == 14) { float tip = smoothstep(0.0, 0.02, vPaint.z); albedo = mix(albedo, srgbToLin(vec3(0.85, 0.65, 0.1)), tip); }
   } else if (kind == 2) {
     // ---- tyre: tread blocks across the contact face, moulded sidewall
@@ -251,7 +272,12 @@ void main(){
     albedo = col * (0.92 + big * 0.1); rough = 0.55; metal = 0.0;
     grime = 1.0;
   } else if (kind == 9) {
-    albedo = srgbToLin(vTint.rgb); rough = 0.12; metal = 0.0;
+    // ---- lamp: a fluted glass lens over a silvered bowl
+    vec3 Vw = normalize(cameraPosition - vWorld);
+    float nvL = max(dot(N, Vw), 0.0);
+    float flute = 0.5 + 0.5 * sin((abs(N.x) > abs(N.z) ? lp.z : lp.x) * 260.0);
+    float bowl = smoothstep(0.35, 0.95, nvL);
+    albedo = srgbToLin(vTint.rgb) * mix(0.16, 0.8, bowl) * (0.8 + flute * 0.2); rough = 0.05; metal = 0.0;
     emis = vMat.w * uTrack.w;
   } else if (kind == 10 || kind == 13) {
     vec3 c = vec3(vUv * 0.7, ${LAYER.iron}.0);
@@ -259,14 +285,99 @@ void main(){
     albedo = srgbToLin(vTint.rgb) * (0.55 + a.rgb * 0.6);
     rough = 0.32 + nr.z * 0.25 + big * 0.15; metal = 0.92;
     bump += (nr.xy * 2.0 - 1.0) * 0.35;
-    if (kind == 13) { albedo = mix(srgbToLin(vec3(0.25, 0.2, 0.25)), vec3(0.05, 0.04, 0.035), smoothstep(0.3, 0.8, big)); rough = 0.6; metal = 0.6; }
-    grime = 0.6;
+    if (kind == 13) {
+      // heat-tinted steel: straw, then purple, then blue bands along the pipe, sooty at the lip
+      float hb = fract(vUv.y * 1.3 + big * 0.35);
+      vec3 straw = srgbToLin(vec3(0.62, 0.5, 0.36)), purp = srgbToLin(vec3(0.42, 0.33, 0.42)), blue = srgbToLin(vec3(0.33, 0.38, 0.47));
+      vec3 heat = mix(mix(straw, purp, smoothstep(0.15, 0.45, hb)), blue, smoothstep(0.5, 0.8, hb));
+      albedo = mix(heat, vec3(0.09, 0.08, 0.075), 0.35 + smoothstep(0.35, 0.8, big) * 0.45) * vec3(1.0) * srgbToLin(vTint.rgb);
+      rough = 0.38 + fine * 0.18; metal = 0.85;
+    }
+    grime = kind == 13 ? 0.0 : 0.6;
   } else if (kind == 11) {
     vec3 c = vec3(vUv, ${LAYER.oak_planks}.0);
     vec4 a = texture(uAlbedoArr, c), nr = texture(uNormalArr, c);
     albedo = a.rgb * srgbToLin(vTint.rgb) * 1.6; rough = nr.z; ao *= nr.w; metal = 0.0;
     bump += (nr.xy * 2.0 - 1.0) * 0.7;
     grime = 0.5;
+  }
+  else if (kind == 15) {
+    // ---- modern jet skin: satin low-visibility paint, fine panel gaps on straight frames, flush fasteners,
+    // access hatches, control surface hinges, coated leading edges and faint stains trailing aft
+    int st = int(vPaint.y + 0.5); bool saw = st >= 4; st -= saw ? 4 : 0;
+    float camo = max(uWear.w, 0.0);
+    // two greys: the top darker with a soft wandering edge, the underside paler
+    float under = smoothstep(0.12, -0.12, vNormal.y / max(length(vNormal), 1e-4) + (big - 0.5) * 0.5);
+    vec3 paint = mix(uPaintA, uPaintB, under);
+    if (camo > 0.0) paint = mix(paint, uPaintC, smoothstep(0.49, 0.535, fbm3(vec3(abs(lp.x) * 0.8, lp.y * 0.4, lp.z) * 0.34 + seed * 1.7)) * camo * (1.0 - under));
+    vec3 aN = abs(N);
+    // panel plane: straight frames across the airframe (constant z), stringers along it; surfaces use span and chord
+    vec2 q, sc; float ca = 0.5;
+    if (st == 0 || st == 3 && vPaint.w < 0.0) { q = vec2(lp.z, aN.y > 0.62 ? abs(lp.x) : lp.y + 10.0); sc = vec2(0.92, 0.46); }
+    else { q = vec2(lp.z * 0.0 + vPaint.w, vPaint.z); sc = vec2(0.24, 0.17); ca = vPaint.w; }
+    vec2 px = max(fwidth(q), vec2(1e-5));
+    if (saw && st == 0) { float t = q.y * 3.2; q.x += (abs(fract(t) - 0.5) - 0.25) * 0.24; }
+    vec2 g = q / sc; g.x += (hash12(vec2(floor(g.y), 3.0)) - 0.5) * 0.55; g.y += (hash12(vec2(floor(g.x), 9.0)) > 0.6 ? 0.5 : 0.0);
+    vec2 cell = floor(g), f = fract(g); float h1 = hash12(cell + 1.3), h2 = hash12(cell * 1.7 + 5.1);
+    vec2 dl = min(f, 1.0 - f) * sc; // distance to the panel edge, in q units
+    // gaps are a few millimetres whatever the size of the wing: metres per unit of q from the screen derivatives
+    vec2 mu = vec2(1.0); if (st == 1 || st == 2 || st == 3 && vPaint.w >= 0.0) { float wl = length(vec2(length(dpx), length(dpy))); mu = clamp(wl / max(vec2(length(vec2(dFdx(q.x), dFdy(q.x))), length(vec2(dFdx(q.y), dFdy(q.y)))), vec2(1e-6)), vec2(0.4), vec2(16.0)); }
+    vec2 gw = (st == 0 ? 0.0034 : 0.005) / mu; float gapW = min(gw.x, gw.y);
+    vec2 ln = (1.0 - smoothstep(gw * 0.6, gw + px * 0.75, dl)) * min(vec2(1.0), gw * 2.2 / px);
+    float gap = max(ln.x, ln.y);
+    // an access hatch with rounded corners in some panels
+    float hatch = 0.0;
+    if (h1 > 0.62) {
+      vec2 hc = (f - 0.5) * sc, hs = sc * vec2(0.18 + h2 * 0.14, 0.2 + h1 * 0.1);
+      float d = abs(sdBox(hc, hs - 0.012) - 0.012), pxm = max(px.x, px.y);
+      hatch = (1.0 - smoothstep(gapW * 0.6, gapW + pxm, d)) * min(1.0, gapW * 2.4 / pxm);
+      gap = max(gap, hatch * 0.8);
+    }
+    float hinge = 0.0;
+    if (st == 1 || st == 2) {
+      // flap, aileron or rudder: a hinge line across the chord and the split between them
+      float hx = st == 1 ? 0.755 : 0.7, s0 = 0.07, s1 = st == 1 ? 0.95 : 0.86;
+      float on = step(s0, vPaint.z) * step(vPaint.z, s1);
+      vec2 hw = 0.0105 / mu, cov = min(vec2(1.0), hw * 2.2 / px);
+      hinge = max(hinge, on * cov.x * (1.0 - smoothstep(hw.x * 0.6, hw.x + px.x * 0.75, abs(ca - hx))));
+      if (st == 1) hinge = max(hinge, on * cov.x * (1.0 - smoothstep(hw.x * 0.4, hw.x * 0.8 + px.x * 0.75, abs(ca - 0.115))) * 0.8);
+      float ends = min(abs(vPaint.z - s0), min(abs(vPaint.z - s1), st == 1 ? abs(vPaint.z - 0.53) : 9.0));
+      hinge = max(hinge, step(hx, ca) * cov.y * (1.0 - smoothstep(hw.y * 0.6, hw.y + px.y * 0.75, ends)));
+    }
+    // fasteners along the panel edges, only close up
+    float fast = 0.0;
+    if (max(px.x, px.y) < (st == 0 ? 0.006 : 0.0022)) {
+      float pit = st == 0 ? 0.05 : 0.016, in_ = pit * 0.42, r = pit * 0.13;
+      vec2 a1 = vec2(dl.x - in_, (fract(q.y / pit) - 0.5) * pit), a2 = vec2((fract(q.x / pit) - 0.5) * pit, dl.y - in_);
+      fast = 1.0 - smoothstep(r * 0.6, r, min(length(a1), length(a2)));
+    }
+    float tone = (h1 - 0.5) * 0.11 + (hash12(cell * 0.37 + 2.0) - 0.5) * 0.05;
+    albedo = srgbToLin(paint) * vTint.rgb * (1.0 + tone + (big - 0.5) * 0.14);
+    // coated edges: a paler band along leading and trailing edges and tips
+    if (st >= 1) { float ed = max(max(step(ca, 0.045), step(0.972, ca)), step(0.962, vPaint.z)); albedo = mix(albedo, srgbToLin(uPaintC) * 1.12, ed * 0.6); }
+    rough = 0.46 + (h2 - 0.5) * 0.08 + (fine - 0.5) * 0.08; metal = saw ? 0.34 : 0.12;
+    // stains drawn aft from gaps by the airflow
+    float strk = nz(vec2(lp.x * 2.3 + lp.y * 3.1 + seed, lp.z * 0.09)) * nz(vec2(lp.x * 7.0 - lp.y * 6.0, lp.z * 0.21));
+    albedo *= 1.0 - smoothstep(0.24, 0.5, strk) * 0.22 * (0.35 + uWear.x);
+    float cut = max(gap, hinge);
+    albedo *= 1.0 - cut * 0.6 - fast * 0.22; ao *= 1.0 - cut * 0.4; rough += cut * 0.2;
+    bump += (vec2(h1, h2) - 0.5) * 0.03;
+  } else if (kind == 16) {
+    // ---- inside a jet pipe: sooty liner that lights up with the engine, white hot at the flame holder
+    float deep = sat(vPaint.y), heat = uTrack.x;
+    albedo = mix(vec3(0.055, 0.05, 0.047), vec3(1.0, 0.36, 0.1), sat(heat * 1.4)); rough = 0.7; metal = 0.3;
+    emis = heat * heat * mix(1.2, 16.0, deep * deep) * (0.9 + 0.1 * sin(uTime * 41.0 + lp.x * 9.0));
+  } else if (kind == 17) {
+    // ---- cockpit screens: 0 a map with rings, 1 engine bars, 2 attitude, 3 stores list
+    vec2 q = vPaint.zw; int pg = int(vPaint.y + 0.5);
+    vec3 c = vec3(0.004, 0.012, 0.016); vec2 e = q - 0.5; float w2 = max(fwidth(q.x), fwidth(q.y));
+    #define LN(d) (1.0 - smoothstep(0.006, 0.006 + w2 * 1.2, abs(d)))
+    if (pg == 0) { float r = length(e); c += vec3(0.02, 0.5, 0.25) * (LN(r - 0.15) + LN(r - 0.3) + LN(r - 0.44)) * 0.5; c += vec3(0.05, 0.12, 0.07) * step(0.5, fbm3(vec3(q * 3.0 + uTime * 0.02, seed))); float a = atan(e.x, e.y), sw = fract((a / 6.2832) - uTime * 0.25); c += vec3(0.02, 0.6, 0.3) * pow(sw, 8.0) * step(r, 0.44) * 0.6; }
+    else if (pg == 1) { float i = floor(q.x * 6.0), hh = 0.35 + 0.45 * hash12(vec2(i, 2.0)) * (0.8 + 0.2 * sin(uTime + i)); float bar = step(abs(fract(q.x * 6.0) - 0.5), 0.28) * step(0.12, q.y) * step(q.y, hh); c += mix(vec3(0.05, 0.6, 0.3), vec3(0.8, 0.5, 0.05), step(0.68, q.y)) * bar; }
+    else if (pg == 2) { c = e.y > 0.0 ? vec3(0.02, 0.12, 0.35) : vec3(0.18, 0.09, 0.02); c += vec3(0.8) * (LN(e.y) + LN(fract(q.y * 6.0) - 0.5) * step(abs(e.x), 0.12) * 0.5) ; c += vec3(0.8, 0.7, 0.05) * LN(e.y + 0.02) * step(0.12, abs(e.x)) * step(abs(e.x), 0.24); }
+    else { float row = floor(q.y * 8.0); c += vec3(0.04, 0.55, 0.65) * step(0.3, fract(q.y * 8.0)) * step(fract(q.y * 8.0), 0.7) * step(0.1, q.x) * step(q.x, 0.3 + 0.55 * hash12(vec2(row, 4.0))) * step(0.35, hash12(floor(vec2(q.x * 26.0, row)))); }
+    vec2 b = step(abs(e), vec2(0.485)); float on = b.x * b.y;
+    albedo = mix(vec3(0.02), max(c, vec3(0.001)), on); emis = on * 5.0; rough = 0.16; metal = 0.0;
   }
   // ---- grime: road dirt climbs up from below, dust settles on top faces
   if (grime > 0.0) {
@@ -369,14 +480,14 @@ class VB {
   constructor() { this.full = new ModelBuilder(); this.lod = new ModelBuilder(); this.paint = []; this.paintLod = []; this.glass = new ModelBuilder(); this.detail = false; }
   _wrap(fn, o) {
     const run = (mb, arr) => { const n0 = mb.n; fn(mb); const p = o.paint || [o.kind === undefined ? VK.paint : o.kind, o.py === undefined ? 0 : o.py, 0, 0]; for (let i = n0; i < mb.n; i++) arr.push(p[0], p[1], o.decalUv ? o.decalUv[(i - n0) % 4][0] : p[2], o.decalUv ? o.decalUv[(i - n0) % 4][1] : p[3]); };
-    run(this.full, this.paint);
+    if (!o.lodOnly) run(this.full, this.paint);
     if (!(this.detail || o.detail)) run(this.lod, this.paintLod);
   }
   // options: kind (VK), color, rough, metal, emissive, layer, py (panel size or style), detail
   // BX: painted body panels get softly rounded edges (a hard box edge read as crude); thin trim stays sharp
   box(c, h, o = {}, axes) { if (!axes && o.kind === VK.paint && Math.min(h[0], h[1], h[2]) >= 0.035 && !o.sharp) return this.bbox(c, h, Math.min(0.05, Math.min(h[0], h[1], h[2]) * 0.32), o); this._wrap((mb) => mb.box(c, h, o, axes), o); return this; }
   tube(pts, r, seg, o = {}, squash) { this._wrap((mb) => mb.tube(pts, r, seg, o, squash), o); return this; }
-  ellipsoid(c, r, su, sv, o = {}, deform, axes) { this._wrap((mb) => mb.ellipsoid(c, r, su, sv, o, deform, axes), o); return this; }
+  ellipsoid(c, r, su, sv, o = {}, deform, axes) { if (GEO_BODY(o)) { su = Math.min(su, 8); sv = Math.min(sv, 4); } this._wrap((mb) => mb.ellipsoid(c, r, su, sv, o, deform, axes), o); return this; }
   // a ring loft: rings is an array of arrays of [x,y,z] with equal counts, closed loops; caps close the ends
   rings(rings, o = {}, caps = [true, true]) { this._wrap((mb) => loftRings(mb, rings, o, caps), o); return this; }
   // bevelled box: an octagonal-section loft so edges catch the light
@@ -388,7 +499,8 @@ class VB {
   }
   // lathe: profile of [r, z] pairs revolved around the local Z axis, then placed with c and rot
   lathe(profile, seg, o = {}, c = [0, 0, 0], rot) {
-    const rs = profile.map(([r, z]) => { const ring = []; for (let s = 0; s < seg; s++) { const a = (s / seg) * Math.PI * 2; ring.push(xform([Math.cos(a) * r, Math.sin(a) * r, z], c, rot)); } return ring; });
+    if (GEO_BODY(o)) seg = Math.min(seg, 8); const ph = seg === 8 ? 0.5 : 0;   // eight flat sides, one of them square on
+    const rs = profile.map(([r, z]) => { const ring = []; for (let s = 0; s < seg; s++) { const a = ((s + ph) / seg) * Math.PI * 2; ring.push(xform([Math.cos(a) * r, Math.sin(a) * r, z], c, rot)); } return ring; });
     return this.rings(rs, o, o.noCap ? [false, false] : [profile[0][0] > 0.001, profile[profile.length - 1][0] > 0.001]);
   }
   cyl(c, r, len, seg, o = {}, rot) { return this.lathe([[r, -len / 2], [r, len / 2]], seg, o, c, rot); }
@@ -400,6 +512,7 @@ class VB {
     const pts = [P(-hw, -hh), P(hw, -hh), P(hw, hh), P(-hw, hh)];
     const dopt = Object.assign({ kind: VK.decal, py: id, detail: o.detail, decalUv: [[0, 0], [1, 0], [1, 1], [0, 1]] }, o);
     dopt.paint = [VK.decal, id, 0, 0];
+    (this.decals = this.decals || []).push({ n: this.full.n, l: this.detail || o.detail ? -1 : this.lod.n, c, N, up, hw, hh });
     this._wrap((mb) => mb.quad(pts, [[0, 0], [1, 0], [1, 1], [0, 1]], dopt, [N, N, N, N]), dopt);
     return this;
   }
@@ -417,8 +530,33 @@ class VB {
   // glass goes to its own forward-rendered geometry; tint is the colour seen through it, a = haze
   glassRings(rings, tint = [0.86, 0.92, 0.95], haze = 0.15, caps = [false, false], open = true) { loftRings(this.glass, rings, { color: tint, ao: haze, open }, caps); this._lodGlass(rings, caps, open); return this; }
   glassQuad(pts, tint = [0.86, 0.92, 0.95], haze = 0.15) { this.glass.quad(pts, [[0, 0], [1, 0], [1, 1], [0, 1]], { color: tint, ao: haze }); const o = { kind: VK.darkglass }; const run = (mb, arr) => { const n0 = mb.n; mb.quad(pts, [[0, 0], [1, 0], [1, 1], [0, 1]], o); for (let i = n0; i < mb.n; i++) arr.push(VK.darkglass, 0, 0, 0); }; run(this.lod, this.paintLod); return this; }
+  // BX: every marking is laid on the flat panel under it, whatever the panel's slope
+  snapDecals() {
+    if (!this.decals) return;
+    const P = this.full.pos, I = this.full.idx, T = [], at = (i) => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]];
+    for (let i = 0; i < I.length; i += 3) { const k = this.paint[I[i] * 4]; if (k === VK.paint || k === VK.skin || k === VK.canvas) T.push(I[i], I[i + 1], I[i + 2]); }
+    const cast = (O, N, reach) => {
+      const D = v3mul(N, -1); let best = 1e9, bn = null;
+      for (let i = 0; i < T.length; i += 3) {
+        const a = at(T[i]), e1 = v3sub(at(T[i + 1]), a), e2 = v3sub(at(T[i + 2]), a), h = v3cross(D, e2), det = v3dot(e1, h); if (Math.abs(det) < 1e-9) continue;
+        const s = v3sub(O, a), u = v3dot(s, h) / det; if (u < -1e-4 || u > 1.0001) continue;
+        const q = v3cross(s, e1), v = v3dot(D, q) / det; if (v < -1e-4 || u + v > 1.0001) continue;
+        const t = v3dot(e2, q) / det; if (t > 0 && t < best && t < reach) { let n = v3norm(v3cross(e1, e2)); if (v3dot(n, N) < 0) n = v3mul(n, -1); if (v3dot(n, N) > 0.6) { best = t; bn = n; } }
+      }
+      return bn && { t: best, n: bn };
+    };
+    for (const d of this.decals) {
+      const reach = 0.4, O = v3add(d.c, v3mul(d.N, reach)), hit = cast(O, d.N, reach * 2); if (!hit) continue;
+      const bn = hit.n, R = v3norm(v3cross(d.up, bn)), U = v3cross(bn, R), c0 = v3add(O, v3mul(d.N, -hit.t)); let lift = 0;
+      // a panel can bend a little under the marking: lift it just clear of the highest spot
+      for (const [a, b] of [[-0.7, -0.7], [0.7, -0.7], [0.7, 0.7], [-0.7, 0.7], [1, 0], [-1, 0], [0, 1], [0, -1]]) { const h = cast(v3add(v3add(v3add(c0, v3mul(R, a * d.hw)), v3mul(U, b * d.hh)), v3mul(bn, 0.1)), bn, 0.12); if (h) lift = Math.max(lift, 0.1 - h.t); }
+      const c = v3add(c0, v3mul(bn, 0.008 + lift));
+      [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b], k) => { const p = v3add(v3add(c, v3mul(R, a * d.hw)), v3mul(U, b * d.hh)); for (const [mb, i0] of [[this.full, d.n], [this.lod, d.l]]) if (i0 >= 0) for (let j = 0; j < 3; j++) { mb.pos[(i0 + k) * 3 + j] = p[j]; mb.nrm[(i0 + k) * 3 + j] = bn[j]; } });
+    }
+  }
   _lodGlass(rings, caps, open) { const o = { kind: VK.darkglass, open }; const n0 = this.lod.n; loftRings(this.lod, rings, o, caps); for (let i = n0; i < this.lod.n; i++) this.paintLod.push(VK.darkglass, 0, 0, 0); }
   build() {
+    if (!this.flat) { this.flat = true; this.snapDecals(); flatShade(this.full, this.paint); flatShade(this.lod, this.paintLod); flatShade(this.glass); }
     const mk = (mb, paint) => { if (!mb.n) return null; const g = mb.geometry(); g.setAttribute('aPaint', new THREE.Float32BufferAttribute(paint, 4)); return g; };
     const out = { full: mk(this.full, this.paint), lod: mk(this.lod, this.paintLod), glass: null };
     if (this.glass.n) { const g = this.glass.geometry(); out.glass = g; }
@@ -426,6 +564,38 @@ class VB {
     return out;
   }
 }
+// BX: vehicles belong to a block world, so bodies, wings and canopies are flat panels with crisp edges, not curves
+const GEO_BODY = (o) => o.kind === VK.paint || o.kind === VK.skin || o.kind === undefined && !o.paint && !o.color;
+function flatShade(mb, paint) {
+  const FLAT = new Set([VK.paint, VK.skin, VK.exhaust, VK.canvas, VK.darkglass]), I = mb.idx, P = mb.pos, src = mb.n, seen = new Map();
+  const cross = (i) => { const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3; return v3cross([P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]], [P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]]); };
+  const copy = (i, n) => {
+    const key = i + '/' + n[0].toFixed(3) + '/' + n[1].toFixed(3) + '/' + n[2].toFixed(3), old = seen.get(key); if (old !== undefined) return old;
+    for (const [arr, w] of [[mb.pos, 3], [mb.uv, 2], [mb.mat, 4], [mb.tint, 4], [mb.bone, 4], ...(paint ? [[paint, 4]] : [])]) for (let k = 0; k < w; k++) arr.push(arr[i * w + k]);
+    mb.nrm.push(n[0], n[1], n[2]); seen.set(key, mb.n); return mb.n++;
+  };
+  for (let i = 0; i < I.length; i += 3) {
+    if (I[i] >= src || paint && !FLAT.has(paint[I[i] * 4])) continue;
+    let n = cross(i), m = 1;
+    if (i + 5 < I.length && I[i + 3] === I[i] && I[i + 4] === I[i + 2]) { const q = cross(i + 3), la = v3len(n), lb = v3len(q); if (la < 1e-9 || lb < 1e-9 || v3dot(n, q) > 0.94 * la * lb) { n = v3add(n, q); m = 2; } }  // the two halves of a panel share one normal
+    if (v3len(n) < 1e-10) continue;
+    n = v3norm(n); for (let k = 0; k < m * 3; k++) I[i + k] = copy(I[i + k], n);
+    if (m === 2) i += 3;
+  }
+}
+// an eight-sided section: flat sides, top and belly joined by flat bevels. e: how square (under 1.9 it pinches to a chine)
+function geoSect(z, w, ht, hb, cy, et = 2.2, eb = et, cx = 0) {
+  const k = (e) => (e < 1.9 ? 0.4 * clamp((e - 1.4) / 0.5, 0.02, 1) : Math.pow(2, 1 - 1 / e) - 1), a = k(et), b = k(eb), ta = Math.max(a, 0.36), tb = Math.max(b, 0.36);
+  return [[1, a * ht], [ta, ht], [-ta, ht], [-1, a * ht], [-1, -b * hb], [-tb, -hb], [tb, -hb], [1, -b * hb]].map(([x, y]) => [cx + x * w, cy + y, z]);
+}
+// cut the top of such a section level at height y
+function geoCut(r, y) {
+  r = r.map((p) => p.slice());
+  for (const [i, j] of [[0, 1], [3, 2]]) { if (r[j][1] <= y) continue; if (r[i][1] >= y) { r[j][0] = lerp(r[i][0], r[j][0], 0.3); r[i][1] = r[j][1] = y; } else { r[j][0] = lerp(r[i][0], r[j][0], (y - r[i][1]) / (r[j][1] - r[i][1])); r[j][1] = y; } }
+  return r;
+}
+// straight lines through rows of numbers keyed by their first column
+function lineRows(rows) { return (z) => { let i = 0; while (i < rows.length - 2 && z > rows[i + 1][0]) i++; const k = clamp((z - rows[i][0]) / (rows[i + 1][0] - rows[i][0]), 0, 1); return rows[i].map((v, j) => lerp(v, rows[i + 1][j], k)); }; }
 // rotate (Euler XYZ, radians) then translate
 function xform(p, c = [0, 0, 0], rot) {
   let [x, y, z] = p;
@@ -490,6 +660,7 @@ function loftRings(mb, rings, o, caps = [true, true]) {
 function ringCenter(r) { let x = 0, y = 0, z = 0; for (const p of r) { x += p[0]; y += p[1]; z += p[2]; } return [x / r.length, y / r.length, z / r.length]; }
 // superellipse cross-section in the XY plane at depth z: half width w, top height ht, bottom depth hb, centre y, exponent e
 function sect(z, w, ht, hb, cy, seg = 16, e = 2.4, flatBottom = 0) {
+  if (seg > 8 && !flatBottom) return geoSect(z, w, ht, hb, cy, e);
   const out = [];
   for (let s = 0; s < seg; s++) {
     const a = (s / seg) * Math.PI * 2;

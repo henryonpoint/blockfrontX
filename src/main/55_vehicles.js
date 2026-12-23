@@ -561,7 +561,7 @@ const VEH = {
       if (!world.isLoaded(cx, cz)) {
         // an aircraft in flight never freezes over terrain still streaming in: it flies on over the generated ground
         // (it used to hang in mid air, or fly into a ridge it could not see and crash when the chunks arrived)
-        const flying = V_AIR[v.def.phys] && !v.onGround && !v.asleep && (v.flown || v.speed > 8);
+        const flying = V_AIR[v.def.phys] && !v.asleep && (v.onGround ? v.driver && v.speed > 15 : v.flown || v.speed > 8);   // a take off run counts too
         if (!flying) { v._skip = 'chunk'; if (this.seated && this.seated.v === v) this._visual(v, dt, world, cam); continue; }
         const gg = vGenGround(world, v.pos.x, v.pos.z) + 2;
         if (v.pos.y < gg) { v.pos.y = gg; if (v.vel.y < 0) v.vel.y = 0; }
@@ -1049,7 +1049,8 @@ const VEH = {
       if (len > 1e-5) {
         seg.multiplyScalar(1 / len);
         const hb = vRay(world, prev, seg, len);
-        const hv = this.raycast(prev, seg, len, p.age < 0.15 ? p.src : null);
+        // BX: a missile flies beside its own aircraft for a moment and must not blow it up
+        const hv = this.raycast(prev, seg, len, p.age < (p.src && p.src.def && V_AIR[p.src.def.phys] ? 1.2 : 0.15) ? p.src : null);
         let hitP = null, hitV = null;
         if (hv && (!hb || hv.t < hb.t)) { hitP = hv.point; hitV = hv.vehicle; } else if (hb) hitP = prev.clone().addScaledVector(seg, hb.t);
         // creatures and the integrator's soldiers

@@ -29,7 +29,7 @@ function vCat(def) {
 const V_ALIAS = {
   car: 'jeep', jeep: 'jeep', buggy: 'buggy', dunebuggy: 'buggy', sandhopper: 'buggy', truck: 'truck', lorry: 'truck', apc: 'armoredcar', armored: 'armoredcar', armoured: 'armoredcar',
   tank: 'tank', bike: 'motorcycle', motorbike: 'motorcycle', sidecar: 'motorcycle', snowmobile: 'snowmobile', sled: 'snowmobile', rover: 'rover', moonbuggy: 'rover',
-  plane: 'fighter', fighter: 'fighter', warplane: 'fighter', bomber: 'bomber', jet: 'jet', jetfighter: 'jet', earlyjet: 'earlyjet',
+  plane: 'fighter', fighter: 'fighter', warplane: 'fighter', bomber: 'bomber', jet: 'jet', jetfighter: 'argent', stealthfighter: 'stealth', stealthbomber: 'umbra', swingwing: 'tern', attackjet: 'thresher', canard: 'gale', earlyjet: 'earlyjet',
   heli: 'heli', helicopter: 'heli', chopper: 'heli', gunship: 'attackheli', attackheli: 'attackheli',
   boat: 'speedboat', speedboat: 'speedboat', gunboat: 'gunboat', patrol: 'gunboat', landingcraft: 'landingcraft', landing: 'landingcraft',
   sub: 'submarine', submarine: 'submarine', rocket: 'rocket', lander: 'lander',

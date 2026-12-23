@@ -256,6 +256,13 @@ VPhys.plane = {
           const hit = vRay(world, q, _v5.set(0, -1, 0), 6);
           if (hit) need = Math.max(need, q.y - hit.t - (g.y - g.r) + 0.02);
         }
+        // a long nose, low wings or a tail can meet rising ground before the wheels do: they ride over it as well
+        const bb = v.model.bbox, low = (d.com ? d.com[1] : 1.5) - 0.65, sx = Math.min(bb.mx.x, (d.span || 8) / 2) * 0.92;
+        for (const [px, pz] of [[0, bb.mn.z * 0.95], [0, bb.mn.z * 0.55], [-sx, 0.5], [sx, 0.5], [-sx * 0.55, 0.3], [sx * 0.55, 0.3]]) {
+          const q = v.toWorld(_v4.set(px, low, pz), vT()), y0 = q.y; q.y += 1.6;
+          const hit = vRay(world, q, _v5.set(0, -1, 0), 1.6 + 0.2);
+          if (hit && hit.t > 0.05) need = Math.max(need, v.pos.y + (q.y - hit.t) + 0.2 - y0);
+        }
         if (need > v.pos.y && need - v.pos.y < 2.2) { v.pos.y += Math.min(need - v.pos.y, h * 5); if (v.vel.y < 0) v.vel.y = 0; v.onGround = true; st.groundAge = 0; }
         _e.setFromQuaternion(v.quat, 'YXZ');
         if (Math.abs(_e.z) > 0.25 || Math.abs(_e.x) > 0.35) { _e.z = clamp(_e.z, -0.25, 0.25); _e.x = clamp(_e.x, -0.35, 0.35); v.quat.setFromEuler(_e); v.angVel.x *= 0.5; v.angVel.z *= 0.5; }
@@ -346,6 +353,9 @@ VPhys.plane = {
     const set = (n, ax, a) => { if (N[n]) for (const k of ['g', 's', 'gl']) N[n][k].rotation[ax] = a; };
     set('elevator', 'x', -c.pitch * 0.35); set('rudder', 'y', c.yaw * 0.35); set('aileronL', 'x', c.roll * 0.3); set('aileronR', 'x', -c.roll * 0.3);
     set('flaps', 'x', st.flaps * 0.6);
+    set('canard', 'x', c.pitch * 0.35); set('vector', 'x', -c.pitch * 0.22);
+    // swing wings: spread to take off and turn, swept back at speed with the wheels up
+    if (N.sweepL) { const want = sstep(90, 190, v.speed); st.sweep = (st.sweep || 0) + clamp(want - (st.sweep || 0), -dt * 0.5, dt * 0.5); set('sweepL', 'y', st.sweep * 0.82); set('sweepR', 'y', -st.sweep * 0.82); }
     // gear legs fold up into the wings or fuselage
     if (N.gear) for (const k of ['g', 's']) { N.gear[k].scale.y = Math.max(0.02, st.gear); N.gear[k].visible = st.gear > 0.05; }
     if (N.bay) set('bay', 'z', v.ctl.fire2 ? 0 : 0);
@@ -356,8 +366,10 @@ VPhys.plane = {
       const g = Math.abs(v.state.aoa) * V * V / 900;
       if (g > 3.5 || v.pos.y > 300) for (const s of [-1, 1]) { const tip = v.toWorld(_v4.set(s * d.span * 0.5, 0, 0.3)); Effects.parts.push({ type: 0, p: tip.clone(), v: v.vel.clone().multiplyScalar(0.02), s: 0.06, grow: 0.25, c: Effects.litColor([0.95, 0.96, 1], [0, 0, 0, 1]), a: 0.35, life: v.pos.y > 300 ? 4 : 0.6, age: 0, rot: 0, g: 0 }); }
     }
+    // BX: jets: the pipes glow with the throttle and a flame stands behind them on afterburner (59i)
+    if (d.plumes) vPlumes(v, dt);
     // jet exhaust glow
-    if (d.nozzle && !v.dead) { const np = v.toWorld(_v4.fromArray(d.nozzle)); const ab = c.boost && st.thr > 0.9 && d.afterburner; const k = 0.3 + st.thr * 0.7; for (let i = 0; i < (ab ? 4 : 1); i++) Effects.parts.push({ type: 1, p: np.clone().addScaledVector(v.fwd(_v5), -i * 0.5), v: v.vel.clone(), s: (ab ? 0.45 : 0.18) * k, grow: -0.2, c: ab ? [40, 22, 9] : [8, 4, 2], a: 1, life: 0.05, age: 0, rot: 0, g: 0 }); v.lightList = ab ? [{ x: np.x, y: np.y, z: np.z, color: [1, 0.55, 0.2], power: 3, radius: 10, type: 1, held: true, flicker: 1 }] : null; }
+    else if (d.nozzle && !v.dead) { const np = v.toWorld(_v4.fromArray(d.nozzle)); const ab = c.boost && st.thr > 0.9 && d.afterburner; const k = 0.3 + st.thr * 0.7; for (let i = 0; i < (ab ? 4 : 1); i++) Effects.parts.push({ type: 1, p: np.clone().addScaledVector(v.fwd(_v5), -i * 0.5), v: v.vel.clone(), s: (ab ? 0.45 : 0.18) * k, grow: -0.2, c: ab ? [40, 22, 9] : [8, 4, 2], a: 1, life: 0.05, age: 0, rot: 0, g: 0 }); v.lightList = ab ? [{ x: np.x, y: np.y, z: np.z, color: [1, 0.55, 0.2], power: 3, radius: 10, type: 1, held: true, flicker: 1 }] : null; }
     v.shakeEngine = v.driver === 'player' ? (v.onGround ? v.speed * 0.03 : 0.15) + st.stall * 1.5 : 0;
   },
   hudInfo(v) {

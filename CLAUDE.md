@@ -15,6 +15,8 @@ The full brief is `prompt.md`. Read it.
 - Civilians, families and children are scenery and can never be harmed.
 - No blood or gore. Hits are dust, sparks, cloth puffs; defeated soldiers break into voxel shards that fade.
 - No movie, brand or trademark IP. Vehicles and weapons get invented names (historical silhouettes are fine).
+- Vehicles are geometric: flat faceted panels with crisp edges, not smooth curves, so they fit the block world. Use
+  `geoSect`, `lineRows`, `fus`, `jBody`, `cBody`; `flatShade` in 56_vehicle_models.js gives each panel one normal.
 - UI fonts: system sans-serif only. No blocky, pixel, condensed or typewriter fonts.
 - Only runtime dependency: three.js 0.180.0 from jsdelivr via the import map. Everything else generated in code.
 - Say plainly what was tested and how. Do not claim a look was checked unless the picture was seen.

@@ -38,7 +38,7 @@ export default async ({ page, url, run }) => {
       for (let i = 0; i < 900; i++) {
         if (plane && v.state.thr > 0.97 && v.speed > (v.def.vRotate || 30) * 1.1) { VEH.aim.pitch = 0.3; v.state.aimPitch = 0.3; }
         BX.simulate(1 / 30); if (plane && air < 0 && v.pos.y > y1 + 8) { air = i / 30; break; }
-        if (!plane && i === 240) break;
+        if (!plane && i === 240) break; if (i % 60 === 0) (r.path = r.path || []).push([Math.round(v.pos.x - x0), +(v.pos.y - y0).toFixed(1), Math.round(v.pos.z - z0), +v.speed.toFixed(0), +v.state.thr.toFixed(1), v.state.arcGround ? 'g' : 'a', +(v.state.spd || 0).toFixed(0)].join(' '));
       }
       v.phys.controls = o; VEH.exit(true);
       r.moved = +p1.distanceTo(v.pos).toFixed(0); r.airAt = air; r.hpEnd = +(v.health / v.maxHealth).toFixed(2); r.upEnd = +v.up(v.pos.clone()).y.toFixed(2);

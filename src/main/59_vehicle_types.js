@@ -3,11 +3,10 @@
 
 // an airfoil ring at leading edge le, chord along +Z, thickness along `th`
 function foilRing(le, chord, t, th = [0, 1, 0], n = 8) {
+  // BX: a faceted section: a sharp nose, a flat top and belly, a thin tail
   const top = [], bot = [];
-  for (let i = 0; i <= n; i++) {
-    const xc = (1 - Math.cos((i / n) * Math.PI)) / 2;
-    const yt = 5 * t * (0.2969 * Math.sqrt(xc) - 0.126 * xc - 0.3516 * xc * xc + 0.2843 * xc ** 3 - 0.1036 * xc ** 4) * chord;
-    const p = [le[0], le[1], le[2] + xc * chord];
+  for (const [xc, k] of [[0, 0], [0.2, 0.92], [0.62, 0.86], [1, 0.02]]) {
+    const yt = t * 0.5 * k * chord, p = [le[0], le[1], le[2] + xc * chord];
     top.push([p[0] + th[0] * yt * 1.1, p[1] + th[1] * yt * 1.1, p[2] + th[2] * yt * 1.1]);
     bot.push([p[0] - th[0] * yt * 0.9, p[1] - th[1] * yt * 0.9, p[2] - th[2] * yt * 0.9]);
   }
@@ -15,7 +14,7 @@ function foilRing(le, chord, t, th = [0, 1, 0], n = 8) {
 }
 // a lifting surface from root to tip. o: root LE [x,y,z], dir (span direction), span, rc, tc, sweep (z per metre of span), t, th, n, ellip
 function surf(vb, o, P) {
-  const rings = [], n = o.n || 5, dir = v3norm(o.dir);
+  const rings = [], n = o.ellip ? 4 : o.n || 5, dir = v3norm(o.dir);
   for (let i = 0; i <= n; i++) {
     const k = i / n;
     let chord = lerp(o.rc, o.tc, k);
@@ -27,9 +26,22 @@ function surf(vb, o, P) {
   vb.rings(rings, P || { kind: VK.paint, py: 0.9 });
   return rings;
 }
-const fus = (vb, st, P, seg = 16) => vb.rings(st.map((s) => sect(s[0], s[1], s[2], s[3], s[4], seg, s[5] || 2.2)), P);
+// BX: a marking laid flat on the top of a wing made by surf: at is the distance along the span, c the share of the chord
+function surfMark(vb, o, at, c, size, id = 1) {
+  const top = (s) => {
+    const k = s / o.span, d = v3norm(o.dir), chord = o.ellip ? Math.max(o.tc, o.rc * Math.sqrt(Math.max(0, 1 - k * k))) : lerp(o.rc, o.tc, k);
+    const le = [o.root[0] + d[0] * s, o.root[1] + d[1] * s, o.root[2] + d[2] * s + (o.sweep || 0) * s + (o.ellip ? (o.rc - chord) * 0.3 : 0)];
+    const r = foilRing(le, chord, o.t || 0.12, [0, 1, 0], o.res || 7);
+    return { x: le[0], z: le[2] + chord * c, y: (z) => { let y = -1e9; for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length], w = b[2] - a[2]; if (Math.abs(w) < 1e-6) continue; const q = (z - a[2]) / w; if (q >= 0 && q <= 1) y = Math.max(y, a[1] + (b[1] - a[1]) * q); } return y > -1e8 ? y : le[1]; } };
+  };
+  const m = top(at), h = size / 2, a = top(Math.max(0, at - h)), b = top(Math.min(o.span, at + h));
+  const ym = m.y(m.z), yf = m.y(m.z - h), yb = m.y(m.z + h), dx = (b.y(m.z) - a.y(m.z)) / (b.x - a.x);
+  vb.decal([m.x, Math.max(ym, (yf + yb) / 2) + 0.006, m.z], [-dx, 1, -(yb - yf) / size], [0, 0, -1], [size, size], id);
+}
+// BX: a faceted body: flat panels from station to station
+const fus = (vb, st, P, seg = 16, cx = 0) => vb.rings(st.map((s) => sect(s[0], s[1], s[2], s[3], s[4], seg, s[5] || 2.2).map(([x, y, z]) => [x + cx, y, z])), P);
 // a fuselage cut flat at the canopy sill: the open top is a deck the glazing sits on, so the crew inside look out
-const fusSill = (vb, st, P, seg, sill) => vb.rings(st.map((s) => sect(s[0], s[1], s[2], s[3], s[4], seg, s[5] || 2.2).map(([x, y, z]) => [x, Math.min(y, sill), z])), P);
+const fusSill = (vb, st, P, seg, sill) => vb.rings(st.map((s) => geoCut(sect(s[0], s[1], s[2], s[3], s[4], seg, s[5] || 2.2), sill)), P);
 function propModel(vb, blades, r, chord, opts = {}) {
   const P = { kind: VK.paint, py: -1, color: opts.color || [0.12, 0.12, 0.11] };
   for (let i = 0; i < blades; i++) {
@@ -98,9 +110,10 @@ VModels.fighter = () => {
   fus(vb, [[-4.15, 0.42, 0.42, 0.42, 1.55], [-3.6, 0.5, 0.52, 0.55, 1.55], [-2.2, 0.55, 0.57, 0.63, 1.55], [-1.0, 0.56, 0.56, 0.65, 1.55], [-0.62, 0.55, 0.46, 0.65, 1.55], [0.9, 0.5, 0.44, 0.6, 1.57], [1.5, 0.43, 0.56, 0.53, 1.6], [2.7, 0.31, 0.44, 0.42, 1.65], [3.9, 0.17, 0.3, 0.27, 1.72], [4.55, 0.05, 0.12, 0.1, 1.78]], P, 18);
   // wings, low and elliptical, with a little dihedral
   for (const s of [-1, 1]) {
-    surf(vb, { root: [s * 0.35, 1.05, -1.95], dir: [s * Math.cos(0.1), Math.sin(0.1), 0], span: 5.3, rc: 2.5, tc: 0.55, ellip: true, t: 0.13, n: 7 }, P);
+    const W = { root: [s * 0.35, 1.05, -1.95], dir: [s * Math.cos(0.1), Math.sin(0.1), 0], span: 5.3, rc: 2.5, tc: 0.55, ellip: true, t: 0.13, n: 7 };
+    surf(vb, W, P);
     surf(vb, { root: [s * 0.15, 1.62, 3.45], dir: [s, 0.02, 0], span: 2.0, rc: 1.1, tc: 0.45, ellip: true, t: 0.1, n: 4 }, P);
-    vb.decal([s * 3.4, 1.05 + Math.sin(0.1) * 3.1 + 0.11, -1.1], [0, 1, 0], [0, 0, -1], [1.1, 1.1], 1);
+    surfMark(vb, W, 3.05, 0.45, 1.1);
     vb.decal([s * 0.5, 1.6, 1.8], [s, 0.1, 0], [0, 1, 0], [0.75, 0.75], 1);
     vb.tube([[s * 2.25, 1.15, -2.05], [s * 2.25, 1.15, -2.3]], 0.025, 6, { kind: VK.steel, color: [0.12, 0.12, 0.12], detail: true });   // gun barrels
     vb.tube([[s * 2.6, 1.17, -2.0], [s * 2.6, 1.17, -2.22]], 0.025, 6, { kind: VK.steel, color: [0.12, 0.12, 0.12], detail: true });
@@ -155,11 +168,12 @@ VModels.bomber = () => {
   for (const s of [-1, 1]) { for (let i = 0; i < 5; i++) vb.box([s * 1.32, cy + 0.35, -5 + i * 1.1], [0.02, 0.12, 0.3], { kind: VK.darkglass, detail: true }); vb.decal([s * 1.36, cy - 0.2, 3.0], [s, 0, 0], [0, 1, 0], [1.4, 1.4], 1); vb.decal([s * 1.37, cy + 0.1, -2.5], [s, 0, 0], [0, 1, 0], [1.2, 0.85], 100 + 72); }
   // wings with four nacelles
   for (const s of [-1, 1]) {
-    surf(vb, { root: [s * 1.1, cy - 0.3, -3.6], dir: [s * Math.cos(0.06), Math.sin(0.06), 0], span: 14.8, rc: 5.0, tc: 1.7, sweep: 0.12, t: 0.15, n: 6 }, P);
-    vb.decal([s * 9.5, cy - 0.3 + 0.55 + Math.sin(0.06) * 8.4, -1.8], [0, 1, 0], [0, 0, -1], [2.0, 2.0], 1);
+    const W = { root: [s * 1.1, cy - 0.3, -3.6], dir: [s * Math.cos(0.06), Math.sin(0.06), 0], span: 14.8, rc: 5.0, tc: 1.7, sweep: 0.12, t: 0.15, n: 6 };
+    surf(vb, W, P);
+    surfMark(vb, W, 10.8, 0.42, 1.8);
     for (const nx of [4.4, 8.6]) {
       const y = cy - 0.35 + Math.sin(0.06) * (nx - 1.1), z0 = -3.6 + 0.12 * (nx - 1.1);
-      fus(vb, [[z0 - 2.2, 0.62, 0.62, 0.62, y], [z0 - 1.2, 0.68, 0.7, 0.72, y], [z0 + 1.2, 0.6, 0.62, 0.66, y - 0.05], [z0 + 3.4, 0.2, 0.25, 0.3, y - 0.05]].map((r) => r), P, 14);
+      fus(vb, [[z0 - 2.2, 0.62, 0.62, 0.62, y], [z0 - 1.2, 0.68, 0.7, 0.72, y], [z0 + 1.2, 0.6, 0.62, 0.66, y - 0.05], [z0 + 3.4, 0.2, 0.25, 0.3, y - 0.05]].map((r) => r), P, 14, s * nx);
       vb.lathe([[0.62, 0], [0.64, 0.4], [0.55, 0.5]], 16, { kind: VK.paint, py: -1, color: [0.75, 0.75, 0.72] }, [s * nx, y, z0 - 2.2], [0, 0, 0]);
       for (let k = 0; k < 9; k++) { const a = (k / 9) * Math.PI * 2; vb.box([s * nx + Math.cos(a) * 0.5, y + Math.sin(a) * 0.5, z0 - 2.0], [0.04, 0.04, 0.12], { kind: VK.exhaust, detail: true }); }
       vb.tube([[s * nx + 0.3 * s, y - 0.55, z0 + 0.2], [s * nx + 0.5 * s, y - 0.6, z0 + 1.6]], 0.08, 6, { kind: VK.exhaust, detail: true });
@@ -194,12 +208,13 @@ VModels.earlyjet = () => {
   const cy = 1.75;
   fus(vb, [[-5.3, 0.1, 0.12, 0.12, cy], [-4.9, 0.4, 0.42, 0.45, cy], [-3.5, 0.6, 0.6, 0.65, cy], [-1.5, 0.62, 0.52, 0.7, cy], [0.2, 0.6, 0.5, 0.68, cy], [1.0, 0.55, 0.6, 0.6, cy], [3.0, 0.4, 0.45, 0.45, cy + 0.05], [5.0, 0.22, 0.3, 0.25, cy + 0.15], [5.6, 0.08, 0.12, 0.08, cy + 0.2]], P, 18);
   for (const s of [-1, 1]) {
-    surf(vb, { root: [s * 0.5, cy - 0.35, -1.6], dir: [s * Math.cos(0.05), Math.sin(0.05), 0], span: 5.8, rc: 2.9, tc: 1.2, sweep: 0.08, t: 0.11, n: 5 }, P);
+    const W = { root: [s * 0.5, cy - 0.35, -1.6], dir: [s * Math.cos(0.05), Math.sin(0.05), 0], span: 5.8, rc: 2.9, tc: 1.2, sweep: 0.08, t: 0.11, n: 5 };
+    surf(vb, W, P);
     const nx = s * 2.3, ny = cy - 0.42 + Math.sin(0.05) * 1.8;
-    fus(vb, [[-2.2, 0.36, 0.36, 0.36, ny], [-1.6, 0.46, 0.46, 0.48, ny], [0.8, 0.44, 0.44, 0.46, ny], [1.9, 0.33, 0.33, 0.33, ny]].map((r) => r), P, 14);
+    fus(vb, [[-2.2, 0.36, 0.36, 0.36, ny], [-1.6, 0.46, 0.46, 0.48, ny], [0.8, 0.44, 0.44, 0.46, ny], [1.9, 0.33, 0.33, 0.33, ny]].map((r) => r), P, 14, nx);
     vb.rings([sect(-2.2, 0.36, 0.36, 0.36, ny, 14, 2), sect(-2.1, 0.3, 0.3, 0.3, ny, 14, 2)].map((r) => r.map(([x, y, z]) => [x + nx, y, z])), { kind: VK.steel, color: [0.4, 0.4, 0.4] }, [false, true]);
     nozzle(vb, [nx, ny, 1.9], 0.3, 0.25, [0, 0, 0]);
-    vb.decal([s * 4.6, cy - 0.32 + Math.sin(0.05) * 4.1 + 0.11, -0.8], [0, 1, 0], [0, 0, -1], [1.0, 1.0], 1);
+    surfMark(vb, W, 4.1, 0.42, 1.0);
     vb.decal([s * 0.62, cy, 2.2], [s, 0.05, 0], [0, 1, 0], [0.75, 0.75], 1);
     surf(vb, { root: [s * 0.12, cy + 0.35, 3.9], dir: [s, 0.12, 0], span: 2.0, rc: 1.3, tc: 0.7, sweep: 0.2, t: 0.09, n: 3 }, P);
   }
@@ -217,38 +232,6 @@ VModels.earlyjet = () => {
   gearLeg(gear, 0, -3.6, 1.35, 0.3, 0.14);
   const elev = new VB(); for (const s of [-1, 1]) elev.box([s * 1.1, 0, 0.15], [0.9, 0.025, 0.15], P);
   return { vb, gear: [{ x: -1.5, y: 0.36, z: 0.4, r: 0.36 }, { x: 1.5, y: 0.36, z: 0.4, r: 0.36 }, { x: 0, y: 0.3, z: -3.6, r: 0.3, steer: 1 }], parts: { gear: { vb: gear, at: [0, 0, 0] }, elevator: { vb: elev, at: [0, cy + 0.4, 5.1] } } };
-};
-
-// ---------------------------------------------------------------- modern multirole jet
-VModels.jet = () => {
-  const vb = new VB(), P = { kind: VK.paint, py: 0.8 };
-  const cy = 1.9;
-  fus(vb, [[-8.2, 0.04, 0.05, 0.05, cy - 0.1], [-7.4, 0.3, 0.32, 0.3, cy - 0.05], [-5.6, 0.55, 0.55, 0.5, cy], [-3.6, 0.62, 0.5, 0.55, cy], [-2.0, 1.15, 0.5, 0.6, cy - 0.05, 2.6], [1.5, 1.3, 0.55, 0.62, cy - 0.05, 2.8], [4.5, 1.0, 0.5, 0.55, cy, 2.6], [6.2, 0.62, 0.55, 0.55, cy, 2.4], [6.6, 0.55, 0.5, 0.5, cy, 2.2]], P, 20);
-  // side intakes
-  for (const s of [-1, 1]) {
-    vb.rings([sect(-3.0, 0.32, 0.4, 0.4, cy - 0.2, 10, 3), sect(-2.2, 0.38, 0.45, 0.45, cy - 0.2, 10, 3), sect(1.0, 0.36, 0.42, 0.42, cy - 0.2, 10, 3)].map((r) => r.map(([x, y, z]) => [x + s * 1.0, y, z])), P, [false, true]);
-    vb.rings([sect(-3.0, 0.32, 0.4, 0.4, cy - 0.2, 10, 3), sect(-2.9, 0.26, 0.33, 0.33, cy - 0.2, 10, 3)].map((r) => r.map(([x, y, z]) => [x + s * 1.0, y, z])), { color: [0.05, 0.05, 0.05], rough: 0.6 }, [false, true]);
-    // cropped delta wing
-    surf(vb, { root: [s * 1.1, cy - 0.15, -2.6], dir: [s, -0.03, 0], span: 3.9, rc: 6.6, tc: 1.6, sweep: 1.05, t: 0.05, n: 4 }, P);
-    surf(vb, { root: [s * 0.9, cy - 0.05, 4.4], dir: [s, -0.05, 0], span: 2.6, rc: 2.4, tc: 0.9, sweep: 0.75, t: 0.05, n: 3 }, P);
-    // twin canted fins
-    surf(vb, { root: [s * 0.75, cy + 0.4, 3.0], dir: [s * 0.35, 1, 0], span: 2.6, rc: 3.0, tc: 1.1, sweep: 0.75, t: 0.05, th: [1, -0.35 * s, 0], n: 3 }, P);
-    vb.decal([s * 1.2, cy + 1.6, 4.6], [s, 0.35, 0], [0, 1, 0], [0.7, 0.7], 100 + 88);
-    vb.decal([s * 3.3, cy - 0.15 + 0.07, 1.6], [0, 1, 0], [0, 0, -1], [0.9, 0.9], 1);
-    // missile rails with missiles under the wings
-    for (const ox of [2.4, 3.6]) { vb.box([s * ox, cy - 0.32, 1.0], [0.04, 0.08, 1.0], { kind: VK.paint, py: -1, color: [0.55, 0.56, 0.55] }); vb.lathe([[0.001, -1.5], [0.07, -1.25], [0.08, 1.2], [0.06, 1.3]], 8, { kind: VK.paint, py: -1, color: [0.85, 0.85, 0.82] }, [s * ox, cy - 0.48, 1.0]); for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.785; vb.box([s * ox + Math.cos(a) * 0.12, cy - 0.48 + Math.sin(a) * 0.12, 2.0], [0.07, 0.07, 0.15].map((v, j) => j === 2 ? v : Math.abs(j === 0 ? Math.cos(a) : Math.sin(a)) * 0.08 + 0.008), { kind: VK.paint, py: -1, color: [0.85, 0.85, 0.82], detail: true }); } }
-  }
-  nozzle(vb, [0, cy, 6.55], 0.52, 0.55, [0, 0, 0]);
-  for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; vb.box([Math.cos(a) * 0.53, cy + Math.sin(a) * 0.53, 6.9], [0.06, 0.06, 0.3].map((v, j) => j === 2 ? v : 0.03 + Math.abs(j === 0 ? Math.sin(a) : Math.cos(a)) * 0.08), { kind: VK.exhaust, detail: true }); }
-  vb.decal([0.56, cy - 0.1, -4.2], [1, 0, 0], [0, 1, 0], [0.55, 0.38], 100 + 7); vb.decal([-0.56, cy - 0.1, -4.2], [-1, 0, 0], [0, 1, 0], [0.55, 0.38], 100 + 7);
-  vb.lathe([[0.001, -0.6], [0.02, 0.3]], 6, { kind: VK.steel, color: [0.3, 0.3, 0.3] }, [0, cy - 0.1, -8.6]);    // pitot probe
-  const hood = []; for (let i = 0; i <= 6; i++) { const z = lerp(-5.4, -2.6, i / 6); const h = 0.55 - Math.pow(Math.abs(z + 4.2) / 1.6, 2) * 0.42; const w = 0.42 - Math.abs(z + 4.0) * 0.05; const ring = []; for (let k = 0; k <= 10; k++) { const a = (k / 10) * Math.PI; ring.push([Math.cos(a) * w, cy + 0.42 + Math.sin(a) * Math.max(0.05, h), z]); } hood.push(ring); }
-  vb.glassRings(hood, [0.95, 0.88, 0.7], 0.1, [false, false], true);
-  cockpitModel(vb, { at: [0, cy - 0.05, -3.9], w: 0.4, panelY: cy + 0.32, panelZ: -4.65, vmax: 1600, sight: true, horizon: true, gauges: [['speed', 1600], ['alt', 2000], ['thr', 1], ['climb', 60], ['fuel', 1], ['hp', 1]] });
-  const gear = new VB();
-  for (const s of [-1, 1]) gearLeg(gear, s * 1.35, 0.6, 1.45, 0.38, 0.2);
-  gearLeg(gear, 0, -5.2, 1.5, 0.3, 0.14);
-  return { vb, gear: [{ x: -1.35, y: 0.38, z: 0.6, r: 0.38 }, { x: 1.35, y: 0.38, z: 0.6, r: 0.38 }, { x: 0, y: 0.3, z: -5.2, r: 0.3, steer: 1 }], parts: { gear: { vb: gear, at: [0, 0, 0] } } };
 };
 
 // ---------------------------------------------------------------- transport helicopter
@@ -288,7 +271,7 @@ VModels.attackheli = () => {
   const vb = new VB(), P = { kind: VK.paint, py: 0.8 };
   const cy = 1.6;
   fus(vb, [[-4.6, 0.12, 0.2, 0.2, cy - 0.2], [-4.2, 0.4, 0.45, 0.45, cy - 0.15], [-3.0, 0.5, 0.75, 0.55, cy, 3], [-0.5, 0.56, 0.85, 0.6, cy, 3], [1.2, 0.62, 0.7, 0.6, cy + 0.1, 3], [2.4, 0.35, 0.4, 0.35, cy + 0.3], [7.4, 0.17, 0.2, 0.18, cy + 0.5], [8.0, 0.12, 0.16, 0.12, cy + 0.55]], P, 18);
-  for (const s of [-1, 1]) { fus(vb, [[-1.2, 0.36, 0.35, 0.35, cy + 0.85], [-0.6, 0.4, 0.4, 0.4, cy + 0.85], [1.6, 0.38, 0.38, 0.38, cy + 0.85], [2.2, 0.25, 0.25, 0.25, cy + 0.85]].map((r) => r), P, 12); vb.tube([[s * 0.7, cy + 0.85, 1.9], [s * 0.85, cy + 0.95, 2.5]], 0.11, 8, { kind: VK.exhaust }); }
+  for (const s of [-1, 1]) { fus(vb, [[-1.2, 0.36, 0.35, 0.35, cy + 0.85], [-0.6, 0.4, 0.4, 0.4, cy + 0.85], [1.6, 0.38, 0.38, 0.38, cy + 0.85], [2.2, 0.25, 0.25, 0.25, cy + 0.85]].map((r) => r), P, 12, s * 0.62); vb.tube([[s * 0.7, cy + 0.85, 1.9], [s * 0.85, cy + 0.95, 2.5]], 0.11, 8, { kind: VK.exhaust }); }
   vb.rings([sect(-1.2, 0.36, 0.35, 0.35, cy + 0.85, 12, 2.2), sect(1.6, 0.38, 0.38, 0.38, cy + 0.85, 12, 2.2)].map((r) => r.map(([x, y, z]) => [x + 0.62, y, z])), P);
   vb.rings([sect(-1.2, 0.36, 0.35, 0.35, cy + 0.85, 12, 2.2), sect(1.6, 0.38, 0.38, 0.38, cy + 0.85, 12, 2.2)].map((r) => r.map(([x, y, z]) => [x - 0.62, y, z])), P);
   // tandem canopy: gunner in front, pilot raised behind
@@ -434,9 +417,7 @@ VEH.define('bomber', { name: 'Atlas heavy bomber', model: VModels.bomber, phys: 
 VEH.define('earlyjet', { name: 'Swiftlet jet fighter', model: VModels.earlyjet, phys: 'plane', mass: 4200, health: 520, com: [0, 1.7, -0.3], inertia: [34000, 42000, 19000], wingArea: 41, span: 12.5, cl0: 0.2, cla: 5.0, stall: 0.26, cd0: 0.0115, k: 0.05, thrust: 38000, vmax: 245, rates: [2.8, 0.9, 3.6], stab: [8, 3], sound: 'jet', idleHz: 30, topHz: 90, hearDist: 600, loud: 1.4, nozzle: [2.3, 1.38, 2.2], engine: [2.3, 1.5, 0.5], paint: [[0.62, 0.64, 0.62], [0.58, 0.6, 0.58], [0.55, 0.57, 0.55]], wear: 0.25, dirt: 0.2, crashDamage: 10, wreckPower: 2.5, closed: true, bellyFriction: 0.4,
   seats: [{ role: 'pilot', eye: [0, 2.48, -0.05], figure: [0, 1.85, -0.02], weapons: [{ name: 'cannon', label: '4 × 30 mm', kind: 'shell', rate: 9, speed: 720, dmg: 50, power: 0.3, spread: 0.006, muzzles: [[-0.18, 1.9, -5.3], [0.18, 1.9, -5.3], [-0.18, 1.72, -5.3], [0.18, 1.72, -5.3]], caliber: 1.6 }] }],
   cam: { dist: 15, height: 3.4, pivotY: 1.8 } });
-VEH.define('jet', { name: 'Lance multirole jet', model: VModels.jet, phys: 'plane', mass: 9000, health: 700, com: [0, 1.85, -0.2], inertia: [9.4e4, 1.1e5, 2.3e4], wingArea: 72, span: 10, cl0: 0.1, cla: 3.6, stall: 0.42, cd0: 0.0135, k: 0.12, thrust: 95000, afterburner: 0.6, vmax: 420, rates: [3.2, 1.1, 6.0], stab: [7, 3], sound: 'jet', idleHz: 34, topHz: 110, hearDist: 900, loud: 1.8, nozzle: [0, 1.9, 7.0], engine: [0, 2.0, 4.5], paint: [[0.47, 0.5, 0.53], [0.4, 0.43, 0.46], [0.36, 0.38, 0.41]], camo: 0.3, wear: 0.15, dirt: 0.12, crashDamage: 10, wreckPower: 3, closed: true, bellyFriction: 0.35, gearSusp: 0.4,
-  seats: [{ role: 'pilot', eye: [0, 2.42, -3.75], figure: [0, 1.8, -3.72], weapons: [{ name: 'gun', label: '20 mm', kind: 'bullet', rate: 30, speed: 1000, dmg: 13, spread: 0.006, muzzles: [[0.6, 2.05, -5.0]] }, { name: 'missile', label: 'Missiles', kind: 'missile', button: 2, rate: 1.4, speed: 40, thrust: 150, dmg: 300, power: 1.8, ammo: 4, muzzles: [[-2.4, 1.42, 0.0], [2.4, 1.42, 0.0], [-3.6, 1.42, 0.0], [3.6, 1.42, 0.0]] }] }],
-  cam: { dist: 17, height: 3.6, pivotY: 1.9 } });
+
 VEH.define('heli', { name: 'Heron transport helicopter', model: VModels.heli, phys: 'heli', mass: 7200, health: 1100, com: [0, 1.7, 0.4], rotorR: 8, tilt: 0.36, climb: 7, dragZ: 0.3, sound: 'heli', idleHz: 30, topHz: 60, bladeHz: 17, hearDist: 600, loud: 1.6, engine: [0, 2.9, 0.6], paint: [[0.3, 0.33, 0.27], [0.25, 0.27, 0.22], [0.2, 0.22, 0.18]], wear: 0.35, dirt: 0.3, crashDamage: 8, wreckPower: 3, closed: true, gearSusp: 0.3,
   seats: [{ role: 'pilot', eye: [-0.4, 2.3, -2.3], figure: [-0.4, 1.4, -2.25], camDist: 18 }, { role: 'copilot', eye: [0.4, 2.3, -2.3], figure: [0.4, 1.4, -2.25], camDist: 18 },
     { role: 'left door gunner', eye: [-0.9, 2.45, 0.6], figure: [-0.85, 1.4, 0.6], figureYaw: -Math.PI / 2, camDist: 12, turret: { yaw: 'gunL', pitch: 'gunL', rate: 3, yawLimit: 1.3, yawOffset: Math.PI / 2, minPitch: -0.9, maxPitch: 0.4 }, weapons: [MG('gunL')] },

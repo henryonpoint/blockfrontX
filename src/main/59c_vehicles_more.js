@@ -76,7 +76,7 @@ VModels.biplane = () => {
     vb.tube([[s * 1.9, 1.05, -0.8], [s * 3.9, 2.6, -1.0]], 0.006, 3, { color: [0.6, 0.6, 0.58], metal: 0.8, detail: true });
     vb.tube([[s * 3.9, 1.12, -0.8], [s * 1.9, 2.58, -1.0]], 0.006, 3, { color: [0.6, 0.6, 0.58], metal: 0.8, detail: true });
     vb.tube([[s * 0.3, 1.9, -1.4], [s * 0.35, 2.55, -1.3]], 0.025, 6, V_STRUT);
-    vb.decal([s * 3.4, 2.62, -0.9], [0, 1, 0], [0, 0, -1], [0.95, 0.95], 1);
+    surfMark(vb, { root: [s * 0.25, 2.55, -1.6], dir: [s, 0.02, 0], span: 4.65, rc: 1.45, tc: 1.3, sweep: 0.02, t: 0.1, n: 4 }, 3.15, 0.45, 0.95);
     vb.decal([s * 0.47, 1.5, 1.4], [s, 0.05, 0], [0, 1, 0], [0.6, 0.6], 1);
     // fixed main gear: V struts, a spreader bar and spoked wheels
     vb.tube([[s * 0.35, 0.95, -1.8], [s * 0.9, 0.42, -1.65]], 0.028, 6, { kind: VK.steel, color: [0.3, 0.3, 0.28] });
@@ -139,7 +139,7 @@ VModels.divebomber = () => {
     // gull wing: steep inner panel, flatter outer panel
     surf(vb, { root: [s * 0.45, 1.3, -1.8], dir: [s * Math.cos(-0.3), Math.sin(-0.3), 0], span: 1.8, rc: 2.4, tc: 2.2, t: 0.14, n: 2 }, P);
     surf(vb, { root: [s * 2.15, 0.78, -1.75], dir: [s * Math.cos(0.15), Math.sin(0.15), 0], span: 5.0, rc: 2.2, tc: 0.9, sweep: 0.08, t: 0.12, n: 5 }, P);
-    vb.decal([s * 4.6, 0.78 + Math.sin(0.15) * 2.4 + 0.1, -1.0], [0, 1, 0], [0, 0, -1], [1.0, 1.0], 1);
+    surfMark(vb, { root: [s * 2.15, 0.78, -1.75], dir: [s * Math.cos(0.15), Math.sin(0.15), 0], span: 5.0, rc: 2.2, tc: 0.9, sweep: 0.08, t: 0.12, n: 5 }, 2.5, 0.42, 1.0);
     vb.decal([s * 0.55, 1.7, 1.8], [s, 0.08, 0], [0, 1, 0], [0.7, 0.7], 1);
     // dive brakes under the outer wing (slatted bars)
     for (let i = 0; i < 2; i++) vb.box([s * (3.2 + i * 1.4), 0.62 + i * 0.2, -1.0], [0.6, 0.04, 0.05], { kind: VK.steel, color: [0.3, 0.3, 0.28], detail: true });
@@ -175,7 +175,7 @@ VModels.transport = () => {
   fus(vb, [[-6.0, 1.3, 1.35, 1.25, cy], [3.0, 1.3, 1.35, 1.25, cy], [6.5, 0.8, 0.9, 0.6, cy + 0.35], [9.5, 0.3, 0.35, 0.25, cy + 0.8], [10.1, 0.12, 0.15, 0.1, cy + 0.9]], P, 20);
   for (const s of [-1, 1]) {
     surf(vb, { root: [s * 0.9, cy + 1.05, -2.4], dir: [s * Math.cos(0.05), Math.sin(0.05), 0], span: 11.2, rc: 3.6, tc: 1.4, sweep: 0.08, t: 0.15, n: 6 }, P);
-    vb.decal([s * 8.0, cy + 1.05 + Math.sin(0.05) * 7.1 + 0.24, -1.6], [0, 1, 0], [0, 0, -1], [1.6, 1.6], 1);
+    surfMark(vb, { root: [s * 0.9, cy + 1.05, -2.4], dir: [s * Math.cos(0.05), Math.sin(0.05), 0], span: 11.2, rc: 3.6, tc: 1.4, sweep: 0.08, t: 0.15, n: 6 }, 7.1, 0.42, 1.6);
     const nx = s * 4.0, ny = cy + 0.9;
     vb.rings([[-3.9, 0.62, 0.62, 0.62, ny], [-3.2, 0.7, 0.72, 0.75, ny], [-0.6, 0.62, 0.62, 0.7, ny - 0.1], [1.4, 0.25, 0.3, 0.3, ny - 0.1]].map((q) => sect(q[0], q[1], q[2], q[3], q[4], 14, 2.2).map(([x, y, z]) => [x + nx, y, z])), P);
     for (let k = 0; k < 9; k++) { const a = (k / 9) * Math.PI * 2; vb.box([nx + Math.cos(a) * 0.5, ny + Math.sin(a) * 0.5, -3.7], [0.04, 0.04, 0.1], { kind: VK.exhaust, detail: true }); }

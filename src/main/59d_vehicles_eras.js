@@ -9,16 +9,16 @@
 */
 const V_ERAS = {
   heartlands: { all: ['jeep', 'buggy', 'truck', 'motorcycle', 'biplane', 'heli', 'balloon', 'speedboat'], battle: ['jeep', 'truck', 'armoredcar'] },
-  harbor: { all: ['suv', 'mbt', 'attackheli', 'jet', 'speedboat'], battle: ['suv', 'mbt', 'attackheli'] },
+  harbor: { all: ['suv', 'mbt', 'attackheli', 'jet', 'gale', 'speedboat'], battle: ['suv', 'mbt', 'attackheli'] },
   ironcoast: { all: ['jeep', 'tank', 'halftrack', 'fighter', 'bomber', 'landingcraft', 'gunboat', 'tanklander', 'ptboat', 'destroyer', 'cruiser', 'battleship', 'carrier', 'submarine'], battle: ['jeep', 'tank', 'halftrack'] },
   atoll: { all: ['jeep', 'tank', 'halftrack', 'fighter', 'divebomber', 'landingcraft', 'gunboat', 'tanklander', 'ptboat', 'destroyer', 'cruiser', 'battleship', 'carrier', 'submarine'], battle: ['jeep', 'tank', 'halftrack'] },
   frostspire: { all: ['snowmobile', 'halftrack', 'earlyjet', 'heli'], battle: ['snowmobile', 'halftrack'] },
   dynasty: { all: ['chariot', 'barge'], battle: ['chariot', 'chariot'] },
   moon: { all: ['rover', 'crawler', 'lander', 'jetpack'], battle: ['rover', 'crawler'] },
   // the Far East: the ancient old town west of the river and the modern Lumen Bay east of it (picked by position, see eraVehicles)
-  fareast: { all: ['suv', 'sportscar', 'interceptor', 'mbt', 'attackheli', 'jet', 'speedboat', 'chariot', 'barge'], battle: ['suv', 'mbt', 'attackheli'] },
+  fareast: { all: ['suv', 'sportscar', 'interceptor', 'mbt', 'attackheli', 'jet', 'gale', 'speedboat', 'chariot', 'barge'], battle: ['suv', 'mbt', 'attackheli'] },
   fareastOld: { all: ['chariot', 'barge'], battle: ['chariot', 'chariot'] },
-  fareastCity: { all: ['suv', 'sportscar', 'interceptor', 'mbt', 'attackheli', 'jet', 'speedboat'], battle: ['suv', 'mbt', 'attackheli'] },
+  fareastCity: { all: ['suv', 'sportscar', 'interceptor', 'mbt', 'attackheli', 'jet', 'gale', 'speedboat'], battle: ['suv', 'mbt', 'attackheli'] },
 };
 Object.assign(VEH, {
   eraVehicles(areaId, opts = {}) {
@@ -42,44 +42,6 @@ Object.assign(VEH, {
 });
 
 // ---------------------------------------------------------------- modern utility vehicle
-VModels.suv = () => {
-  const vb = new VB(), P = { kind: VK.paint, py: 1.4 };
-  const H = 0.58;
-  // body: one rounded-square loft from a stubby nose to a squared tail, with a crisp shoulder line
-  vb.rings([sect(-2.33, 0.8, 0.22, 0.3, H + 0.36, 18, 3.4), sect(-2.1, 0.88, 0.32, 0.36, H + 0.42, 18, 4), sect(-1.0, 0.92, 0.37, 0.38, H + 0.42, 18, 4.6), sect(2.0, 0.92, 0.37, 0.38, H + 0.42, 18, 4.6), sect(2.27, 0.88, 0.34, 0.36, H + 0.44, 18, 4)], P);
-  for (const s of [-1, 1]) vb.box([s * 0.925, H + 0.66, 0.0], [0.012, 0.012, 2.1], { color: [0.06, 0.06, 0.06], detail: true });   // shoulder crease
-  // cabin with raked glass all round and a flat roof
-  const cab = (z, w, y) => [[-w, H + 0.78, z], [w, H + 0.78, z], [w * 0.9, y, z], [-w * 0.9, y, z]];
-  vb.rings([cab(-0.95, 0.9, H + 0.8), cab(-0.35, 0.88, H + 1.42), cab(1.8, 0.88, H + 1.45), cab(2.2, 0.86, H + 0.85)], P);
-  vb.glassQuad([[-0.8, H + 0.84, -0.92], [0.8, H + 0.84, -0.92], [0.76, H + 1.38, -0.38], [-0.76, H + 1.38, -0.38]], [0.55, 0.6, 0.62], 0.25);
-  for (const s of [-1, 1]) {
-    vb.glassQuad([[s * 0.9, H + 0.85, -0.85], [s * 0.9, H + 0.85, 0.65], [s * 0.88, H + 1.36, 0.65], [s * 0.88, H + 1.36, -0.32]], [0.5, 0.55, 0.58], 0.25);
-    vb.glassQuad([[s * 0.9, H + 0.85, 0.75], [s * 0.9, H + 0.85, 1.85], [s * 0.88, H + 1.38, 1.8], [s * 0.88, H + 1.38, 0.75]], [0.5, 0.55, 0.58], 0.25);
-    vb.box([s * 0.93, H + 0.6, -0.1], [0.02, 0.012, 0.9], { color: [0.08, 0.08, 0.08], detail: true });     // door seam line
-    vb.box([s * 0.94, H + 0.6, 0.9], [0.02, 0.06, 0.08], { kind: VK.steel, color: [0.2, 0.2, 0.2], detail: true });
-    for (const z of [-1.45, 1.35]) fenderArc(vb, s * 0.9, 0.42, z, 0.52, 0.11, 0.15, 3.0, { color: [0.07, 0.07, 0.07], rough: 0.8 }, 0.035);   // wheel arch flares
-    vb.box([s * 0.94, H + 0.02, -0.05], [0.05, 0.05, 0.85], { color: [0.07, 0.07, 0.07], rough: 0.8 });   // sill
-    vb.lathe([[0.09, 0], [0.1, 0.02], [0.001, 0.03]], 12, { kind: VK.lamp, color: [1, 0.95, 0.88], emissive: 12 }, [s * 0.6, H + 0.48, -2.31], [0, Math.PI, 0]);
-    vb.box([s * 0.65, H + 0.55, 2.26], [0.14, 0.08, 0.02], { kind: VK.lamp, color: [1, 0.1, 0.05], emissive: 3 });
-    vb.box([s * 0.98, H + 1.0, -0.8], [0.08, 0.06, 0.1], { color: [0.08, 0.08, 0.08] });                  // mirrors
-  }
-  vb.box([0, H + 0.36, -2.31], [0.62, 0.14, 0.02], { color: [0.05, 0.05, 0.05], rough: 0.6 });            // grille
-  for (let i = -4; i <= 4; i++) vb.box([i * 0.13, H + 0.36, -2.33], [0.02, 0.11, 0.01], { kind: VK.steel, color: [0.4, 0.4, 0.4], detail: true });
-  vb.box([0, H + 0.08, -2.3], [0.88, 0.1, 0.06], { color: [0.08, 0.08, 0.08], rough: 0.7 });              // bumpers
-  vb.box([0, H + 0.12, 2.3], [0.88, 0.12, 0.06], { color: [0.08, 0.08, 0.08], rough: 0.7 });
-  for (const s of [-1, 1]) vb.tube([[s * 0.7, H + 1.5, -0.2], [s * 0.7, H + 1.5, 1.7]], 0.025, 6, { kind: VK.steel, color: [0.15, 0.15, 0.15] });   // roof rails
-  vb.decal([0.935, H + 0.45, 0.3], [1, 0, 0], [0, 1, 0], [0.55, 0.55], 1); vb.decal([-0.935, H + 0.45, 0.3], [-1, 0, 0], [0, 1, 0], [0.55, 0.55], 1);
-  vb.box([0, H + 0.95, 0.0], [0.85, 0.03, 1.6], { kind: VK.interior });
-  for (const s of [-1, 1]) for (const z of [-0.3, 0.9]) vb.bbox([s * 0.42, H + 0.95, z], [0.3, 0.06, 0.28], 0.04, { layer: LAYER.leather, color: [0.18, 0.17, 0.16], kind: VK.plain });
-  vb.lathe([[0.17, 0], [0.18, 0.03]], 14, { color: [0.1, 0.1, 0.1] }, [-0.42, H + 1.1, -0.65], [0.5, 0, 0]);     // steering wheel
-  vb.box([0, H + 1.1, -0.8], [0.7, 0.08, 0.12], { kind: VK.interior });
-  vb.gauge([-0.42, H + 1.12, -0.7], [0, 0.3, 1], [0, 1, 0], 0.05, 0, 'speed', 160); vb.gauge([-0.28, H + 1.12, -0.7], [0, 0.3, 1], [0, 1, 0], 0.04, 3, 'rpm', 1);
-  const gun = new VB(); mgModel(gun, 0.9);
-  const wheels = [];
-  for (const [x, z, steer] of [[-0.88, -1.45, 1], [0.88, -1.45, 1], [-0.88, 1.35, 0], [0.88, 1.35, 0]]) wheels.push({ x, y: 0.42, z, r: 0.42, w: 0.28, steer, drive: 1 });
-  return { vb, wheels, wheelR: 0.42, wheelW: 0.28, parts: { gun: { vb: gun, at: [0, H + 1.65, 0.6] } } };
-};
-
 // ---------------------------------------------------------------- lunar crawler: a pressurised six-wheel cabin
 VModels.crawler = () => {
   const vb = new VB(), W = { kind: VK.paint, py: 0.9, color: [0.92, 0.92, 0.9] }, alu = { kind: VK.steel, color: [0.72, 0.72, 0.7] }, gold = { kind: VK.plain, color: [0.86, 0.62, 0.22], metal: 1, rough: 0.28 };
@@ -212,7 +174,7 @@ VModels.barge = () => {
 
 // ---------------------------------------------------------------- definitions
 VEH.define('suv', { clean: true, rims: 'alloy', name: 'Ranger utility vehicle', blurb: 'quick, four seats, roof gun', model: VModels.suv, phys: 'wheeled', mass: 2200, health: 520, armor: 0.85, susp: 0.26, power: 12000, vmax: 36, steer: 0.6, drag: 0.8, antiRoll: 2.6, grip: 1.35, ram: 1, ramSpeed: 3, sound: 'piston', idleHz: 30, topHz: 120, exhaust: [0.5, 0.5, 2.3], engine: [0, 1.2, -1.8], lampPos: [0, 1.1, -2.4], paint: [[0.3, 0.32, 0.3], [0.26, 0.27, 0.26], [0.2, 0.21, 0.2]], wear: 0.15, dirt: 0.25, clearance: 0.55, gears: 6, closed: true,
-  seats: [{ role: 'driver', eye: [-0.42, 1.95, -0.25] }, { role: 'passenger', eye: [0.42, 1.95, -0.25] }, { role: 'passenger', eye: [-0.42, 1.95, 0.95] },
+  seats: [{ role: 'driver', eye: [-0.42, 1.64, -0.2] }, { role: 'passenger', eye: [0.42, 1.64, -0.2] }, { role: 'passenger', eye: [-0.42, 1.64, 0.95] },
     { role: 'roof gunner', eye: [0, 2.85, 0.95], figure: [0, 1.9, 0.9], camDist: 7, turret: { yaw: 'gun', pitch: 'gun', rate: 3, minPitch: -0.3, maxPitch: 0.7 }, weapons: [MG('gun', [0, 0.065, -0.7], { label: 'roof MG', dmg: 10 })] }],
   cam: { dist: 7, height: 2.2 } });
 VEH.define('crawler', { name: 'Regolith crawler', blurb: 'pressurised six-wheel cabin', cat: 'space', model: VModels.crawler, phys: 'wheeled', mass: 3600, health: 700, susp: 0.4, power: 9000, vmax: 11, steer: 0.45, steerFade: 0.02, drag: 0.4, antiRoll: 1.8, grip: 1.2, ram: 2, ramSpeed: 3, sound: 'electric', idleHz: 160, topHz: 420, lampPos: [0, 1.5, -2.4], paint: [[0.92, 0.92, 0.9], [0.92, 0.92, 0.9], [0.92, 0.92, 0.9]], wear: 0.2, dirt: 0.5, clearance: 0.9, dusty: 2, closed: true, stepH: 2.1,
