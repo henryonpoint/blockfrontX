@@ -30,6 +30,8 @@ The full brief is `prompt.md`. Read it.
 - Faces follow the reference pictures Henry gave (animated film heroes): eyes wide apart at mid head and mostly filled by a
   dark iris (never staring), low small nose, low small mouth, short tapered chin, thick brows, short strong neck. The
   mouth opens (`mouth`), the eyes glance about (`gaze`) and blink; all three travel in the light column of the bone texture.
+- Men have square, rectangular military heads: wide jaw corners, low flat chin, hollow cheeks, heavy brow, stubble, short
+  hair (Henry asked for more masculine). Women keep the softer face.
 - Eyes, lids, lashes, brows, nose, lips and ears are real shapes at the near and middle detail levels; only the far head
   has a painted face. Painted on features looked like stickers and Henry called them weird.
 - Motion must stay smooth: poses never snap. Use `pSpring`, `_fade` and the filtered weapon pose in `Puppet`, and check
