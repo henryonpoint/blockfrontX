@@ -10,7 +10,7 @@
 // what a surface is made of; the vertex stores it as a negative texture layer (-2 - kind)
 const PK = { skin: 0, cloth: 1, camo: 2, leather: 3, hair: 4, web: 5, metal: 6, shell: 7, patch: 8, bronze: 9, knit: 10, visor: 11, suit: 12 };
 
-const PH_S = 1.33, PH_C = 1.552;   // head size, and the height it grows from
+const PH_S = 1.34, PH_W = 1.07, PH_SF = 1.4, PH_WF = 1.15, PH_D = 0.024, PH_C = 1.552;   // head size, and the height it grows from
 class PeopleBuilder extends ModelBuilder {
   vert(p, n, u, v, o) {
     if (o.kind === undefined) return super.vert(p, n, u, v, o);
@@ -89,7 +89,7 @@ Object.assign(PeopleModels, {
     P.band = t2 ? [0.82, 0.38, 0.13] : team === 1 ? [0.24, 0.5, 0.86] : [0.6, 0.6, 0.57];
     return P;
   },
-  SKIN: [[0.86, 0.64, 0.51], [0.79, 0.55, 0.4], [0.66, 0.44, 0.31], [0.42, 0.27, 0.19], [0.88, 0.68, 0.56], [0.54, 0.35, 0.25]],
+  SKIN: [[0.89, 0.63, 0.48], [0.83, 0.54, 0.37], [0.7, 0.44, 0.29], [0.45, 0.28, 0.19], [0.91, 0.67, 0.53], [0.57, 0.36, 0.24]],
   HAIR: [[0.13, 0.09, 0.07], [0.27, 0.17, 0.1], [0.52, 0.38, 0.22], [0.06, 0.05, 0.05], [0.38, 0.19, 0.1], [0.62, 0.59, 0.55]],
 
   build(era, team, variant, lod) {
@@ -149,7 +149,7 @@ Object.assign(PeopleModels, {
     const armFold = 0.011, tf = foldOf(moon ? 0.011 : 0.007, variant * 3.1 + team, [[1.02, 0.06, 0.9], [1.38, 0.05, 0.5], [0.88, 0.05, 0.3]]);
     const coatT = Object.assign({}, O.coat, { wf: torsoW, aoFn: (p) => 1 - 0.3 * Math.exp(-(((p[1] - 1.36) / 0.06) ** 2)) * clamp((Math.abs(p[0]) - 0.11) / 0.05, 0, 1) });
     const vneck = (a, y) => { const q = Math.atan2(Math.sin(a), Math.cos(a)), t = clamp((y - 0.98) / 0.38, 0, 1); return y - 0.15 * Math.exp(-((q / 0.5) ** 2)) * t * t; };
-    const dress = civ && fem && variant % 4 === 3, tunic = ww2 || (civ && !fem && variant % 4 === 0);
+    const dress = civ && fem && variant % 4 === 3, tunic = ww2;
     if (ancient) {
       // a pleated tunic to the mid thigh under a fitted cuirass
       const K = pbSurf([[0.6, 0, 0, 0.205, 0.15, 0.155, 2.1], [0.75, 0, 0, 0.192, 0.138, 0.146, 2.1], [0.9, 0, -0.004, 0.176, 0.12, 0.132, 2.2], [1.0, 0, 0, 0.158, 0.112, 0.112, 2.3]]);
@@ -185,7 +185,9 @@ Object.assign(PeopleModels, {
       // jacket or shirt: tunics hang to the hip over the trousers, shirts tuck into the belt
       const y0 = tunic ? 0.84 : modern ? 0.88 : 0.985, off = tunic ? 0.007 : 0.005;
       const flare = (a, y) => (tf ? tf(a, y) : 0) + (tunic ? 0.012 : modern ? 0.006 : 0) * pbStep(0.97, 0.86)(y);
-      skinOf(T, y0, 1.485, 26, segT, coatT, { off, fold: flare, lo: -0.02 });
+      // the skirt of a tunic goes along with the thighs, so knees do not push through it
+      const hem = (p) => (p[1] < 0.99 ? lerpW(I.pelvis, p[0] > 0 ? I.thL : I.thR, pbStep(0.99, 0.86)(p[1]) * 0.95 * clamp(Math.abs(p[0]) / 0.05, 0, 1)) : torsoW(p));
+      skinOf(T, y0, 1.485, 26, segT, tunic ? Object.assign({}, coatT, { wf: hem }) : coatT, { off, fold: flare, lo: -0.02 });
       if (y0 > 0.9) skinOf(T, 0.86, 1.0, 5, segT, Object.assign({}, O.trou, { wf: (p) => torsoW([0, Math.min(p[1], 0.98), 0]) }), { off: 0.004, capLo: 0.03 });
       // the front placket and its buttons, a collar that stands around the neck
       const openC = civ && variant % 4 !== 1;
@@ -196,7 +198,7 @@ Object.assign(PeopleModels, {
         for (let i = 0; i <= n; i++) { const a = lerp(gap, Math.PI * 2 - gap, i / n), fr = Math.pow(Math.max(0, Math.cos(a)), 2), dr = fr * (openC ? 0.03 : 0.012); rows[0].push(T(a, 1.487 - dr, 0.004)); rows[1].push(T(a, 1.536 + tall - dr * 0.6, 0.0075 + tall * 0.45)); rows[2].push(T(a, 1.53 + tall - dr * 0.7, 0.0155 + tall * 0.45)); const p = T(a, 1.482 - dr * 1.6, modern ? 0.012 : 0.02); rows[3].push(p); }
         mb.sheet(rows, Object.assign({}, O.coat, { wf: () => [I.chest, I.neck, 0.35], color: P.coat.map((v) => v * 0.96) }), false, true);
       }
-      if (civ && !far && variant % 4 === 0) skinOf(T, 1.44, 1.5, 3, seg, at(mk(PK.cloth, [0.8, 0.77, 0.7]), I.chest), { off: 0.003 });
+      if (civ && !far && variant % 4 === 0) skinOf(T, 1.47, 1.505, 3, seg, at(mk(PK.cloth, [0.8, 0.77, 0.7]), I.chest), { off: -0.006 });
       if (civ && !fem && variant % 4 === 2) { // waistcoat
         skinOf(T, 0.96, 1.36, 14, segT, Object.assign({}, coatT, { color: P.coat.map((v) => v * 0.5) }), { off: 0.021, lo: 0, hi: 0, yw: vneck });
         for (const s of [1, -1]) strap(T, [[s * 0.5, 1.33], [s * 0.75, 1.42], [s * 1.55, 1.45], [s * 2.35, 1.42], [s * 2.6, 1.33]], 0.025, Object.assign({}, O.coat, { color: P.coat.map((v) => v * 0.5) }), torsoW, 0.018);
@@ -205,7 +207,7 @@ Object.assign(PeopleModels, {
     }
     // ================================================================ legs and feet
     for (const s of [1, -1]) {
-      const wf = legW(s), ft = s > 0 ? I.ftL : I.ftR, shb = s > 0 ? I.shL : I.shR, th = s > 0 ? I.thL : I.thR, lk = moon ? 1.24 : fem ? 1.02 : 1.12;
+      const wf = legW(s), ft = s > 0 ? I.ftL : I.ftR, shb = s > 0 ? I.shL : I.shR, th = s > 0 ? I.thL : I.thR, lk = moon ? 1.24 : fem ? 1.12 : 1.22;
       const bare = ancient || dress;
       const L0 = bare
         ? [[0.09, 0.1, -0.004, 0.034, 0.04, 0.046], [0.17, 0.1, -0.004, 0.036, 0.038, 0.044], [0.26, 0.1, -0.004, 0.046, 0.042, 0.056], [0.36, 0.1, -0.002, 0.054, 0.047, 0.066], [0.44, 0.1, 0.002, 0.05, 0.05, 0.054], [0.5, 0.1, 0.006, 0.052, 0.056, 0.046], [0.56, 0.1, 0.006, 0.055, 0.06, 0.052], [0.68, 0.097, 0.004, 0.067, 0.073, 0.07], [0.82, 0.092, 0, 0.08, 0.086, 0.088], [0.98, 0.085, 0, 0.084, 0.09, 0.1]]
@@ -215,7 +217,7 @@ Object.assign(PeopleModels, {
       const lf = bare ? null : foldOf(0.0115, variant * 5.3 + s * 2 + team, [[0.5, 0.07, 1], [lo + 0.05, 0.05, 1.3], [0.88, 0.06, 0.7]]);
       // trousers bloused over the boot top for soldiers, straight for civilians
       const blouse = (a, y) => (lf ? lf(a, y) : 0) + (ww2 || modern ? 0.024 * Math.exp(-(((y - bootTop - 0.04) / 0.036) ** 2)) + 0.007 * Math.exp(-(((y - bootTop - 0.12) / 0.025) ** 2)) : 0);
-      skinOf(L, lo, bare ? 0.74 : 0.985, 26, seg, Object.assign({}, bare ? O.skin : O.trou, { wf, b: bare ? 0 : O.trou.b }), { fold: bare ? null : blouse, lo: bare ? undefined : -0.018, capHi: 0.012 });
+      skinOf(L, lo, dress ? 0.5 : bare ? 0.74 : 0.985, 26, seg, Object.assign({}, bare ? O.skin : O.trou, { wf, b: bare ? 0 : O.trou.b }), { fold: bare ? null : blouse, lo: bare ? undefined : -0.018, capHi: 0.012 });
       if (ancient) {
         const g = Object.assign({}, O.bronze, { wf }); skinOf(L, 0.16, 0.47, 12, seg, g, { off: 0.008, lo: 0, hi: 0, fold: far ? null : (a, y) => Math.max(0, Math.cos(a)) * 0.006 * Math.exp(-(((y - 0.36) / 0.12) ** 2)) });
         if (!far) mb.rbox(L(0, 0.49, 0.006), [0.036, 0.034, 0.012], 0.01, at(O.bronze, shb), undefined, 3);
@@ -269,12 +271,12 @@ Object.assign(PeopleModels, {
     }
     // ================================================================ neck, head, hair, headgear, kit
     const C = { mb, O, P, T, at, mk, skinOf, pouch, strap, torsoW, lerpW, hi, far, seg, segT, fem, r, skinC, hairC, variant, team, era, tunic, r0: r() };
-    const nk = pbSurf([[1.43, 0, -0.012, 0.066, 0.052, 0.064], [1.5, 0, -0.006, 0.0605, 0.055, 0.06], [1.55, 0, -0.001, 0.0585, 0.052, 0.058], [1.6, 0, 0.002, 0.059, 0.05, 0.06]], [fem ? 0.86 : 1, fem ? 0.9 : 1, fem ? 0.9 : 1]);
+    const nk = pbSurf([[1.43, 0, -0.012, 0.074, 0.056, 0.068], [1.5, 0, -0.006, 0.069, 0.058, 0.066], [1.55, 0, -0.003, 0.066, 0.052, 0.064], [1.6, 0, 0, 0.064, 0.048, 0.062]], [fem ? 0.86 : 1, fem ? 0.9 : 1, fem ? 0.9 : 1]);
     if (!moon) skinOf(nk, 1.43, 1.6, 7, seg, Object.assign({}, O.skin, { b: 0, ao: 0.82, wf: (p) => (p[1] < 1.515 ? lerpW(I.chest, I.neck, pbStep(1.45, 1.52)(p[1])) : lerpW(I.neck, I.head, pbStep(1.53, 1.6)(p[1]))) }), {});
     this.headNew(C);
     if (ww2) this.kitWW2(C); else if (modern) this.kitModern(C);
     // the head, its hair and headgear grow about the top of the neck
-    for (let i = 0; i < mb.n; i++) { const o = i * 4, w = mb.bone[o + 2], k = (mb.bone[o] === I.head ? 1 - w : 0) + (mb.bone[o + 1] === I.head ? w : 0); if (k > 0) { const f = 1 + (PH_S - 1) * k; mb.pos[i * 3] *= f; mb.pos[i * 3 + 1] = PH_C + (mb.pos[i * 3 + 1] - PH_C) * f; mb.pos[i * 3 + 2] *= f; } }
+    for (let i = 0; i < mb.n; i++) { const o = i * 4, w = mb.bone[o + 2], k = (mb.bone[o] === I.head ? 1 - w : 0) + (mb.bone[o + 1] === I.head ? w : 0); if (k > 0) { const f = 1 + ((fem ? PH_SF : PH_S) - 1) * k; mb.pos[i * 3] *= f * (1 + ((fem ? PH_WF : PH_W) - 1) * k); mb.pos[i * 3 + 1] = PH_C - PH_D * k + (mb.pos[i * 3 + 1] - PH_C) * f; mb.pos[i * 3 + 2] *= f; } }
     return mb;
   },
 
@@ -291,35 +293,36 @@ Object.assign(PeopleModels, {
       return;
     }
     const jw = (fem ? 0.87 : 0.98) + r() * 0.08, nose = (fem ? 0.84 : 0.95) + r() * 0.22, brow = fem ? 0.15 : 0.9 + r() * 0.3, chin = (fem ? 0.55 : 0.9) + r() * 0.4, lips = (fem ? 1.25 : 0.85) + r() * 0.4, cheek = 0.7 + r() * 0.7;
-    const J = fem ? [0.041, 0.048, 0.058, 0.0665, 0.0735] : [0.052, 0.06, 0.0665, 0.071, 0.0735];
-    const H = splineRows([[1.545, 0.042, 0.03, 0.045, 2], [1.562, J[0] * jw, 0.066, 0.05, 2], [1.572, J[1] * jw, 0.081, 0.055, 2.1], [1.59, J[2] * jw, 0.0885, 0.064, fem ? 2.1 : 2.3], [1.615, J[3] * jw, 0.0885, 0.077, fem ? 2.15 : 2.35], [1.645, J[4], 0.0875, 0.088, 2.25], [1.675, 0.075, 0.0875, 0.095, 2.25], [1.7, 0.0765, 0.0885, 0.099, 2.25], [1.725, 0.0765, 0.087, 0.1, 2.2], [1.75, 0.0735, 0.0785, 0.096, 2.15], [1.775, 0.06, 0.06, 0.08, 2.05], [1.79, 0.038, 0.037, 0.052, 2], [1.7975, 0.012, 0.011, 0.016, 2]]);
+    const J = fem ? [0.031, 0.043, 0.059, 0.0715, 0.0775] : [0.0385, 0.0485, 0.0605, 0.0705, 0.0765];   // from the chin up to the cheekbones
+    const H = splineRows([[fem ? 1.551 : 1.545, 0.036, 0.034, 0.045, 2], [fem ? 1.5605 : 1.557, J[0] * jw, fem ? 0.0715 : 0.074, 0.048, fem ? 2 : 2.2], [1.572, J[1] * jw, 0.083, 0.055, 2.1], [1.59, J[2] * jw, 0.0885, 0.064, fem ? 2.05 : 2.15], [1.615, J[3] * jw, 0.0885, 0.077, fem ? 2.1 : 2.2], [1.645, J[4], 0.0875, 0.088, 2.3], [1.675, 0.077, 0.0875, 0.095, 2.25], [1.7, 0.0765, 0.0885, 0.099, 2.25], [1.725, 0.0765, 0.087, 0.1, 2.2], [1.75, 0.0735, 0.0785, 0.096, 2.15], [1.775, 0.06, 0.06, 0.08, 2.05], [1.79, 0.038, 0.037, 0.052, 2], [1.7975, 0.012, 0.011, 0.016, 2]]);
     const g = (x, y, cx, cy, sx, sy) => Math.exp(-(((x - cx) / sx) ** 2) - ((y - cy) / sy) ** 2);
     // the face as a height field over the front of the skull
     const face = (x, y) => {
-      // simple, clean planes: a soft brow, wide shallow sockets with the eyes filling them, a small nose, a modest mouth
-      const ax = Math.abs(x), t = clamp((1.694 - y) / 0.045, 0, 1), ns = clamp((y - 1.6385) / 0.01, 0, 1), nb = ns * ns * (3 - 2 * ns);
-      let d = brow * 0.0042 * g(ax, y, 0.029, 1.705, 0.023, 0.008) - 0.0072 * g(ax, y, 0.0325, 1.683, 0.0205, 0.0135) + 0.0046 * g(ax, y, 0.034, 1.682, 0.015, 0.0105) - 0.0012 * g(ax, y, 0, 1.696, 0.009, 0.008);
-      if (y < 1.7) d += nose * lerp(0.0022, fem ? 0.0135 : 0.0185, Math.pow(t, 1.5)) * Math.exp(-((x / lerp(0.0062, fem ? 0.0082 : 0.0098, t)) ** 2)) * nb;
-      d += nose * (fem ? 0.0042 : 0.006) * g(ax, y, 0.0115, 1.6475, 0.0052, 0.0052);
-      d += cheek * 0.0034 * g(ax, y, 0.044, 1.658, 0.018, 0.015) - (fem ? 0.001 : 0.0032) * g(ax, y, 0.047, 1.622, 0.013, 0.017) + 0.0034 * g(ax, y, 0, 1.62, 0.026, 0.018);
-      d += lips * (0.0018 * g(ax, y, 0.004, 1.6245, 0.013, 0.0034) + 0.0026 * g(ax, y, 0, 1.6148, 0.012, 0.0042)) - 0.0022 * g(ax, y, 0, 1.6196, 0.017, 0.0016);
-      d += -0.0024 * g(ax, y, 0, 1.6055, 0.017, 0.0052) + chin * 0.0062 * g(ax, y, 0, 1.588, 0.0175, 0.011);
+      // proportions of an animated hero: eyes wide apart at mid head, a low small nose, a low mouth and a short chin
+      const ax = Math.abs(x), nT = fem ? 1.634 : 1.6265, mY = fem ? 1.6035 : 1.596, eX = fem ? 0.0365 : 0.0345, eY = fem ? 1.6745 : 1.6795;
+      const t = clamp((1.694 - y) / (1.694 - nT), 0, 1), ns = clamp((y - nT + 0.0095) / 0.009, 0, 1), nb = ns * ns * (3 - 2 * ns);
+      let d = brow * 0.005 * g(ax, y, 0.03, 1.7, 0.026, 0.0085) - (fem ? 0.0036 : 0.006) * g(ax, y, eX - 0.002, eY + 0.001, 0.019, 0.0125) + 0.0034 * g(ax, y, eX, eY - 0.001, 0.0145, 0.0105);
+      if (y < 1.7) d += nose * (fem ? lerp(0.0004, 0.0098, Math.pow(t, 2.2)) : lerp(0.0042, 0.0165, Math.pow(t, 1.15))) * Math.exp(-((x / (fem ? lerp(0.0062, 0.0078, t) : lerp(0.0052, 0.0076, t))) ** 2)) * nb;   // a straight, narrow bridge
+      d += nose * (fem ? 0.0022 : 0.0036) * g(ax, y, fem ? 0.0072 : 0.0092, nT - 0.0035, 0.0042, 0.0046);
+      d += cheek * (fem ? 0.0034 : 0.0022) * g(ax, y, 0.047, fem ? 1.645 : 1.651, 0.019, 0.015) - (fem ? 0 : 0.0028) * g(ax, y, 0.048, 1.612, 0.014, 0.018) + 0.0026 * g(ax, y, 0, mY, 0.024, 0.014);
+      d += lips * (0.0012 * g(ax, y, 0.003, mY + 0.0042, 0.0105, 0.003) + 0.0021 * g(ax, y, 0, mY - 0.0044, 0.0095, 0.0036)) - 0.0014 * g(ax, y, 0, mY, 0.015, 0.0013);
+      d += -0.0022 * g(ax, y, 0, mY - 0.0125, 0.014, 0.0045) + chin * (fem ? 0.0034 : 0.0052) * g(ax, y, 0, fem ? 1.5745 : 1.5695, fem ? 0.014 : 0.0175, 0.0095);
       return d;
     };
     const pt = (a, y, off = 0) => { const h = H(y), s = Math.sin(a), c = Math.cos(a), e = 2 / h[4], x = Math.sign(s) * Math.pow(Math.abs(s), e) * (h[1] + off); let z = 0.004 + Math.sign(c) * Math.pow(Math.abs(c), e) * ((c > 0 ? h[2] : h[3]) + off); if (c > 0.05) z += face(x, y) * clamp((c - 0.05) / 0.3, 0, 1); return [x, y, z]; };
     // rows and columns bunch up where the face is
     const ys = [], band = (a, b, n) => { for (let i = 0; i < n; i++) ys.push(lerp(a, b, i / n)); };
-    if (hi) { band(1.545, 1.6, 9); band(1.6, 1.655, 20); band(1.655, 1.71, 15); band(1.71, 1.79, 10); } else if (far) { band(1.545, 1.6, 2); band(1.6, 1.7, 4); band(1.7, 1.79, 3); } else { band(1.545, 1.6, 4); band(1.6, 1.71, 14); band(1.71, 1.79, 5); }
+    if (hi) { band(1.545, 1.58, 8); band(1.58, 1.645, 24); band(1.645, 1.71, 16); band(1.71, 1.79, 9); } else if (far) { band(1.545, 1.6, 2); band(1.6, 1.7, 4); band(1.7, 1.79, 3); } else { band(1.545, 1.58, 3); band(1.58, 1.71, 15); band(1.71, 1.79, 5); }
     ys.push(1.79, 1.7975);
     const nc = hi ? 46 : far ? 10 : 24, az = []; for (let i = 0; i < nc; i++) { const u = i / nc * 2 - 1; az.push(-Math.PI * (far ? u : Math.sign(u) * (0.42 * Math.abs(u) + 0.58 * Math.pow(Math.abs(u), 2.4)))); }
     const rows = ys.map((y) => az.map((a) => pt(a, y))); rows.push(rows[0].map(() => [0, 1.7995, 0]));
     const wf = (p) => C.lerpW(I.neck, I.head, clamp((p[1] - 1.548) / 0.02, 0, 1));
     mb.sheet(rows, Object.assign({}, O.skin, { wf, a: O.skin.a + 8 }), true);   // a over 8: this is the head, draw the face
-    if (!far) for (const s of [1, -1]) { const ea = [[Math.cos(0.35), 0, -s * Math.sin(0.35)], [0, 1, 0], [s * Math.sin(0.35), 0, Math.cos(0.35)]]; mb.ellipsoid([s * 0.0765, 1.674, -0.008], [0.0085, 0.031, 0.0195], hi ? 12 : 8, hi ? 10 : 6, at(O.skin, I.head, { b: 0 }), (d) => (d[1] < -0.3 ? 0.86 : 1) * (1 - 0.22 * Math.max(0, d[0] * s) * (Math.hypot(d[1], d[2]) < 0.75 ? 1 : 0)), ea); }
+    if (!far) for (const s of [1, -1]) { const ea = [[Math.cos(0.35), 0, -s * Math.sin(0.35)], [0, 1, 0], [s * Math.sin(0.35), 0, Math.cos(0.35)]]; mb.ellipsoid([s * 0.083, 1.668, -0.008], [0.0105, 0.0315, 0.0225], hi ? 12 : 8, hi ? 10 : 6, at(O.skin, I.head, { b: 0 }), (d) => (d[1] < -0.3 ? 0.86 : 1) * (1 - 0.22 * Math.max(0, d[0] * s) * (Math.hypot(d[1], d[2]) < 0.75 ? 1 : 0)), ea); }
     // ---- hair: a second skin over the skull that rises where the hairline says so
-    const civ = era === 'civ', under = !civ, style = under ? (fem ? 'tail' : 'crop') : fem ? ['', 'long', '', 'bun', '', 'tail', '', 'long'][variant % 8] : ['crop', '', 'part', '', 'curly', '', 'recede', ''][variant % 8];
+    const civ = era === 'civ', cap = civ && !fem && variant % 4 === 0, bareH = era === 'modern' && variant % 4 === 0, under = (!civ && !bareH) || cap, style = under ? (fem ? 'tail' : 'crop') : fem ? ['', 'long', '', 'bun', '', 'tail', '', 'long'][variant % 8] : bareH ? 'part' : ['part', '', 'crop', '', 'curly', '', 'recede', ''][variant % 8];
     const line = (a) => { const q = Math.abs(a); const L = [[0, 1.748], [0.5, 1.744], [0.85, 1.728], [1.12, 1.716], [1.24, 1.69], [1.42, fem ? 1.68 : 1.655], [1.58, 1.695], [1.85, 1.68], [2.1, 1.628], [3.2, 1.607]]; let i = 0; while (i < L.length - 2 && q > L[i + 1][0]) i++; let y = lerp(L[i][1], L[i + 1][1], clamp((q - L[i][0]) / (L[i + 1][0] - L[i][0]), 0, 1)); if (style === 'recede') y += 0.035 * clamp((1.2 - q) / 0.6, 0, 1); return y; };
-    const th = { crop: 0.0075, tied: 0.0075, part: 0.0115, curly: 0.02, recede: 0.006, long: 0.019, bun: 0.014, tail: 0.014 }[style] || 0.006;
+    const th = { crop: 0.011, tied: 0.0075, part: 0.017, curly: 0.02, recede: 0.006, long: 0.019, bun: 0.014, tail: 0.014 }[style] || 0.006;
     const hy = []; { const n = hi ? 26 : far ? 6 : 13; for (let i = 0; i <= n; i++) hy.push(lerp(1.6, 1.7975, i / n)); } const hc = hi ? 48 : far ? 10 : 24;
     const hr = hy.map((y) => { const row = []; for (let i = 0; i < hc; i++) { const a = -(i / hc) * Math.PI * 2 + 1e-4, e = clamp((y - line(((a + Math.PI * 3) % (Math.PI * 2)) - Math.PI)) / 0.016, -1, 1), m = e > 0 ? e * e * (3 - 2 * e) : 0; let k = e <= 0 ? -0.007 : th * m; if (e > 0) { k += th * 0.35 * m * pbNoise(a * (style === 'curly' ? 9 : 3), y * (style === 'curly' ? 90 : 26), variant) + (style === 'part' ? 0.008 * clamp((y - 1.74) / 0.04, 0, 1) * Math.max(0, Math.sin(a + 0.4)) : 0); k = Math.max(k, 0.0015 * m); } const hp = pt(a, y, k); if (k > 0) hp[1] += k * clamp((y - 1.735) / 0.06, 0, 1) ** 2; row.push(hp); } return row; });
     hr.push(hr[0].map(() => [0, 1.7985 + th, 0]));
@@ -342,18 +345,18 @@ Object.assign(PeopleModels, {
           const a = (i + 0.5 * ((y * 1000) & 1) + r() * 0.5) / n * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a); if (y < line(Math.atan2(sn, c)) + 0.004) continue;
           const front = c > 0.35;
           const d = short ? (front ? [side * 0.75 + sn * 0.3, 0.55, 0.35] : [sn, -0.75, c * 0.9 - 0.25]) : [sn * 0.8, -0.8, c * 0.35 - 0.75];
-          lock(a, y, d, (short ? 0.034 : 0.05) * (0.85 + r() * 0.4), (short ? 0.0175 : 0.012) * (0.85 + r() * 0.3), (short ? (front ? 0.017 : 0.011) : 0.006) * (0.8 + r() * 0.5));
+          lock(a, y, d, (short ? 0.042 : 0.05) * (0.85 + r() * 0.4), (short ? 0.0165 : 0.012) * (0.85 + r() * 0.3), (short ? (front ? 0.02 : 0.013) : 0.006) * (0.8 + r() * 0.5));
         }
       }
       // the fringe falls to one side over the brow
-      if (!under || fem) for (const [a, l] of under ? [[0.75, 0.05], [-0.8, 0.044], [0.5, 0.034], [-1.2, 0.075], [1.22, 0.07]] : fem ? [[0.95, 0.075], [0.72, 0.055], [-0.62, 0.05], [-0.92, 0.075]] : [[0.5, 0.026], [0.2, 0.03], [-0.12, 0.026], [-0.42, 0.024]]) lock(a, line(a) + (under ? -0.004 : 0.008), [Math.sign(a) * (fem ? 0.55 : 0) + (fem ? 0 : -side * 0.6), -1, 0.25], l, under ? 0.0055 : fem ? 0.013 : 0.0125, under ? 0.004 : fem ? 0.004 : 0.007);
+      if (!under || fem) for (const [a, l] of under ? [[0.75, 0.05], [-0.8, 0.044], [0.5, 0.034], [-1.2, 0.075], [1.22, 0.07]] : fem ? [[0.95, 0.075], [0.72, 0.055], [-0.62, 0.05], [-0.92, 0.075]] : [[0.62, 0.03], [0.34, 0.038], [0.06, 0.034], [-0.22, 0.03], [-0.5, 0.027]]) lock(a, line(a) + (under ? -0.004 : 0.008), [Math.sign(a) * (fem ? 0.55 : 0) + (fem ? 0 : -side * 0.6), -1, 0.25], l, under ? 0.0055 : fem ? 0.013 : 0.0125, under ? 0.004 : fem ? 0.004 : 0.007);
       if (!under) for (const s of [1, -1]) lock(s * 1.4, 1.7, [0, -1, 0.12], fem ? 0.07 : 0.03, 0.0085, 0.004);
     }
     // a full beard rises from the jaw the same way
     const beard = !fem && (O.skin.b >> 2) === 2;
-    if (beard && !far) { const by = []; const n = hi ? 20 : 9; for (let i = 0; i <= n; i++) by.push(lerp(1.552, 1.645, i / n)); const bn = hi ? 34 : 16; const br = by.map((y) => { const row = []; for (let i = 0; i <= bn; i++) { const a = lerp(1.5, -1.5, i / bn), q = Math.abs(a), top = lerp(1.612, 1.655, clamp((q - 0.35) / 0.9, 0, 1)) + (q < 0.5 ? 0.0165 * (1 - q / 0.5) : 0), x = pt(a, y)[0]; let k = clamp((top - y) / 0.012, -1, 1), lipHole = Math.abs(x) < 0.024 && y > 1.6105 && y < 1.6305 ? 1 : 0; k = lipHole ? -0.006 : k > 0 ? 0.0065 * k + 0.0025 * pbNoise(a * 14, y * 120, 5) : -0.006; row.push(pt(a, y, k)); } return row; }); mb.sheet(br, at(O.hair, I.head), false); }
+    if (beard && !far) { const by = []; const n = hi ? 20 : 9; for (let i = 0; i <= n; i++) by.push(lerp(1.552, 1.645, i / n)); const bn = hi ? 34 : 16; const br = by.map((y) => { const row = []; for (let i = 0; i <= bn; i++) { const a = lerp(1.5, -1.5, i / bn), q = Math.abs(a), top = lerp(1.592, 1.652, clamp((q - 0.35) / 0.9, 0, 1)) + (q < 0.5 ? 0.0145 * (1 - q / 0.5) * clamp(q / 0.07, 0, 1) : 0), x = pt(a, y)[0]; let k = clamp((top - y) / 0.012, -1, 1), lipHole = Math.abs(x) < 0.0205 && y > 1.5885 && y < 1.6035 ? 1 : 0; k = lipHole ? -0.006 : k > 0 ? 0.0065 * k + 0.0025 * pbNoise(a * 14, y * 120, 5) : -0.006; row.push(pt(a, y, k)); } return row; }); mb.sheet(br, at(O.hair, I.head), false); }
     // ---- headgear
-    if (era === 'ww2') this.helmWW2(C); else if (era === 'modern') this.helmModern(C); else if (era === 'ancient') this.helmAncient(C);
+    if (era === 'ww2') this.helmWW2(C); else if (era === 'modern') { if (!bareH) this.helmModern(C); } else if (era === 'ancient') this.helmAncient(C);
     else if (civ && !fem && variant % 4 === 0) {
       const cp = mk(PK.cloth, P.coat.map((v) => v * 0.72), { a: 0.5 }); this.shell(C, [[1.735, 1.02], [1.752, 1.14], [1.775, 1.16], [1.797, 0.98], [1.81, 0.55], [1.814, 0]], 0.081, 0.1, 0.102, cp, { cz: 0.0 });
       this.peak(C, 1.742, 0.45, 0.05, 0.081, 0.1, cp);
@@ -377,10 +380,11 @@ Object.assign(PeopleModels, {
     for (const s of [1, -1]) mb.tube([[s * 0.086, y, 0.018], [s * 0.076, 1.64, 0.03], [s * 0.062, 1.592, 0.045], [s * 0.03, 1.562, 0.07], [0, 1.557, 0.078]], w, hi ? 6 : 4, at(o, PB.head), 0.5);
   },
   helmWW2(C) {
+    const v0 = C.mb.n;
     const { mb, P, O, mk, at, team, hi, far } = C, o = mk(PK.shell, P.helmet, { rough: 0.62, metal: 0.15, a: 1 });
     if (team === 2) {
       // Cinder: a brimmed shell with a comb along the crown
-      this.shell(C, [[1.7, 1.07], [1.712, 1.02], [1.74, 1.0], [1.775, 0.9], [1.805, 0.68], [1.822, 0.36], [1.827, 0]], 0.101, 0.118, 0.124, o, { brim: (a) => 0.026 + 0.014 * Math.max(0, Math.cos(a)) + 0.01 * Math.max(0, -Math.cos(a)), rim: (a) => -0.012 * Math.max(0, -Math.cos(a)) });
+      this.shell(C, [[1.7, 1.07], [1.712, 1.02], [1.74, 1.0], [1.775, 0.9], [1.805, 0.68], [1.822, 0.36], [1.827, 0]], 0.101, 0.118, 0.124, o, { brim: (a) => 0.024 + 0.004 * Math.max(0, Math.cos(a)) + 0.01 * Math.max(0, -Math.cos(a)), rim: (a) => -0.012 * Math.max(0, -Math.cos(a)) });
       if (!far) { const n = hi ? 16 : 8, L = [], R = [], M = []; for (let i = 0; i <= n; i++) { const a = lerp(-0.95, 1.05, i / n), y = 1.7 + Math.cos(a) * 0.126, z = -Math.sin(a) * 0.121; L.push([-0.013, y - 0.004, z]); M.push([0, y + 0.013 * Math.cos(a * 1.35), z]); R.push([0.013, y - 0.004, z]); } mb.sheet([L, M, R], at(o, PB.head), false, true); }
     } else {
       // Larkspur: a deep round bowl with a short lip
@@ -389,7 +393,8 @@ Object.assign(PeopleModels, {
     if (!far) { // the team's band around the base of the shell
       this.shell(C, team === 2 ? [[1.722, 1.035], [1.73, 1.035], [1.738, 1.025]] : [[1.716, 1.02], [1.724, 1.02], [1.733, 1.015]], team === 2 ? 0.101 : 0.107, team === 2 ? 0.118 : 0.124, team === 2 ? 0.124 : 0.128, mk(PK.cloth, P.band, { a: 0.2, emissive: 0.05 }), {});
     }
-    this.chinStrap(C, O.leath);
+    for (let i = v0; i < mb.n; i++) mb.pos[i * 3 + 1] += 0.017;   // worn high, so the eyes catch the light
+    this.chinStrap(C, O.leath, 1.712);
   },
   helmModern(C) {
     const { mb, P, O, mk, at, variant, hi, far } = C, H = PB.head, o = mk(PK.camo, P.helmet, { rough: 0.8, a: 0.15 });
@@ -485,7 +490,7 @@ vec3 hairCol(float i){ return i < 0.5 ? vec3(0.13, 0.09, 0.07) : i < 1.5 ? vec3(
 const G_PEOPLE_FRAG = /* glsl */`
   if (vMat.x < -1.5) {
     int K = int(-vMat.x - 1.5);
-    vec3 q = vRest; if (K == 0 && vUv.x > 7.5) { q -= vec3(0.0, ${PH_C.toFixed(4)}, 0.0); q = q / ${PH_S.toFixed(4)} + vec3(0.0, ${PH_C.toFixed(4)}, 0.0); }
+    vec3 q = vRest; if (K == 0 && vUv.x > 7.5) { bool fm = vUv.y > 15.5; float hs = fm ? ${PH_SF.toFixed(4)} : ${PH_S.toFixed(4)}; q.y -= ${(PH_C - PH_D).toFixed(4)}; q = q / vec3(hs * (fm ? ${PH_WF.toFixed(4)} : ${PH_W.toFixed(4)}), hs, hs); q.y += ${PH_C.toFixed(4)}; }
     vec3 rn = normalize(vRestN), w = pow(abs(rn), vec3(4.0)); w /= w.x + w.y + w.z;
     float mu = length(fwidth(q)) + 1e-6;                    // metres per pixel
     float f1 = sat(1.6 - mu / 0.0022), f2 = sat(1.6 - mu / 0.009), h = 0.0;
@@ -495,50 +500,62 @@ const G_PEOPLE_FRAG = /* glsl */`
       matClass = 3.0;
       float beard = floor(vUv.y * 0.25 + 0.01), iris = vUv.y - beard * 4.0; vec3 hc = srgbToLin(hairCol(mod(vUv.x + 0.25, 8.0)));
       vec3 base = albedo; float lum = luma(base);
-      albedo = base * (1.0 + g * 0.07);
-      albedo *= mix(vec3(1.0), vec3(1.07, 0.96, 0.94), sat(n1.a * 1.6 - 0.5) * 0.25);
-      rough = 0.5;
-      if (f1 > 0.0) { float po = texture(uNoiseTex, (w.x > w.z ? q.zy : q.xy) * 38.0).a; h += (po - 0.5) * 0.00012 * f1; albedo *= 1.0 + (po - 0.5) * 0.04 * f1; }
+      albedo = base * (1.0 + g * 0.03);
+      albedo *= mix(vec3(1.0), vec3(1.07, 0.96, 0.94), sat(n1.a * 1.6 - 0.5) * 0.12);
+      rough = 0.56;
+      if (f1 > 0.0) { float po = texture(uNoiseTex, (w.x > w.z ? q.zy : q.xy) * 38.0).a; h += (po - 0.5) * 0.00004 * f1; }
       if (vUv.x > 7.5) if (q.y > 1.54 && q.z > 0.0) {
         float ax = abs(q.x); vec2 p = vec2(ax, q.y); float aa = max(mu, 0.0003), fr = smoothstep(0.02, 0.05, q.z);
         bool wo = beard == 4.0;
-        // warmth in the cheeks, nose and ears; soft shade under the brow, nose and lip
-        albedo *= mix(vec3(1.0), vec3(1.16, 0.78, 0.72), fr * sat(gs(p, vec2(0.043, 1.652), vec2(0.02, 0.014)) * (wo ? 0.8 : 0.5) + gs(p, vec2(0.0, 1.65), vec2(0.013, 0.01)) * 0.7));
-        ao *= 1.0 - fr * sat(0.3 * gs(p, vec2(0.02, 1.692), vec2(0.012, 0.009)) + 0.34 * gs(p, vec2(0.0, 1.637), vec2(0.015, 0.004)) + 0.2 * gs(p, vec2(0.0, 1.606), vec2(0.015, 0.004)));
+        // a gentle warmth in the cheeks and nose, less on deep skin; soft shade under the nose and lip
+        float pale = smoothstep(0.03, 0.3, lum), mY = wo ? 1.6035 : 1.596, nT = wo ? 1.634 : 1.6265;
+        albedo *= mix(vec3(1.0), vec3(1.1, 0.7, 0.62), fr * (0.3 + 0.7 * pale) * sat(gs(p, vec2(0.047, wo ? 1.644 : 1.646), vec2(0.019, 0.013)) * (wo ? 0.85 : 0.45) + gs(p, vec2(0.0, nT + 0.001), vec2(0.011, 0.009)) * 0.55));
+        ao *= 1.0 - fr * sat(0.34 * gs(p, vec2(0.0, nT - 0.0105), vec2(0.0125, 0.0032)) + 0.18 * gs(p, vec2(0.0, mY - 0.0115), vec2(0.012, 0.0035)));
+        // painted form, so the nose and cheekbones read in any light
+        float nk = wo ? 0.6 : 1.0; vec2 np = vec2(ax, q.y);
+        albedo *= mix(vec3(1.0), vec3(0.74, 0.62, 0.58), fr * nk * sat(gs(np, vec2(0.0118, nT + 0.001), vec2(0.0036, 0.0085)) * 0.75 + gs(np, vec2(0.0108, 1.668), vec2(0.0042, 0.018)) * 0.5 + gs(np, vec2(0.0, nT - 0.0098), vec2(0.0105, 0.0026)) * 0.8));
+        albedo *= 1.0 + fr * (0.16 * gs(np, vec2(0.0, nT + 0.0015), vec2(0.0042, 0.0048)) + 0.09 * nk * gs(np, vec2(0.0, 1.668), vec2(0.0032, 0.018)) + 0.07 * gs(np, vec2(0.044, 1.659), vec2(0.014, 0.006)));
+        albedo *= 1.0 - 0.55 * fr * gs(np, vec2(wo ? 0.0042 : 0.0055, nT - 0.0078), vec2(0.002, 0.0011));   // nostrils
         // beard shadow
-        float bs = fr * smoothstep(1.66, 1.612, q.y + ax * -0.35 + 0.012) * (wo ? 0.0 : beard == 1.0 ? 0.6 : beard == 2.0 ? 0.85 : 0.16);
-        bs *= 1.0 - 0.8 * gs(p, vec2(0.0, 1.6196), vec2(0.018, 0.007));
+        float bs = fr * smoothstep(1.645, 1.6, q.y + ax * -0.35 + 0.012) * (wo ? 0.0 : beard == 1.0 ? 0.6 : beard == 2.0 ? 0.85 : 0.16);
+        bs *= 1.0 - 0.8 * gs(p, vec2(0.0, mY), vec2(0.018, 0.007));
         albedo = mix(albedo, mix(hc, vec3(lum) * vec3(0.42, 0.42, 0.46), 0.5), bs * 0.5);
-        // the mouth: a small clean line, turned up a little for women, soft lips
-        float mw = wo ? 0.0165 : 0.0185, lx = ax / mw, my = 1.6196 + (wo ? 0.0022 : -0.0008) * lx * lx;
-        float up = my + (0.0036 + (wo ? 0.0008 : 0.0)) * (1.0 - lx * lx), dn = my - (wo ? 0.0058 : 0.0048) * sqrt(max(0.0, 1.0 - lx * lx));
-        float lip = fr * smoothstep(-aa, aa * 2.0, min(up - q.y, q.y - dn)) * step(lx, 1.0);
-        albedo = mix(albedo, base * (wo ? vec3(1.0, 0.42, 0.4) : vec3(0.95, 0.62, 0.57)), lip * (wo ? 0.85 : 0.6)); rough = mix(rough, 0.34, lip);
-        float ml = fr * (1.0 - smoothstep(0.0006, 0.0008 + aa * 1.4, abs(q.y - my))) * smoothstep(1.16, 0.95, lx);
-        albedo = mix(albedo, base * vec3(0.24, 0.1, 0.08), 0.85 * ml);
-        // the eyes: large, with a big iris, a bold upper lash line, a lid crease and a bright catch light
-        vec2 e = vec2(ax - 0.0335, q.y - 1.6815); float W = wo ? 0.0192 : 0.0182, UP = wo ? 0.0094 : 0.0084, LO = wo ? 0.0078 : 0.0064, IR = wo ? 0.0098 : 0.0084;
-        float bl = 1.0 - vSkFx.z, ex = e.x / W, arch = 1.0 - pow(abs(ex), 2.4);
-        float yU = (UP * arch + 0.0016 * ex) * bl - LO * 0.8 * (1.0 - bl) * arch; if (!wo) yU = min(yU, 0.0054 + e.x * 0.13 + 0.2 * (1.0 - bl)); float yL = -LO * arch + 0.0012 * ex;
+        // a small natural mouth: level and set for men, turned up at the corners for women; it opens to shout
+        float tm = mod(floor(vUv.x + 0.25) + iris, 3.0), op = clamp(vSkFx.w, 0.0, 1.0), sx = q.x;
+        float mw = (wo ? 0.0165 : 0.0188) * (1.0 - 0.1 * op), lx = sx / mw, al = abs(lx), curl = wo ? 0.0026 : tm < 0.5 ? 0.0007 : -0.0007;
+        float my = mY + curl * lx * lx * (1.0 - 0.7 * op), hO = op * 0.011 * sqrt(max(0.0, 1.0 - lx * lx));
+        float up = my + hO * 0.3, dn = my - hO * 0.8, sh = sqrt(max(0.0, 1.0 - al * al));
+        float lip = fr * smoothstep(-aa, aa * 2.0, min(up + (wo ? 0.0031 : 0.0024) * (1.0 - al * al) * (1.0 - 0.35 * exp(-lx * lx * 30.0)) - q.y, q.y - dn + (wo ? 0.0044 : 0.0036) * sh)) * step(al, 1.0);
+        albedo = mix(albedo, base * (wo ? vec3(0.98, 0.5, 0.46) : vec3(0.92, 0.64, 0.58)), lip * (wo ? 0.8 : 0.6)); rough = mix(rough, 0.42, lip);
+        float ins = fr * smoothstep(-aa * 0.5, aa * 0.5, min(up - q.y, q.y - dn)) * step(al, 1.0) * step(0.02, op);
+        vec3 mi = mix(vec3(0.09, 0.018, 0.016), vec3(0.6, 0.58, 0.54), smoothstep(aa, -aa, up - q.y - 0.003) * smoothstep(0.88, 0.76, al));
+        albedo = mix(albedo, mi, ins);
+        float ml = fr * (1.0 - smoothstep(0.0005, 0.0007 + aa * 1.3, min(abs(q.y - up), abs(q.y - dn)))) * smoothstep(1.06, 0.9, al);
+        albedo = mix(albedo, base * vec3(0.3, 0.13, 0.11), 0.75 * ml);
+        // the eyes: wide apart, almond shaped, a large dark iris that touches both lids so they never stare, a heavy lash line
+        float EX = wo ? 0.0365 : 0.0345, EY = wo ? 1.6745 : 1.6795;
+        vec2 e = vec2(ax - EX, q.y - EY); float W = wo ? 0.0172 : 0.0152, UP = wo ? 0.0096 : 0.0068, LO = wo ? 0.0076 : 0.0054, IR = wo ? 0.0091 : 0.007;
+        float gzi = floor(vSkFx.z * 0.5 + 0.001), gz = gzi / 4.0 - 1.0, bl = 1.0 - clamp(vSkFx.z - gzi * 2.0, 0.0, 1.0), ex = e.x / W;
+        float yU = (UP * (1.0 - pow(abs(ex), wo ? 2.3 : 2.6)) + 0.0014 * ex) * bl - LO * 0.8 * (1.0 - bl) * (1.0 - ex * ex); if (!wo) yU = min(yU, 0.0052 + e.x * 0.16 + 0.2 * (1.0 - bl)); float yL = -LO * (1.0 - pow(abs(ex), 2.2)) + 0.0014 * ex;
         float open = smoothstep(-aa * 0.6, aa * 0.6, min(yU - e.y, e.y - yL)) * step(abs(ex), 1.0) * fr;
-        // brows: thick and clean, drawn down toward the nose on men, lifted on women
-        float bx = (ax - (wo ? 0.017 : 0.0125)) / (wo ? 0.039 : 0.043), sb = sat(bx);
-        float by = wo ? 1.7015 + 0.0068 * sin(sb * 2.4) - 0.001 * sb : 1.6955 + 0.0105 * sin(sb * 2.0) - 0.0015 * sb * sb, bw = (wo ? 0.0027 : 0.0047) * (1.0 - 0.72 * sb * sb) * (0.72 + 0.28 * smoothstep(0.0, 0.18, sb));
-        float eb = smoothstep(bw + aa, bw - aa * 0.4 - 0.0004, abs(q.y - by)) * smoothstep(-0.03, 0.02, bx) * smoothstep(1.03, 0.97, bx) * fr;
-        albedo = mix(albedo, hc * (0.62 + 0.3 * texture(uNoiseTex, vec2(ax * 34.0 + q.y * 22.0, q.y * 8.0)).a), eb * 0.95);
-        if (abs(ex) < 1.5 && abs(e.y) < 0.026 && fr > 0.0) {
-          vec2 ip = vec2(e.x + 0.0008, e.y - (wo ? 0.0012 : 0.0006)); float ir = length(ip);
-          vec3 ic = iris < 0.5 ? vec3(0.2, 0.085, 0.028) : iris < 1.5 ? vec3(0.05, 0.17, 0.34) : iris < 2.5 ? vec3(0.09, 0.19, 0.07) : vec3(0.09, 0.04, 0.016);
-          ic *= mix(0.45, 1.75, smoothstep(IR * 0.7, -IR, ip.y)); ic *= mix(1.0, 0.25, smoothstep(IR * 0.72, IR * 0.98, ir));
-          vec3 ey = vec3(0.5, 0.475, 0.455) * (1.0 - 0.4 * pow(abs(ex), 3.0)); ey = mix(ey, ic, smoothstep(IR + aa * 0.6, IR - aa * 0.6, ir)); ey = mix(ey, vec3(0.003), smoothstep(IR * 0.5 + aa * 0.6, IR * 0.5 - aa * 0.6, ir));
-          ey *= mix(0.42, 1.0, smoothstep(0.0, 0.0042, yU - e.y));
-          float cl = smoothstep(0.0022 + aa * 0.5, 0.0022 - aa * 0.5, length(vec2(q.x - sign(q.x) * 0.0335 + 0.0028, e.y - 0.0036))) + 0.4 * smoothstep(0.0012 + aa * 0.5, 0.0012 - aa * 0.5, length(vec2(q.x - sign(q.x) * 0.0335 - 0.0028, e.y + 0.003)));
-          ey = mix(ey, vec3(0.95), sat(cl));
-          albedo = mix(albedo, ey, open); rough = mix(rough, 0.2, open); if (open > 0.5) { matClass = 0.0; h = 0.0; }
-          float lt = (wo ? 0.0021 : 0.0015) * (0.65 + 0.5 * sat(ex)); float ls = smoothstep(lt + aa * 0.7, lt - aa * 0.7, abs(e.y - yU - lt * 0.6)) * smoothstep(wo ? 1.2 : 1.08, 1.0, ex) * step(-1.02, ex) * fr;
-          albedo = mix(albedo, vec3(0.012, 0.008, 0.007), ls * 0.95);
-          float ll = smoothstep(0.0009 + aa, 0.0002, abs(e.y - yL)) * step(abs(ex), 0.96) * fr; albedo *= 1.0 - 0.4 * ll;
-          float cr = smoothstep(0.0012 + aa, 0.0, abs(e.y - yU - 0.0044)) * step(abs(ex), 0.92) * fr * (1.0 - open); albedo *= 1.0 - 0.3 * cr;
+        // brows: thick and dark. Men: low and straight, falling toward the nose. Women: a clean arch set higher
+        float bx = (ax - (wo ? 0.0175 : 0.0115)) / (wo ? 0.037 : 0.0435), sb = sat(bx);
+        float by = wo ? 1.6985 + 0.0065 * sin(sb * 2.25) : 1.691 + 0.0118 * sin(sb * 1.75), bw = (wo ? 0.0029 : 0.0046) * (1.0 - 0.78 * pow(sb, 2.4)) * (0.78 + 0.22 * smoothstep(0.0, 0.2, sb)); if (!wo && tm > 0.5) by += (tm > 1.5 ? 0.0042 : 0.002) * (1.0 - sb); by -= 0.002 * op * (1.0 - sb);
+        float eb = smoothstep(bw + aa * 0.8, bw - aa * 0.8, abs(q.y - by)) * smoothstep(-0.03, 0.03, bx) * smoothstep(1.03, 0.97, bx) * fr;
+        albedo = mix(albedo, hc * 0.55, eb * 0.95);
+        if (abs(ex) < 1.6 && abs(e.y) < 0.022 && fr > 0.0) {
+          vec2 ip = vec2(e.x + 0.0006 - gz * sign(q.x) * 0.0026, e.y - (wo ? 0.0009 : 0.0004)); float ir = length(ip);
+          vec3 ic = iris < 0.5 ? vec3(0.13, 0.042, 0.01) : iris < 1.5 ? vec3(0.02, 0.075, 0.17) : iris < 2.5 ? vec3(0.045, 0.075, 0.018) : vec3(0.075, 0.025, 0.007);
+          ic *= mix(0.3, 1.5, smoothstep(IR * 0.6, -IR, ip.y)); ic *= mix(1.0, 0.18, smoothstep(IR * 0.7, IR * 0.98, ir));
+          vec3 ey = vec3(0.68, 0.655, 0.635) * (1.0 - 0.35 * pow(abs(ex), 3.0)); ey = mix(ey, ic, smoothstep(IR + aa * 0.6, IR - aa * 0.6, ir)); ey = mix(ey, vec3(0.003), smoothstep(IR * 0.6 + aa * 0.6, IR * 0.6 - aa * 0.6, ir));
+          ey *= mix(0.45, 1.0, smoothstep(0.0, 0.0036, yU - e.y));
+          vec2 ch = vec2(q.x - sign(q.x) * EX + IR * 0.32 - gz * 0.0026, e.y - IR * 0.42);
+          ey = mix(ey, vec3(0.95), sat(smoothstep(IR * 0.24 + aa * 0.5, IR * 0.24 - aa * 0.5, length(ch)) + 0.35 * smoothstep(IR * 0.13 + aa * 0.5, IR * 0.13 - aa * 0.5, length(ch + vec2(-IR * 0.62, IR * 0.8)))));
+          albedo = mix(albedo, ey, open); rough = mix(rough, 0.5, open); if (open > 0.5) { matClass = 0.0; h = 0.0; }
+          float lt = (wo ? 0.0023 : 0.0018) * (0.6 + 0.6 * sat(ex * 0.5 + 0.5)); float ls = smoothstep(lt + aa * 0.7, lt - aa * 0.7, abs(e.y - yU - lt * 0.5)) * smoothstep(wo ? 1.22 : 1.08, 1.0, ex) * step(-1.02, ex) * fr;
+          albedo = mix(albedo, vec3(0.012, 0.007, 0.006), ls * 0.96);
+          float ll = smoothstep(0.0007 + aa, 0.0002, abs(e.y - yL)) * step(abs(ex), 0.96) * fr; albedo *= 1.0 - 0.4 * ll;
+          float cr = smoothstep(0.0009 + aa, 0.0, abs(e.y - yU - 0.0038)) * step(abs(ex), 0.9) * fr * (1.0 - open) * (1.0 - eb); albedo *= 1.0 - 0.22 * cr;
         }
       }
     } else if (K == 1 || K == 2 || K == 10 || K == 12) {     // cloth, camouflage, knit, pressure suit
@@ -550,8 +567,8 @@ const G_PEOPLE_FRAG = /* glsl */`
       float c1 = pSoft(q + 0.7, w, vec2(0.9, 1.5), mu).b, c2 = pSoft(q * vec3(1.0, 1.0, 1.0) + vec3(3.3, 3.3 + q.x * 0.5, 3.3), w, vec2(1.5, 3.2), mu).b, r1 = 1.0 - abs(c1 * 2.0 - 1.0), r2 = 1.0 - abs(c2 * 2.0 - 1.0);
       h += fold * f2 * (r1 * r1 * 0.0032 + r2 * r2 * 0.0014) * (K == 12 ? 1.4 : 1.0);
       ao *= 1.0 - fold * f2 * 0.16 * (1.0 - smoothstep(0.35, 0.8, r1)) ;
-      albedo *= 1.0 + g * 0.1 + gf * 0.06 + (r1 - 0.6) * 0.05 * fold;
-      if (f1 > 0.0) { float tw = K == 10 ? sin(q.y * 1900.0) * sin(u * 1400.0) : sin((u + q.y) * 3600.0) * 0.6 + sin(q.y * 5200.0) * 0.4; h += tw * 0.00011 * f1; albedo *= 1.0 + tw * 0.06 * f1; }
+      albedo *= 1.0 + g * 0.06 + gf * 0.025 + (r1 - 0.6) * 0.05 * fold; { float lc = luma(albedo); albedo = max(vec3(0.0), mix(vec3(lc), albedo, 1.18)); }   // clean, slightly richer colour
+      if (f1 > 0.0) { float tw = K == 10 ? sin(q.y * 1900.0) * sin(u * 1400.0) : sin((u + q.y) * 3600.0) * 0.6 + sin(q.y * 5200.0) * 0.4; h += tw * 0.00005 * f1; albedo *= 1.0 + tw * 0.025 * f1; }
       if (K == 12) { rough = 0.62; albedo *= 0.94 + 0.1 * n1.a; }
       albedo *= mix(vec3(1.0), vec3(0.72, 0.66, 0.56), smoothstep(0.42, 0.05, q.y + g * 0.3) * 0.55);   // dust and mud low on the legs
     } else if (K == 3) {                                     // leather
@@ -559,7 +576,7 @@ const G_PEOPLE_FRAG = /* glsl */`
       albedo *= mix(vec3(1.0), vec3(0.85, 0.76, 0.64), smoothstep(0.12, 0.0, q.y) * 0.6);
     } else if (K == 4) {                                     // hair: strands that run down and back
       float an = atan(q.x, q.z + 0.02), st = texture(uNoiseTex, vec2(an * 5.0 + q.y * 0.8, q.y * 1.1 + q.z * 0.7)).a, s2 = texture(uNoiseTex, vec2(an * 15.0, q.y * 2.4)).b;
-      albedo *= 0.82 + st * 0.3 + s2 * 0.2; h += (st * 0.0011 + s2 * 0.0006) * f2; rough = 0.42 + st * 0.2; ao *= 0.85 + 0.15 * s2;
+      albedo *= 0.82 + st * 0.3 + s2 * 0.2; h += (st * 0.0008 + s2 * 0.0003) * f2; rough = 0.42 + st * 0.2; ao *= 0.85 + 0.15 * s2;
     } else if (K == 5) {                                     // webbing: woven rows of loops
       float row = fract(q.y / 0.0265), ln = smoothstep(0.0, 0.06 + mu * 20.0, row) * smoothstep(1.0, 0.94 - mu * 20.0, row); h += ln * 0.0016 * f2; albedo *= mix(0.72, 1.0, mix(1.0, ln, f2)) * (1.0 + g * 0.24);
       if (f1 > 0.0) { float tw = sin((w.x > w.z ? q.z : q.x) * 3000.0) * sin(q.y * 3000.0); albedo *= 1.0 + tw * 0.1 * f1; }

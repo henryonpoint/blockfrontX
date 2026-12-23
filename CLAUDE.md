@@ -27,6 +27,11 @@ The full brief is `prompt.md`. Read it.
 - People are animated film hero style: big head, large eyes, strong brows, chunky hair, broad shoulders, thick boots,
   clean faction colours. All of it is generated in `62d_people_body.js` (three detail levels, one batch per variant).
   Colour detail is painted per pixel in the shader from the resting position, so it costs no textures.
+- Faces follow the reference pictures Henry gave (animated film heroes): eyes wide apart at mid head and mostly filled by a
+  dark iris (never staring), low small nose, low small mouth, short tapered chin, thick brows, short strong neck. The
+  mouth opens (`mouth`), the eyes glance about (`gaze`) and blink; all three travel in the light column of the bone texture.
+- Motion must stay smooth: poses never snap. Use `pSpring`, `_fade` and the filtered weapon pose in `Puppet`, and check
+  changes by measuring the largest jolt of any joint between frames, not only by looking.
 - Every pass only draws what it can see: `cullRegions` and `cullLod` in 40_world.js run before the main view and
   before each shadow layer. Anything new that is drawn in the world needs the same treatment.
 - Uploads to the GPU are spread over frames (one attribute of a region at a time). Do not merge them back.

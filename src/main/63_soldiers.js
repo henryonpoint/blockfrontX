@@ -247,6 +247,10 @@ class Soldier {
 const _crewFlip = new THREE.Quaternion().setFromAxisAngle(V3(0, 1, 0), Math.PI), _sbOne = V3(1, 1, 1), _sbSphere = new THREE.Sphere(), _sbM = new THREE.Matrix4(), _sbW = new THREE.Matrix4(), _sbFr = new THREE.Frustum(), _sbPV = new THREE.Matrix4();
 // everyone blinks now and then, each on their own clock; the eyes close in death
 const blink = (s) => { if (s.dead) return s.deadT > 0.5 ? 1 : 0; const t = (Game.clock + s.id * 1.37) % (2.6 + (s.id % 5) * 0.7); return t < 0.14 ? Math.sin(t / 0.14 * Math.PI) : 0; };
+// eyes dart to a new spot every second or two and rest there: -1 to 1, sent in 8 steps on top of the blink
+const gaze = (s) => { if (s.dead || s.aiming) return 4; const t = Math.floor((Game.clock + s.id * 0.73) / (1.1 + (s.id % 4) * 0.45)), r = rand01(t, s.id, 5, 31); return r < 0.45 ? 4 : Math.round(r * 8); };
+// how far the mouth is open: a shout when hit, gritted teeth when shooting, panting on the run
+const mouth = (s) => { const w = s.dead ? (s.deadT < 0.5 ? 0.8 : 0.15) : s.hitT > 0 ? 1 : s.fireT > 0 ? 0.45 : s.speedNow > 4 ? 0.3 + 0.12 * Math.sin(Game.clock * 9 + s.id) : 0; return (s._mouth = lerp(s._mouth || 0, w, w > (s._mouth || 0) ? 0.4 : 0.12)); };
 const SoldierBatch = {
   cap: 0, tex: null, data: null, mat: null, shadowMat: null, groups: new Map(), W: PB_N * 3 + 2,
   frustum() {
@@ -325,7 +329,7 @@ const SoldierBatch = {
     for (const s of list) {
       if (!s.mesh || !(s.mesh.visible || s.shadow.visible)) continue;
       const u = s.mat.uniforms, M = u.uBones.value;
-      if (s.worldQ) _sbW.compose(s.pos, s.worldQ, _sbOne); else _sbW.makeRotationY(s.bodyYaw).setPosition(s.pos.x, s.pos.y, s.pos.z);
+      if (s.worldQ) _sbW.compose(s.pos, s.worldQ, _sbOne); else _sbW.makeRotationY(s.bodyYaw).setPosition(s.pos.x, s.pos.y + (s._yOff || 0), s.pos.z);
       let o = row * W * 4;
       for (let i = 0; i < bones; i++, o += 12) {
         const e = _sbM.multiplyMatrices(_sbW, M[i]).elements;
@@ -335,7 +339,7 @@ const SoldierBatch = {
       }
       o = (row * W + PB_N * 3) * 4;
       const L = u.uLight.value; D[o] = L.x; D[o + 1] = L.y; D[o + 2] = L.z; D[o + 3] = L.w;
-      D[o + 4] = u.uHit.value; D[o + 5] = u.uWetness.value; D[o + 6] = blink(s); D[o + 7] = 0;
+      D[o + 4] = u.uHit.value; D[o + 5] = u.uWetness.value; D[o + 6] = blink(s) + gaze(s) * 2; D[o + 7] = mouth(s);
       // BX perf: one batch per body and per gun type. (Variants and guns used to share a batch, and then every soldier paid
       // for the vertices of every gun and body in it: 60 soldiers with 10 kinds of gun cost half a million triangles.)
       // Shadows always use the lightest detail level.
@@ -534,11 +538,15 @@ const Soldiers = {
       s.mesh.visible = onScreen && !s.shadowOnly; s.shadow.visible = vis && d < 48;
       if (!onScreen && !s.shadow.visible) continue;
       // smooth facing
-      let dy = s.yaw - s.bodyYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); const turn = dy * (1 - Math.exp(-dt * 10)); s.bodyYaw += turn; s._turn = lerp(s._turn || 0, turn / Math.max(dt, 1e-3), 1 - Math.exp(-dt * 8));
+      let dy = s.yaw - s.bodyYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); 
+      // a critically damped turn: it eases in as well as out
+      { const w0 = 13, y0 = s.bodyYaw, x = -dy, e = Math.exp(-w0 * dt), tv = s._yawV || 0, tmp = (tv + w0 * x) * dt; s._yawV = (tv - w0 * tmp) * e; const turn = (x + tmp) * e - x; s.bodyYaw = y0 + turn; s._turn = lerp(s._turn || 0, turn / Math.max(dt, 1e-3), 1 - Math.exp(-dt * 10)); }
+      // stepping up or down a block glides instead of jumping
+      const rise = s.pos.y - (s._visY === undefined ? s.pos.y : s._visY); s._visY = s.pos.y; s._yOff = (s._yOff || 0) * Math.exp(-dt * 13); if (Math.abs(rise) > 0.1 + dt * 2 && Math.abs(rise) < 1.1 && s.onGround && !s.worldQ && !s.seated) s._yOff = clamp(s._yOff - rise, -0.7, 0.7);
       // animation level of detail: full rate near, half and quarter further out, a frozen pose very far; dying always runs
       // body detail follows the size on screen, so a scope brings the detail back
       const dz = d * zoom; s.lod = dz > 24 ? 2 : dz > 8 ? 1 : 0;
-      const every = s.dead ? 1 : !onScreen ? 4 : d > 110 ? 0 : d > 60 ? 4 : d > 28 ? 2 : 1;
+      const every = s.dead ? 1 : !onScreen ? 4 : d * zoom > 130 ? 0 : d * zoom > 90 ? 3 : d * zoom > 55 ? 2 : 1;
       s._animAcc = (s._animAcc || 0) + dt;
       if (!s._posed || (every && (this.animN + s.id) % every === 0)) { s.animate(Math.min(0.2, s._animAcc)); s._animAcc = 0; s._posed = true; }
       const l = w.getLight(Math.floor(s.pos.x), s.pos.y + 1.2, Math.floor(s.pos.z)), k = 1 - Math.exp(-dt * 6);
